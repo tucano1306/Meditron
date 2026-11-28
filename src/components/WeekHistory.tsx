@@ -7,7 +7,6 @@ import { Calendar, ChevronDown, ChevronRight, ChevronLeft, Printer, CheckCircle2
 import { getPayPeriod, toDateKey } from '@/lib/companies'
 import { weekPayStatus, type WeekPayStatus } from '@/lib/week-payments'
 import type { PayFilter } from './PayWeeks'
-import { PayStatusPill } from './WeekPayment'
 import { Button } from '@/components/ui/button'
 import { EntryList } from './EntryList'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
@@ -76,16 +75,17 @@ function weekStatus(week: WeekData, hourlyRate: number, today: string): WeekPayS
   return weekPayStatus({ end, totalPay, totalSeconds: 0, payment: null, entries: jobs }, today, { byJob: true })
 }
 
-const isOwedState = (status: WeekPayStatus | null) => status?.state === 'owed' || status?.state === 'short'
+// "Por cobrar" son las semanas con trabajos sin ningún pago, como el aviso
+// "te debe": lo pagado de menos en un trabajo ya pagado no cuenta
+const isOwedState = (status: WeekPayStatus | null) => status?.state === 'owed'
 const isPaidState = (status: WeekPayStatus | null) => status?.state === 'paid' || status?.state === 'short' || status?.state === 'over'
 
-/** Lo que falta cobrar de la semana, con el monto */
+/** Lo que falta cobrar de la semana: sus trabajos sin pago */
 function OwedPill({ status }: { readonly status: WeekPayStatus }) {
-  if (status.state === 'short') return <PayStatusPill status={status} />
   return (
     <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
       <Hourglass className="h-2.5 w-2.5" />
-      POR COBRAR {formatCurrency(status.owed)}
+      POR COBRAR {formatCurrency(status.unpaid)}
     </span>
   )
 }
@@ -237,7 +237,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
   const statuses = new Map(weeks.map(week => [week.id, trackCompanyPaid ? weekStatus(week, hourlyRate, today) : null]))
   const owedWeeks = weeks.filter(week => isOwedState(statuses.get(week.id) ?? null))
   const paidCount = weeks.filter(week => isPaidState(statuses.get(week.id) ?? null)).length
-  const owedTotal = owedWeeks.reduce((sum, week) => sum + (statuses.get(week.id)?.owed ?? 0), 0)
+  const owedTotal = owedWeeks.reduce((sum, week) => sum + (statuses.get(week.id)?.unpaid ?? 0), 0)
   const showFilter = trackCompanyPaid && (owedWeeks.length > 0 || paidCount > 0)
   const filteredWeeks = weeks.filter(week => {
     const status = statuses.get(week.id) ?? null

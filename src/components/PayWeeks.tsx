@@ -281,12 +281,13 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
 
   const today = getFloridaDateString()
   const stateOf = (period: PayPeriodSummary) => weekPayStatus(period, today).state
-  const isOwed = (period: PayPeriodSummary) => stateOf(period) === 'owed' || stateOf(period) === 'short'
+  // Por cobrar: semanas sin ningún pago (lo pagado de menos no cuenta, como en el aviso)
+  const isOwed = (period: PayPeriodSummary) => stateOf(period) === 'owed'
   const isPaid = (period: PayPeriodSummary) => ['paid', 'short', 'over'].includes(stateOf(period))
   const owedPeriods = data.periods.filter(isOwed)
   const paidCount = data.periods.filter(isPaid).length
   const filtered = data.periods.filter(p => (filter === 'owed' ? isOwed(p) : filter === 'paid' ? isPaid(p) : true))
-  const owedTotal = owedPeriods.reduce((sum, p) => sum + weekPayStatus(p, today).owed, 0)
+  const owedTotal = owedPeriods.reduce((sum, p) => sum + weekPayStatus(p, today).unpaid, 0)
   const showFilter = owedPeriods.length > 0 || paidCount > 0
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE))

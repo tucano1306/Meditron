@@ -39,8 +39,13 @@ export interface WeekPayStatus {
   paid: number
   /** Pagado − calculado (solo con pago) */
   difference: number
-  /** Lo que todavía falta cobrar (0 si nada) */
+  /** Lo que todavía falta cobrar, contando lo pagado de menos (0 si nada) */
   owed: number
+  /**
+   * Lo que falta cobrar de trabajos (o semanas) sin ningún pago anotado.
+   * No cuenta lo pagado de menos: es lo que muestra el aviso "te debe".
+   */
+  unpaid: number
   /** Horas del talonario − horas de la app (si se anotaron) */
   hoursDifference: number | null
   /** Trabajos que la empresa todavía no paga (solo cuando el pago se anota por trabajo) */
@@ -87,6 +92,7 @@ function unpaidStatus(expected: number, end: string, today: string, unpaidJobs: 
     paid: 0,
     difference: 0,
     owed: state === 'owed' ? expected : 0,
+    unpaid: state === 'owed' ? expected : 0,
     hoursDifference: null,
     unpaidJobs: state === 'owed' ? unpaidJobs : 0,
   }
@@ -111,15 +117,15 @@ function jobsPayStatus(period: PeriodLike, today: string): WeekPayStatus {
 
   if (unpaid.length > 0) {
     // Semana en curso: los que faltan todavía pueden llegar
-    if (period.end >= today) return { ...base, state: 'in_progress', owed: 0, unpaidJobs: 0 }
+    if (period.end >= today) return { ...base, state: 'in_progress', owed: 0, unpaid: 0, unpaidJobs: 0 }
     const unpaidAmount = unpaid.reduce((sum, job) => sum + job.amount, 0)
-    return { ...base, state: 'owed', owed: round2(unpaidAmount + shortfall), unpaidJobs: unpaid.length }
+    return { ...base, state: 'owed', owed: round2(unpaidAmount + shortfall), unpaid: round2(unpaidAmount), unpaidJobs: unpaid.length }
   }
 
   let state: WeekPayState = 'paid'
   if (difference < -PAY_TOLERANCE) state = 'short'
   else if (difference > PAY_TOLERANCE) state = 'over'
-  return { ...base, state, owed: shortfall, unpaidJobs: 0 }
+  return { ...base, state, owed: shortfall, unpaid: 0, unpaidJobs: 0 }
 }
 
 export function weekPayStatus(period: PeriodLike, today: string, options: PayStatusOptions = {}): WeekPayStatus {
@@ -138,17 +144,21 @@ export function weekPayStatus(period: PeriodLike, today: string, options: PaySta
     paid: payment.amount,
     difference,
     owed: state === 'short' ? -difference : 0,
+    unpaid: 0,
     hoursDifference: payment.hours === null ? null : round2(payment.hours - period.totalSeconds / 3600),
     unpaidJobs: 0,
   }
 }
 
+// El aviso "te debe" cuenta solo el dinero sin ningún pago anotado: trabajos
+// (o semanas) que todavía no se cobran. Lo pagado de menos en un trabajo o una
+// semana que sí tiene pago no entra (se ve al abrir esa semana).
 export interface PaySummary {
   /** Semanas terminadas sin pago registrado (o con trabajos sin pagar) */
   owedWeeks: number
-  /** Semanas pagadas de menos */
+  /** Semanas pagadas de menos (no cuentan en lo que se debe) */
   shortWeeks: number
-  /** Total que falta cobrar (sin pago + pagado de menos) */
+  /** Total que falta cobrar: solo trabajos o semanas sin ningún pago */
   owedTotal: number
   /** Total pagado de más */
   overTotal: number
@@ -172,8 +182,8 @@ export function summarizePayStatus(periods: (PeriodLike & { start: string })[], 
     if (status.state === 'short') summary.shortWeeks += 1
     if (status.state === 'over') summary.overTotal += status.difference
     if (status.state === 'paid' || status.state === 'short' || status.state === 'over') summary.paidWeeks += 1
-    if (status.owed > 0 && (!summary.oldestOwed || period.start < summary.oldestOwed)) summary.oldestOwed = period.start
-    summary.owedTotal += status.owed
+    if (status.unpaid > 0 && (!summary.oldestOwed || period.start < summary.oldestOwed)) summary.oldestOwed = period.start
+    summary.owedTotal += status.unpaid
     summary.owedJobs += status.unpaidJobs
   }
   summary.owedTotal = round2(summary.owedTotal)

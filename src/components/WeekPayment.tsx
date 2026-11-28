@@ -46,7 +46,8 @@ export function PayStatusPill({ status }: { readonly status: WeekPayStatus }) {
     case 'paid':
       return <span className={`${base} border-emerald-300 bg-emerald-50 text-emerald-700`}><BadgeCheck className="h-2.5 w-2.5" />PAGADA</span>
     case 'short':
-      return <span className={`${base} border-red-300 bg-red-50 text-red-700`}><AlertTriangle className="h-2.5 w-2.5" />TE DEBEN {money(status.owed)}</span>
+      // Pagada, con menos de lo que calcula la app: es un dato, no algo por cobrar
+      return <span className={`${base} border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)] text-[#787774]`}><BadgeCheck className="h-2.5 w-2.5" />PAGADA −{money(status.owed)}</span>
     case 'over':
       return <span className={`${base} border-blue-300 bg-blue-50 text-blue-700`}><TrendingUp className="h-2.5 w-2.5" />+{money(status.difference)} DE MÁS</span>
     case 'owed':
@@ -256,8 +257,8 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
   let title = 'Pagada · coincide con la app'
   let message: string | null = null
   if (status.state === 'short') {
-    title = `Pagada de menos · te deben ${money(status.owed)}`
-    message = `${company.name} pagó ${money(status.owed)} menos de lo que registraste. Revisa el talonario y reclama la diferencia.`
+    title = `Pagada de menos · −${money(status.owed)}`
+    message = `${company.name} pagó ${money(status.owed)} menos de lo que registraste. No se suma a lo que te deben; revisa el talonario si quieres reclamarlo.`
   } else if (status.state === 'over') {
     title = `Pagada de más · ${money(status.difference)}`
     message = `${company.name} pagó ${money(status.difference)} más de lo que calcula la app. Revisa si falta registrar algún turno.`
@@ -408,7 +409,7 @@ export function PaymentsBanner({ company, refreshTrigger = 0, onReview }: Banner
     return () => { cancelled = true }
   }, [company.id, refreshTrigger])
 
-  if (!data || (data.owedWeeks === 0 && data.shortWeeks === 0)) return null
+  if (!data || data.owedWeeks === 0 || data.owedTotal <= 0) return null
 
   return (
     <OwedBanner
@@ -421,17 +422,18 @@ export function PaymentsBanner({ company, refreshTrigger = 0, onReview }: Banner
   )
 }
 
-/** Qué falta cobrar: por semana o, si la empresa paga por trabajo, por trabajo */
+/**
+ * Qué falta cobrar: trabajos (o semanas) sin ningún pago. Lo pagado de menos
+ * no se cuenta aquí.
+ */
 export function owedDetails(data: PaySummary): string[] {
   const parts: string[] = []
   if (data.byJob) {
     if (data.owedJobs > 0) parts.push(plural(data.owedJobs, 'trabajo sin cobrar', 'trabajos sin cobrar'))
-    if (data.shortWeeks > 0) parts.push(plural(data.shortWeeks, 'semana pagada de menos', 'semanas pagadas de menos'))
-  } else {
-    if (data.owedWeeks > 0) parts.push(plural(data.owedWeeks, 'semana sin cobrar', 'semanas sin cobrar'))
-    if (data.shortWeeks > 0) parts.push(plural(data.shortWeeks, 'pagada de menos', 'pagadas de menos'))
+  } else if (data.owedWeeks > 0) {
+    parts.push(plural(data.owedWeeks, 'semana sin cobrar', 'semanas sin cobrar'))
   }
   // Con más de una semana pendiente ayuda saber desde cuándo
-  if (data.oldestOwed && data.owedWeeks + data.shortWeeks > 1) parts.push(`desde el ${formatKeyShort(data.oldestOwed)}`)
+  if (data.oldestOwed && data.owedWeeks > 1) parts.push(`desde el ${formatKeyShort(data.oldestOwed)}`)
   return parts
 }
