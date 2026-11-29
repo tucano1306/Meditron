@@ -5,7 +5,7 @@ import type { PaymentEntry, Prisma } from '@prisma/client'
 import { floridaShiftToUTC } from './utils'
 import { toDateKey } from './companies'
 import { isPaymentMethod, type PaymentJob } from './payment-jobs'
-import { invalid } from './input'
+import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -48,6 +48,11 @@ export function serializeJob(row: JobRow): PaymentJob {
         }
       : null,
     autoPay: row.amountAuto,
+    tripFrom: row.tripFrom,
+    tripTo: row.tripTo,
+    tripMiles: row.tripMiles,
+    tripMinutes: row.tripMinutes,
+    tripPhotoCount: row.tripPhotoCount,
   }
 }
 
@@ -134,6 +139,11 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean): 
     if (status !== 'paid' && status !== 'pending') return { ok: false, error: 'Estado de cobro inválido' }
     data.paymentStatus = status
   }
+
+  // Ruta del viaje (A → B, millas, minutos): no afecta el pago
+  const trip = parseTripFields(body)
+  if (!trip.ok) return trip
+  Object.assign(data, trip.value)
 
   return { ok: true, value: data }
 }

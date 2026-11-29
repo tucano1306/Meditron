@@ -19,6 +19,10 @@ import { floridaDateKey } from './data'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { moveMessage } from '@/lib/move-to-hourly'
+import {
+  TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
+  type TripEntry, type TripValues,
+} from '../TripSection'
 
 // Hoja de un trabajo por pago: ver su detalle, editarlo, duplicarlo o agregar
 // uno nuevo. En el teléfono sube desde abajo; en pantallas grandes es un panel.
@@ -56,7 +60,11 @@ export interface JobDraft {
   paymentMethod: PaymentMethod | ''
   paymentStatus: PaymentStatus
   notes: string
+  /** Ruta del viaje (A → B, millas, minutos) */
+  trip: TripValues
 }
+
+const EMPTY_TRIP: TripValues = { from: '', to: '', miles: '', minutes: '' }
 
 const LAST_METHOD_KEY = 'meditron_last_payment_method'
 const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
@@ -82,6 +90,7 @@ function draftFromJob(job: PaymentJob): JobDraft {
     paymentMethod: job.paymentMethod ?? '',
     paymentStatus: job.paymentStatus,
     notes: job.notes ?? '',
+    trip: tripValuesOf(job),
   }
 }
 
@@ -114,7 +123,7 @@ function emptyDraft(company: PayCompany | null): JobDraft {
   return {
     companyId: '', autoPay: false,
     date: getFloridaDateString(), start: hhmm(start), end: hhmm(end), amount: '', tip: '', client: '',
-    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '',
+    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '', trip: EMPTY_TRIP,
     ...companyDefaults(company, lastMethod),
   }
 }
@@ -150,15 +159,20 @@ function DetailRow({ icon, label, value }: { readonly icon: React.ReactNode; rea
 interface JobDetailProps {
   readonly job: PaymentJob
   readonly busy: string | null
+  /** La compañía del trabajo registra la ruta del viaje */
+  readonly tracksTrip: boolean
   readonly onEdit: () => void
   readonly onDuplicate: () => void
   readonly onToggleStatus: () => void
   readonly onDelete: () => void
   readonly onMove: () => void
+  /** Se subió o borró una captura o se calcularon las millas */
+  readonly onTripChanged: (message: string) => void
 }
 
-function JobDetail({ job, busy, onEdit, onDuplicate, onToggleStatus, onDelete, onMove }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [trip, setTrip] = useState(() => tripValuesOf(job))
   const earned = jobEarned(job)
   const rate = ratePerHour(earned, job.duration)
   const pending = job.paymentStatus === 'pending'
@@ -240,6 +254,11 @@ function JobDetail({ job, busy, onEdit, onDuplicate, onToggleStatus, onDelete, o
         {job.notes && <DetailRow icon={<NotebookPen className="h-4 w-4" />} label="Notas" value={<span className="whitespace-pre-wrap">{job.notes}</span>} />}
       </div>
 
+      {/* Ruta del viaje, como el recibo de Uber */}
+      {(tracksTrip || hasTripData(job)) && (
+        <TripSection kind="payment" entry={job} editing={false} values={trip} onChange={setTrip} onRefresh={onTripChanged} />
+      )}
+
       {/* Acciones */}
       {confirmDelete ? (
         <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
@@ -297,17 +316,26 @@ interface JobFormProps {
   readonly error: string | null
   readonly submitLabel: string
   readonly onSubmit: (draft: JobDraft) => void
+  /** El trabajo que se edita (sus capturas del GPS); id '' al agregar uno nuevo */
+  readonly tripEntry: TripEntry
+  /** Se subió o borró una captura */
+  readonly onTripChanged: (message: string) => void
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit }: JobFormProps) {
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const clients = useClientSuggestions()
   const set = (patch: Partial<JobDraft>) => setDraft(d => ({ ...d, ...patch }))
+  const setTrip = (update: TripValues | ((current: TripValues) => TripValues)) => {
+    setDraft(d => ({ ...d, trip: typeof update === 'function' ? update(d.trip) : update }))
+  }
 
   // Las archivadas solo aparecen si este trabajo ya es de una de ellas
   const choices = (companies ?? []).filter(c => !c.archived || c.id === initial.companyId)
   const company = choices.find(c => c.id === draft.companyId) ?? null
   const covered = useDayCovered(company, draft.date, jobId)
+  // La ruta se pide si la compañía la registra o si el trabajo ya tiene algo
+  const showTrip = Boolean(company?.trackTrip) || hasTripValues(draft.trip) || hasTripData(tripEntry)
 
   const times = floridaShiftToUTC(draft.date, draft.start, draft.end)
   const seconds = times ? Math.round((times.end.getTime() - times.start.getTime()) / 1000) : 0
@@ -488,6 +516,11 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </label>
       </section>
 
+      {/* Ruta del viaje: las millas y el tiempo se calculan solos */}
+      {showTrip && (
+        <TripSection kind="payment" entry={tripEntry} editing values={draft.trip} onChange={setTrip} onRefresh={onTripChanged} />
+      )}
+
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
       <button
@@ -520,6 +553,8 @@ function draftToBody(draft: JobDraft, companies: PayCompany[] | null) {
     paymentMethod: draft.paymentMethod || null,
     paymentStatus: draft.paymentStatus,
     notes: draft.notes,
+    // El formulario siempre trae la ruta que tenía el trabajo, así que mandarla no borra nada
+    ...tripPayload(draft.trip),
   }
 }
 
@@ -548,10 +583,23 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     return json.data as PaymentJob | undefined
   }
 
-  const save = async (draft: JobDraft) => {
+  // Recarga el trabajo abierto (tras subir una captura o calcular millas) y la lista
+  const refreshJob = async (id: string, message: string) => {
+    try {
+      const job = await request(`/api/payment/jobs/${encodeURIComponent(id)}`, 'GET')
+      if (job) setMode(m => ((m.kind === 'view' || m.kind === 'edit') && m.job.id === id ? { ...m, job } : m))
+    } catch { /* la lista se refresca igual */ }
+    onChanged(message)
+  }
+
+  const tracksTrip = (job: PaymentJob) => Boolean(companies?.find(c => c.id === job.companyId)?.trackTrip)
+
+  const save = async (formDraft: JobDraft) => {
     setBusy('save')
     setError(null)
     try {
+      // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
+      const draft = { ...formDraft, trip: await withRouteEstimate(formDraft.trip) }
       if (draft.paymentMethod) {
         try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
       }
@@ -640,6 +688,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 key={mode.job.id + mode.job.paymentStatus}
                 job={mode.job}
                 busy={busy}
+                tracksTrip={tracksTrip(mode.job)}
+                onTripChanged={message => refreshJob(mode.job.id, message)}
                 onEdit={() => { setError(null); setMode({ kind: 'edit', job: mode.job }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)
@@ -654,7 +704,18 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             </>
           )}
           {mode.kind === 'edit' && (
-            <JobForm key={`edit-${mode.job.id}`} initial={draftFromJob(mode.job)} companies={companies} jobId={mode.job.id} busy={busy === 'save'} error={error} submitLabel="Guardar cambios" onSubmit={save} />
+            <JobForm
+              key={`edit-${mode.job.id}`}
+              initial={draftFromJob(mode.job)}
+              companies={companies}
+              jobId={mode.job.id}
+              busy={busy === 'save'}
+              error={error}
+              submitLabel="Guardar cambios"
+              onSubmit={save}
+              tripEntry={mode.job}
+              onTripChanged={message => refreshJob(mode.job.id, message)}
+            />
           )}
           {mode.kind === 'move' && (
             <MoveToHourly
@@ -672,6 +733,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
               error={error}
               submitLabel="Guardar trabajo"
               onSubmit={save}
+              tripEntry={{ id: '' }}
+              onTripChanged={onChanged}
             />
           )}
         </div>

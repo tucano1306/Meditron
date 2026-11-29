@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Plus, Shuffle, Trash2, X,
+  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Plus, Route, Shuffle, Trash2, X,
 } from 'lucide-react'
 import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
@@ -34,6 +34,7 @@ interface Draft {
   rate: string
   paysLater: boolean
   paymentMethod: PaymentMethod | ''
+  trackTrip: boolean
 }
 
 const TYPE_ICONS: Record<PayCompanyType, React.ReactNode> = {
@@ -53,6 +54,7 @@ function draftOf(company?: PayCompany): Draft {
     rate: company?.rate ? String(company.rate) : '',
     paysLater: company?.paysLater ?? true,
     paymentMethod: company?.paymentMethod ?? '',
+    trackTrip: company?.trackTrip ?? false,
   }
 }
 
@@ -226,6 +228,25 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
         </div>
       </div>
 
+      <button
+        type="button"
+        role="switch"
+        aria-checked={draft.trackTrip}
+        onClick={() => set({ trackTrip: !draft.trackTrip })}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.trackTrip ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+      >
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+          <Route className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold text-[#37352f]">Ruta del viaje</span>
+          <span className="block text-[12px] text-[#787774]">Recogida y destino (A → B), millas, tiempo y captura del GPS en cada trabajo</span>
+        </span>
+        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.trackTrip ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.trackTrip ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+        </span>
+      </button>
+
       <Preview draft={draft} />
     </div>
   )
@@ -239,6 +260,7 @@ function bodyOf(draft: Draft) {
     rate: draft.payType === 'variable' ? null : rateOf(draft),
     paysLater: draft.paysLater,
     paymentMethod: draft.paymentMethod || null,
+    trackTrip: draft.trackTrip,
   }
 }
 

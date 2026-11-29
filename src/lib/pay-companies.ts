@@ -25,6 +25,8 @@ export interface PayCompany {
   paymentMethod: PaymentMethod | null
   /** Paga después: los trabajos quedan "por cobrar" hasta que paga */
   paysLater: boolean
+  /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
+  trackTrip: boolean
   archived: boolean
   /** Lo que todavía le falta pagarte (pago + propinas) */
   pending: number

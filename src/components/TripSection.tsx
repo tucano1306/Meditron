@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2 } from 'lucide-react'
+import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 
@@ -16,10 +16,15 @@ export interface TripValues {
   to: string
   miles: string
   minutes: string
+  /**
+   * Ruta (A y B) a la que corresponden las millas y el tiempo. Si después
+   * cambian la recogida o el destino, al guardar se vuelven a calcular para
+   * no quedarse con las millas del viaje anterior.
+   */
+  numbersFor?: string
 }
 
-export interface TripEntry {
-  id: string
+export interface TripFields {
   tripFrom?: string | null
   tripTo?: string | null
   tripMiles?: number | null
@@ -27,17 +32,50 @@ export interface TripEntry {
   tripPhotoCount?: number | null
 }
 
-export function tripValuesOf(entry: TripEntry): TripValues {
+export interface TripEntry extends TripFields {
+  /** '' = trabajo que todavía no se guarda (no puede tener capturas) */
+  id: string
+}
+
+/** Por Hora (TimeEntry) o Por Pago (PaymentEntry): cambia a qué API se habla */
+export type TripKind = 'hourly' | 'payment'
+
+function photosEndpoint(kind: TripKind, id: string): string {
+  const safe = encodeURIComponent(id)
+  return kind === 'payment' ? `/api/payment/jobs/${safe}/trip-photos` : `/api/entries/${safe}/trip-photos`
+}
+
+/** Guarda solo las millas y el tiempo de un trabajo ya guardado */
+async function saveRouteNumbers(kind: TripKind, id: string, miles: number, minutes: number): Promise<void> {
+  const url = kind === 'payment' ? `/api/payment/jobs/${encodeURIComponent(id)}` : `/api/entries?id=${encodeURIComponent(id)}`
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tripMiles: miles, tripMinutes: minutes }),
+  })
+  const data = await res.json().catch(() => null)
+  if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar las millas')
+}
+
+/** ¿Escribieron algo de la ruta en el formulario? */
+export function hasTripValues(values: TripValues): boolean {
+  return Boolean(values.from.trim() || values.to.trim() || values.miles.trim() || values.minutes.trim())
+}
+
+export function tripValuesOf(entry: TripFields): TripValues {
+  const from = entry.tripFrom ?? ''
+  const to = entry.tripTo ?? ''
   return {
-    from: entry.tripFrom ?? '',
-    to: entry.tripTo ?? '',
+    from,
+    to,
     miles: entry.tripMiles == null ? '' : String(entry.tripMiles),
     minutes: entry.tripMinutes == null ? '' : String(entry.tripMinutes),
+    numbersFor: routeKey(from, to),
   }
 }
 
 /** ¿El trabajo ya tiene algo de la ruta? (se muestra aunque la compañía ya no la pida) */
-export function hasTripData(entry: TripEntry): boolean {
+export function hasTripData(entry: TripFields): boolean {
   return Boolean(entry.tripFrom || entry.tripTo || entry.tripMiles != null || entry.tripMinutes != null || (entry.tripPhotoCount ?? 0) > 0)
 }
 
@@ -95,9 +133,47 @@ export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate>
   return request
 }
 
-/** Hay A y B pero faltan las millas y el tiempo: se pueden calcular */
+/**
+ * Hay A y B y faltan las millas y el tiempo, o los que hay son de otra ruta
+ * (cambiaron la recogida o el destino): se pueden calcular
+ */
 export function needsRouteCalc(values: TripValues): boolean {
-  return Boolean(values.from.trim() && values.to.trim() && !values.miles.trim() && !values.minutes.trim())
+  if (!values.from.trim() || !values.to.trim()) return false
+  if (!values.miles.trim() && !values.minutes.trim()) return true
+  return values.numbersFor !== undefined && values.numbersFor !== routeKey(values.from, values.to)
+}
+
+/**
+ * Al guardar: si hay A y B pero faltan millas y tiempo (o son de la ruta
+ * anterior), los calcula. Si el servicio de mapas tarda más de 10 s o falla,
+ * devuelve los valores tal cual (luego se pueden calcular desde la sección Viaje).
+ */
+export async function withRouteEstimate(values: TripValues): Promise<TripValues> {
+  if (!needsRouteCalc(values)) return values
+  try {
+    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
+    const route = await Promise.race([fetchTripRoute(values.from, values.to), timeout])
+    return { ...values, miles: String(route.miles), minutes: String(route.minutes), numbersFor: routeKey(values.from, values.to) }
+  } catch {
+    return values
+  }
+}
+
+/** Ruta en las tarjetas: "12.4 mi · 28 min" y un ícono si tiene captura del GPS */
+export function TripBadge({ trip, className }: { readonly trip: TripFields; readonly className: string }) {
+  const parts = [
+    trip.tripMiles == null ? null : formatMiles(trip.tripMiles),
+    trip.tripMinutes == null ? null : formatTripMinutes(trip.tripMinutes),
+  ].filter(Boolean)
+  const photos = trip.tripPhotoCount ?? 0
+  if (parts.length === 0 && photos === 0 && !trip.tripFrom && !trip.tripTo) return null
+  return (
+    <span className={`inline-flex items-center gap-1 ${className}`}>
+      <Route className="h-2.5 w-2.5" />
+      {parts.length > 0 ? parts.join(' · ') : 'Ruta'}
+      {photos > 0 && <Camera className="ml-0.5 h-2.5 w-2.5" aria-label="Con captura del GPS" />}
+    </span>
+  )
 }
 
 type CalcStatus =
@@ -254,7 +330,7 @@ function PhotoViewer({ photo, index, total, onClose, onDelete }: ViewerProps) {
 
 // ── Capturas ──────────────────────────────────────────────────────────────────
 
-function TripPhotos({ entryId, onChanged }: { readonly entryId: string; readonly onChanged: () => void }) {
+function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readonly onChanged: (message: string) => void }) {
   const [photos, setPhotos] = useState<TripPhotoInfo[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -263,12 +339,12 @@ function TripPhotos({ entryId, onChanged }: { readonly entryId: string; readonly
 
   useEffect(() => {
     let cancelled = false
-    fetch(`/api/entries/${encodeURIComponent(entryId)}/trip-photos`)
+    fetch(endpoint)
       .then(res => res.json())
       .then(data => { if (!cancelled) setPhotos(data.success ? data.data : []) })
       .catch(() => { if (!cancelled) { setPhotos([]); setError('No se pudieron cargar las capturas') } })
     return () => { cancelled = true }
-  }, [entryId])
+  }, [endpoint])
 
   const upload = async (file: File) => {
     setUploading(true)
@@ -280,11 +356,11 @@ function TripPhotos({ entryId, onChanged }: { readonly entryId: string; readonly
       form.append('file', blob, 'ruta.jpg')
       form.append('width', String(width))
       form.append('height', String(height))
-      const res = await fetch(`/api/entries/${encodeURIComponent(entryId)}/trip-photos`, { method: 'POST', body: form })
+      const res = await fetch(endpoint, { method: 'POST', body: form })
       const data = await res.json().catch(() => null)
       if (!data?.success) throw new Error(data?.error || 'No se pudo subir la captura')
       setPhotos(list => [...(list ?? []), data.data as TripPhotoInfo])
-      onChanged()
+      onChanged('Captura del GPS guardada')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir la captura')
     } finally {
@@ -299,7 +375,7 @@ function TripPhotos({ entryId, onChanged }: { readonly entryId: string; readonly
       const data = await res.json().catch(() => null)
       if (!data?.success) throw new Error(data?.error || 'No se pudo borrar la captura')
       setPhotos(list => (list ?? []).filter(p => p.id !== photo.id))
-      onChanged()
+      onChanged('Captura del GPS borrada')
       return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo borrar la captura')
@@ -382,10 +458,12 @@ interface TripSectionProps {
   readonly values: TripValues
   readonly onChange: Dispatch<SetStateAction<TripValues>>
   /** Cambió algo ya guardado (una captura o las millas calculadas): refrescar el trabajo */
-  readonly onRefresh: () => void
+  readonly onRefresh: (message: string) => void
+  /** Por Hora (por defecto) o Por Pago */
+  readonly kind?: TripKind
 }
 
-export function TripSection({ entry, editing, values, onChange, onRefresh }: TripSectionProps) {
+export function TripSection({ entry, editing, values, onChange, onRefresh, kind = 'hourly' }: TripSectionProps) {
   const sc = 'mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900'
   const set = (patch: Partial<TripValues>) => onChange(current => ({ ...current, ...patch }))
   const minutesNumber = Number(values.minutes)
@@ -413,7 +491,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh }: Tri
       if (id !== requestId.current) return
       // Solo si la persona no cambió las direcciones mientras tanto
       onChange(current => routeKey(current.from, current.to) === routeKey(a, b)
-        ? { ...current, miles: String(estimate.miles), minutes: String(estimate.minutes) }
+        ? { ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(a, b) }
         : current)
       setCalc({ status: { kind: 'done', estimate }, editing })
     } catch (e) {
@@ -437,26 +515,23 @@ export function TripSection({ entry, editing, values, onChange, onRefresh }: Tri
     setCalc({ status: { kind: 'loading' }, editing })
     try {
       const estimate = await fetchTripRoute(from, to)
-      const res = await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tripMiles: estimate.miles, tripMinutes: estimate.minutes }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar las millas')
+      await saveRouteNumbers(kind, entry.id, estimate.miles, estimate.minutes)
       if (id !== requestId.current) return
-      onChange(current => ({ ...current, miles: String(estimate.miles), minutes: String(estimate.minutes) }))
+      onChange(current => ({ ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(from, to) }))
       lastKey.current = routeKey(from, to)
       setCalc({ status: { kind: 'done', estimate }, editing })
-      onRefresh()
+      onRefresh('Millas y tiempo guardados')
     } catch (e) {
       if (id !== requestId.current) return
       setCalc({ status: { kind: 'error', message: e instanceof Error ? e.message : 'No se pudo calcular la ruta' }, editing })
     }
   }
 
+  // Enter termina la dirección (y calcula), sin enviar el formulario donde lo hay (Por Pago)
   const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') e.currentTarget.blur()
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    e.currentTarget.blur()
   }
 
   return (
@@ -479,11 +554,11 @@ export function TripSection({ entry, editing, values, onChange, onRefresh }: Tri
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="edit-trip-miles" className="text-[11px] text-gray-500">Distancia (millas)</label>
-              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value })} placeholder="12.4" className={sc} style={{ fontSize: '16px' }} />
+              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} placeholder="12.4" className={sc} style={{ fontSize: '16px' }} />
             </div>
             <div>
               <label htmlFor="edit-trip-minutes" className="text-[11px] text-gray-500">Tiempo (minutos)</label>
-              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, '') })} placeholder="28" className={sc} style={{ fontSize: '16px' }} />
+              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} placeholder="28" className={sc} style={{ fontSize: '16px' }} />
               {minutesHint && <div className="mt-0.5 text-[10px] text-gray-400">= {minutesHint}</div>}
             </div>
           </div>
@@ -573,7 +648,11 @@ export function TripSection({ entry, editing, values, onChange, onRefresh }: Tri
         </div>
       )}
 
-      <TripPhotos entryId={entry.id} onChanged={onRefresh} />
+      {entry.id ? (
+        <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} />
+      ) : (
+        <p className="border-t border-gray-100 px-3 py-2.5 text-[11px] text-gray-400">Guarda el trabajo y luego ábrelo para agregar la captura del GPS.</p>
+      )}
     </div>
   )
 }

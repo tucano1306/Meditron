@@ -155,6 +155,8 @@ model TimeEntry {
 
 // Captura del GPS de un trabajo (la ruta de A a B con distancia y tiempo).
 // Va en su propia tabla para que las consultas de trabajos no carguen imágenes.
+// Es de un trabajo Por Hora (entryId) o de uno Por Pago (paymentEntryId),
+// nunca de los dos (lo asegura un CHECK en la migración).
 model TripPhoto {
   id        String   @id @default(cuid())
   /// image/jpeg, image/png o image/webp
@@ -166,12 +168,15 @@ model TripPhoto {
   height    Int?
   createdAt DateTime @default(now())
 
-  entryId String
-  entry   TimeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  userId  String
-  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entryId        String?
+  entry          TimeEntry?    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  paymentEntryId String?
+  paymentEntry   PaymentEntry? @relation(fields: [paymentEntryId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
+  @@index([paymentEntryId])
   @@index([userId])
 }
 
@@ -240,13 +245,21 @@ model PaymentEntry {
   /// El pago lo pone la compañía (paga por día): un solo pago por día aunque
   /// haya varios registros, y se reacomoda al borrar o mover uno
   amountAuto      Boolean   @default(false)
+  /// Ruta del viaje (compañías con trackTrip): recogida (A), destino (B), millas y minutos
+  tripFrom        String?
+  tripTo          String?
+  tripMiles       Float?
+  tripMinutes     Int?
+  /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
+  tripPhotoCount  Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  userId    String
-  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  companyId String?
-  company   PayCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId  String?
+  company    PayCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  tripPhotos TripPhoto[]
 
   @@index([date])
   @@index([userId])
@@ -268,6 +281,8 @@ model PayCompany {
   paymentMethod String?
   /// Paga después: los trabajos quedan "por cobrar" hasta que paga
   paysLater     Boolean  @default(true)
+  /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
+  trackTrip     Boolean  @default(false)
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

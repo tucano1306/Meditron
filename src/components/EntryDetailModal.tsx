@@ -14,7 +14,7 @@ import {
 import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, weekLabel, type Company } from '@/lib/companies'
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
-import { TripSection, fetchTripRoute, hasTripData, needsRouteCalc, tripPayload, tripValuesOf } from './TripSection'
+import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate } from './TripSection'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -578,7 +578,10 @@ function DetailActions({ editing, saving, deleting, confirmDelete, onSave, onCan
     <div className="flex items-center gap-2 pt-1">
       {editing ? (
         <>
-          <button type="button" onClick={onSave} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 disabled:opacity-50 transition-all">
+          {/* Sin quitarle el foco al campo antes del toque: al salir de la recogida
+              o el destino aparece "Calculando…" y el botón se movería bajo el dedo.
+              Guardar ya calcula la ruta si cambió. */}
+          <button type="button" onMouseDown={e => e.preventDefault()} onClick={onSave} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 disabled:opacity-50 transition-all">
             <Save className="h-4 w-4" />
             {saving ? 'Guardando...' : 'Guardar cambios'}
           </button>
@@ -716,16 +719,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     setSaveError(null)
     try {
       // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
-      let tripToSave = trip
-      if (showTrip && needsRouteCalc(trip)) {
-        try {
-          // Si el servicio de mapas tarda, no se hace esperar el guardado
-          const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
-          const route = await Promise.race([fetchTripRoute(trip.from, trip.to), timeout])
-          tripToSave = { ...trip, miles: String(route.miles), minutes: String(route.minutes) }
-          setTrip(tripToSave)
-        } catch { /* se guarda sin millas; luego se pueden calcular desde la sección Viaje */ }
-      }
+      const tripToSave = showTrip ? await withRouteEstimate(trip) : trip
+      if (tripToSave !== trip) setTrip(tripToSave)
       const res = await fetch(`/api/entries?id=${entry.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

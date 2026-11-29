@@ -10,11 +10,11 @@ import {
 } from '@/lib/utils'
 import {
   Clock, ChevronDown, ChevronRight, AlertTriangle, BadgeCheck,
-  Pencil, Car, Wrench, FileText, Coffee, Route, Camera,
+  Pencil, Car, Wrench, FileText, Coffee,
 } from 'lucide-react'
 import { EntryDetailModal, type ModalEntry } from './EntryDetailModal'
 import { useCompanies } from '@/hooks/useCompanies'
-import { formatMiles, formatTripMinutes } from '@/lib/display'
+import { TripBadge } from './TripSection'
 
 interface Entry {
   id: string
@@ -139,25 +139,8 @@ function EntryChips({ entry, showCompany }: { readonly entry: Entry; readonly sh
           {serviceLabel(entry.serviceType)}
         </span>
       )}
-      <TripChip entry={entry} chip={chip} />
+      <TripBadge trip={entry} className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f]`} />
     </div>
-  )
-}
-
-/** Ruta del viaje en la tarjeta: "12.4 mi · 28 min" y si tiene captura del GPS */
-function TripChip({ entry, chip }: { readonly entry: Entry; readonly chip: string }) {
-  const parts = [
-    entry.tripMiles == null ? null : formatMiles(entry.tripMiles),
-    entry.tripMinutes == null ? null : formatTripMinutes(entry.tripMinutes),
-  ].filter(Boolean)
-  const photos = entry.tripPhotoCount ?? 0
-  if (parts.length === 0 && photos === 0 && !entry.tripFrom && !entry.tripTo) return null
-  return (
-    <span className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f]`}>
-      <Route className="h-2.5 w-2.5" />
-      {parts.length > 0 ? parts.join(' · ') : 'Ruta'}
-      {photos > 0 && <Camera className="ml-0.5 h-2.5 w-2.5" aria-label="Con captura del GPS" />}
-    </span>
   )
 }
 

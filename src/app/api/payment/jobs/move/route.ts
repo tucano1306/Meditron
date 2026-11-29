@@ -7,7 +7,9 @@ import { getUserCompanies } from '@/lib/company-store'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getOrCreateWeekFromCalendarDate, updateMonthSummary, updateWeekTotals } from '@/lib/week-utils'
 import { addDaysToKey, dateKeyToUTC, toDateKey } from '@/lib/companies'
-import { jobTitle } from '@/lib/payment-jobs'
+import { jobTitle, type PaymentJob } from '@/lib/payment-jobs'
+import { syncTripPhotoCount } from '@/lib/trip-photos-server'
+import type { Prisma } from '@prisma/client'
 import {
   companyPaidFor, findHourlyDuplicate, hourlyAmountFor, isDuplicateMode, isMoveAmount, MAX_MOVE, observationFor,
   type MoveDuplicate, type MoveResult,
@@ -15,6 +17,26 @@ import {
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+/**
+ * La ruta del viaje y las capturas del GPS de un trabajo de Por Pago pasan a
+ * un registro de Por Hora (antes de borrar el de Por Pago, que se llevaría
+ * las capturas). Con `onlyIfEmpty` la ruta escrita no pisa la que ya tenía.
+ */
+async function carryTrip(tx: Prisma.TransactionClient, userId: string, job: PaymentJob, entryId: string, onlyIfEmpty: boolean) {
+  const hasRoute = Boolean(job.tripFrom || job.tripTo || job.tripMiles !== null || job.tripMinutes !== null)
+  if (hasRoute) {
+    await tx.timeEntry.updateMany({
+      where: { id: entryId, userId, ...(onlyIfEmpty ? { tripFrom: null, tripTo: null, tripMiles: null, tripMinutes: null } : {}) },
+      data: { tripFrom: job.tripFrom, tripTo: job.tripTo, tripMiles: job.tripMiles, tripMinutes: job.tripMinutes },
+    })
+  }
+  const photos = await tx.tripPhoto.updateMany({
+    where: { paymentEntryId: job.id, userId },
+    data: { paymentEntryId: null, entryId },
+  })
+  if (photos.count > 0) await syncTripPhotoCount(tx, { kind: 'entry', id: entryId })
+}
 
 // POST - Pasar trabajos de Por Pago a una compañía de Por Hora
 // { ids, companyId, amount: 'rate' | 'keep', markPaid, duplicates: 'stop' | 'skip' | 'remove' | 'include' }
@@ -104,13 +126,21 @@ export async function POST(request: NextRequest) {
       let moved = 0
       let removed = 0
       for (const job of [...toMove, ...toRemove]) {
-        // Si otra pestaña ya lo movió o lo borró, se salta (no se duplica)
-        const gone = await tx.paymentEntry.deleteMany({ where: { id: job.id, userId, completed: true } })
-        if (gone.count === 0) continue
-        if (duplicateIds.has(job.id)) { removed++; continue }
+        // Se bloquea el trabajo: si otra pestaña ya lo movió o lo borró, se salta (no se duplica)
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "PaymentEntry" WHERE id = ${job.id} AND "userId" = ${userId} AND completed = true FOR UPDATE`
+        if (locked.length === 0) continue
+
+        if (duplicateIds.has(job.id)) {
+          // Ya estaba en Por Hora: la ruta y las capturas del GPS pasan a ese registro
+          const duplicateId = found.find(d => d.jobId === job.id)?.entry.id
+          if (duplicateId) await carryTrip(tx, userId, job, duplicateId, true)
+          await tx.paymentEntry.delete({ where: { id: job.id } })
+          removed++
+          continue
+        }
 
         const paid = markPaid && company.trackCompanyPaid ? companyPaidFor(job) : null
-        await tx.timeEntry.create({
+        const created = await tx.timeEntry.create({
           data: {
             userId,
             companyId: company.id,
@@ -132,6 +162,8 @@ export async function POST(request: NextRequest) {
             }),
           },
         })
+        await carryTrip(tx, userId, job, created.id, false)
+        await tx.paymentEntry.delete({ where: { id: job.id } })
         moved++
       }
       // El pago por día de Por Pago se reacomoda en los días que quedaron

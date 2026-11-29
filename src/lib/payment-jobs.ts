@@ -56,6 +56,12 @@ export interface PaymentJob {
   company: JobCompany | null
   /** El pago lo pone la compañía (paga por día): un solo pago por día */
   autoPay: boolean
+  /** Ruta del viaje (compañías con trackTrip) */
+  tripFrom: string | null
+  tripTo: string | null
+  tripMiles: number | null
+  tripMinutes: number | null
+  tripPhotoCount: number
 }
 
 export interface JobCompany {

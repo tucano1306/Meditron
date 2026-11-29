@@ -13,6 +13,21 @@ async function findOwnJob(userId: string, id: string) {
   return prisma.paymentEntry.findFirst({ where: { id, userId, completed: true } })
 }
 
+// GET - Un trabajo terminado (para refrescar la hoja tras subir una captura)
+export async function GET(_request: NextRequest, context: Context) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+    const { id } = await context.params
+    const row = await prisma.paymentEntry.findFirst({ where: { id, userId: authResult.user.id, completed: true }, include: jobInclude })
+    if (!row) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    return NextResponse.json({ success: true, data: serializeJob(row) })
+  } catch (error) {
+    console.error('Error getting payment job:', error)
+    return NextResponse.json({ success: false, error: 'Error al cargar el trabajo' }, { status: 500 })
+  }
+}
+
 // PATCH - Editar un trabajo terminado (solo los campos que vienen)
 export async function PATCH(request: NextRequest, context: Context) {
   try {

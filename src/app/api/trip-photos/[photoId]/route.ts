@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { extensionOf } from '@/lib/trip-photos'
+import { syncTripPhotoCount } from '@/lib/trip-photos-server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -45,13 +46,13 @@ export async function DELETE(_request: NextRequest, context: Context) {
     const userId = authResult.user.id
     const { photoId } = await context.params
 
-    const photo = await prisma.tripPhoto.findFirst({ where: { id: photoId, userId }, select: { entryId: true } })
+    const photo = await prisma.tripPhoto.findFirst({ where: { id: photoId, userId }, select: { entryId: true, paymentEntryId: true } })
     if (!photo) return NextResponse.json({ success: false, error: 'Captura no encontrada' }, { status: 404 })
 
     await prisma.$transaction(async tx => {
       await tx.tripPhoto.deleteMany({ where: { id: photoId, userId } })
-      const count = await tx.tripPhoto.count({ where: { entryId: photo.entryId } })
-      await tx.timeEntry.update({ where: { id: photo.entryId }, data: { tripPhotoCount: count } })
+      if (photo.entryId) await syncTripPhotoCount(tx, { kind: 'entry', id: photo.entryId })
+      if (photo.paymentEntryId) await syncTripPhotoCount(tx, { kind: 'payment', id: photo.paymentEntryId })
     })
 
     return NextResponse.json({ success: true })

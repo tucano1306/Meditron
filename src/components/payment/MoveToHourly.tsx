@@ -118,7 +118,7 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
         <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
         <p>
           Antes el cronómetro de Por Pago pedía # de trabajo y vehículo, por eso algunos trabajos de Por Hora quedaron guardados aquí.
-          Al pasarlo{single ? '' : 's'} se crea{single ? '' : 'n'} el registro{single ? '' : 's'} en Por Hora con sus horas, número y vehículo, y se quita{single ? '' : 'n'} de Por Pago.
+          Al pasarlo{single ? '' : 's'} se crea{single ? '' : 'n'} el registro{single ? '' : 's'} en Por Hora con sus horas, número, vehículo y ruta del viaje, y se quita{single ? '' : 'n'} de Por Pago.
         </p>
       </div>
 

@@ -9,6 +9,7 @@ import { addDaysToKey } from '@/lib/companies'
 import { isCoveredByDayPay, jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
 import { useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
+import { TripBadge } from '../TripSection'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
 
@@ -53,6 +54,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
               {methodLabel(job.paymentMethod)}
             </span>
           )}
+          <TripBadge trip={job} className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#37352f]" />
           {job.notes && <span className="truncate text-[11px] text-[#9b9a97]">{job.notes}</span>}
         </div>
       </div>

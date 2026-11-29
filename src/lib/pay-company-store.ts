@@ -34,6 +34,7 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     rate: payType === 'variable' ? null : row.rate,
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
     paysLater: row.paysLater,
+    trackTrip: row.trackTrip,
     archived: row.archived,
     pending: Math.round((stats?.pending ?? 0) * 100) / 100,
     pendingCount: stats?.pendingCount ?? 0,
@@ -131,7 +132,7 @@ export function parsePayCompanyInput(
     }
     data.paymentMethod = body.paymentMethod || null
   }
-  for (const key of ['paysLater', 'archived'] as const) {
+  for (const key of ['paysLater', 'trackTrip', 'archived'] as const) {
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]

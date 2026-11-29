@@ -17,6 +17,7 @@ import {
 import type { PayCompany } from '@/lib/pay-companies'
 import { floridaDateKey, useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge } from './shared'
+import { TripBadge } from '../TripSection'
 
 // Pestaña "Buscar" del modo por pago: encuentra trabajos por texto, fechas,
 // compañía, cobro, método, vehículo, propina y monto, y muestra cada uno con
@@ -218,6 +219,7 @@ function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultC
                 {methodLabel(job.paymentMethod)}
               </span>
             )}
+            <TripBadge trip={job} className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#37352f]" />
           </div>
         </div>
 
