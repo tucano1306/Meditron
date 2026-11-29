@@ -49,6 +49,8 @@ model Company {
   reportEmails     String?
   /// Enviar solo el reporte al terminar cada semana de pago
   autoSendReport   Boolean  @default(false)
+  /// Correos a los que se envían trabajos sueltos (la oficina), separados por coma
+  jobEmails        String?
   /// Break sin pago que se descuenta de cada turno, en minutos (0 = no se descuenta)
   breakMinutes     Int      @default(0)
   /// El break solo se descuenta en turnos de al menos estas horas (0 = en todos)
@@ -138,6 +140,9 @@ model TimeEntry {
   tripRoundTrip          Boolean   @default(false)
   /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
   tripPhotoCount         Int       @default(0)
+  /// Último envío del trabajo por correo (p. ej. a la oficina para revisarlo) y a quién
+  emailedAt              DateTime?
+  emailedTo              String?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -256,6 +261,9 @@ model PaymentEntry {
   tripRoundTrip   Boolean   @default(false)
   /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
   tripPhotoCount  Int       @default(0)
+  /// Último envío del trabajo por correo (p. ej. a la oficina para revisarlo) y a quién
+  emailedAt       DateTime?
+  emailedTo       String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -287,6 +295,8 @@ model PayCompany {
   paysLater     Boolean  @default(true)
   /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
   trackTrip     Boolean  @default(false)
+  /// Correos a los que se envían trabajos sueltos (la oficina), separados por coma
+  jobEmails     String?
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

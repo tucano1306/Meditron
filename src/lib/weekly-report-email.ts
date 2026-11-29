@@ -3,7 +3,7 @@
 
 import { addDaysToKey, getPayPeriod, overtimeRulesOf, tracksJobDetails, type Company } from './companies'
 import type { PayPeriodSummary } from './pay-periods'
-import { breakLabel, dailyTotals, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
+import { breakLabel, dailyTotals, escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
 import { formatRange } from './display'
 import type { ReportIdentity } from './report-identity'
 
@@ -16,15 +16,6 @@ export function lastCompletedWeekStart(company: Company, today: string): string 
 /** "4–10 oct 2026" */
 export function weekTitle(period: { start: string; end: string }): string {
   return `${formatRange(period.start, period.end)} ${period.end.slice(0, 4)}`
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;')
 }
 
 /** Quien envía: su nombre y "Nombre / Empresa" tal como sale en el reporte */

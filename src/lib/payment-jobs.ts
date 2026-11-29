@@ -64,6 +64,9 @@ export interface PaymentJob {
   /** Las millas y el tiempo son de ida y vuelta */
   tripRoundTrip: boolean
   tripPhotoCount: number
+  /** Última vez que se envió por correo (p. ej. a la oficina) y a quién */
+  emailedAt: string | null
+  emailedTo: string | null
 }
 
 export interface JobCompany {

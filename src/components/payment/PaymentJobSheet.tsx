@@ -18,6 +18,7 @@ import { METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
 import { floridaDateKey } from './data'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
+import { SendJobsButton } from '../SendJobsEmail'
 import { moveMessage } from '@/lib/move-to-hourly'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
@@ -168,9 +169,11 @@ interface JobDetailProps {
   readonly onMove: () => void
   /** Se subió o borró una captura o se calcularon las millas */
   readonly onTripChanged: (message: string) => void
+  /** Se envió por correo (refresca el trabajo para que diga "Enviado") */
+  readonly onEmailed: () => void
 }
 
-function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
   const earned = jobEarned(job)
@@ -285,6 +288,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           </button>
         </div>
       )}
+
+      {/* A la oficina, con toda la información y las capturas */}
+      <SendJobsButton kind="payment" jobId={job.id} emailedAt={job.emailedAt} emailedTo={job.emailedTo} onSent={onEmailed} />
 
       {/* Trabajos de Por Hora que quedaron guardados aquí */}
       <button
@@ -690,6 +696,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 busy={busy}
                 tracksTrip={tracksTrip(mode.job)}
                 onTripChanged={message => refreshJob(mode.job.id, message)}
+                onEmailed={() => refreshJob(mode.job.id, 'Enviado por correo')}
                 onEdit={() => { setError(null); setMode({ kind: 'edit', job: mode.job }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)

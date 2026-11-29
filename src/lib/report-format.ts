@@ -49,6 +49,16 @@ export function money(amount: number): string {
   return moneyFormatter.format(amount)
 }
 
+/** Texto seguro dentro del HTML de un correo */
+export function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
 /** La nota en una sola línea para tablas y exportaciones */
 export function noteText(note: string | null | undefined): string {
   return (note ?? '').replaceAll(/\s+/g, ' ').trim()

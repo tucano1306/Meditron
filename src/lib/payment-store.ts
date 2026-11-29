@@ -54,6 +54,8 @@ export function serializeJob(row: JobRow): PaymentJob {
     tripMinutes: row.tripMinutes,
     tripRoundTrip: row.tripRoundTrip,
     tripPhotoCount: row.tripPhotoCount,
+    emailedAt: row.emailedAt?.toISOString() ?? null,
+    emailedTo: row.emailedTo,
   }
 }
 

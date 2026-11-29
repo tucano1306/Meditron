@@ -51,7 +51,8 @@ export interface OutgoingMail {
   subject: string
   html: string
   text: string
-  attachments?: { filename: string; content: Buffer; contentType: string }[]
+  /** `cid`: la imagen también se ve dentro del correo (<img src="cid:...">) */
+  attachments?: { filename: string; content: Buffer; contentType: string; cid?: string }[]
 }
 
 export async function sendMail(mail: OutgoingMail): Promise<void> {

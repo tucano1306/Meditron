@@ -15,6 +15,7 @@ import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, week
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate } from './TripSection'
+import { SendJobsButton } from './SendJobsEmail'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -45,6 +46,9 @@ export interface ModalEntry {
   tripMinutes?: number | null
   tripRoundTrip?: boolean | null
   tripPhotoCount?: number | null
+  /** Última vez que se envió por correo (p. ej. a la oficina) y a quién */
+  emailedAt?: string | null
+  emailedTo?: string | null
   updatedAt?: string | null
   createdAt?: string | null
 }
@@ -784,6 +788,9 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       )}
       <ObsSection entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote} />
       <SaveStatus error={saveError} saved={justSaved} />
+      {!editing && (
+        <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
+      )}
       <DetailActions
         editing={editing}
         saving={saving}
