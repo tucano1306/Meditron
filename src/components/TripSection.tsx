@@ -483,6 +483,165 @@ export function ActiveTripPhotos({ kind, entryId, onCount }: {
   return <TripPhotos key={entryId} endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onCount} framed />
 }
 
+/** Guarda la ruta del trabajo en curso (Por Hora: /api/timer, Por Pago: /api/payment) */
+async function saveActiveTrip(kind: TripKind, values: TripValues): Promise<void> {
+  const res = await fetch(kind === 'payment' ? '/api/payment' : '/api/timer', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(tripPayload(values)),
+  })
+  const data = await res.json().catch(() => null)
+  if (!data?.success) throw new Error(data?.error || 'No se pudo guardar la ruta')
+}
+
+const samePayload = (a: TripValues, b: TripValues) => JSON.stringify(tripPayload(a)) === JSON.stringify(tripPayload(b))
+
+/**
+ * Ruta del trabajo en curso: recogida (A) → destino (B), y las millas y el
+ * tiempo se calculan solos. Cada dato se guarda al salir del campo (no hay
+ * botón Guardar) y queda en el trabajo al terminarlo.
+ */
+export function ActiveTripRoute({ kind, initial }: {
+  readonly kind: TripKind
+  /** Lo que ya tiene guardado el trabajo en curso */
+  readonly initial: TripFields
+}) {
+  const [values, setValues] = useState<TripValues>(() => tripValuesOf(initial))
+  const [status, setStatus] = useState<CalcStatus>({ kind: 'idle' })
+  const [saveError, setSaveError] = useState<string | null>(null)
+  // Lo último guardado (solo se manda si algo cambió) y los valores al día para los cálculos
+  const saved = useRef<TripValues>(tripValuesOf(initial))
+  const latest = useRef(values)
+  useEffect(() => { latest.current = values })
+  // Ruta que ya se intentó calcular sola (no se repite al salir otra vez del campo)
+  const lastTried = useRef(initial.tripFrom && initial.tripTo ? routeKey(initial.tripFrom, initial.tripTo) : '')
+  const requestId = useRef(0)
+  // Al terminar el trabajo esta tarjeta se va: un cálculo pendiente ya no guarda nada
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+
+  const set = (patch: Partial<TripValues>) => setValues(current => ({ ...current, ...patch }))
+
+  const persist = async (next: TripValues): Promise<boolean> => {
+    if (!alive.current) return false
+    if (samePayload(next, saved.current)) return true
+    try {
+      await saveActiveTrip(kind, next)
+      saved.current = next
+      if (alive.current) setSaveError(null)
+      return true
+    } catch (e) {
+      if (alive.current) setSaveError(e instanceof Error ? e.message : 'No se pudo guardar la ruta')
+      return false
+    }
+  }
+
+  const calculate = async (a: string, b: string) => {
+    const id = ++requestId.current
+    lastTried.current = routeKey(a, b)
+    setStatus({ kind: 'loading' })
+    try {
+      const estimate = await fetchTripRoute(a, b)
+      if (id !== requestId.current || !alive.current) return
+      setStatus({ kind: 'done', estimate })
+      // Solo si la persona no cambió las direcciones mientras tanto
+      const current = latest.current
+      if (routeKey(current.from, current.to) !== routeKey(a, b)) return
+      const next = { ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(a, b) }
+      setValues(next)
+      await persist(next)
+    } catch (e) {
+      if (id !== requestId.current || !alive.current) return
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'No se pudo calcular la ruta' })
+    }
+  }
+
+  const bothPlaces = values.from.trim().length >= 3 && values.to.trim().length >= 3
+
+  /** Al salir de la recogida o el destino: guarda y, si ya están A y B, calcula */
+  const commitPlaces = async () => {
+    let current = latest.current
+    const a = current.from.trim()
+    const b = current.to.trim()
+    // Cambió la ruta: las millas de la anterior ya no sirven (si se termina el
+    // trabajo antes de que llegue el cálculo, queda sin millas, no con las viejas)
+    const staleNumbers = a.length >= 3 && b.length >= 3 && Boolean(current.miles.trim() || current.minutes.trim())
+      && current.numbersFor !== undefined && current.numbersFor !== routeKey(a, b)
+    if (staleNumbers) {
+      current = { ...current, miles: '', minutes: '', numbersFor: undefined }
+      setValues(current)
+    }
+    if (!(await persist(current))) return
+    if (a.length < 3 || b.length < 3 || !needsRouteCalc(current) || routeKey(a, b) === lastTried.current) return
+    void calculate(a, b)
+  }
+
+  const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    e.currentTarget.blur()
+  }
+
+  const input = 'mt-1 w-full rounded-[4px] border border-[rgba(55,53,47,0.16)] bg-white px-2.5 py-2 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
+  const label = 'text-[11px] text-[#787774]'
+  const minutesNumber = Number(values.minutes)
+  const minutesHint = values.minutes.trim() && Number.isInteger(minutesNumber) && minutesNumber >= 60 ? formatTripMinutes(minutesNumber) : null
+
+  return (
+    <div className="space-y-2 rounded-[8px] border border-[rgba(55,53,47,0.09)] bg-white p-3">
+      <div className="flex items-center gap-2 text-[13px] text-[#787774]"><Route className="h-3.5 w-3.5" />Viaje</div>
+      <div>
+        <label htmlFor="active-trip-from" className={label}>Recogida (A)</label>
+        <input id="active-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
+      </div>
+      <div>
+        <label htmlFor="active-trip-to" className={label}>Destino (B)</label>
+        <input id="active-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="active-trip-miles" className={label}>Distancia (millas)</label>
+          <input id="active-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="12.4" className={input} style={{ fontSize: '16px' }} />
+        </div>
+        <div>
+          <label htmlFor="active-trip-minutes" className={label}>Tiempo (minutos)</label>
+          <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="28" className={input} style={{ fontSize: '16px' }} />
+          {minutesHint && <div className="mt-0.5 text-[10px] text-[#9b9a97]">= {minutesHint}</div>}
+        </div>
+      </div>
+      {bothPlaces ? (
+        <div className="space-y-1.5 rounded-[6px] bg-[rgba(55,53,47,0.03)] px-2.5 py-2">
+          <button
+            type="button"
+            onClick={() => void calculate(values.from.trim(), values.to.trim())}
+            disabled={status.kind === 'loading'}
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#37352f] underline-offset-2 hover:underline disabled:opacity-50 touch-manipulation"
+          >
+            {/* "Calculando" va en el mismo renglón: al salir del campo nada se mueve
+                (DETENER / TERMINAR quedan donde el dedo los va a tocar) */}
+            {status.kind === 'loading' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
+            {status.kind === 'loading'
+              ? 'Calculando la ruta...'
+              : values.miles || values.minutes ? 'Recalcular millas y tiempo' : 'Calcular millas y tiempo'}
+          </button>
+          {status.kind !== 'loading' && <CalcStatusLine status={status} editing />}
+        </div>
+      ) : (
+        <p className="text-[11px] text-[#9b9a97]">Escribe la recogida y el destino: las millas y el tiempo se calculan solos y se guardan en el trabajo.</p>
+      )}
+      {bothPlaces && (
+        <a href={mapsUrl(values.from.trim(), values.to.trim())} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#37352f] underline underline-offset-2">
+          <ExternalLink className="h-3 w-3" /> Ver ruta en Google Maps
+        </a>
+      )}
+      {saveError && <p className="text-[12px] text-red-600">{saveError}</p>}
+    </div>
+  )
+}
+
 // ── Sección ───────────────────────────────────────────────────────────────────
 
 /** Enlace a Google Maps con la ruta de A a B (lo abre la persona, no la app) */

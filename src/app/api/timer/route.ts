@@ -7,7 +7,7 @@ import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
-import { parseEntryTexts } from '@/lib/input'
+import { parseEntryTexts, parseTripFields } from '@/lib/input'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -283,6 +283,10 @@ export async function GET() {
           jobNumber: activeEntry.jobNumber,
           vehicle: activeEntry.vehicle,
           observation: activeEntry.observation,
+          tripFrom: activeEntry.tripFrom,
+          tripTo: activeEntry.tripTo,
+          tripMiles: activeEntry.tripMiles,
+          tripMinutes: activeEntry.tripMinutes,
           tripPhotoCount: activeEntry.tripPhotoCount,
           serviceType: activeEntry.serviceType,
           companyId: activeEntry.companyId,
@@ -413,12 +417,19 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, data: { entry: updated, accumulatedSeconds: activeEntry.accumulatedSeconds } })
     }
 
-    // Actualizar jobNumber, vehicle, observation y/o serviceType
+    // Actualizar jobNumber, vehicle, observation, serviceType y/o la ruta del viaje
     const texts = parseEntryTexts(body)
     if (!texts.ok) {
       return NextResponse.json({ success: false, error: texts.error }, { status: 400 })
     }
-    const updateData: { jobNumber?: string | null; vehicle?: string | null; observation?: string | null; serviceType?: string | null; companyId?: string } = { ...texts.value }
+    const trip = parseTripFields(body)
+    if (!trip.ok) {
+      return NextResponse.json({ success: false, error: trip.error }, { status: 400 })
+    }
+    const updateData: {
+      jobNumber?: string | null; vehicle?: string | null; observation?: string | null; serviceType?: string | null; companyId?: string
+      tripFrom?: string | null; tripTo?: string | null; tripMiles?: number | null; tripMinutes?: number | null
+    } = { ...texts.value, ...trip.value }
     // Mover el turno en curso a otra compañía del usuario
     if (companyId !== undefined) {
       const company = await getUserCompany(userId, companyId)
