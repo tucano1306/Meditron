@@ -48,9 +48,13 @@ export interface JobsResult {
   truncated: boolean
 }
 
-/** Pide `url` cada vez que cambia; mientras carga conserva el resultado anterior */
-export function useFetchData<T>(url: string | null): { data: T | null; loading: boolean; error: boolean } {
-  const [state, setState] = useState<{ url: string | null; data: T | null; error: boolean }>({ url: null, data: null, error: false })
+/**
+ * Pide `url` cada vez que cambia; mientras carga conserva el resultado anterior.
+ * Con `scope` (la compañía que se está viendo) el resultado de otra compañía
+ * nunca se muestra, ni siquiera mientras llega el nuevo.
+ */
+export function useFetchData<T>(url: string | null, scope?: string): { data: T | null; loading: boolean; error: boolean } {
+  const [state, setState] = useState<{ url: string | null; scope: string | undefined; data: T | null; error: boolean }>({ url: null, scope: undefined, data: null, error: false })
 
   useEffect(() => {
     if (!url) return
@@ -58,15 +62,21 @@ export function useFetchData<T>(url: string | null): { data: T | null; loading: 
     fetch(url)
       .then(res => res.json())
       .then(json => {
-        if (!cancelled) setState({ url, data: json.success ? json.data : null, error: !json.success })
+        if (!cancelled) setState({ url, scope, data: json.success ? json.data : null, error: !json.success })
       })
       .catch(() => {
-        if (!cancelled) setState(prev => ({ url, data: prev.data, error: true }))
+        if (!cancelled) setState(prev => ({ url, scope, data: prev.scope === scope ? prev.data : null, error: true }))
       })
     return () => { cancelled = true }
-  }, [url])
+  }, [url, scope])
 
-  return { data: state.data, loading: state.url !== url, error: state.error }
+  const sameScope = state.scope === scope
+  return { data: sameScope ? state.data : null, loading: state.url !== url, error: sameScope && state.error }
+}
+
+/** Compañía que se ve en Por Pago, para las URLs: `&companyId=…` o nada (todas) */
+export function scopeParam(scope: string | null): string {
+  return scope ? `&companyId=${encodeURIComponent(scope)}` : ''
 }
 
 /** "YYYY-MM-DD" del día en Florida de un instante */

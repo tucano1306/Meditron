@@ -78,6 +78,8 @@ function monthBounds(year: number, month: number) {
 }
 
 interface PaymentJobsPanelProps {
+  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
   readonly refreshKey: number
   readonly averageRate?: number
   readonly onOpen: (job: PaymentJob) => void
@@ -86,7 +88,7 @@ interface PaymentJobsPanelProps {
   readonly onAdvancedSearch?: (query: string) => void
 }
 
-export function PaymentJobsPanel({ refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch }: PaymentJobsPanelProps) {
+export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch }: PaymentJobsPanelProps) {
   const today = getFloridaDateString()
   const [view, setView] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }))
   const [query, setQuery] = useState('')
@@ -96,6 +98,7 @@ export function PaymentJobsPanel({ refreshKey, averageRate, onOpen, onAdd, onAdv
   const searching = query.trim().length >= 2
   const params = new URLSearchParams(searching ? { q: query.trim() } : { from: start, to: end })
   if (status !== 'all') params.set('status', status)
+  if (scope) params.set('companyId', scope)
   params.set('r', String(refreshKey))
   const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?${params}`)
 
@@ -151,7 +154,7 @@ export function PaymentJobsPanel({ refreshKey, averageRate, onOpen, onAdd, onAdv
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Buscar compañía, cliente o nota"
+              placeholder={scope ? 'Buscar cliente, número o nota' : 'Buscar compañía, cliente o nota'}
               className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white py-2 pl-9 pr-9 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none"
               style={{ fontSize: '16px' }}
             />

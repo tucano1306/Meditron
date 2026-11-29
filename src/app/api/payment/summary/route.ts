@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { companyWhere, parseCompanyIds } from '@/lib/payment-search'
 import { validateSession } from '@/lib/auth-utils'
 import { jobInclude, serializeJob } from '@/lib/payment-store'
 import { addDaysToKey, getPayPeriod } from '@/lib/companies'
@@ -57,12 +58,14 @@ function companyGroups(jobs: PaymentJob[]) {
 }
 
 // GET - Resumen del modo por pago: hoy, semana, mes, lo que falta por cobrar,
-// los días de esta semana, las últimas 8 semanas y lo más destacado del mes
-export async function GET() {
+// los días de esta semana, las últimas 8 semanas y lo más destacado del mes.
+// Con `?companyId=` es solo de esa compañía (o `none`: sin compañía).
+export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
+    const companies = companyWhere(parseCompanyIds(new URL(request.url).searchParams)) ?? {}
 
     const today = getFloridaDateString()
     const week = getPayPeriod(today, WEEK_STARTS_ON)
@@ -72,12 +75,12 @@ export async function GET() {
 
     const [rows, pendingRows] = await Promise.all([
       prisma.paymentEntry.findMany({
-        where: { userId, completed: true, date: { gte: new Date(`${from}T00:00:00Z`) } },
+        where: { userId, completed: true, date: { gte: new Date(`${from}T00:00:00Z`) }, ...companies },
         include: jobInclude,
         orderBy: { startTime: 'asc' },
       }),
       prisma.paymentEntry.findMany({
-        where: { userId, completed: true, paymentStatus: 'pending' },
+        where: { userId, completed: true, paymentStatus: 'pending', ...companies },
         include: jobInclude,
         orderBy: { date: 'asc' },
       }),

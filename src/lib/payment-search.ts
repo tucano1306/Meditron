@@ -58,6 +58,21 @@ function money(value: string | null): number | null {
   return Number.isFinite(n) && n >= 0 && n <= 1_000_000 ? n : null
 }
 
+/** Compañías de `?companyId=a,b` (NO_COMPANY = sin compañía). Vacío = todas */
+export function parseCompanyIds(params: URLSearchParams): string[] {
+  return list(params.get('companyId'))
+}
+
+/** Condición de las compañías (siempre junto al usuario); null = todas */
+export function companyWhere(companyIds: readonly string[]): Prisma.PaymentEntryWhereInput | null {
+  if (companyIds.length === 0) return null
+  const ids = companyIds.filter(id => id !== NO_COMPANY)
+  const or: Prisma.PaymentEntryWhereInput[] = []
+  if (ids.length > 0) or.push({ companyId: { in: ids } })
+  if (companyIds.includes(NO_COMPANY)) or.push({ companyId: null })
+  return { OR: or }
+}
+
 /** Filtros desde la URL (lo inválido se ignora) */
 export function parseJobSearch(params: URLSearchParams): JobSearch {
   const from = params.get('from') ?? ''
@@ -70,7 +85,7 @@ export function parseJobSearch(params: URLSearchParams): JobSearch {
     from: isDateKey(from) ? from : '',
     to: isDateKey(to) ? to : '',
     status: status === 'paid' || status === 'pending' ? status : 'all',
-    companyIds: list(params.get('companyId')),
+    companyIds: parseCompanyIds(params),
     methods: list(params.get('method')).filter(isPaymentMethod),
     vehicles: list(params.get('vehicle')),
     withTip: params.get('tip') === '1',
@@ -124,13 +139,8 @@ export function jobSearchWhere(userId: string, search: JobSearch): Prisma.Paymen
     })
   }
   if (search.status !== 'all') and.push({ paymentStatus: search.status })
-  if (search.companyIds.length > 0) {
-    const ids = search.companyIds.filter(id => id !== NO_COMPANY)
-    const or: Prisma.PaymentEntryWhereInput[] = []
-    if (ids.length > 0) or.push({ companyId: { in: ids } })
-    if (search.companyIds.includes(NO_COMPANY)) or.push({ companyId: null })
-    and.push({ OR: or })
-  }
+  const companies = companyWhere(search.companyIds)
+  if (companies) and.push(companies)
   if (search.methods.length > 0) and.push({ paymentMethod: { in: search.methods } })
   if (search.vehicles.length > 0) and.push({ vehicle: { in: search.vehicles } })
   if (search.withTip) and.push({ tip: { gt: 0 } })

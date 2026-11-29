@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { HandCoins, ScanText } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { PAY_ACCENT } from '../payment/shared'
@@ -28,11 +27,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
       <div className="flex items-center gap-2 px-1 pb-2.5">
         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#37352f]">{company.name}</span>
-        {company.pending > 0 && (
-          <span className="flex-shrink-0 text-[12px] tabular-nums text-amber-700">
-            {owner ? 'Te deben' : 'Por cobrar'} <b>{formatCurrency(company.pending)}</b>
-          </span>
-        )}
+        <span className="flex-shrink-0 text-[12px] text-[#787774]">{owner ? 'Dueño del vehículo' : 'Chofer'}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button

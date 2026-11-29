@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { jobEarned, PAYMENT_METHODS, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
-import { useFetchData, type JobsResult } from './data'
+import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
 import { METHOD_ICONS } from './shared'
 import { countLabel } from '@/lib/pay-companies'
@@ -51,6 +51,8 @@ export interface CollectFocus {
 }
 
 interface PaymentCollectPanelProps {
+  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
   readonly refreshKey: number
   readonly focus?: CollectFocus | null
   readonly onOpen: (job: PaymentJob) => void
@@ -58,9 +60,9 @@ interface PaymentCollectPanelProps {
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
-export function PaymentCollectPanel({ refreshKey, focus = null, onOpen, onChanged }: PaymentCollectPanelProps) {
+export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
-  const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?status=pending&r=${refreshKey}`)
+  const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?status=pending&r=${refreshKey}${scopeParam(scope)}`)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [method, setMethod] = useState<PaymentMethod | null>(null)
   const [busy, setBusy] = useState(false)

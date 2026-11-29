@@ -7,7 +7,7 @@ import { formatHM, formatRange } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
-import { useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
+import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
 
@@ -24,9 +24,9 @@ function Stat({ label, value, tone = 'text-[#37352f]' }: { readonly label: strin
 
 // ── Semanas ───────────────────────────────────────────────────────────────────
 
-function WeekDetail({ start, refreshKey, onOpen }: { readonly start: string; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
+function WeekDetail({ scope, start, refreshKey, onOpen }: { readonly scope: string | null; readonly start: string; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
   const end = addDaysToKey(start, 6)
-  const { data } = useFetchData<JobsResult>(`/api/payment/jobs?from=${start}&to=${end}&r=${refreshKey}`)
+  const { data } = useFetchData<JobsResult>(`/api/payment/jobs?from=${start}&to=${end}&r=${refreshKey}${scopeParam(scope)}`)
   const jobs = data?.jobs ?? []
   const totals = summarizeJobs(jobs)
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -76,7 +76,7 @@ function WeekDetail({ start, refreshKey, onOpen }: { readonly start: string; rea
   )
 }
 
-function WeeksChart({ summary, refreshKey, onOpen }: { readonly summary: PaymentSummary; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
+function WeeksChart({ scope, summary, refreshKey, onOpen }: { readonly scope: string | null; readonly summary: PaymentSummary; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
   const [selected, setSelected] = useState(summary.week.start)
   const weeks = summary.weeks
   const scale = Math.max(1, ...weeks.map(w => w.earned)) * 1.08
@@ -126,7 +126,7 @@ function WeeksChart({ summary, refreshKey, onOpen }: { readonly summary: Payment
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: PAY_ACCENT }} />Pago</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: `${PAY_ACCENT}66` }} />Propina</span>
       </div>
-      <WeekDetail start={selected} refreshKey={refreshKey} onOpen={onOpen} />
+      <WeekDetail scope={scope} start={selected} refreshKey={refreshKey} onOpen={onOpen} />
     </section>
   )
 }
@@ -198,7 +198,7 @@ function CompanyBars({ title, companies }: { readonly title: string; readonly co
   )
 }
 
-function ExportCard() {
+function ExportCard({ scope }: { readonly scope: string | null }) {
   const today = getFloridaDateString()
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`)
   const [to, setTo] = useState(today)
@@ -214,7 +214,7 @@ function ExportCard() {
         <label className="text-[11px] text-[#787774]">Hasta<input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} /></label>
       </div>
       <a
-        href={valid ? `/api/payment/export?from=${from}&to=${to}` : undefined}
+        href={valid ? `/api/payment/export?from=${from}&to=${to}${scopeParam(scope)}` : undefined}
         download
         aria-disabled={!valid}
         className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-[6px] py-2.5 text-[13px] font-semibold transition-colors ${valid ? 'bg-[#37352f] text-white hover:bg-[#2f2d28]' : 'pointer-events-none bg-[rgba(55,53,47,0.08)] text-[#9b9a97]'}`}
@@ -226,18 +226,20 @@ function ExportCard() {
 }
 
 interface PaymentInsightsPanelProps {
+  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
   readonly summary: PaymentSummary
   readonly refreshKey: number
   readonly onOpen: (job: PaymentJob) => void
 }
 
-export function PaymentInsightsPanel({ summary, refreshKey, onOpen }: PaymentInsightsPanelProps) {
+export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: PaymentInsightsPanelProps) {
   const month = summary.month
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
 
   return (
     <div className="space-y-4">
-      <WeeksChart summary={summary} refreshKey={refreshKey} onOpen={onOpen} />
+      <WeeksChart scope={scope} summary={summary} refreshKey={refreshKey} onOpen={onOpen} />
 
       <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
         <div className="mb-3 text-[14px] font-semibold text-[#37352f]">{monthName} en números</div>
@@ -262,7 +264,8 @@ export function PaymentInsightsPanel({ summary, refreshKey, onOpen }: PaymentIns
         )}
       </section>
 
-      <CompanyBars title={`Compañías de ${monthName.toLowerCase()}`} companies={summary.byCompany ?? []} />
+      {/* Comparar compañías solo cuando se ven todas */}
+      {!scope && <CompanyBars title={`Compañías de ${monthName.toLowerCase()}`} companies={summary.byCompany ?? []} />}
       <GroupBars
         title={`Clientes de ${monthName.toLowerCase()}`}
         icon={<Users className="h-4 w-4 text-[#787774]" />}
@@ -280,7 +283,7 @@ export function PaymentInsightsPanel({ summary, refreshKey, onOpen }: PaymentIns
           </span>
         )}
       />
-      <ExportCard />
+      <ExportCard scope={scope} />
     </div>
   )
 }

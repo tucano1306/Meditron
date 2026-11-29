@@ -292,6 +292,8 @@ function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultC
 // ── Panel ─────────────────────────────────────────────────────────────────────
 
 interface PaymentSearchPanelProps {
+  /** Compañía que se ve: la búsqueda empieza en ella (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
   readonly refreshKey: number
   readonly companies: PayCompany[] | null | undefined
   readonly averageRate?: number
@@ -302,11 +304,17 @@ interface PaymentSearchPanelProps {
   readonly onMove?: (jobs: PaymentJob[]) => void
 }
 
-export function PaymentSearchPanel({ refreshKey, companies, averageRate, initialQuery, onOpen, onMove }: PaymentSearchPanelProps) {
+export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, initialQuery, onOpen, onMove }: PaymentSearchPanelProps) {
   const today = getFloridaDateString()
   const [state, setState] = useState<SearchState>(() => {
     const saved = loadState()
-    return initialQuery === undefined ? saved : { ...saved, search: { ...saved.search, q: initialQuery } }
+    const search = {
+      ...saved.search,
+      ...(initialQuery === undefined ? {} : { q: initialQuery }),
+      // Solo la compañía elegida; otras se suman a propósito en los filtros
+      ...(scope ? { companyIds: [scope] } : {}),
+    }
+    return { ...saved, search }
   })
   // Lo que se está escribiendo (texto y montos): se aplica al dejar de escribir
   const [draft, setDraft] = useState(() => ({
@@ -314,7 +322,8 @@ export function PaymentSearchPanel({ refreshKey, companies, averageRate, initial
     min: state.search.min === null ? '' : String(state.search.min),
     max: state.search.max === null ? '' : String(state.search.max),
   }))
-  const [filtersOpen, setFiltersOpen] = useState(() => activeFilterCount(state.search) > 0)
+  // La compañía elegida no abre los filtros (ya se sabe cuál es)
+  const [filtersOpen, setFiltersOpen] = useState(() => activeFilterCount({ ...state.search, companyIds: [] }) > 0)
   const [opened, setOpened] = useState<Set<string>>(new Set())
   const [expandAll, setExpandAll] = useState(false)
   const [shown, setShown] = useState({ key: '', count: PAGE })

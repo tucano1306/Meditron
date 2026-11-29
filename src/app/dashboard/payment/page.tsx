@@ -19,10 +19,11 @@ import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { FareActions } from '@/components/fare/FareActions'
 import { FareImportSheet } from '@/components/fare/FareImportSheet'
 import { FuelPanel } from '@/components/fuel/FuelPanel'
-import { useFetchData, type PaymentSummary } from '@/components/payment/data'
+import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { PAY_ACCENT } from '@/components/payment/shared'
 import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/lib/payment-jobs'
 import type { PayCompany } from '@/lib/pay-companies'
+import { NO_COMPANY } from '@/lib/payment-search'
 import { formatCurrency } from '@/lib/utils'
 
 type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel'
@@ -82,11 +83,20 @@ export default function PaymentDashboardPage() {
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
   const [fareUpload, setFareUpload] = useState<PaymentJob | null>(null)
 
-  const { data: summary } = useFetchData<PaymentSummary>(status === 'authenticated' ? `/api/payment/summary?r=${refreshKey}` : null)
-  const { data: companies } = useFetchData<PayCompany[]>(status === 'authenticated' ? `/api/payment/companies?r=${companiesKey}-${refreshKey}` : null)
+  const { data: companies, error: companiesError } = useFetchData<PayCompany[]>(status === 'authenticated' ? `/api/payment/companies?r=${companiesKey}-${refreshKey}` : null)
   // Siempre hay una compañía elegida: la guardada o, si no hay o ya no existe,
   // la primera activa. '' = un trabajo en curso que se empezó sin compañía.
   const companyId = pickCompanyId(companies, selectedCompany)
+  // Todo lo que se ve (totales, avisos, trabajos, cobros, resumen y búsqueda) es
+  // solo de la compañía elegida; sin compañías, de todo. Se espera a saber cuál
+  // es para no mostrar nunca lo de otra.
+  const scopeReady = companies !== null || companiesError
+  const scope = selectedCompany === '' ? NO_COMPANY : companyId
+  const scopeKey = scope ?? 'all'
+  const { data: summary } = useFetchData<PaymentSummary>(
+    status === 'authenticated' && scopeReady ? `/api/payment/summary?r=${refreshKey}${scopeParam(scope)}` : null,
+    scopeKey,
+  )
 
   const changeCompany = useCallback((id: string | null) => {
     setSelectedCompany(id)
@@ -209,8 +219,8 @@ export default function PaymentDashboardPage() {
           </div>
         )}
 
-        {/* Lo que te debe cada compañía, como en Por Hora */}
-        <PayCompanyOwed companies={companies} onReview={reviewCompany} />
+        {/* Lo que te debe la compañía elegida, como en Por Hora */}
+        <PayCompanyOwed companies={scope ? companies?.filter(c => c.id === scope) : companies} onReview={reviewCompany} />
 
         <div ref={tabsRef} className="scroll-mt-20">
           <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="w-full">
@@ -240,32 +250,40 @@ export default function PaymentDashboardPage() {
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="jobs">
-              <PaymentJobsPanel
-                refreshKey={refreshKey}
-                averageRate={summary?.month.rate}
-                onOpen={job => setSheet({ kind: 'view', job })}
-                onAdd={() => setSheet({ kind: 'create' })}
-                onAdvancedSearch={openSearch}
-              />
-            </TabsContent>
-            <TabsContent value="collect">
-              <PaymentCollectPanel refreshKey={refreshKey} focus={collectFocus} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />
-            </TabsContent>
-            <TabsContent value="insights">
-              {summary && <PaymentInsightsPanel summary={summary} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
-            </TabsContent>
-            <TabsContent value="search">
-              <PaymentSearchPanel
-                key={searchSeed?.nonce ?? 0}
-                refreshKey={refreshKey}
-                companies={companies}
-                averageRate={summary?.month.rate}
-                initialQuery={searchSeed?.q}
-                onOpen={job => setSheet({ kind: 'view', job })}
-                onMove={jobs => setSheet({ kind: 'move', jobs })}
-              />
-            </TabsContent>
+            {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
+            {scopeReady && (
+              <>
+                <TabsContent value="jobs">
+                  <PaymentJobsPanel
+                    key={scopeKey}
+                    scope={scope}
+                    refreshKey={refreshKey}
+                    averageRate={summary?.month.rate}
+                    onOpen={job => setSheet({ kind: 'view', job })}
+                    onAdd={() => setSheet({ kind: 'create' })}
+                    onAdvancedSearch={openSearch}
+                  />
+                </TabsContent>
+                <TabsContent value="collect">
+                  <PaymentCollectPanel key={scopeKey} scope={scope} refreshKey={refreshKey} focus={collectFocus} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />
+                </TabsContent>
+                <TabsContent value="insights">
+                  {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
+                </TabsContent>
+                <TabsContent value="search">
+                  <PaymentSearchPanel
+                    key={`${scopeKey}:${searchSeed?.nonce ?? 0}`}
+                    scope={scope}
+                    refreshKey={refreshKey}
+                    companies={companies}
+                    averageRate={summary?.month.rate}
+                    initialQuery={searchSeed?.q}
+                    onOpen={job => setSheet({ kind: 'view', job })}
+                    onMove={jobs => setSheet({ kind: 'move', jobs })}
+                  />
+                </TabsContent>
+              </>
+            )}
             <TabsContent value="fuel">
               {tab === 'fuel' && <FuelPanel />}
             </TabsContent>
