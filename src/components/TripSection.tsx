@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ChevronLeft, ChevronRight, ScanText } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 
@@ -45,16 +45,21 @@ function photosEndpoint(kind: TripKind, id: string): string {
   return kind === 'payment' ? `/api/payment/jobs/${safe}/trip-photos` : `/api/entries/${safe}/trip-photos`
 }
 
-/** Guarda solo las millas y el tiempo de un trabajo ya guardado */
-async function saveRouteNumbers(kind: TripKind, id: string, miles: number, minutes: number): Promise<void> {
+/** Guarda parte de la ruta de un trabajo ya guardado (lo que no viene no se toca) */
+async function saveTripFields(kind: TripKind, id: string, fields: Partial<ReturnType<typeof tripPayload>>): Promise<void> {
   const url = kind === 'payment' ? `/api/payment/jobs/${encodeURIComponent(id)}` : `/api/entries?id=${encodeURIComponent(id)}`
   const res = await fetch(url, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tripMiles: miles, tripMinutes: minutes }),
+    body: JSON.stringify(fields),
   })
   const data = await res.json().catch(() => null)
-  if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar las millas')
+  if (!data?.success) throw new Error(data?.error || 'No se pudo guardar la ruta')
+}
+
+/** Guarda solo las millas y el tiempo de un trabajo ya guardado */
+function saveRouteNumbers(kind: TripKind, id: string, miles: number, minutes: number): Promise<void> {
+  return saveTripFields(kind, id, { tripMiles: String(miles), tripMinutes: String(minutes) })
 }
 
 /** ¿Escribieron algo de la ruta en el formulario? */
@@ -159,6 +164,66 @@ export async function withRouteEstimate(values: TripValues): Promise<TripValues>
   }
 }
 
+// ── Lectura de la captura del GPS ─────────────────────────────────────────────
+
+/** Lo que la app leyó en la captura (null = no se ve) */
+export interface TripReading {
+  from: string | null
+  to: string | null
+  minutes: number | null
+  miles: number | null
+}
+
+async function readTripPhoto(photoId: string): Promise<TripReading> {
+  let res: Response
+  try {
+    res = await fetch(`${tripPhotoUrl(photoId)}/read`, { method: 'POST' })
+  } catch {
+    throw new Error('Sin conexión: no se pudo leer la captura')
+  }
+  const data = await res.json().catch(() => null)
+  if (!data?.success) throw new Error(data?.error || 'No se pudo leer la captura')
+  return data.data as TripReading
+}
+
+interface ReadOutcome {
+  values: TripValues
+  /** Las millas no se veían en la captura: las calculó la app */
+  milesCalculated: boolean
+  calcError: string | null
+}
+
+/**
+ * Pone en la ruta lo leído en la captura. El tiempo y las millas de la captura
+ * ganan (son los del GPS). La recogida y el destino se cambian si
+ * `replacePlaces` (la persona eligió esa captura) o si estaban vacíos. Si
+ * faltan las millas o el tiempo y están A y B, los calcula la app.
+ */
+async function valuesWithReading(current: TripValues, reading: TripReading, replacePlaces: boolean): Promise<ReadOutcome> {
+  const pick = (now: string, read: string | null) => (read && (replacePlaces || !now.trim()) ? read : now)
+  const from = pick(current.from, reading.from)
+  const to = pick(current.to, reading.to)
+  // Si cambió la ruta, las millas y el tiempo de antes ya no sirven
+  const sameRoute = routeKey(from, to) === routeKey(current.from, current.to)
+  let miles = reading.miles == null ? (sameRoute ? current.miles : '') : String(reading.miles)
+  let minutes = reading.minutes == null ? (sameRoute ? current.minutes : '') : String(reading.minutes)
+  let milesCalculated = false
+  let calcError: string | null = null
+  if (from.trim().length >= 3 && to.trim().length >= 3 && (!miles.trim() || !minutes.trim())) {
+    try {
+      const estimate = await fetchTripRoute(from, to)
+      if (!miles.trim()) {
+        miles = String(estimate.miles)
+        milesCalculated = true
+      }
+      if (!minutes.trim()) minutes = String(estimate.minutes)
+    } catch (e) {
+      calcError = e instanceof Error ? e.message : 'No se pudieron calcular las millas'
+    }
+  }
+  return { values: { from, to, miles, minutes, numbersFor: routeKey(from, to) }, milesCalculated, calcError }
+}
+
 /** Ruta en las tarjetas: "12.4 mi · 28 min" y un ícono si tiene captura del GPS */
 export function TripBadge({ trip, className }: { readonly trip: TripFields; readonly className: string }) {
   const parts = [
@@ -181,8 +246,22 @@ type CalcStatus =
   | { kind: 'loading' }
   | { kind: 'done'; estimate: RouteEstimate }
   | { kind: 'error'; message: string }
+  /** Se llenó con la captura del GPS */
+  | { kind: 'read'; milesCalculated: boolean; calcError: string | null }
 
 function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; readonly editing: boolean }) {
+  if (status.kind === 'read') {
+    return (
+      <div className="space-y-0.5 text-[11px] text-gray-500">
+        <div className="flex items-center gap-1 font-semibold text-emerald-700">
+          <CheckCircle2 className="h-3 w-3" /> Datos tomados de la captura del GPS
+        </div>
+        {status.milesCalculated && <div>Las millas no se ven en la captura: las calculó la app.</div>}
+        {status.calcError && <div className="text-red-600">{status.calcError}</div>}
+        <div className="text-gray-400">{editing ? 'Revísalos y corrígelos aquí si hace falta.' : 'Revísalos; toca Editar si hay que corregir algo.'}</div>
+      </div>
+    )
+  }
   if (status.kind === 'loading') {
     return (
       <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
@@ -269,6 +348,8 @@ interface ViewerProps {
   readonly onIndexChange: (index: number) => void
   readonly onClose: () => void
   readonly onDelete: (photo: TripPhotoInfo) => Promise<boolean>
+  /** Llenar el viaje con los datos de esta captura (si la app puede leerla) */
+  readonly onUse?: (photo: TripPhotoInfo) => void
 }
 
 /** Distancia del dedo (px) a partir de la cual el gesto cuenta como deslizar */
@@ -319,7 +400,7 @@ function zoomAround(v: Zoom, s: number, at: Point, box: Box): Zoom {
   return fitZoom({ index: v.index, s, x: at.x - box.cx - s * px, y: at.y - box.cy - s * py }, box)
 }
 
-function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete }: ViewerProps) {
+function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete, onUse }: ViewerProps) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   // Cuánto se arrastró la tira de fotos mientras el dedo está abajo (null = suelta)
@@ -624,6 +705,17 @@ function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete }: Viewer
           ))}
         </div>
       )}
+      {onUse && (
+        <div className="flex justify-center px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => onUse(photo)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-[13px] font-semibold text-gray-900 hover:bg-gray-100"
+          >
+            <ScanText className="h-4 w-4" /> Llenar el viaje con esta captura
+          </button>
+        </div>
+      )}
       <div className="flex items-center justify-center gap-2 px-3 py-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <a
           href={tripPhotoUrl(photo.id)}
@@ -662,13 +754,21 @@ interface TripPhotosProps {
   readonly onCount?: (count: number) => void
   /** Tarjeta propia (en el trabajo en curso) en vez de una parte de la sección Viaje */
   readonly framed?: boolean
+  /**
+   * Pone en el viaje lo leído en una captura. `replacePlaces`: la persona eligió
+   * esa captura (cambia también la recogida y el destino). Sin esto no se leen.
+   */
+  readonly onRead?: (reading: TripReading, replacePlaces: boolean) => Promise<void>
 }
 
-function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotosProps) {
+function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: TripPhotosProps) {
   const [photos, setPhotos] = useState<TripPhotoInfo[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
+  // La app puede leer las capturas (hay clave de Claude en el servidor)
+  const [canRead, setCanRead] = useState(false)
+  const [reading, setReading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   // Sin volver a cargar la lista cuando cambia quien escucha la cuenta
   const countRef = useRef(onCount)
@@ -682,11 +782,27 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotos
         if (cancelled) return
         const list: TripPhotoInfo[] = data.success ? data.data : []
         setPhotos(list)
+        setCanRead(data.canRead === true)
         countRef.current?.(list.length)
       })
       .catch(() => { if (!cancelled) { setPhotos([]); setError('No se pudieron cargar las capturas') } })
     return () => { cancelled = true }
   }, [endpoint])
+
+  const readable = canRead && onRead !== undefined
+
+  const readPhoto = async (photo: TripPhotoInfo, replacePlaces: boolean) => {
+    if (!onRead) return
+    setReading(true)
+    setError(null)
+    try {
+      await onRead(await readTripPhoto(photo.id), replacePlaces)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo leer la captura')
+    } finally {
+      setReading(false)
+    }
+  }
 
   const upload = async (file: File) => {
     setUploading(true)
@@ -701,10 +817,14 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotos
       const res = await fetch(endpoint, { method: 'POST', body: form })
       const data = await res.json().catch(() => null)
       if (!data?.success) throw new Error(data?.error || 'No se pudo subir la captura')
-      const next = [...(photos ?? []), data.data as TripPhotoInfo]
+      const added = data.data as TripPhotoInfo
+      const next = [...(photos ?? []), added]
       setPhotos(next)
       onCount?.(next.length)
       onChanged('Captura del GPS guardada')
+      // La primera captura del trabajo se lee sola y llena lo que falte del viaje
+      // (las siguientes, como la del regreso, solo si la persona lo pide)
+      if (readable && next.length === 1) void readPhoto(added, false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir la captura')
     } finally {
@@ -784,29 +904,36 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotos
         }}
       />
       {list.length === 0 && photos !== null && !uploading && (
-        <p className="mt-2 text-[11px] text-gray-400">Sube la captura de pantalla del GPS con la ruta, las millas y el tiempo. Se guarda al instante.</p>
+        <p className="mt-2 text-[11px] text-gray-400">
+          {readable
+            ? 'Sube la captura de pantalla del GPS con la ruta: la app lee la recogida, el destino y el tiempo y llena el viaje.'
+            : 'Sube la captura de pantalla del GPS con la ruta, las millas y el tiempo. Se guarda al instante.'}
+        </p>
+      )}
+      {reading && (
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500">
+          <Loader2 className="h-3 w-3 animate-spin" /> Leyendo la captura...
+        </p>
+      )}
+      {readable && list.length > 0 && !reading && (
+        <p className="mt-2 text-[11px] text-gray-400">Para llenar el viaje con una captura, ábrela y toca «Llenar el viaje».</p>
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       {viewing !== null && list[viewing] && (
-        <PhotoViewer photos={list} index={viewing} onIndexChange={setViewing} onClose={() => setViewing(null)} onDelete={remove} />
+        <PhotoViewer
+          photos={list}
+          index={viewing}
+          onIndexChange={setViewing}
+          onClose={() => setViewing(null)}
+          onDelete={remove}
+          onUse={readable && !reading ? photo => { setViewing(null); void readPhoto(photo, true) } : undefined}
+        />
       )}
     </div>
   )
 }
 
 const ignoreMessage = () => {}
-
-/**
- * Capturas del GPS del trabajo en curso: se suben mientras trabajas (la ruta
- * suele verse en el GPS antes de terminar) y quedan en el trabajo al terminarlo.
- */
-export function ActiveTripPhotos({ kind, entryId, onCount }: {
-  readonly kind: TripKind
-  readonly entryId: string
-  readonly onCount?: (count: number) => void
-}) {
-  return <TripPhotos key={entryId} endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onCount} framed />
-}
 
 /** Guarda la ruta del trabajo en curso (Por Hora: /api/timer, Por Pago: /api/payment) */
 async function saveActiveTrip(kind: TripKind, values: TripValues): Promise<void> {
@@ -822,14 +949,20 @@ async function saveActiveTrip(kind: TripKind, values: TripValues): Promise<void>
 const samePayload = (a: TripValues, b: TripValues) => JSON.stringify(tripPayload(a)) === JSON.stringify(tripPayload(b))
 
 /**
- * Ruta del trabajo en curso: recogida (A) → destino (B), y las millas y el
- * tiempo se calculan solos. Cada dato se guarda al salir del campo (no hay
- * botón Guardar) y queda en el trabajo al terminarlo.
+ * Viaje del trabajo en curso, en dos tarjetas:
+ * - Ruta: recogida (A) → destino (B), y las millas y el tiempo se calculan
+ *   solos. Cada dato se guarda al salir del campo (no hay botón Guardar) y
+ *   queda en el trabajo al terminarlo.
+ * - Capturas del GPS: se suben mientras trabajas (la ruta suele verse en el
+ *   GPS antes de terminar). La app puede leerlas y llenar la ruta.
  */
-export function ActiveTripRoute({ kind, initial }: {
+export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
   readonly kind: TripKind
+  readonly entryId: string
   /** Lo que ya tiene guardado el trabajo en curso */
   readonly initial: TripFields
+  /** Cuántas capturas tiene el trabajo */
+  readonly onPhotoCount?: (count: number) => void
 }) {
   const [values, setValues] = useState<TripValues>(() => tripValuesOf(initial))
   const [status, setStatus] = useState<CalcStatus>({ kind: 'idle' })
@@ -904,6 +1037,19 @@ export function ActiveTripRoute({ kind, initial }: {
     void calculate(a, b)
   }
 
+  /** Lo leído en una captura del GPS: se pone en la ruta y se guarda */
+  const applyReading = async (reading: TripReading, replacePlaces: boolean) => {
+    if (!alive.current) return
+    // Un cálculo que estaba en camino ya no pisa lo de la captura
+    const id = ++requestId.current
+    const outcome = await valuesWithReading(latest.current, reading, replacePlaces)
+    if (id !== requestId.current || !alive.current) return
+    lastTried.current = routeKey(outcome.values.from, outcome.values.to)
+    setValues(outcome.values)
+    setStatus({ kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError })
+    await persist(outcome.values)
+  }
+
   const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
     e.preventDefault()
@@ -916,6 +1062,7 @@ export function ActiveTripRoute({ kind, initial }: {
   const minutesHint = values.minutes.trim() && Number.isInteger(minutesNumber) && minutesNumber >= 60 ? formatTripMinutes(minutesNumber) : null
 
   return (
+    <>
     <div className="space-y-2 rounded-[8px] border border-[rgba(55,53,47,0.09)] bg-white p-3">
       <div className="flex items-center gap-2 text-[13px] text-[#787774]"><Route className="h-3.5 w-3.5" />Viaje</div>
       <div>
@@ -964,6 +1111,8 @@ export function ActiveTripRoute({ kind, initial }: {
       )}
       {saveError && <p className="text-[12px] text-red-600">{saveError}</p>}
     </div>
+    <TripPhotos endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onPhotoCount} framed onRead={applyReading} />
+    </>
   )
 }
 
@@ -1048,6 +1197,21 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
       if (id !== requestId.current) return
       setCalc({ status: { kind: 'error', message: e instanceof Error ? e.message : 'No se pudo calcular la ruta' }, editing })
     }
+  }
+
+  /**
+   * Lo leído en una captura del GPS. Editando: queda en el formulario (se
+   * guarda con Guardar). Viendo: se guarda al instante en el trabajo.
+   */
+  const applyReading = async (reading: TripReading, replacePlaces: boolean) => {
+    const id = ++requestId.current
+    const outcome = await valuesWithReading(editing ? values : tripValuesOf(entry), reading, replacePlaces)
+    if (id !== requestId.current) return
+    if (!editing) await saveTripFields(kind, entry.id, tripPayload(outcome.values))
+    lastKey.current = routeKey(outcome.values.from, outcome.values.to)
+    onChange(outcome.values)
+    setCalc({ status: { kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError }, editing })
+    if (!editing) onRefresh('Viaje lleno con la captura del GPS')
   }
 
   // Enter termina la dirección (y calcula), sin enviar el formulario donde lo hay (Por Pago)
@@ -1154,7 +1318,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
             </div>
           )}
 
-          {status.kind === 'done' && hasStats && (
+          {(status.kind === 'done' || status.kind === 'read') && hasStats && (
             <div className="mt-2"><CalcStatusLine status={status} editing={false} /></div>
           )}
 
@@ -1172,7 +1336,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
       )}
 
       {entry.id ? (
-        <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} />
+        <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} onRead={applyReading} />
       ) : (
         <p className="border-t border-gray-100 px-3 py-2.5 text-[11px] text-gray-400">Guarda el trabajo y luego ábrelo para agregar la captura del GPS.</p>
       )}

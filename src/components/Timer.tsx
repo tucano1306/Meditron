@@ -10,7 +10,7 @@ import type { TimerState } from '@/types'
 import { breakLabel, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { StartTimePicker } from './StartTimePicker'
-import { ActiveTripPhotos, ActiveTripRoute, hasTripData, type TripFields } from './TripSection'
+import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
 
 const VEHICLE_OPTIONS = [
   { value: 'sprinter', label: 'Sprinter', short: 'Sprinter' },
@@ -1166,10 +1166,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         {renderObservationSection()}
         {/* Con ruta del viaje (o si ya tiene ruta o capturas): A → B y la captura del GPS sin terminar */}
         {hasShift && entryId && (activeConfig?.trackTrip || tripPhotos > 0 || hasTripData(tripInitial)) && (
-          <>
-            <ActiveTripRoute key={entryId} kind="hourly" initial={tripInitial} />
-            <ActiveTripPhotos kind="hourly" entryId={entryId} onCount={setTripPhotos} />
-          </>
+          <ActiveTrip key={entryId} kind="hourly" entryId={entryId} initial={tripInitial} onPhotoCount={setTripPhotos} />
         )}
         {renderResultSection()}
 

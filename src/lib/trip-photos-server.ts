@@ -13,6 +13,7 @@ import {
   MAX_TRIP_PHOTOS,
   MAX_TRIP_UPLOADS_PER_HOUR,
 } from './trip-photos'
+import { tripReadingEnabled } from './trip-screenshot'
 
 /** Trabajo dueño de las capturas */
 export interface TripOwner {
@@ -59,7 +60,8 @@ export async function syncTripPhotoCount(tx: Prisma.TransactionClient, owner: { 
 export async function listTripPhotos(owner: TripOwner): Promise<NextResponse> {
   if (!(await ownerExists(owner))) return bad('Trabajo no encontrado', 404)
   const photos = await prisma.tripPhoto.findMany({ where: ownerWhere(owner), select: photoSelect, orderBy: { createdAt: 'asc' } })
-  return NextResponse.json({ success: true, data: photos })
+  // canRead: la app puede leer la captura y llenar la ruta (hay clave de Claude)
+  return NextResponse.json({ success: true, data: photos, canRead: tripReadingEnabled() })
 }
 
 /** POST: sube una captura (multipart: file, width, height) */

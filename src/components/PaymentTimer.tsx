@@ -14,7 +14,7 @@ import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmoun
 import { paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
 import { useWakeLock } from '@/hooks/useWakeLock'
-import { ActiveTripPhotos, ActiveTripRoute, hasTripData, type TripFields } from './TripSection'
+import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
 
 // Cronómetro del modo "Por pago": se inicia al empezar el trabajo y al
 // terminarlo se anota cuánto pagaron (y la propina, el cliente, cómo y si ya
@@ -661,10 +661,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             </div>
             {/* Con ruta del viaje (o si ya tiene ruta o capturas): A → B y la captura del GPS sin terminar */}
             {entryId && (company?.trackTrip || tripPhotos > 0 || hasTripData(tripInitial)) && (
-              <>
-                <ActiveTripRoute key={entryId} kind="payment" initial={tripInitial} />
-                <ActiveTripPhotos kind="payment" entryId={entryId} onCount={setTripPhotos} />
-              </>
+              <ActiveTrip key={entryId} kind="payment" entryId={entryId} initial={tripInitial} onPhotoCount={setTripPhotos} />
             )}
           </div>
         )}
