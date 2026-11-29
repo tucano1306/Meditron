@@ -14,6 +14,7 @@ import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmoun
 import { paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
 import { useWakeLock } from '@/hooks/useWakeLock'
+import { ActiveTripPhotos } from './TripSection'
 
 // Cronómetro del modo "Por pago": se inicia al empezar el trabajo y al
 // terminarlo se anota cuánto pagaron (y la propina, el cliente, cómo y si ya
@@ -325,6 +326,9 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
   const [client, setClient] = useState('')
   const [notes, setNotes] = useState('')
   const [vehicleType, setVehicleType] = useState('')
+  // Trabajo en curso (para subirle la captura del GPS) y cuántas capturas tiene
+  const [entryId, setEntryId] = useState<string | null>(null)
+  const [tripPhotos, setTripPhotos] = useState(0)
   // Elegir la hora de inicio: se olvidó iniciar ("start") o corregir el trabajo en curso ("adjust")
   const [picker, setPicker] = useState<'start' | 'adjust' | null>(null)
   // Fin del último trabajo: el siguiente no puede empezar antes
@@ -354,6 +358,8 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         setVehicleType(data.data.vehicle ?? '')
         setClient(data.data.client ?? '')
         setNotes(data.data.notes ?? '')
+        setEntryId(data.data.isRunning ? data.data.currentEntryId ?? null : null)
+        setTripPhotos(data.data.tripPhotoCount ?? 0)
       } catch (err) {
         console.error('Error loading state:', err)
       }
@@ -404,6 +410,8 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
       setVehicleType('')
       setClient('')
       setNotes('')
+      setEntryId(data.data?.entry?.id ?? null)
+      setTripPhotos(0)
       setPicker(null)
       setNotice(startAt ? { text: `Iniciado desde las ${formatTime12(newStartTime)}: ya llevas ${formatHM(elapsed)}` } : null)
       startBackgroundTimer(newStartTime.toISOString())
@@ -453,6 +461,8 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
       setVehicleType('')
       setClient('')
       setNotes('')
+      setEntryId(null)
+      setTripPhotos(0)
       setFinishing(false)
       stopBackgroundTimer()
       await releaseWakeLock()
@@ -644,6 +654,10 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
                 ))}
               </div>
             </div>
+            {/* Con ruta del viaje (o si ya tiene capturas): la captura del GPS se sube sin terminar */}
+            {entryId && (company?.trackTrip || tripPhotos > 0) && (
+              <ActiveTripPhotos kind="payment" entryId={entryId} onCount={setTripPhotos} />
+            )}
           </div>
         )}
 

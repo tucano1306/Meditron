@@ -10,6 +10,7 @@ import type { TimerState } from '@/types'
 import { breakLabel, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { StartTimePicker } from './StartTimePicker'
+import { ActiveTripPhotos } from './TripSection'
 
 const VEHICLE_OPTIONS = [
   { value: 'sprinter', label: 'Sprinter', short: 'Sprinter' },
@@ -85,7 +86,10 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [applyBreak, setApplyBreak] = useState(true)
   // De la entrada real a ahora (incluye pausas): para saber si el turno ya llega al break
   const [shiftSeconds, setShiftSeconds] = useState(0)
-  
+  // Turno en curso (para subirle la captura del GPS) y cuántas capturas tiene
+  const [entryId, setEntryId] = useState<string | null>(null)
+  const [tripPhotos, setTripPhotos] = useState(0)
+
   // PWA and background support
   const { startBackgroundTimer, stopBackgroundTimer } = useServiceWorker()
   const { requestWakeLock, releaseWakeLock, isActive: wakeLockActive } = useWakeLock()
@@ -125,6 +129,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         if (vehicle) setVehicleType(vehicle)
         if (data.data.serviceType) setServiceType(data.data.serviceType)
         if (data.data.observation) setObservation(data.data.observation)
+        setEntryId((running || paused) ? data.data.currentEntryId ?? null : null)
+        setTripPhotos(data.data.tripPhotoCount ?? 0)
       } catch (err) {
         console.error('Error loading timer state:', err)
       }
@@ -168,6 +174,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     setPicker(null)
     setApplyBreak(true)
     setShiftSeconds(0)
+    setEntryId(null)
+    setTripPhotos(0)
   }, [])
 
   const activeCompany: string = (isRunning || isPaused) ? (entryCompany ?? company) : company
@@ -218,6 +226,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       setVehicleType('')
       setServiceType('')
       setObservation(data.data?.entry?.observation ?? '')
+      setEntryId(data.data?.entry?.id ?? null)
+      setTripPhotos(0)
       setEntryCompany(target)
       setResult(null)
       startBackgroundTimer(newStartTime.toISOString())
@@ -1149,6 +1159,10 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         {renderVehicleSection()}
         {renderServiceTypeSection()}
         {renderObservationSection()}
+        {/* Con ruta del viaje (o si ya tiene capturas): la captura del GPS se sube sin terminar */}
+        {hasShift && entryId && (activeConfig?.trackTrip || tripPhotos > 0) && (
+          <ActiveTripPhotos kind="hourly" entryId={entryId} onCount={setTripPhotos} />
+        )}
         {renderResultSection()}
 
         {/* Error Message */}

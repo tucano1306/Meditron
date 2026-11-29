@@ -245,6 +245,7 @@ export async function GET() {
           vehicle: activeEntry.vehicle,
           client: activeEntry.client,
           notes: activeEntry.notes,
+          tripPhotoCount: activeEntry.tripPhotoCount,
           companyId: activeEntry.companyId,
           elapsedSeconds: Math.max(0, elapsedSeconds),
           lastEndTime: await lastPaymentEndTime(userId, activeEntry.id)

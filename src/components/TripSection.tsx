@@ -330,18 +330,35 @@ function PhotoViewer({ photo, index, total, onClose, onDelete }: ViewerProps) {
 
 // ── Capturas ──────────────────────────────────────────────────────────────────
 
-function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readonly onChanged: (message: string) => void }) {
+interface TripPhotosProps {
+  readonly endpoint: string
+  readonly onChanged: (message: string) => void
+  /** Cuántas capturas tiene el trabajo (al cargar, subir o borrar) */
+  readonly onCount?: (count: number) => void
+  /** Tarjeta propia (en el trabajo en curso) en vez de una parte de la sección Viaje */
+  readonly framed?: boolean
+}
+
+function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotosProps) {
   const [photos, setPhotos] = useState<TripPhotoInfo[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Sin volver a cargar la lista cuando cambia quien escucha la cuenta
+  const countRef = useRef(onCount)
+  useEffect(() => { countRef.current = onCount })
 
   useEffect(() => {
     let cancelled = false
     fetch(endpoint)
       .then(res => res.json())
-      .then(data => { if (!cancelled) setPhotos(data.success ? data.data : []) })
+      .then(data => {
+        if (cancelled) return
+        const list: TripPhotoInfo[] = data.success ? data.data : []
+        setPhotos(list)
+        countRef.current?.(list.length)
+      })
       .catch(() => { if (!cancelled) { setPhotos([]); setError('No se pudieron cargar las capturas') } })
     return () => { cancelled = true }
   }, [endpoint])
@@ -359,7 +376,9 @@ function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readon
       const res = await fetch(endpoint, { method: 'POST', body: form })
       const data = await res.json().catch(() => null)
       if (!data?.success) throw new Error(data?.error || 'No se pudo subir la captura')
-      setPhotos(list => [...(list ?? []), data.data as TripPhotoInfo])
+      const next = [...(photos ?? []), data.data as TripPhotoInfo]
+      setPhotos(next)
+      onCount?.(next.length)
       onChanged('Captura del GPS guardada')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir la captura')
@@ -374,7 +393,9 @@ function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readon
       const res = await fetch(tripPhotoUrl(photo.id), { method: 'DELETE' })
       const data = await res.json().catch(() => null)
       if (!data?.success) throw new Error(data?.error || 'No se pudo borrar la captura')
-      setPhotos(list => (list ?? []).filter(p => p.id !== photo.id))
+      const next = (photos ?? []).filter(p => p.id !== photo.id)
+      setPhotos(next)
+      onCount?.(next.length)
       onChanged('Captura del GPS borrada')
       return true
     } catch (e) {
@@ -387,9 +408,13 @@ function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readon
   const canAdd = photos !== null && list.length < MAX_TRIP_PHOTOS
 
   return (
-    <div className="border-t border-gray-100 px-3 py-2.5">
+    <div className={framed ? 'rounded-[8px] border border-[rgba(55,53,47,0.09)] bg-white p-3' : 'border-t border-gray-100 px-3 py-2.5'}>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-wide text-gray-400">Captura del GPS</span>
+        {framed ? (
+          <span className="flex items-center gap-2 text-[13px] text-[#787774]"><Camera className="h-3.5 w-3.5" />Captura del GPS</span>
+        ) : (
+          <span className="text-[10px] uppercase tracking-wide text-gray-400">Captura del GPS</span>
+        )}
         <span className="text-[10px] text-gray-400">{list.length}/{MAX_TRIP_PHOTOS}</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -442,6 +467,20 @@ function TripPhotos({ endpoint, onChanged }: { readonly endpoint: string; readon
       )}
     </div>
   )
+}
+
+const ignoreMessage = () => {}
+
+/**
+ * Capturas del GPS del trabajo en curso: se suben mientras trabajas (la ruta
+ * suele verse en el GPS antes de terminar) y quedan en el trabajo al terminarlo.
+ */
+export function ActiveTripPhotos({ kind, entryId, onCount }: {
+  readonly kind: TripKind
+  readonly entryId: string
+  readonly onCount?: (count: number) => void
+}) {
+  return <TripPhotos key={entryId} endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onCount} framed />
 }
 
 // ── Sección ───────────────────────────────────────────────────────────────────

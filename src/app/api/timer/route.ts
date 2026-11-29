@@ -283,6 +283,7 @@ export async function GET() {
           jobNumber: activeEntry.jobNumber,
           vehicle: activeEntry.vehicle,
           observation: activeEntry.observation,
+          tripPhotoCount: activeEntry.tripPhotoCount,
           serviceType: activeEntry.serviceType,
           companyId: activeEntry.companyId,
           accumulatedSeconds: activeEntry.accumulatedSeconds,

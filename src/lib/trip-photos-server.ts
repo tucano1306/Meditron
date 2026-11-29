@@ -31,12 +31,15 @@ function ownerWhere(owner: TripOwner): Prisma.TripPhotoWhereInput {
   return owner.kind === 'entry' ? { entryId: owner.id, userId: owner.userId } : { paymentEntryId: owner.id, userId: owner.userId }
 }
 
-/** El trabajo existe y es del usuario (en Por Pago, solo trabajos terminados) */
+/**
+ * El trabajo existe y es del usuario. Vale también el trabajo en curso (la
+ * captura se sube mientras se trabaja y se queda al terminarlo).
+ */
 async function ownerExists(owner: TripOwner): Promise<boolean> {
   const where = { id: owner.id, userId: owner.userId }
   const found = owner.kind === 'entry'
     ? await prisma.timeEntry.findFirst({ where, select: { id: true } })
-    : await prisma.paymentEntry.findFirst({ where: { ...where, completed: true }, select: { id: true } })
+    : await prisma.paymentEntry.findFirst({ where, select: { id: true } })
   return found !== null
 }
 
