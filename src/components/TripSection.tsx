@@ -5,9 +5,9 @@
 // Las capturas se guardan al momento (no esperan al botón Guardar); la ruta
 // escrita se guarda junto con el resto del trabajo.
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera } from 'lucide-react'
+import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ChevronLeft, ChevronRight } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 
@@ -263,29 +263,102 @@ async function compressImage(file: File): Promise<{ blob: Blob; width: number; h
 // ── Visor a pantalla completa ─────────────────────────────────────────────────
 
 interface ViewerProps {
-  readonly photo: TripPhotoInfo
+  readonly photos: readonly TripPhotoInfo[]
+  /** La que se está viendo */
   readonly index: number
-  readonly total: number
+  readonly onIndexChange: (index: number) => void
   readonly onClose: () => void
   readonly onDelete: (photo: TripPhotoInfo) => Promise<boolean>
 }
 
-function PhotoViewer({ photo, index, total, onClose, onDelete }: ViewerProps) {
+/** Distancia del dedo (px) a partir de la cual el gesto cuenta como deslizar */
+const SWIPE_START = 8
+
+function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete }: ViewerProps) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  // Cuánto se arrastró la tira de fotos mientras el dedo está abajo (null = suelta)
+  const [drag, setDrag] = useState<number | null>(null)
+  const gesture = useRef<{ id: number; x: number; y: number; time: number; width: number } | null>(null)
+  // Hubo deslizamiento: el toque que lo termina no cierra el visor
+  const swiped = useRef(false)
+  const total = photos.length
+  const photo = photos[index]
+
+  const go = useCallback((delta: number) => {
+    const next = Math.min(total - 1, Math.max(0, index + delta))
+    if (next === index) return
+    setConfirming(false)
+    onIndexChange(next)
+  }, [index, total, onIndexChange])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowLeft') go(-1)
+      else if (e.key === 'ArrowRight') go(1)
+    }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, go])
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (total < 2 || (e.pointerType === 'mouse' && e.button !== 0)) return
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, time: Date.now(), width: e.currentTarget.clientWidth || 1 }
+    swiped.current = false
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g || e.pointerId !== g.id) return
+    const dx = e.clientX - g.x
+    const dy = e.clientY - g.y
+    if (!swiped.current) {
+      if (Math.abs(dx) < SWIPE_START) return
+      // Más vertical que horizontal: no es deslizar entre fotos
+      if (Math.abs(dy) > Math.abs(dx)) { gesture.current = null; return }
+      swiped.current = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    // En la primera y la última la tira se resiste (no hay más fotos)
+    const atEdge = (dx > 0 && index === 0) || (dx < 0 && index === total - 1)
+    setDrag(atEdge ? dx / 3 : dx)
+  }
+
+  const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g || e.pointerId !== g.id) return
+    gesture.current = null
+    if (swiped.current) {
+      const dx = e.clientX - g.x
+      const fast = Math.abs(dx) / Math.max(1, Date.now() - g.time) > 0.5
+      if (Math.abs(dx) > Math.min(80, g.width * 0.2) || fast) go(dx < 0 ? 1 : -1)
+    }
+    setDrag(null)
+  }
+
+  const onCancel = () => {
+    gesture.current = null
+    setDrag(null)
+  }
+
+  // Tocar la foto (sin deslizar) cierra el visor, como antes
+  const onTapPhoto = () => {
+    if (swiped.current) { swiped.current = false; return }
+    onClose()
+  }
 
   const remove = async () => {
+    if (!photo) return
     setDeleting(true)
     const ok = await onDelete(photo)
     setDeleting(false)
     if (ok) onClose()
   }
+
+  if (!photo) return null
+
+  const arrow = 'absolute top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white hover:bg-white/20 sm:block'
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Captura del GPS" className="fixed inset-0 z-[10000] flex flex-col bg-black/95">
@@ -295,10 +368,62 @@ function PhotoViewer({ photo, index, total, onClose, onDelete }: ViewerProps) {
           <X className="h-5 w-5" />
         </button>
       </div>
-      <button type="button" onClick={onClose} aria-label="Cerrar captura" className="flex min-h-0 flex-1 items-center justify-center px-2">
-        {/* eslint-disable-next-line @next/next/no-img-element -- la imagen sale de la API con sesión */}
-        <img src={tripPhotoUrl(photo.id)} alt={`Captura del GPS ${index + 1}`} className="max-h-full max-w-full rounded-lg object-contain" />
-      </button>
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden"
+        style={{ touchAction: 'pan-y pinch-zoom' }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onCancel}
+      >
+        {/* Todas las fotos en fila: se desliza la fila con el dedo */}
+        <div
+          className="flex h-full"
+          style={{
+            transform: `translateX(calc(${-index * 100}% + ${drag ?? 0}px))`,
+            transition: drag === null ? 'transform 250ms ease-out' : 'none',
+          }}
+        >
+          {photos.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={onTapPhoto}
+              aria-label="Cerrar captura"
+              aria-hidden={i !== index}
+              tabIndex={i === index ? 0 : -1}
+              className="flex h-full w-full flex-shrink-0 items-center justify-center px-2"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- la imagen sale de la API con sesión */}
+              <img
+                src={tripPhotoUrl(p.id)}
+                alt={`Captura del GPS ${i + 1}`}
+                draggable={false}
+                loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
+                className="max-h-full max-w-full select-none rounded-lg object-contain"
+              />
+            </button>
+          ))}
+        </div>
+        {/* En computadora: flechas (en el celular se desliza con el dedo) */}
+        {index > 0 && (
+          <button type="button" onClick={() => go(-1)} aria-label="Captura anterior" className={`${arrow} left-3`}>
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {index < total - 1 && (
+          <button type="button" onClick={() => go(1)} aria-label="Captura siguiente" className={`${arrow} right-3`}>
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+      {total > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pt-3" aria-hidden>
+          {photos.map((p, i) => (
+            <span key={p.id} className={`h-1.5 rounded-full transition-all ${i === index ? 'w-4 bg-white' : 'w-1.5 bg-white/35'}`} />
+          ))}
+        </div>
+      )}
       <div className="flex items-center justify-center gap-2 px-3 py-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <a
           href={tripPhotoUrl(photo.id)}
@@ -463,7 +588,7 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false }: TripPhotos
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       {viewing !== null && list[viewing] && (
-        <PhotoViewer photo={list[viewing]} index={viewing} total={list.length} onClose={() => setViewing(null)} onDelete={remove} />
+        <PhotoViewer photos={list} index={viewing} onIndexChange={setViewing} onClose={() => setViewing(null)} onDelete={remove} />
       )}
     </div>
   )
