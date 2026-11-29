@@ -3,13 +3,15 @@
 // por trabajo o lo que toque cada vez. Lo comparten el servidor y la app.
 
 import type { PaymentMethod } from './payment-jobs'
+import type { FareSettings } from './fare-share'
 
-export type PayCompanyType = 'per_day' | 'per_job' | 'variable'
+export type PayCompanyType = 'per_day' | 'per_job' | 'variable' | 'fare_share'
 
 export const PAY_COMPANY_TYPES: { value: PayCompanyType; label: string; help: string }[] = [
   { value: 'per_day', label: 'Por día', help: 'Un monto fijo por cada día que trabajas, sin importar las horas' },
   { value: 'per_job', label: 'Por trabajo', help: 'Un monto fijo por cada trabajo o viaje' },
   { value: 'variable', label: 'Variable', help: 'Cada trabajo paga distinto: lo anotas al terminar' },
+  { value: 'fare_share', label: '% del viaje', help: 'Te mandan cada viaje con su tarifa y te pagan un porcentaje. Subes la captura del trabajo y luego el reporte de pago.' },
 ]
 
 export const MAX_PAY_COMPANIES = 30
@@ -27,6 +29,8 @@ export interface PayCompany {
   paysLater: boolean
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
+  /** Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes; null en los demás tipos */
+  fare: FareSettings | null
   archived: boolean
   /** Lo que todavía le falta pagarte (pago + propinas) */
   pending: number
@@ -48,8 +52,9 @@ export function shortMoney(value: number): string {
   return `$${value.toLocaleString('en-US', { minimumFractionDigits: value % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`
 }
 
-/** "$200 por día", "$80 por trabajo", "Pago variable" */
+/** "$200 por día", "$80 por trabajo", "Pago variable", "% de cada viaje" */
 export function describePay(company: Pick<PayCompany, 'payType' | 'rate'>): string {
+  if (company.payType === 'fare_share') return '% de cada viaje'
   if (company.payType === 'variable' || !company.rate) return 'Pago variable'
   return `${shortMoney(company.rate)} por ${company.payType === 'per_day' ? 'día' : 'trabajo'}`
 }
@@ -61,8 +66,13 @@ export function paysPerDay(company: Pick<PayCompany, 'payType' | 'rate'> | null 
 
 /** Monto que se propone al anotar un trabajo con esa compañía */
 export function suggestedAmount(company: Pick<PayCompany, 'payType' | 'rate'> | null | undefined): number | null {
-  if (!company || company.payType === 'variable' || !company.rate) return null
+  if (!company || company.payType === 'variable' || company.payType === 'fare_share' || !company.rate) return null
   return company.rate
+}
+
+/** Paga un % de cada viaje: el pago sale de la captura del trabajo */
+export function paysFareShare(company: Pick<PayCompany, 'payType'> | null | undefined): boolean {
+  return company?.payType === 'fare_share'
 }
 
 /** "1 día", "3 trabajos" */

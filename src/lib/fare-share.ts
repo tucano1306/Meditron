@@ -1,0 +1,225 @@
+// Compañías que pagan un porcentaje de cada viaje (despachos de limusinas y
+// similares). La compañía manda el trabajo con su tarifa por líneas (Flat Rate,
+// Std Grat, Fuel Surcharge, Tolls...) y paga a cada quien un porcentaje de cada
+// línea: al chofer de la compañía, o al dueño del vehículo (que a su vez le paga
+// a su chofer). Lo comparten el servidor y la app.
+
+export type FareRole = 'driver' | 'owner'
+/** De quién es un reporte de pago: tuyo o del chofer que te maneja el vehículo */
+export type PayrollTarget = 'me' | 'driver'
+
+export const FARE_ROLES: readonly { value: FareRole; label: string; help: string }[] = [
+  { value: 'driver', label: 'Soy chofer de la compañía', help: 'Manejas un vehículo de ellos y te pagan un porcentaje de cada viaje' },
+  { value: 'owner', label: 'El vehículo es mío', help: 'La compañía te paga a ti cada viaje; si tienes chofer, tú le pagas a él' },
+]
+
+export function isFareRole(value: unknown): value is FareRole {
+  return value === 'driver' || value === 'owner'
+}
+
+export function isPayrollTarget(value: unknown): value is PayrollTarget {
+  return value === 'me' || value === 'driver'
+}
+
+/** Una línea de la tarifa del viaje (lo que la compañía le cobra al cliente) */
+export interface FareCharge {
+  label: string
+  amount: number
+}
+
+/** Qué porcentaje de una línea de la tarifa te toca */
+export interface PlanLine {
+  label: string
+  percent: number
+}
+
+/** Una línea del reporte de pago de la compañía */
+export interface PaidLine {
+  label: string
+  percent: number | null
+  amount: number
+}
+
+/** Cómo paga una compañía de porcentaje (en la configuración de la compañía) */
+export interface FareSettings {
+  role: FareRole
+  /** Dueño del vehículo con un chofer al que le paga */
+  hasDriver: boolean
+  /** Tus porcentajes */
+  plan: PlanLine[]
+  /** Los de tu chofer (solo si hasDriver) */
+  driverPlan: PlanLine[]
+}
+
+/** La tarifa y el pago de un trabajo, como los ve la app */
+export interface JobFareInfo {
+  charges: FareCharge[]
+  chargesTotal: number
+  expectedPay: number | null
+  expectedDriverPay: number | null
+  byDriver: boolean
+  passenger: string | null
+  requirements: string | null
+  serviceType: string | null
+  account: string | null
+  billing: string | null
+  collect: boolean | null
+  paidLines: PaidLine[] | null
+  paidTotal: number | null
+  reconciledAt: string | null
+  driverPaidLines: PaidLine[] | null
+  driverPaidTotal: number | null
+  driverReconciledAt: string | null
+}
+
+export const FARE_LIMITS = {
+  /** Líneas de una tarifa, de un reporte o de los porcentajes */
+  lines: 25,
+  label: 40,
+  amount: 100_000,
+  text: 300,
+  /** Capturas o fotos que se leen juntas */
+  images: 3,
+  /** Trabajos de un reporte de pago que se guardan de una vez */
+  payrollItems: 60,
+} as const
+
+// Porcentajes comunes en los reportes de pago de los despachos de limusinas.
+// Son un punto de partida: cada quien los cambia, y la app propone los del
+// primer reporte de pago que se suba.
+export const DEFAULT_DRIVER_PLAN: readonly PlanLine[] = [
+  { label: 'Flat Rate', percent: 30 },
+  { label: 'Std Grat', percent: 100 },
+  { label: 'Fuel Surcharge', percent: 50 },
+  { label: 'TMP Fuel Surcharge', percent: 100 },
+  { label: 'Tolls', percent: 100 },
+  { label: 'Parking', percent: 100 },
+  { label: 'Airport Access Fee', percent: 0 },
+  { label: 'CC Fee', percent: 0 },
+  { label: 'STC - Flat Rate', percent: 0 },
+]
+
+export const DEFAULT_OWNER_PLAN: readonly PlanLine[] = [
+  { label: 'Flat Rate', percent: 80 },
+  { label: 'Std Grat', percent: 100 },
+  { label: 'Fuel Surcharge', percent: 50 },
+  { label: 'TMP Fuel Surcharge', percent: 0 },
+  { label: 'Tolls', percent: 100 },
+  { label: 'Parking', percent: 100 },
+  { label: 'Airport Access Fee', percent: 0 },
+  { label: 'CC Fee', percent: 0 },
+  { label: 'STC - Flat Rate', percent: 0 },
+]
+
+export function defaultPlan(role: FareRole): PlanLine[] {
+  return (role === 'owner' ? DEFAULT_OWNER_PLAN : DEFAULT_DRIVER_PLAN).map(line => ({ ...line }))
+}
+
+export function defaultFareSettings(role: FareRole = 'driver'): FareSettings {
+  return { role, hasDriver: false, plan: defaultPlan(role), driverPlan: defaultPlan('driver') }
+}
+
+export const round2 = (value: number): number => Math.round(value * 100) / 100
+
+/** Número del trabajo: "#263249" → "263249" (letras, números y guiones); null si no queda nada */
+export function cleanJobNumber(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const number = value.replaceAll(/[^A-Za-z0-9-]+/g, '').slice(0, 30)
+  return number || null
+}
+
+/** "STC - Flat Rate" y "stc flat rate" son la misma línea */
+export function chargeKey(label: string): string {
+  return label.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '')
+}
+
+export function sumAmounts(lines: readonly { amount: number }[]): number {
+  return round2(lines.reduce((sum, line) => sum + line.amount, 0))
+}
+
+export interface ShareLine {
+  label: string
+  amount: number
+  /** null: no está en tus porcentajes (no se sabe si te la pagan) */
+  percent: number | null
+  share: number
+}
+
+export interface ShareResult {
+  total: number
+  lines: ShareLine[]
+  /** Líneas de la tarifa que no están en los porcentajes */
+  unknown: string[]
+}
+
+/** Lo que te toca de cada línea de la tarifa según los porcentajes */
+export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[]): ShareResult {
+  const percents = new Map(plan.map(line => [chargeKey(line.label), line.percent]))
+  const lines = charges.map(charge => {
+    const percent = percents.get(chargeKey(charge.label)) ?? null
+    return { label: charge.label, amount: charge.amount, percent, share: percent === null ? 0 : round2(charge.amount * percent / 100) }
+  })
+  return {
+    total: round2(lines.reduce((sum, line) => sum + line.share, 0)),
+    lines,
+    unknown: lines.filter(line => line.percent === null).map(line => line.label),
+  }
+}
+
+/** Lo que te toca y lo que le toca a tu chofer (si él manejó el viaje) */
+export function fareAmounts(charges: readonly FareCharge[], settings: FareSettings, byDriver: boolean): { expectedPay: number; expectedDriverPay: number | null } {
+  return {
+    expectedPay: applyPlan(charges, settings.plan).total,
+    expectedDriverPay: byDriver && settings.role === 'owner' && settings.hasDriver ? applyPlan(charges, settings.driverPlan).total : null,
+  }
+}
+
+export interface PlanChange {
+  label: string
+  from: number | null
+  to: number
+}
+
+/**
+ * Los porcentajes que usa un reporte de pago frente a los guardados. Las líneas
+ * que no salen en el reporte no cambian (el viaje no las tenía).
+ */
+export function learnPlan(plan: readonly PlanLine[], paid: readonly PaidLine[]): { plan: PlanLine[]; changes: PlanChange[] } {
+  const next = plan.map(line => ({ ...line }))
+  const changes: PlanChange[] = []
+  const seen = new Set<string>()
+  for (const line of paid) {
+    if (line.percent === null) continue
+    const key = chargeKey(line.label)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const current = next.find(p => chargeKey(p.label) === key)
+    if (!current) {
+      next.push({ label: line.label, percent: line.percent })
+      changes.push({ label: line.label, from: null, to: line.percent })
+    } else if (Math.abs(current.percent - line.percent) > 0.001) {
+      changes.push({ label: current.label, from: current.percent, to: line.percent })
+      current.percent = line.percent
+    }
+  }
+  return { plan: next, changes }
+}
+
+export type FareState =
+  | { kind: 'expected'; expected: number }
+  | { kind: 'paid'; paid: number; expected: number | null; diff: number }
+
+/** Si ya pagaron el trabajo y si pagaron lo que tocaba (diff < 0: pagaron menos) */
+export function fareState(fare: Pick<JobFareInfo, 'expectedPay' | 'paidTotal'>): FareState | null {
+  if (fare.paidTotal !== null) {
+    const diff = fare.expectedPay === null ? 0 : round2(fare.paidTotal - fare.expectedPay)
+    return { kind: 'paid', paid: fare.paidTotal, expected: fare.expectedPay, diff }
+  }
+  if (fare.expectedPay !== null) return { kind: 'expected', expected: fare.expectedPay }
+  return null
+}
+
+/** "30%", "12.5%" */
+export function percentLabel(percent: number): string {
+  return `${Number.isInteger(percent) ? percent : percent.toFixed(2).replace(/0+$/, '')}%`
+}

@@ -1,0 +1,88 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { validateSession } from '@/lib/auth-utils'
+import { applyPayroll, canHaveDriver, fareCompanyOf, type PayrollItemInput } from '@/lib/fare-jobs'
+import { parsePaidLines } from '@/lib/fare-store'
+import { cleanJobNumber, FARE_LIMITS, isPayrollTarget, learnPlan, type FareSettings } from '@/lib/fare-share'
+import { isDateKey, TRIP_PLACE_MAX } from '@/lib/input'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string }
+
+function place(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.replaceAll(/\s+/g, ' ').trim().slice(0, TRIP_PLACE_MAX) : null
+}
+
+function parseItem(raw: unknown): Result<PayrollItemInput> {
+  const item = raw as Record<string, unknown> | null
+  const conf = cleanJobNumber(item?.conf)
+  if (!conf) return { ok: false, error: 'Falta el número de un trabajo' }
+  const lines = parsePaidLines(item?.lines)
+  if (!lines.ok) return { ok: false, error: `#${conf}: ${lines.error}` }
+  const duration = typeof item?.durationHours === 'number' && Number.isFinite(item.durationHours) && item.durationHours > 0 && item.durationHours <= 24
+    ? item.durationHours
+    : null
+  return {
+    ok: true,
+    value: {
+      conf,
+      jobId: typeof item?.jobId === 'string' && item.jobId.length <= 40 ? item.jobId : null,
+      date: isDateKey(item?.date) ? item.date as string : null,
+      time: typeof item?.time === 'string' && TIME.test(item.time) ? item.time : null,
+      durationHours: duration,
+      pickup: place(item?.pickup),
+      dropoff: place(item?.dropoff),
+      lines: lines.value,
+    },
+  }
+}
+
+// POST - Aplica el reporte de pago revisado: guarda lo pagado en cada trabajo
+// (te pagaron: queda cobrado; o lo que la compañía calculó para tu chofer). Con
+// `learnPlan` también guarda los porcentajes del reporte.
+export async function POST(request: NextRequest) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+    const userId = authResult.user.id
+
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+    const company = await fareCompanyOf(userId, body.companyId)
+    if (!company) return NextResponse.json({ success: false, error: 'Elige una compañía que paga un % de cada viaje' }, { status: 404 })
+    const target = body.target ?? 'me'
+    if (!isPayrollTarget(target)) return NextResponse.json({ success: false, error: 'Elige de quién es el reporte' }, { status: 400 })
+    if (target === 'driver' && !canHaveDriver(company.settings)) return NextResponse.json({ success: false, error: 'Esta compañía no tiene chofer tuyo' }, { status: 400 })
+
+    if (!Array.isArray(body.items) || body.items.length === 0) return NextResponse.json({ success: false, error: 'Elige al menos un trabajo' }, { status: 400 })
+    if (body.items.length > FARE_LIMITS.payrollItems) {
+      return NextResponse.json({ success: false, error: `Aplica hasta ${FARE_LIMITS.payrollItems} trabajos a la vez` }, { status: 400 })
+    }
+    const items: PayrollItemInput[] = []
+    const seen = new Set<string>()
+    for (const raw of body.items) {
+      const parsed = parseItem(raw)
+      if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+      if (seen.has(parsed.value.conf)) continue
+      seen.add(parsed.value.conf)
+      items.push(parsed.value)
+    }
+
+    let learned: FareSettings | null = null
+    if (body.learnPlan === true) {
+      const key = target === 'me' ? 'plan' : 'driverPlan'
+      const next = learnPlan(company.settings[key], items.flatMap(item => item.lines))
+      if (next.changes.length > 0) learned = { ...company.settings, [key]: next.plan }
+    }
+
+    const outcomes = await applyPayroll(userId, company, target, items, learned)
+    return NextResponse.json({ success: true, data: { outcomes, planUpdated: learned !== null } })
+  } catch (error) {
+    console.error('Error applying payroll:', error)
+    return NextResponse.json({ success: false, error: 'Error al guardar el pago' }, { status: 500 })
+  }
+}

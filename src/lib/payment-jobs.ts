@@ -1,6 +1,9 @@
 // Trabajos del modo "Por pago": cada trabajo tiene tiempo, pago, propina, cómo
 // se cobró y si ya se cobró. Lo comparten el servidor y la app.
 
+import type { JobFareInfo } from './fare-share'
+import type { PayCompanyType } from './pay-companies'
+
 export type PaymentMethod = 'cash' | 'zelle' | 'card' | 'check' | 'transfer' | 'app' | 'other'
 export type PaymentStatus = 'paid' | 'pending'
 
@@ -67,12 +70,14 @@ export interface PaymentJob {
   /** Última vez que se envió por correo (p. ej. a la oficina) y a quién */
   emailedAt: string | null
   emailedTo: string | null
+  /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
+  fare: JobFareInfo | null
 }
 
 export interface JobCompany {
   name: string
   color: string
-  payType: 'per_day' | 'per_job' | 'variable'
+  payType: PayCompanyType
 }
 
 /** Pago + propina */

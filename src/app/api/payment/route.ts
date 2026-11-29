@@ -111,7 +111,9 @@ export async function PUT(request: Request) {
     const now = clientNow(body.clientTime)
 
     const autoPay = body.autoPay === true
-    if (!autoPay && (typeof body.amount !== 'number' || body.amount <= 0)) {
+    // Compañía que paga un % de cada viaje: el pago sale después, de la captura del trabajo
+    const fareLater = !autoPay && body.fareLater === true
+    if (!autoPay && !fareLater && (typeof body.amount !== 'number' || body.amount <= 0)) {
       return NextResponse.json(
         { success: false, error: 'Monto inválido' },
         { status: 400 }
@@ -121,14 +123,14 @@ export async function PUT(request: Request) {
     // Detalles del trabajo al terminarlo: pago, propina, cliente, notas, método y si ya se cobró
     const details = parseJobInput({
       autoPay,
-      amount: body.amount,
+      amount: fareLater ? undefined : body.amount,
       jobNumber: body.jobNumber,
       vehicle: body.vehicle,
       tip: body.tip,
       client: body.client,
       notes: body.notes,
       paymentMethod: body.paymentMethod,
-      paymentStatus: body.paymentStatus ?? 'paid',
+      paymentStatus: fareLater ? 'pending' : body.paymentStatus ?? 'paid',
     }, true)
     if (!details.ok) {
       return NextResponse.json({ success: false, error: details.error }, { status: 400 })
@@ -156,7 +158,10 @@ export async function PUT(request: Request) {
     if (!choice.ok) {
       return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
     }
-    const amount = autoPay ? 0 : details.value.amount as number
+    if (fareLater && choice.value.company?.payType !== 'fare_share') {
+      return NextResponse.json({ success: false, error: 'Monto inválido' }, { status: 400 })
+    }
+    const amount = autoPay || fareLater ? 0 : details.value.amount as number
 
     // Calcular duración y tarifa por hora
     const duration = Math.floor(

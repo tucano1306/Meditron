@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Plus, Route, Shuffle, Trash2, X,
+  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Percent, Plus, Route, Shuffle, Trash2, X,
 } from 'lucide-react'
+import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
+import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
 import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
@@ -35,12 +37,15 @@ interface Draft {
   paysLater: boolean
   paymentMethod: PaymentMethod | ''
   trackTrip: boolean
+  /** Paga un % de cada viaje: tu caso y los porcentajes */
+  fare: FareSettings
 }
 
 const TYPE_ICONS: Record<PayCompanyType, React.ReactNode> = {
   per_day: <CalendarDays className="h-4 w-4" />,
   per_job: <Briefcase className="h-4 w-4" />,
   variable: <Shuffle className="h-4 w-4" />,
+  fare_share: <Percent className="h-4 w-4" />,
 }
 
 const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
@@ -55,6 +60,7 @@ function draftOf(company?: PayCompany): Draft {
     paysLater: company?.paysLater ?? true,
     paymentMethod: company?.paymentMethod ?? '',
     trackTrip: company?.trackTrip ?? false,
+    fare: company?.fare ?? defaultFareSettings(),
   }
 }
 
@@ -91,6 +97,10 @@ function Preview({ draft }: { readonly draft: Draft }) {
     text = rate > 0
       ? <>Cada trabajo con <b>{name}</b> se anota con <b>{shortMoney(rate)}</b> {state}. Si uno paga distinto, lo cambias al guardarlo.</>
       : <>Escribe cuánto te paga {name} por trabajo.</>
+  } else if (draft.payType === 'fare_share') {
+    text = draft.fare.role === 'owner'
+      ? <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te pagan a ti{draft.fare.hasDriver ? ' y lo que le toca a tu chofer' : ''}. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
+      : <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula tu %. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
   } else {
     text = <>Al terminar cada trabajo con <b>{name}</b> escribes cuánto te pagó. Se guardan {state}.</>
   }
@@ -143,7 +153,7 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
 
       <div>
         <div className={labelClass}>¿Cómo te paga?</div>
-        <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Cómo te paga">
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Cómo te paga">
           {PAY_COMPANY_TYPES.map(option => {
             const active = draft.payType === option.value
             return (
@@ -165,7 +175,9 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
         <p className="mt-1.5 text-[12px] text-[#787774]">{type.help}</p>
       </div>
 
-      {draft.payType !== 'variable' && (
+      {draft.payType === 'fare_share' && <FareSetup value={draft.fare} onChange={fare => set({ fare })} />}
+
+      {draft.payType !== 'variable' && draft.payType !== 'fare_share' && (
         <label className={labelClass}>
           {draft.payType === 'per_day' ? 'Te paga por día' : 'Te paga por trabajo'}
           <div className="relative">
@@ -257,15 +269,18 @@ function bodyOf(draft: Draft) {
     name: draft.name,
     color: draft.color,
     payType: draft.payType,
-    rate: draft.payType === 'variable' ? null : rateOf(draft),
+    rate: draft.payType === 'variable' || draft.payType === 'fare_share' ? null : rateOf(draft),
     paysLater: draft.paysLater,
     paymentMethod: draft.paymentMethod || null,
     trackTrip: draft.trackTrip,
+    ...(draft.payType === 'fare_share' ? { fare: draft.fare } : {}),
   }
 }
 
 function canSave(draft: Draft): boolean {
-  return draft.name.trim().length > 0 && (draft.payType === 'variable' || rateOf(draft) > 0)
+  if (!draft.name.trim()) return false
+  if (draft.payType === 'fare_share') return fareSettingsValid(draft.fare)
+  return draft.payType === 'variable' || rateOf(draft) > 0
 }
 
 function ErrorBox({ text }: { readonly text: string }) {
@@ -495,7 +510,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
   let subtitle = 'Quién te paga y cuánto'
   if (view.mode === 'create') {
     title = 'Nueva compañía'
-    subtitle = 'Por día, por trabajo o variable'
+    subtitle = 'Por día, por trabajo, variable o % del viaje'
   } else if (editing) {
     title = editing.name
     subtitle = describePay(editing)

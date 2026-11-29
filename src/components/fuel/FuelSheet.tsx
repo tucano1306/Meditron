@@ -1,0 +1,276 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, ExternalLink, Fuel, Loader2, Trash2, TriangleAlert } from 'lucide-react'
+import { FUEL_LIMITS, fuelAddsUp, type FuelExpense } from '@/lib/fuel'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
+import { BottomSheet } from '../ui/BottomSheet'
+import { TimeField } from '../TimeField'
+import { PAY_ACCENT } from '../payment/shared'
+import {
+  ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, sendImages, sendJson,
+} from '../fare/shared'
+import { compressImage } from '@/lib/image-client'
+
+// Un ticket de gasolina: escanearlo (la IA lee la fecha, galones, precio y
+// total), escribirlo a mano o corregirlo y borrarlo.
+
+interface FuelReading {
+  date: string | null
+  time: string | null
+  station: string | null
+  gallons: number | null
+  pricePerGallon: number | null
+  total: number | null
+  fuelType: string | null
+}
+
+interface Draft {
+  date: string
+  time: string
+  station: string
+  gallons: string
+  pricePerGallon: string
+  total: string
+  fuelType: string
+  note: string
+}
+
+const FUEL_TYPES = ['Regular', 'Plus', 'Premium', 'Diesel']
+
+const str = (value: number | string | null | undefined) => (value === null || value === undefined ? '' : String(value))
+
+function draftOf(expense?: FuelExpense | null, reading?: FuelReading | null): Draft {
+  const source = expense ?? reading
+  return {
+    date: source?.date ?? getFloridaDateString(),
+    time: source?.time ?? '',
+    station: source?.station ?? '',
+    gallons: str(source?.gallons),
+    pricePerGallon: str(source?.pricePerGallon),
+    total: str(source?.total),
+    fuelType: source?.fuelType ?? '',
+    note: expense?.note ?? '',
+  }
+}
+
+function bodyOf(draft: Draft) {
+  return {
+    date: draft.date,
+    time: draft.time || null,
+    station: draft.station,
+    gallons: parseAmount(draft.gallons),
+    pricePerGallon: parseAmount(draft.pricePerGallon),
+    total: parseAmount(draft.total),
+    fuelType: draft.fuelType,
+    note: draft.note,
+  }
+}
+
+export type FuelSheetMode = { kind: 'scan' } | { kind: 'manual' } | { kind: 'edit'; expense: FuelExpense }
+
+interface FuelSheetProps {
+  readonly mode: FuelSheetMode
+  readonly onClose: () => void
+  readonly onSaved: (message: string) => void
+}
+
+export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
+  const editing = mode.kind === 'edit' ? mode.expense : null
+  const [step, setStep] = useState<'pick' | 'reading' | 'form'>(mode.kind === 'scan' ? 'pick' : 'form')
+  const [receipt, setReceipt] = useState<File | null>(null)
+  const [draft, setDraft] = useState<Draft>(() => draftOf(editing))
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'save' | 'delete' | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const set = (patch: Partial<Draft>) => setDraft(d => ({ ...d, ...patch }))
+
+  const total = parseAmount(draft.total)
+  const gallons = parseAmount(draft.gallons)
+  const price = parseAmount(draft.pricePerGallon)
+  const addsUp = total !== null ? fuelAddsUp({ gallons, pricePerGallon: price, total }) : null
+  const canSave = total !== null && total > 0 && total <= FUEL_LIMITS.total && Boolean(draft.date) && busy === null
+
+  const read = async (files: File[]) => {
+    const file = files[0]
+    if (!file) return
+    setReceipt(file)
+    setStep('reading')
+    setError(null)
+    const result = await sendImages<FuelReading>('/api/fuel/read', 'receipt', [file], {})
+    if (!result.ok) {
+      // Se puede seguir a mano con la foto guardada
+      setError(result.error)
+      setDraft(draftOf())
+    } else {
+      setDraft(draftOf(null, result.data))
+    }
+    setStep('form')
+  }
+
+  const save = async () => {
+    if (!canSave) return
+    setBusy('save')
+    setError(null)
+    let result: { ok: true } | { ok: false; error: string }
+    if (editing) {
+      result = await sendJson<FuelExpense>(`/api/fuel/${editing.id}`, 'PATCH', bodyOf(draft))
+    } else {
+      try {
+        const form = new FormData()
+        form.append('data', JSON.stringify(bodyOf(draft)))
+        if (receipt) form.append('receipt', (await compressImage(receipt)).blob, 'ticket.jpg')
+        const res = await fetch('/api/fuel', { method: 'POST', body: form })
+        const json = await res.json().catch(() => null) as { success?: boolean; error?: string } | null
+        result = json?.success ? { ok: true as const } : { ok: false as const, error: json?.error || 'No se pudo guardar el ticket' }
+      } catch {
+        result = { ok: false as const, error: 'Error de conexión' }
+      }
+    }
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    onSaved(editing ? 'Ticket actualizado' : `Gasolina guardada · ${formatCurrency(total ?? 0)}`)
+  }
+
+  const remove = async () => {
+    if (!editing) return
+    setBusy('delete')
+    const result = await sendJson(`/api/fuel/${editing.id}`, 'DELETE')
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error)
+      setConfirmDelete(false)
+      return
+    }
+    onSaved('Ticket borrado')
+  }
+
+  const footer = step === 'form' ? (
+    <>
+      <button type="button" onClick={onClose} disabled={busy !== null} className={ghostButton}>Cancelar</button>
+      <button type="button" onClick={save} disabled={!canSave} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+        {busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+        {busy === 'save' ? 'Guardando…' : 'Guardar'}
+      </button>
+    </>
+  ) : undefined
+
+  return (
+    <BottomSheet
+      title={editing ? 'Ticket de gasolina' : mode.kind === 'scan' ? 'Escanear ticket' : 'Agregar gasolina'}
+      subtitle={editing?.station ?? undefined}
+      onClose={onClose}
+      footer={footer}
+      locked={busy !== null || step === 'reading'}
+    >
+      {step === 'pick' && (
+        <div className="space-y-4">
+          <p className="text-[13px] text-[#787774]">Toma una foto del ticket. La app lee la fecha, los galones, el precio y el total.</p>
+          <PhotoPicker files={[]} max={1} title="Foto del ticket" hint="Con la cámara o de la galería" icon={<Fuel className="h-5 w-5" />} onChange={read} />
+          <button type="button" onClick={() => setStep('form')} className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.05)]">
+            Escribirlo a mano
+          </button>
+        </div>
+      )}
+
+      {step === 'reading' && <Reading text="Leyendo el ticket…" />}
+
+      {step === 'form' && (
+        <div className="space-y-4">
+          {error && <ErrorBox text={error} />}
+
+          <label className={labelClass}>
+            Total pagado
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+              <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.total} onChange={e => set({ total: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 text-[22px] font-bold tabular-nums`} style={{ fontSize: '22px' }} autoFocus={mode.kind === 'manual'} />
+            </div>
+          </label>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className={labelClass}>
+              Galones
+              <input type="number" inputMode="decimal" step="0.001" min="0" value={draft.gallons} onChange={e => set({ gallons: e.target.value })} placeholder="0.000" className={`${inputClass} tabular-nums`} style={{ fontSize: '16px' }} />
+            </label>
+            <label className={labelClass}>
+              Precio por galón
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+                <input type="number" inputMode="decimal" step="0.001" min="0" value={draft.pricePerGallon} onChange={e => set({ pricePerGallon: e.target.value })} placeholder="0.000" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
+              </div>
+            </label>
+          </div>
+          {addsUp === false && gallons !== null && price !== null && (
+            <Notice tone="warn" icon={<TriangleAlert className="h-4 w-4" />}>
+              {gallons} gal × ${price} = {formatCurrency(gallons * price)}, no coincide con el total. Revisa el ticket.
+            </Notice>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className={labelClass}>
+              Día
+              <input type="date" value={draft.date} max={getFloridaDateString()} onChange={e => set({ date: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
+            </label>
+            <div className={labelClass}>
+              Hora <span className="font-normal text-[#9b9a97]">(opcional)</span>
+              <TimeField value={draft.time} onChange={time => set({ time })} title="¿A qué hora echaste gasolina?" accent={PAY_ACCENT} className={inputClass} />
+            </div>
+          </div>
+
+          <label className={labelClass}>
+            Estación <span className="font-normal text-[#9b9a97]">(opcional)</span>
+            <input value={draft.station} maxLength={FUEL_LIMITS.station} onChange={e => set({ station: e.target.value })} placeholder="Ej: Shell, Miami" className={inputClass} style={{ fontSize: '16px' }} />
+          </label>
+
+          <div>
+            <div className={labelClass}>Tipo <span className="font-normal text-[#9b9a97]">(opcional)</span></div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {FUEL_TYPES.map(type => {
+                const active = draft.fuelType.toLowerCase() === type.toLowerCase()
+                return (
+                  <button key={type} type="button" onClick={() => set({ fuelType: active ? '' : type })} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}>
+                    {type}
+                  </button>
+                )
+              })}
+              {draft.fuelType && !FUEL_TYPES.some(t => t.toLowerCase() === draft.fuelType.toLowerCase()) && (
+                <span className="rounded-full bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">{draft.fuelType}</span>
+              )}
+            </div>
+          </div>
+
+          <label className={labelClass}>
+            Nota <span className="font-normal text-[#9b9a97]">(opcional)</span>
+            <input value={draft.note} maxLength={FUEL_LIMITS.note} onChange={e => set({ note: e.target.value })} placeholder="Ej: viaje a Orlando" className={inputClass} style={{ fontSize: '16px' }} />
+          </label>
+
+          {receipt && !editing && <p className="text-[12px] text-[#787774]">Se guarda con la foto del ticket.</p>}
+          {editing?.hasReceipt && (
+            <a href={`/api/fuel/${editing.id}/receipt`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: PAY_ACCENT }}>
+              <ExternalLink className="h-4 w-4" /> Ver la foto del ticket
+            </a>
+          )}
+
+          {editing && (confirmDelete ? (
+            <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
+              <p className="text-[13px] text-red-800">¿Borrar este ticket de {formatCurrency(editing.total)}? No se puede deshacer.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={remove} disabled={busy !== null} className="flex-1 rounded-lg bg-red-600 py-2.5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                  {busy === 'delete' ? 'Borrando…' : 'Sí, borrar'}
+                </button>
+                <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-[#787774] hover:bg-white">Cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirmDelete(true)} className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[14px] font-semibold text-[#dc2626] hover:bg-[#fef2f2]">
+              <Trash2 className="h-4 w-4" /> Borrar ticket
+            </button>
+          ))}
+        </div>
+      )}
+    </BottomSheet>
+  )
+}

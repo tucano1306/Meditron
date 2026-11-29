@@ -1,0 +1,190 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ImagePlus, Loader2, ScanText, X } from 'lucide-react'
+import { compressImage } from '@/lib/image-client'
+import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
+import { PAY_ACCENT } from '../payment/shared'
+
+// Piezas compartidas de las compañías de % del viaje y de la gasolina: elegir
+// fotos, mandarlas a leer, avisos y campos.
+
+export const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
+export const labelClass = 'block text-[12px] font-semibold text-[#37352f]'
+export const primaryButton = 'flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold text-white disabled:opacity-50 touch-manipulation active:scale-[0.99]'
+export const ghostButton = 'rounded-xl px-4 py-3 text-[14px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-50'
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status: number }
+
+async function parseResponse<T>(res: Response): Promise<ApiResult<T>> {
+  const json = await res.json().catch(() => null) as { success?: boolean; data?: T; error?: string } | null
+  if (json?.success) return { ok: true, data: json.data as T }
+  return { ok: false, error: json?.error || 'Algo salió mal. Intenta otra vez.', status: res.status }
+}
+
+export async function sendJson<T>(url: string, method: string, body?: unknown): Promise<ApiResult<T>> {
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return parseResponse<T>(res)
+  } catch {
+    return { ok: false, error: 'Error de conexión', status: 0 }
+  }
+}
+
+/** Reduce las fotos y las manda en un formulario junto con `fields` */
+export async function sendImages<T>(url: string, field: string, files: readonly File[], fields: Record<string, string>, maxSide?: number): Promise<ApiResult<T>> {
+  try {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) form.append(key, value)
+    for (const [i, file] of files.entries()) {
+      const { blob } = await compressImage(file, maxSide)
+      if (blob.size > MAX_TRIP_PHOTO_BYTES) return { ok: false, error: 'Una imagen es muy grande. Prueba con una captura de pantalla.', status: 413 }
+      form.append(field, blob, `imagen-${i + 1}.jpg`)
+    }
+    const res = await fetch(url, { method: 'POST', body: form })
+    return parseResponse<T>(res)
+  } catch (error) {
+    return { ok: false, error: error instanceof Error && error.message ? error.message : 'Error de conexión', status: 0 }
+  }
+}
+
+export function ErrorBox({ text }: { readonly text: string }) {
+  return <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626] animate-fade-in">{text}</div>
+}
+
+/** Aviso suave (azul, ámbar o verde) con ícono */
+export function Notice({ tone = 'info', icon, children }: { readonly tone?: 'info' | 'warn' | 'ok'; readonly icon: ReactNode; readonly children: ReactNode }) {
+  const tones = {
+    info: 'border-[rgba(46,117,204,0.25)] bg-[rgba(46,117,204,0.06)] text-[#37352f]',
+    warn: 'border-amber-200 bg-amber-50 text-amber-900',
+    ok: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+  }
+  return (
+    <div className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed ${tones[tone]}`}>
+      <span className="mt-0.5 flex-shrink-0">{icon}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}
+
+/** Mientras la IA lee la imagen */
+export function Reading({ text }: { readonly text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-10 text-center animate-fade-in" aria-live="polite">
+      <span className="relative flex h-14 w-14 items-center justify-center rounded-2xl text-white" style={{ backgroundColor: PAY_ACCENT }}>
+        <ScanText className="h-7 w-7" />
+        <Loader2 className="absolute -bottom-1.5 -right-1.5 h-5 w-5 animate-spin rounded-full bg-white p-0.5" style={{ color: PAY_ACCENT }} />
+      </span>
+      <div className="text-[15px] font-semibold text-[#37352f]">{text}</div>
+      <div className="text-[12px] text-[#787774]">Tarda unos segundos</div>
+    </div>
+  )
+}
+
+/** Miniaturas de las fotos elegidas (con botón para quitar) */
+function Thumbs({ files, onRemove }: { readonly files: readonly File[]; readonly onRemove?: (index: number) => void }) {
+  const urls = useMemo(() => files.map(file => URL.createObjectURL(file)), [files])
+  useEffect(() => () => urls.forEach(url => URL.revokeObjectURL(url)), [urls])
+  if (files.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-2">
+      {urls.map((url, i) => (
+        <span key={url} className="relative h-20 w-16 overflow-hidden rounded-lg border border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={`Imagen ${i + 1}`} className="h-full w-full object-cover" />
+          {onRemove && (
+            <button type="button" onClick={() => onRemove(i)} aria-label={`Quitar imagen ${i + 1}`} className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white">
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+interface PhotoPickerProps {
+  readonly files: readonly File[]
+  readonly max: number
+  readonly title: string
+  readonly hint: string
+  readonly icon?: ReactNode
+  readonly disabled?: boolean
+  /** Se eligieron fotos: la lista completa */
+  readonly onChange: (files: File[]) => void
+}
+
+/** Botón grande para elegir fotos o capturas (cámara o galería) */
+export function PhotoPicker({ files, max, title, hint, icon, disabled = false, onChange }: PhotoPickerProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const room = max - files.length
+
+  const pick = (list: FileList | null) => {
+    const chosen = Array.from(list ?? []).filter(file => file.type.startsWith('image/') || file.type === '')
+    if (inputRef.current) inputRef.current.value = ''
+    if (chosen.length === 0) return
+    setNote(chosen.length > room ? `Solo se usan ${max} a la vez` : null)
+    onChange([...files, ...chosen.slice(0, room)])
+  }
+
+  return (
+    <div className="space-y-2">
+      <input ref={inputRef} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={e => pick(e.target.files)} />
+      {room > 0 && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+          className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-4 text-left transition-colors hover:bg-[rgba(46,117,204,0.04)] disabled:opacity-50 touch-manipulation"
+          style={{ borderColor: `${PAY_ACCENT}88` }}
+        >
+          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: PAY_ACCENT }}>
+            {icon ?? <ImagePlus className="h-5 w-5" />}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-[#37352f]">{files.length > 0 ? 'Agregar otra' : title}</span>
+            <span className="block text-[12px] text-[#787774]">{hint}</span>
+          </span>
+        </button>
+      )}
+      <Thumbs files={files} onRemove={disabled ? undefined : i => onChange(files.filter((_, j) => j !== i))} />
+      {note && <p className="text-[11px] text-[#787774]">{note}</p>}
+    </div>
+  )
+}
+
+/** Interruptor de dos opciones (p. ej. Yo / Mi chofer) */
+export function Segmented<T extends string>({ value, options, onChange, label }: {
+  readonly value: T
+  readonly options: readonly { value: T; label: string }[]
+  readonly onChange: (value: T) => void
+  readonly label: string
+}) {
+  return (
+    <div className="grid gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+      {options.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={`rounded-lg py-2 text-[13px] font-semibold transition-all touch-manipulation ${value === option.value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774]'}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Número escrito por el usuario (acepta coma decimal); null si no es válido */
+export function parseAmount(value: string): number | null {
+  const n = Number(value.trim().replace(',', '.'))
+  return value.trim() !== '' && Number.isFinite(n) ? n : null
+}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BarChart3, Briefcase, Check, Hourglass, Plus, Search, Undo2 } from 'lucide-react'
+import { BarChart3, Briefcase, Check, Fuel, Hourglass, Plus, Search, Undo2 } from 'lucide-react'
 import { PaymentTimer } from '@/components/PaymentTimer'
 import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
@@ -16,13 +16,16 @@ import { PaymentInsightsPanel } from '@/components/payment/PaymentInsightsPanel'
 import { PaymentSearchPanel } from '@/components/payment/PaymentSearchPanel'
 import { PaymentJobSheet, type SheetMode } from '@/components/payment/PaymentJobSheet'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
+import { FareActions } from '@/components/fare/FareActions'
+import { FareImportSheet } from '@/components/fare/FareImportSheet'
+import { FuelPanel } from '@/components/fuel/FuelPanel'
 import { useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { PAY_ACCENT } from '@/components/payment/shared'
 import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/lib/payment-jobs'
 import type { PayCompany } from '@/lib/pay-companies'
 import { formatCurrency } from '@/lib/utils'
 
-type Tab = 'jobs' | 'collect' | 'insights' | 'search'
+type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel'
 
 /** Compañía elegida la última vez (se propone al iniciar el siguiente trabajo) */
 const COMPANY_KEY = 'meditron_pay_company'
@@ -54,6 +57,8 @@ interface Toast {
   text: string
   undo?: () => Promise<void>
   job?: PaymentJob
+  /** Trabajo de una compañía de % sin su captura: botón para subirla */
+  uploadFor?: PaymentJob
 }
 
 const tabTriggerClass = 'relative flex-1 flex flex-col items-center gap-1 py-3 px-1 text-[11px] font-medium text-[#787774] rounded-lg border-0 data-[state=active]:bg-[#37352f] data-[state=active]:text-white data-[state=active]:shadow-sm hover:bg-[rgba(55,53,47,0.06)] transition-all touch-manipulation min-h-[52px]'
@@ -74,6 +79,8 @@ export default function PaymentDashboardPage() {
   const [collectFocus, setCollectFocus] = useState<CollectFocus | null>(null)
   // Texto con el que se abre Buscar desde la búsqueda rápida de Trabajos
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
+  // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
+  const [fareUpload, setFareUpload] = useState<PaymentJob | null>(null)
 
   const { data: summary } = useFetchData<PaymentSummary>(status === 'authenticated' ? `/api/payment/summary?r=${refreshKey}` : null)
   const { data: companies } = useFetchData<PayCompany[]>(status === 'authenticated' ? `/api/payment/companies?r=${companiesKey}-${refreshKey}` : null)
@@ -116,6 +123,10 @@ export default function PaymentDashboardPage() {
       return
     }
     const earned = jobEarned(job)
+    if (job.company?.payType === 'fare_share' && !job.fare) {
+      setToast({ text: 'Trabajo guardado · sube la captura para calcular tu pago', uploadFor: job })
+      return
+    }
     if (isCoveredByDayPay(job) && earned === 0) {
       setToast({ text: `Guardado · el pago de hoy con ${job.company?.name ?? 'la compañía'} ya estaba anotado`, job })
       return
@@ -148,6 +159,9 @@ export default function PaymentDashboardPage() {
   }
 
   const pendingCount = summary?.pending.count ?? 0
+  // Compañía elegida que paga un % del viaje: sus acciones van arriba
+  const fareCompany = companies?.find(c => c.id === companyId && c.payType === 'fare_share' && c.fare && !c.archived) ?? null
+  const companyOfJob = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.fare) ?? null
 
   return (
     <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
@@ -164,20 +178,28 @@ export default function PaymentDashboardPage() {
           onEditCompany={id => setManager({ create: false, editId: id })}
         />
 
-        {/* Un trabajo hecho sin cronómetro */}
-        <button
-          type="button"
-          onClick={() => setSheet({ kind: 'create' })}
-          className="group flex w-full items-center gap-3 rounded-2xl border border-dashed border-[rgba(55,53,47,0.25)] bg-white px-4 py-3.5 text-left transition-colors hover:border-[rgba(55,53,47,0.45)] touch-manipulation"
-        >
-          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-white transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: PAY_ACCENT }}>
-            <Plus className="h-5 w-5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[15px] font-semibold text-[#37352f]">Agregar trabajo</span>
-            <span className="block text-[12px] text-[#787774]">¿Lo hiciste sin el cronómetro? Anótalo con su hora y su pago</span>
-          </span>
-        </button>
+        {/* Compañía de % del viaje: subir cada trabajo y el reporte de pago */}
+        {fareCompany ? (
+          <FareActions
+            company={fareCompany}
+            onChanged={(text, job) => { refresh(); setToast({ text, job }) }}
+          />
+        ) : (
+          /* Un trabajo hecho sin cronómetro */
+          <button
+            type="button"
+            onClick={() => setSheet({ kind: 'create' })}
+            className="group flex w-full items-center gap-3 rounded-2xl border border-dashed border-[rgba(55,53,47,0.25)] bg-white px-4 py-3.5 text-left transition-colors hover:border-[rgba(55,53,47,0.45)] touch-manipulation"
+          >
+            <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-white transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: PAY_ACCENT }}>
+              <Plus className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-[#37352f]">Agregar trabajo</span>
+              <span className="block text-[12px] text-[#787774]">¿Lo hiciste sin el cronómetro? Anótalo con su hora y su pago</span>
+            </span>
+          </button>
+        )}
 
         {summary ? (
           <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} />
@@ -212,6 +234,10 @@ export default function PaymentDashboardPage() {
                 <Search className="h-4 w-4" />
                 <span>Buscar</span>
               </TabsTrigger>
+              <TabsTrigger value="fuel" className={tabTriggerClass}>
+                <Fuel className="h-4 w-4" />
+                <span>Gasolina</span>
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="jobs">
@@ -239,6 +265,9 @@ export default function PaymentDashboardPage() {
                 onOpen={job => setSheet({ kind: 'view', job })}
                 onMove={jobs => setSheet({ kind: 'move', jobs })}
               />
+            </TabsContent>
+            <TabsContent value="fuel">
+              {tab === 'fuel' && <FuelPanel />}
             </TabsContent>
           </Tabs>
         </div>
@@ -269,12 +298,26 @@ export default function PaymentDashboardPage() {
         />
       )}
 
+      {fareUpload && companyOfJob(fareUpload) && (
+        <FareImportSheet
+          company={companyOfJob(fareUpload)!}
+          job={fareUpload}
+          onClose={() => setFareUpload(null)}
+          onSaved={(job, text) => { setFareUpload(null); refresh(); setToast({ text, job }) }}
+        />
+      )}
+
       {/* Aviso de la última acción */}
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-6">
           <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-[#37352f] px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
             <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
             <span className="min-w-0 flex-1">{toast.text}</span>
+            {toast.uploadFor && (
+              <button type="button" onClick={() => { setFareUpload(toast.uploadFor as PaymentJob); setToast(null) }} className="flex-shrink-0 rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-white/10">
+                Subir
+              </button>
+            )}
             {toast.job && (
               <button type="button" onClick={() => { setSheet({ kind: 'view', job: toast.job as PaymentJob }); setToast(null) }} className="flex-shrink-0 rounded-md px-2 py-1 font-semibold text-emerald-300 hover:bg-white/10">
                 Ver

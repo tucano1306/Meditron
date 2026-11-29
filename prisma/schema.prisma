@@ -26,6 +26,8 @@ model User {
   payCompanies   PayCompany[]
   orgMembers     OrgMember[]
   tripPhotos     TripPhoto[]
+  jobFares       JobFare[]
+  fuelExpenses   FuelExpense[]
 }
 
 // Compañía (empleador) de un usuario. Cada persona configura las suyas: qué
@@ -272,11 +274,85 @@ model PaymentEntry {
   companyId  String?
   company    PayCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
   tripPhotos TripPhoto[]
+  /// Tarifa del viaje y lo que pagó la compañía (compañías que pagan un % de cada viaje)
+  fare       JobFare?
 
   @@index([date])
   @@index([userId])
   @@index([userId, paymentStatus])
   @@index([companyId, date])
+  @@index([companyId, jobNumber])
+}
+
+/// Tarifa de un trabajo de una compañía que paga un porcentaje de cada viaje
+/// (como las de limusinas): lo que la compañía cobra por el viaje, línea por
+/// línea, lo que te toca según tus porcentajes y lo que pagó según su reporte.
+model JobFare {
+  id                 String    @id @default(cuid())
+  /// Líneas de la tarifa del viaje: [{ label, amount }] (Flat Rate, Std Grat, Tolls...)
+  charges            Json
+  /// Suma de las líneas
+  chargesTotal       Float     @default(0)
+  /// Lo que te toca según tus porcentajes (null si el trabajo vino solo del reporte de pago)
+  expectedPay        Float?
+  /// Lo que le toca a tu chofer según sus porcentajes (dueño del vehículo con chofer)
+  expectedDriverPay  Float?
+  /// El viaje lo manejó tu chofer (dueño del vehículo)
+  byDriver           Boolean   @default(false)
+  /// Datos del trabajo según la captura
+  passenger          String?
+  requirements       String?
+  serviceType        String?
+  /// Cuenta o cliente que paga el viaje ("Company" en la captura)
+  account            String?
+  /// Cómo paga el cliente ("Credit Card", "Direct Bill/Invoice")
+  billing            String?
+  /// El chofer le cobra al cliente
+  collect            Boolean?
+  /// Lo que pagó la compañía según su reporte: [{ label, percent, amount }]
+  paidLines          Json?
+  paidTotal          Float?
+  reconciledAt       DateTime?
+  /// Lo que la compañía calculó para tu chofer según su reporte
+  driverPaidLines    Json?
+  driverPaidTotal    Float?
+  driverReconciledAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  entryId String       @unique
+  entry   PaymentEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Ticket de gasolina: cuánto, dónde y cuándo se echó (con la foto del ticket)
+model FuelExpense {
+  id             String   @id @default(cuid())
+  /// Día de la compra (Florida)
+  date           DateTime @db.Date
+  /// Hora de la compra HH:MM (si se sabe)
+  time           String?
+  station        String?
+  gallons        Float?
+  pricePerGallon Float?
+  total          Float
+  /// Regular, Plus, Premium, Diesel...
+  fuelType       String?
+  note           String?
+  /// Foto del ticket (se sirve desde la app; nunca se cargan en las listas)
+  receipt        Bytes?
+  receiptMime    String?
+  receiptSize    Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
 }
 
 /// Compañía del modo "Por pago" y cómo paga: un monto fijo por día, un monto
@@ -285,8 +361,16 @@ model PayCompany {
   id            String   @id @default(cuid())
   name          String
   color         String   @default("#2e75cc")
-  /// 'per_day' | 'per_job' | 'variable'
+  /// 'per_day' | 'per_job' | 'variable' | 'fare_share' (un % de cada viaje)
   payType       String   @default("per_day")
+  /// Con fare_share: 'driver' (chofer de la compañía) | 'owner' (dueño del vehículo)
+  fareRole      String?
+  /// Dueño del vehículo que tiene un chofer al que le paga
+  fareHasDriver Boolean  @default(false)
+  /// Tus porcentajes de cada línea de la tarifa: [{ label, percent }]
+  farePlan      Json?
+  /// Los porcentajes de tu chofer (dueño con chofer)
+  driverPlan    Json?
   /// Lo que paga por día o por trabajo (null si es variable)
   rate          Float?
   /// Cómo suele pagar (cash, zelle, check...) para proponerlo al guardar

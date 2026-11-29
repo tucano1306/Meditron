@@ -1,12 +1,13 @@
 // Servidor del modo "Por pago": validación de los datos de un trabajo y
 // conversión de la fila de la base a lo que usa la app.
 
-import type { PaymentEntry, Prisma } from '@prisma/client'
+import type { JobFare, PaymentEntry, Prisma } from '@prisma/client'
 import { floridaShiftToUTC } from './utils'
 import { toDateKey } from './companies'
 import { isPaymentMethod, type PaymentJob } from './payment-jobs'
 import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
+import { serializeFare } from './fare-store'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
@@ -17,9 +18,10 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 /** Lo que se trae de la compañía junto con cada trabajo */
 export const jobInclude = {
   company: { select: { name: true, color: true, payType: true } },
+  fare: true,
 } satisfies Prisma.PaymentEntryInclude
 
-type JobRow = PaymentEntry & { company?: { name: string; color: string; payType: string } | null }
+type JobRow = PaymentEntry & { company?: { name: string; color: string; payType: string } | null; fare?: JobFare | null }
 
 export function serializeJob(row: JobRow): PaymentJob {
   const start = row.startTime
@@ -56,6 +58,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     tripPhotoCount: row.tripPhotoCount,
     emailedAt: row.emailedAt?.toISOString() ?? null,
     emailedTo: row.emailedTo,
+    fare: row.fare ? serializeFare(row.fare) : null,
   }
 }
 

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { isDateKey } from '@/lib/input'
 import { companyStats, parsePayCompanyInput, rebalanceDayPay, serializePayCompany } from '@/lib/pay-company-store'
+import { fareSettingsOf, recomputeCompanyFares } from '@/lib/fare-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,11 @@ export async function PATCH(request: NextRequest, context: Context) {
     const result = await prisma.$transaction(async tx => {
       const row = await tx.payCompany.update({ where: { id }, data: parsed.value })
       let updatedDays = 0
+      // Cambiaron los porcentajes: lo que toca en los trabajos sin pagar se recalcula
+      const fare = fareSettingsOf(row)
+      if (fare && JSON.stringify(fareSettingsOf(current)) !== JSON.stringify(fare)) {
+        await recomputeCompanyFares(tx, userId, id, fare)
+      }
       if (row.payType !== 'per_day') {
         // Ya no paga por día: los pagos quedan como están, pero dejan de ser automáticos
         await tx.paymentEntry.updateMany({ where: { userId, companyId: id, amountAuto: true }, data: { amountAuto: false } })

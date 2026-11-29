@@ -1,0 +1,143 @@
+// Servidor de los gastos de gasolina: validar lo que llega, convertir la fila
+// a lo que usa la app y sumar el gasto de hoy, la semana y el mes. Solo servidor.
+
+import type { FuelExpense as FuelRow, Prisma } from '@prisma/client'
+import { prisma } from './prisma'
+import { getPayPeriod, toDateKey } from './companies'
+import { getFloridaDateString } from './utils'
+import { isDateKey } from './input'
+import { emptyTotals, FUEL_LIMITS, monthOf, shiftMonth, type FuelExpense, type FuelSummary, type FuelTotals } from './fuel'
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string }
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Columnas que se leen en las listas (nunca la foto) */
+export const fuelSelect = {
+  id: true, date: true, time: true, station: true, gallons: true, pricePerGallon: true,
+  total: true, fuelType: true, note: true, receiptSize: true,
+} satisfies Prisma.FuelExpenseSelect
+
+type FuelListRow = Pick<FuelRow, keyof typeof fuelSelect>
+
+export function serializeFuel(row: FuelListRow): FuelExpense {
+  return {
+    id: row.id,
+    date: toDateKey(row.date),
+    time: row.time,
+    station: row.station,
+    gallons: row.gallons,
+    pricePerGallon: row.pricePerGallon,
+    total: row.total,
+    fuelType: row.fuelType,
+    note: row.note,
+    hasReceipt: row.receiptSize > 0,
+  }
+}
+
+function numberIn(value: unknown, label: string, min: number, max: number, digits: number, required: boolean): Result<number | null> {
+  if (value === undefined || value === null || value === '') {
+    return required ? { ok: false, error: `${label} es obligatorio` } : { ok: true, value: null }
+  }
+  const n = typeof value === 'string' ? Number(value) : value
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) return { ok: false, error: `Revisa ${label.toLowerCase()}` }
+  return { ok: true, value: Number(n.toFixed(digits)) }
+}
+
+function textIn(value: unknown, label: string, max: number): Result<string | null> {
+  if (value === undefined || value === null) return { ok: true, value: null }
+  if (typeof value !== 'string') return { ok: false, error: `Revisa ${label.toLowerCase()}` }
+  const text = value.replaceAll(/\s+/g, ' ').trim()
+  if (text.length > max) return { ok: false, error: `${label}: máximo ${max} caracteres` }
+  return { ok: true, value: text || null }
+}
+
+/**
+ * Datos de un ticket (crear o editar). Con `partial` solo se validan los campos
+ * que vienen. No se aceptan días en el futuro.
+ */
+export function parseFuelInput(body: Record<string, unknown>, partial: boolean): Result<Prisma.FuelExpenseUncheckedUpdateInput> {
+  const data: Prisma.FuelExpenseUncheckedUpdateInput = {}
+
+  if (body.date !== undefined || !partial) {
+    if (!isDateKey(body.date)) return { ok: false, error: 'Fecha inválida' }
+    if (body.date > getFloridaDateString()) return { ok: false, error: 'La fecha no puede ser en el futuro' }
+    data.date = new Date(`${body.date}T00:00:00Z`)
+  }
+  if (body.time !== undefined) {
+    if (body.time !== null && body.time !== '' && (typeof body.time !== 'string' || !TIME.test(body.time))) return { ok: false, error: 'Hora inválida' }
+    data.time = body.time || null
+  }
+  if (body.total !== undefined || !partial) {
+    const total = numberIn(body.total, 'El total', 0.01, FUEL_LIMITS.total, 2, true)
+    if (!total.ok) return total
+    data.total = total.value as number
+  }
+  const numbers: ['gallons' | 'pricePerGallon', string, number, number][] = [
+    ['gallons', 'Los galones', FUEL_LIMITS.gallons, 3],
+    ['pricePerGallon', 'El precio por galón', FUEL_LIMITS.price, 3],
+  ]
+  for (const [key, label, max, digits] of numbers) {
+    if (body[key] === undefined) continue
+    const value = numberIn(body[key], label, 0.001, max, digits, false)
+    if (!value.ok) return value
+    data[key] = value.value
+  }
+  const texts: ['station' | 'fuelType' | 'note', string, number][] = [
+    ['station', 'La estación', FUEL_LIMITS.station],
+    ['fuelType', 'El tipo de gasolina', FUEL_LIMITS.fuelType],
+    ['note', 'La nota', FUEL_LIMITS.note],
+  ]
+  for (const [key, label, max] of texts) {
+    if (body[key] === undefined) continue
+    const value = textIn(body[key], label, max)
+    if (!value.ok) return value
+    data[key] = value.value
+  }
+  return { ok: true, value: data }
+}
+
+function addTo(totals: FuelTotals, row: { total: number; gallons: number | null }) {
+  totals.total += row.total
+  totals.gallons += row.gallons ?? 0
+  totals.count += 1
+}
+
+function rounded(totals: FuelTotals): FuelTotals {
+  return { total: Math.round(totals.total * 100) / 100, gallons: Math.round(totals.gallons * 1000) / 1000, count: totals.count }
+}
+
+/** Gasto de hoy, de la semana (lunes a domingo) y del mes en curso */
+export async function fuelSummary(userId: string): Promise<FuelSummary> {
+  const today = getFloridaDateString()
+  const week = getPayPeriod(today, 1)
+  const monthStart = `${monthOf(today)}-01`
+  const from = week.start < monthStart ? week.start : monthStart
+  const rows = await prisma.fuelExpense.findMany({
+    where: { userId, date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${week.end > today ? week.end : today}T00:00:00Z`) } },
+    select: { date: true, total: true, gallons: true },
+  })
+  const summary = { today: emptyTotals(), week: emptyTotals(), month: emptyTotals() }
+  for (const row of rows) {
+    const key = toDateKey(row.date)
+    if (key === today) addTo(summary.today, row)
+    if (key >= week.start && key <= week.end) addTo(summary.week, row)
+    if (monthOf(key) === monthOf(today)) addTo(summary.month, row)
+  }
+  return { today: rounded(summary.today), week: rounded(summary.week), month: rounded(summary.month), weekStart: week.start }
+}
+
+/** Tickets de un mes ("2026-11"), del más nuevo al más viejo */
+export async function fuelMonth(userId: string, month: string): Promise<{ items: FuelExpense[]; totals: FuelTotals }> {
+  const start = `${month}-01`
+  const next = `${shiftMonth(month, 1)}-01`
+  const rows = await prisma.fuelExpense.findMany({
+    where: { userId, date: { gte: new Date(`${start}T00:00:00Z`), lt: new Date(`${next}T00:00:00Z`) } },
+    select: fuelSelect,
+    orderBy: [{ date: 'desc' }, { time: 'desc' }, { createdAt: 'desc' }],
+    take: FUEL_LIMITS.perMonth,
+  })
+  const totals = emptyTotals()
+  for (const row of rows) addTo(totals, row)
+  return { items: rows.map(serializeFuel), totals: rounded(totals) }
+}

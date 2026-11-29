@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Bus, Check, Hash, History, Loader2, NotebookPen, Pencil, Play, Smartphone, Square, Undo2, User, X } from 'lucide-react'
+import { Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Smartphone, Square, Undo2, User, X } from 'lucide-react'
 import { formatDuration, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
@@ -11,7 +11,7 @@ import { StartTimePicker } from './StartTimePicker'
 import { METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
 import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmountField'
-import { paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
+import { paysFareShare, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
@@ -39,6 +39,8 @@ interface PaymentTimerProps {
 interface FinishDraft {
   /** El pago lo pone la compañía (paga por día) */
   autoPay: boolean
+  /** La compañía paga un % del viaje: el pago sale después, de la captura del trabajo */
+  fareLater: boolean
   amount: string
   tip: string
   client: string
@@ -188,6 +190,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
     const suggested = suggestedAmount(company)
     return {
       autoPay: paysPerDay(company),
+      fareLater: paysFareShare(company),
       amount: suggested && !paysPerDay(company) ? String(suggested) : '',
       tip: '',
       client: initialClient,
@@ -199,7 +202,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
   const set = (patch: Partial<FinishDraft>) => setDraft(d => ({ ...d, ...patch }))
   const covered = useDayCovered(company, getFloridaDateString())
   const amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
-  const canConfirm = (draft.autoPay ? covered !== null : amount > 0) && !busy
+  const canConfirm = (draft.fareLater || (draft.autoPay ? covered !== null : amount > 0)) && !busy
   const earned = amount + toNumber(draft.tip)
   const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
 
@@ -213,10 +216,19 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
         <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
         <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-5 pt-4">
           <div className="text-center">
-            <div className="text-[17px] font-bold text-[#37352f]">{draft.autoPay && company ? `Día con ${company.name}` : '¿Cuánto te pagaron?'}</div>
+            <div className="text-[17px] font-bold text-[#37352f]">{draft.fareLater && company ? `Viaje con ${company.name}` : draft.autoPay && company ? `Día con ${company.name}` : '¿Cuánto te pagaron?'}</div>
             <div className="mt-1 text-[13px] text-[#787774]">Trabajaste <span className="font-mono font-semibold text-[#37352f]">{formatDuration(elapsed)}</span></div>
           </div>
 
+          {draft.fareLater ? (
+            <div className="flex items-start gap-3 rounded-xl bg-[rgba(55,53,47,0.04)] px-4 py-3.5">
+              <ImageUp className="mt-0.5 h-5 w-5 flex-shrink-0" style={{ color: PAY_ACCENT }} />
+              <div className="text-[13px] leading-snug text-[#37352f]">
+                <div className="font-semibold">Tu pago sale de la captura del trabajo</div>
+                <div className="mt-0.5 text-[#787774]">Guarda el trabajo y luego toca <span className="font-semibold text-[#37352f]">Subir trabajo</span>: la app lee la tarifa y calcula lo que te toca.</div>
+              </div>
+            </div>
+          ) : (<>
           <div className="grid grid-cols-[1.4fr_1fr] gap-3">
             <PayAmountField
               company={company}
@@ -281,6 +293,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
               })}
             </div>
           </div>
+          </>)}
 
           <label className="block text-[12px] font-semibold text-[#37352f]">
             {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
@@ -440,7 +453,8 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         body: JSON.stringify({
           clientTime: new Date().toISOString(),
           autoPay: draft.autoPay,
-          amount: draft.autoPay ? undefined : toNumber(draft.amount),
+          fareLater: draft.fareLater || undefined,
+          amount: draft.autoPay || draft.fareLater ? undefined : toNumber(draft.amount),
           tip: draft.tip.trim() ? toNumber(draft.tip) : null,
           client: draft.client,
           notes: draft.notes,

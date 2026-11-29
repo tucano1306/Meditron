@@ -19,6 +19,7 @@ import { floridaDateKey } from './data'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
+import { FareSection } from '../fare/FareSection'
 import { moveMessage } from '@/lib/move-to-hourly'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
@@ -171,9 +172,13 @@ interface JobDetailProps {
   readonly onTripChanged: (message: string) => void
   /** Se envió por correo (refresca el trabajo para que diga "Enviado") */
   readonly onEmailed: () => void
+  /** Compañía que paga un % del viaje (muestra la tarifa y el pago) */
+  readonly fareCompany?: PayCompany
+  /** Se guardó la tarifa del viaje */
+  readonly onFareChanged: (message: string) => void
 }
 
-function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
   const earned = jobEarned(job)
@@ -256,6 +261,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
         )}
         {job.notes && <DetailRow icon={<NotebookPen className="h-4 w-4" />} label="Notas" value={<span className="whitespace-pre-wrap">{job.notes}</span>} />}
       </div>
+
+      {/* Tarifa del viaje y lo que pagaron (compañías de % del viaje) */}
+      {fareCompany && <FareSection job={job} company={fareCompany} onChanged={onFareChanged} />}
 
       {/* Ruta del viaje, como el recibo de Uber */}
       {(tracksTrip || hasTripData(job)) && (
@@ -599,6 +607,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   }
 
   const tracksTrip = (job: PaymentJob) => Boolean(companies?.find(c => c.id === job.companyId)?.trackTrip)
+  const fareCompanyOf = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.payType === 'fare_share' && c.fare)
 
   const save = async (formDraft: JobDraft) => {
     setBusy('save')
@@ -697,6 +706,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 tracksTrip={tracksTrip(mode.job)}
                 onTripChanged={message => refreshJob(mode.job.id, message)}
                 onEmailed={() => refreshJob(mode.job.id, 'Enviado por correo')}
+                fareCompany={fareCompanyOf(mode.job)}
+                onFareChanged={message => refreshJob(mode.job.id, message)}
                 onEdit={() => { setError(null); setMode({ kind: 'edit', job: mode.job }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)

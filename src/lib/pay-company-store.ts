@@ -7,6 +7,7 @@ import { COMPANY_COLORS } from './companies'
 import { invalid } from './input'
 import { isPaymentMethod } from './payment-jobs'
 import { isPayCompanyType, type PayCompany } from './pay-companies'
+import { fareColumns, fareSettingsOf, parseFareSettings } from './fare-store'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 type Db = Prisma.TransactionClient | PrismaClient
@@ -31,10 +32,11 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     name: row.name,
     color: row.color,
     payType,
-    rate: payType === 'variable' ? null : row.rate,
+    rate: payType === 'variable' || payType === 'fare_share' ? null : row.rate,
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
     paysLater: row.paysLater,
     trackTrip: row.trackTrip,
+    fare: fareSettingsOf(row),
     archived: row.archived,
     pending: Math.round((stats?.pending ?? 0) * 100) / 100,
     pendingCount: stats?.pendingCount ?? 0,
@@ -89,7 +91,7 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
 export function parsePayCompanyInput(
   body: Record<string, unknown>,
   partial: boolean,
-  current?: Pick<PayCompanyRow, 'payType' | 'rate'>,
+  current?: Pick<PayCompanyRow, 'payType' | 'rate' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'driverPlan'>,
 ): Result<Prisma.PayCompanyUncheckedUpdateInput> {
   const data: Prisma.PayCompanyUncheckedUpdateInput = {}
 
@@ -113,7 +115,7 @@ export function parsePayCompanyInput(
     data.payType = payType
   }
   if (body.rate !== undefined || body.payType !== undefined || !partial) {
-    if (payType === 'variable') {
+    if (payType === 'variable' || payType === 'fare_share') {
       data.rate = null
     } else {
       const raw = body.rate === undefined ? current?.rate : body.rate
@@ -136,6 +138,18 @@ export function parsePayCompanyInput(
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]
+  }
+
+  // Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes
+  if (body.fare !== undefined || body.payType !== undefined || !partial) {
+    if (payType === 'fare_share') {
+      const saved = current ? fareSettingsOf({ ...current, payType: 'fare_share' }) : null
+      const fare = parseFareSettings(body.fare, current?.payType === 'fare_share' ? saved : null)
+      if (!fare.ok) return fare
+      Object.assign(data, fareColumns(fare.value))
+    } else if (body.fare !== undefined && body.fare !== null) {
+      return { ok: false, error: 'Los porcentajes son solo para compañías que pagan un % de cada viaje' }
+    }
   }
   return { ok: true, value: data }
 }
