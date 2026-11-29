@@ -60,10 +60,10 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 type ImageType = typeof IMAGE_TYPES[number]
 const isImageType = (value: string): value is ImageType => (IMAGE_TYPES as readonly string[]).includes(value)
 
-/** "347 Don Shula Dr, Miami Gardens, ..." → sin los puntos; "Your location" no es una dirección */
+/** "347 Don Shula Dr, Miami Gardens, ..." → sin los puntos ni la coma final; "Your location" no es una dirección */
 function place(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const text = value.replace(/[\s,]*(\.\.\.|…)\s*$/, '').trim().slice(0, TRIP_PLACE_MAX).trim()
+  const text = value.replace(/[\s,;]*(?:\.\.\.|…)?[\s,;]*$/, '').trim().slice(0, TRIP_PLACE_MAX).trim()
   if (text.length < 3 || /^(your location|tu ubicaci[oó]n|mi ubicaci[oó]n)$/i.test(text)) return null
   return text
 }
