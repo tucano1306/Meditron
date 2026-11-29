@@ -5,9 +5,9 @@
 // Las capturas se guardan al momento (no esperan al botón Guardar); la ruta
 // escrita se guarda junto con el resto del trabajo.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock } from 'lucide-react'
+import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2 } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 
@@ -49,6 +49,89 @@ export function tripPayload(values: TripValues) {
     tripMiles: values.miles.trim() || null,
     tripMinutes: values.minutes.trim() || null,
   }
+}
+
+// ── Cálculo automático de millas y tiempo ─────────────────────────────────────
+
+/** Ruta calculada por la app (la más rápida en carro, sin tráfico) */
+export interface RouteEstimate {
+  miles: number
+  minutes: number
+  /** Lo que el mapa encontró para A y B */
+  from: string
+  to: string
+}
+
+function routeKey(from: string, to: string): string {
+  const clean = (text: string) => text.trim().toLowerCase().replaceAll(/\s+/g, ' ')
+  return `${clean(from)}|${clean(to)}`
+}
+
+// Un mismo viaje se calcula una sola vez aunque se pida desde varios lados
+// (al salir del campo y al guardar)
+const routeRequests = new Map<string, Promise<RouteEstimate>>()
+
+export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate> {
+  const key = routeKey(from, to)
+  const pending = routeRequests.get(key)
+  if (pending) return pending
+  const request = (async () => {
+    let res: Response
+    try {
+      res = await fetch('/api/trip-route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: from.trim(), to: to.trim() }),
+      })
+    } catch {
+      throw new Error('Sin conexión: no se pudo calcular la ruta')
+    }
+    const data = await res.json().catch(() => null)
+    if (!data?.success) throw new Error(data?.error || 'No se pudo calcular la ruta')
+    return data.data as RouteEstimate
+  })()
+  routeRequests.set(key, request)
+  request.catch(() => routeRequests.delete(key))
+  return request
+}
+
+/** Hay A y B pero faltan las millas y el tiempo: se pueden calcular */
+export function needsRouteCalc(values: TripValues): boolean {
+  return Boolean(values.from.trim() && values.to.trim() && !values.miles.trim() && !values.minutes.trim())
+}
+
+type CalcStatus =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'done'; estimate: RouteEstimate }
+  | { kind: 'error'; message: string }
+
+function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; readonly editing: boolean }) {
+  if (status.kind === 'loading') {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+        <Loader2 className="h-3 w-3 animate-spin" /> Calculando la ruta...
+      </div>
+    )
+  }
+  if (status.kind === 'error') return <div className="text-[11px] text-red-600">{status.message}</div>
+  if (status.kind === 'done') {
+    const { estimate } = status
+    return (
+      <div className="space-y-0.5 text-[11px] text-gray-500">
+        <div className="flex items-center gap-1 font-semibold text-emerald-700">
+          <CheckCircle2 className="h-3 w-3" />
+          {formatMiles(estimate.miles)} · {formatTripMinutes(estimate.minutes)} por la ruta más rápida (sin tráfico)
+        </div>
+        <div className="break-words">A: {estimate.from}</div>
+        <div className="break-words">B: {estimate.to}</div>
+        <div className="text-gray-400">
+          {editing ? 'Si tu GPS marcó otra cosa, corrígelo aquí.' : 'Si tu GPS marcó otra cosa, toca Editar para corregirlo.'}
+        </div>
+      </div>
+    )
+  }
+  return null
 }
 
 // ── Compresión de la captura ──────────────────────────────────────────────────
@@ -297,20 +380,84 @@ interface TripSectionProps {
   readonly entry: TripEntry
   readonly editing: boolean
   readonly values: TripValues
-  readonly onChange: (values: TripValues) => void
-  /** Se subió o borró una captura: refrescar el trabajo */
-  readonly onPhotosChanged: () => void
+  readonly onChange: Dispatch<SetStateAction<TripValues>>
+  /** Cambió algo ya guardado (una captura o las millas calculadas): refrescar el trabajo */
+  readonly onRefresh: () => void
 }
 
-export function TripSection({ entry, editing, values, onChange, onPhotosChanged }: TripSectionProps) {
+export function TripSection({ entry, editing, values, onChange, onRefresh }: TripSectionProps) {
   const sc = 'mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900'
-  const set = (patch: Partial<TripValues>) => onChange({ ...values, ...patch })
+  const set = (patch: Partial<TripValues>) => onChange(current => ({ ...current, ...patch }))
   const minutesNumber = Number(values.minutes)
   const minutesHint = values.minutes.trim() && Number.isInteger(minutesNumber) && minutesNumber >= 60 ? formatTripMinutes(minutesNumber) : null
 
   const from = entry.tripFrom ?? ''
   const to = entry.tripTo ?? ''
   const hasStats = entry.tripMiles != null || entry.tripMinutes != null
+
+  // Estado del cálculo, guardado junto al modo (editar / ver) en que se pidió
+  const [calc, setCalc] = useState<{ status: CalcStatus; editing: boolean }>({ status: { kind: 'idle' }, editing })
+  const status: CalcStatus = calc.editing === editing ? calc.status : { kind: 'idle' }
+  const loading = status.kind === 'loading'
+  // Último viaje calculado: al salir de un campo solo se recalcula si cambió
+  // la recogida o el destino (lo ya guardado con millas no se recalcula solo)
+  const lastKey = useRef(from && to && hasStats ? routeKey(from, to) : '')
+  const requestId = useRef(0)
+
+  const calculate = async (a: string, b: string) => {
+    const id = ++requestId.current
+    lastKey.current = routeKey(a, b)
+    setCalc({ status: { kind: 'loading' }, editing })
+    try {
+      const estimate = await fetchTripRoute(a, b)
+      if (id !== requestId.current) return
+      // Solo si la persona no cambió las direcciones mientras tanto
+      onChange(current => routeKey(current.from, current.to) === routeKey(a, b)
+        ? { ...current, miles: String(estimate.miles), minutes: String(estimate.minutes) }
+        : current)
+      setCalc({ status: { kind: 'done', estimate }, editing })
+    } catch (e) {
+      if (id !== requestId.current) return
+      lastKey.current = ''
+      setCalc({ status: { kind: 'error', message: e instanceof Error ? e.message : 'No se pudo calcular la ruta' }, editing })
+    }
+  }
+
+  const bothPlaces = values.from.trim().length >= 3 && values.to.trim().length >= 3
+
+  /** Al terminar de escribir una dirección: calcula si ya están A y B */
+  const calcIfChanged = () => {
+    if (!bothPlaces || routeKey(values.from, values.to) === lastKey.current) return
+    void calculate(values.from.trim(), values.to.trim())
+  }
+
+  /** Trabajo ya guardado con A y B pero sin millas: calcula y guarda */
+  const calculateAndSave = async () => {
+    const id = ++requestId.current
+    setCalc({ status: { kind: 'loading' }, editing })
+    try {
+      const estimate = await fetchTripRoute(from, to)
+      const res = await fetch(`/api/entries?id=${encodeURIComponent(entry.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tripMiles: estimate.miles, tripMinutes: estimate.minutes }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!data?.success) throw new Error(data?.error || 'No se pudieron guardar las millas')
+      if (id !== requestId.current) return
+      onChange(current => ({ ...current, miles: String(estimate.miles), minutes: String(estimate.minutes) }))
+      lastKey.current = routeKey(from, to)
+      setCalc({ status: { kind: 'done', estimate }, editing })
+      onRefresh()
+    } catch (e) {
+      if (id !== requestId.current) return
+      setCalc({ status: { kind: 'error', message: e instanceof Error ? e.message : 'No se pudo calcular la ruta' }, editing })
+    }
+  }
+
+  const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') e.currentTarget.blur()
+  }
 
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
@@ -323,11 +470,11 @@ export function TripSection({ entry, editing, values, onChange, onPhotosChanged 
         <div className="p-3 space-y-2">
           <div>
             <label htmlFor="edit-trip-from" className="text-[11px] text-gray-500">Recogida (A)</label>
-            <input id="edit-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
+            <input id="edit-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={calcIfChanged} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
           </div>
           <div>
             <label htmlFor="edit-trip-to" className="text-[11px] text-gray-500">Destino (B)</label>
-            <input id="edit-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} placeholder="Ej: Miami International Airport" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
+            <input id="edit-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={calcIfChanged} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -340,6 +487,22 @@ export function TripSection({ entry, editing, values, onChange, onPhotosChanged 
               {minutesHint && <div className="mt-0.5 text-[10px] text-gray-400">= {minutesHint}</div>}
             </div>
           </div>
+          {bothPlaces ? (
+            <div className="space-y-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-2">
+              <button
+                type="button"
+                onClick={() => void calculate(values.from.trim(), values.to.trim())}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-gray-800 underline-offset-2 hover:underline disabled:opacity-50 touch-manipulation"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                {status.kind === 'done' ? 'Recalcular millas y tiempo' : 'Calcular millas y tiempo'}
+              </button>
+              <CalcStatusLine status={status} editing />
+            </div>
+          ) : (
+            <p className="text-[11px] text-gray-400">Escribe la recogida y el destino: las millas y el tiempo se calculan solos.</p>
+          )}
         </div>
       ) : (
         <div className="px-3 py-2.5">
@@ -378,6 +541,25 @@ export function TripSection({ entry, editing, values, onChange, onPhotosChanged 
             </div>
           )}
 
+          {from && to && !hasStats && (
+            <div className="mt-3 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => void calculateAndSave()}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black bg-white px-3 py-2 text-[12px] font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-50 touch-manipulation"
+              >
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
+                {loading ? 'Calculando...' : 'Calcular millas y tiempo'}
+              </button>
+              {status.kind === 'error' && <CalcStatusLine status={status} editing={false} />}
+            </div>
+          )}
+
+          {status.kind === 'done' && hasStats && (
+            <div className="mt-2"><CalcStatusLine status={status} editing={false} /></div>
+          )}
+
           {from && to && (
             <a
               href={mapsUrl(from, to)}
@@ -391,7 +573,7 @@ export function TripSection({ entry, editing, values, onChange, onPhotosChanged 
         </div>
       )}
 
-      <TripPhotos entryId={entry.id} onChanged={onPhotosChanged} />
+      <TripPhotos entryId={entry.id} onChanged={onRefresh} />
     </div>
   )
 }

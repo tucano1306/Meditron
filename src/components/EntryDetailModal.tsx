@@ -14,7 +14,7 @@ import {
 import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, weekLabel, type Company } from '@/lib/companies'
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
-import { TripSection, hasTripData, tripPayload, tripValuesOf } from './TripSection'
+import { TripSection, fetchTripRoute, hasTripData, needsRouteCalc, tripPayload, tripValuesOf } from './TripSection'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -715,6 +715,17 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     setSaving(true)
     setSaveError(null)
     try {
+      // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
+      let tripToSave = trip
+      if (showTrip && needsRouteCalc(trip)) {
+        try {
+          // Si el servicio de mapas tarda, no se hace esperar el guardado
+          const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
+          const route = await Promise.race([fetchTripRoute(trip.from, trip.to), timeout])
+          tripToSave = { ...trip, miles: String(route.miles), minutes: String(route.minutes) }
+          setTrip(tripToSave)
+        } catch { /* se guarda sin millas; luego se pueden calcular desde la sección Viaje */ }
+      }
       const res = await fetch(`/api/entries?id=${entry.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -727,7 +738,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
           paidAmount: company?.trackCompanyPaid ? (paidAmount ? Number.parseFloat(paidAmount) : null) : undefined,
           // Con overtime el monto lo calcula el servidor
           calculatedAmount: !hasOvertime && customAmount ? Number.parseFloat(customAmount) : undefined,
-          ...(showTrip ? tripPayload(trip) : {}),
+          ...(showTrip ? tripPayload(tripToSave) : {}),
           startTime: newStart.toISOString(),
           endTime: newEnd.toISOString(),
         }),
@@ -769,7 +780,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       {company && tracksJobDetails && (
         <JobSection entry={entry} company={company} editing={editing} jobNumber={jobNumber} vehicle={vehicle} serviceType={serviceType} onJobChange={setJobNumber} onVehicleChange={setVehicle} onServiceChange={setServiceType} />
       )}
-      {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onPhotosChanged={onUpdate} />}
+      {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onRefresh={onUpdate} />}
       {company && hasOvertime ? (
         <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />
       ) : (

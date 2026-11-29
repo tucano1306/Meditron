@@ -244,9 +244,13 @@ export async function buildTimesheet(org: DbOrg, weekStart: string) {
 
 // ── Dirección → coordenadas ───────────────────────────────────────────────────
 
-/** Coordenadas de una dirección (OpenStreetMap). null si no se encuentra */
-export async function geocodeAddress(address: string): Promise<{ latitude: number; longitude: number; label: string } | null> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(address)}`
+/**
+ * Coordenadas de una dirección (OpenStreetMap). null si no se encuentra.
+ * `viewbox` (oeste,norte,este,sur) da preferencia a esa zona sin excluir otras.
+ */
+export async function geocodeAddress(address: string, options: { viewbox?: string } = {}): Promise<{ latitude: number; longitude: number; label: string } | null> {
+  const bias = options.viewbox ? `&viewbox=${encodeURIComponent(options.viewbox)}` : ''
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us${bias}&q=${encodeURIComponent(address)}`
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Meditron time clock (meditron-liart.vercel.app)', 'Accept-Language': 'es,en' },
     signal: AbortSignal.timeout(8000),
