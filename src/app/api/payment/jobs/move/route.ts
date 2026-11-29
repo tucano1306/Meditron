@@ -28,7 +28,7 @@ async function carryTrip(tx: Prisma.TransactionClient, userId: string, job: Paym
   if (hasRoute) {
     await tx.timeEntry.updateMany({
       where: { id: entryId, userId, ...(onlyIfEmpty ? { tripFrom: null, tripTo: null, tripMiles: null, tripMinutes: null } : {}) },
-      data: { tripFrom: job.tripFrom, tripTo: job.tripTo, tripMiles: job.tripMiles, tripMinutes: job.tripMinutes },
+      data: { tripFrom: job.tripFrom, tripTo: job.tripTo, tripMiles: job.tripMiles, tripMinutes: job.tripMinutes, tripRoundTrip: job.tripRoundTrip },
     })
   }
   const photos = await tx.tripPhoto.updateMany({

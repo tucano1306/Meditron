@@ -7,7 +7,7 @@ import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
-import { parseEntryTexts, parseTripFields } from '@/lib/input'
+import { parseEntryTexts, parseTripFields, type TripFieldValues } from '@/lib/input'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -287,6 +287,7 @@ export async function GET() {
           tripTo: activeEntry.tripTo,
           tripMiles: activeEntry.tripMiles,
           tripMinutes: activeEntry.tripMinutes,
+          tripRoundTrip: activeEntry.tripRoundTrip,
           tripPhotoCount: activeEntry.tripPhotoCount,
           serviceType: activeEntry.serviceType,
           companyId: activeEntry.companyId,
@@ -428,8 +429,7 @@ export async function PATCH(request: NextRequest) {
     }
     const updateData: {
       jobNumber?: string | null; vehicle?: string | null; observation?: string | null; serviceType?: string | null; companyId?: string
-      tripFrom?: string | null; tripTo?: string | null; tripMiles?: number | null; tripMinutes?: number | null
-    } = { ...texts.value, ...trip.value }
+    } & TripFieldValues = { ...texts.value, ...trip.value }
     // Mover el turno en curso a otra compañía del usuario
     if (companyId !== undefined) {
       const company = await getUserCompany(userId, companyId)

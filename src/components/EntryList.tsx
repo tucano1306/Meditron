@@ -40,6 +40,7 @@ interface Entry {
   tripTo?: string | null
   tripMiles?: number | null
   tripMinutes?: number | null
+  tripRoundTrip?: boolean | null
   tripPhotoCount?: number | null
 }
 

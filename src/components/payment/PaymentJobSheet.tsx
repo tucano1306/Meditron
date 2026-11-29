@@ -64,7 +64,7 @@ export interface JobDraft {
   trip: TripValues
 }
 
-const EMPTY_TRIP: TripValues = { from: '', to: '', miles: '', minutes: '' }
+const EMPTY_TRIP: TripValues = { from: '', to: '', miles: '', minutes: '', roundTrip: false }
 
 const LAST_METHOD_KEY = 'meditron_last_payment_method'
 const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'

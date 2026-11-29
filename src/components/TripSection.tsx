@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ChevronLeft, ChevronRight, ScanText } from 'lucide-react'
+import { Route, ImagePlus, Loader2, X, Download, Trash2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ChevronLeft, ChevronRight, ScanText, ArrowRight, ArrowLeftRight } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 
@@ -16,6 +16,8 @@ export interface TripValues {
   to: string
   miles: string
   minutes: string
+  /** Vuelve a la recogida: las millas y el tiempo son de ida y vuelta */
+  roundTrip: boolean
   /**
    * Ruta (A y B) a la que corresponden las millas y el tiempo. Si después
    * cambian la recogida o el destino, al guardar se vuelven a calcular para
@@ -29,6 +31,8 @@ export interface TripFields {
   tripTo?: string | null
   tripMiles?: number | null
   tripMinutes?: number | null
+  /** Las millas y el tiempo son de ida y vuelta */
+  tripRoundTrip?: boolean | null
   tripPhotoCount?: number | null
 }
 
@@ -75,8 +79,25 @@ export function tripValuesOf(entry: TripFields): TripValues {
     to,
     miles: entry.tripMiles == null ? '' : String(entry.tripMiles),
     minutes: entry.tripMinutes == null ? '' : String(entry.tripMinutes),
+    roundTrip: entry.tripRoundTrip === true,
     numbersFor: routeKey(from, to),
   }
+}
+
+/**
+ * Cambia entre solo ida e ida y vuelta. Las millas y el tiempo que ya había
+ * eran del otro modo: se duplican (la vuelta igual que la ida) o se parten a
+ * la mitad. La persona los corrige si la vuelta fue distinta.
+ */
+export function withRoundTrip(values: TripValues, roundTrip: boolean): TripValues {
+  if (values.roundTrip === roundTrip) return values
+  const factor = roundTrip ? 2 : 0.5
+  const scale = (text: string, decimals: boolean) => {
+    const n = Number(text.trim().replace(',', '.'))
+    if (!text.trim() || !Number.isFinite(n)) return text
+    return String(decimals ? Math.round(n * factor * 10) / 10 : Math.round(n * factor))
+  }
+  return { ...values, roundTrip, miles: scale(values.miles, true), minutes: scale(values.minutes, false) }
 }
 
 /** ¿El trabajo ya tiene algo de la ruta? (se muestra aunque la compañía ya no la pida) */
@@ -91,6 +112,7 @@ export function tripPayload(values: TripValues) {
     tripTo: values.to.trim() || null,
     tripMiles: values.miles.trim() || null,
     tripMinutes: values.minutes.trim() || null,
+    tripRoundTrip: values.roundTrip,
   }
 }
 
@@ -103,6 +125,8 @@ export interface RouteEstimate {
   /** Lo que el mapa encontró para A y B */
   from: string
   to: string
+  /** Suma la ida (A → B) y la vuelta (B → A) */
+  roundTrip?: boolean
 }
 
 function routeKey(from: string, to: string): string {
@@ -138,6 +162,19 @@ export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate>
   return request
 }
 
+/** Millas y tiempo del viaje: solo la ida, o la ida más la vuelta (B → A) */
+async function fetchTripEstimate(from: string, to: string, roundTrip: boolean): Promise<RouteEstimate> {
+  if (!roundTrip) return fetchTripRoute(from, to)
+  const [there, back] = await Promise.all([fetchTripRoute(from, to), fetchTripRoute(to, from)])
+  return {
+    miles: Math.round((there.miles + back.miles) * 10) / 10,
+    minutes: there.minutes + back.minutes,
+    from: there.from,
+    to: there.to,
+    roundTrip: true,
+  }
+}
+
 /**
  * Hay A y B y faltan las millas y el tiempo, o los que hay son de otra ruta
  * (cambiaron la recogida o el destino): se pueden calcular
@@ -157,7 +194,7 @@ export async function withRouteEstimate(values: TripValues): Promise<TripValues>
   if (!needsRouteCalc(values)) return values
   try {
     const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
-    const route = await Promise.race([fetchTripRoute(values.from, values.to), timeout])
+    const route = await Promise.race([fetchTripEstimate(values.from, values.to, values.roundTrip), timeout])
     return { ...values, miles: String(route.miles), minutes: String(route.minutes), numbersFor: routeKey(values.from, values.to) }
   } catch {
     return values
@@ -186,32 +223,71 @@ async function readTripPhoto(photoId: string): Promise<TripReading> {
   return data.data as TripReading
 }
 
+/** Lo leído en las capturas: un tramo (una captura) o la ida y la vuelta ya sumadas */
+export interface TripRead {
+  reading: TripReading
+  /** 2 = se sumaron la captura de la ida y la del regreso */
+  legs: 1 | 2
+  /** La persona eligió la captura: cambia también la recogida y el destino */
+  replacePlaces: boolean
+}
+
+/** "347 Don Shula Dr, Miami Gardens" y "347 Don Shula Dr, Miami Gardens, FL" son el mismo lugar (el GPS corta el texto) */
+function samePlace(a: string | null, b: string | null): boolean {
+  const clean = (text: string | null) => (text ?? '').toLowerCase().replaceAll(/[^a-z0-9]+/g, ' ').trim()
+  const x = clean(a)
+  const y = clean(b)
+  if (x.length < 4 || y.length < 4) return false
+  return x.startsWith(y) || y.startsWith(x)
+}
+
+/**
+ * Ida y vuelta con varias capturas: la primera que se subió es la ida y, si
+ * otra va al revés (de B a A), es la vuelta y se suman. Sin la del regreso
+ * queda solo la ida (legs 1).
+ */
+function combineLegs(legs: readonly TripReading[]): { reading: TripReading; legs: 1 | 2 } {
+  const [there, ...rest] = legs
+  const back = rest.find(leg => samePlace(leg.from, there.to) && samePlace(leg.to, there.from))
+  if (!back) return { reading: there, legs: 1 }
+  const sum = (a: number | null, b: number | null) => (a == null || b == null ? null : Math.round((a + b) * 10) / 10)
+  return { reading: { from: there.from, to: there.to, minutes: sum(there.minutes, back.minutes), miles: sum(there.miles, back.miles) }, legs: 2 }
+}
+
 interface ReadOutcome {
   values: TripValues
   /** Las millas no se veían en la captura: las calculó la app */
   milesCalculated: boolean
   calcError: string | null
+  /** Se sumaron la ida y la vuelta de dos capturas */
+  legs: 1 | 2
 }
 
 /**
  * Pone en la ruta lo leído en la captura. El tiempo y las millas de la captura
- * ganan (son los del GPS). La recogida y el destino se cambian si
+ * ganan (son los del GPS); en un viaje de ida y vuelta con una sola captura la
+ * vuelta se cuenta igual que la ida. La recogida y el destino se cambian si
  * `replacePlaces` (la persona eligió esa captura) o si estaban vacíos. Si
  * faltan las millas o el tiempo y están A y B, los calcula la app.
  */
-async function valuesWithReading(current: TripValues, reading: TripReading, replacePlaces: boolean): Promise<ReadOutcome> {
-  const pick = (now: string, read: string | null) => (read && (replacePlaces || !now.trim()) ? read : now)
+async function valuesWithReading(current: TripValues, read: TripRead): Promise<ReadOutcome> {
+  const { reading, legs, replacePlaces } = read
+  const pick = (now: string, found: string | null) => (found && (replacePlaces || !now.trim()) ? found : now)
   const from = pick(current.from, reading.from)
   const to = pick(current.to, reading.to)
   // Si cambió la ruta, las millas y el tiempo de antes ya no sirven
   const sameRoute = routeKey(from, to) === routeKey(current.from, current.to)
-  let miles = reading.miles == null ? (sameRoute ? current.miles : '') : String(reading.miles)
-  let minutes = reading.minutes == null ? (sameRoute ? current.minutes : '') : String(reading.minutes)
+  // Ida y vuelta con solo la captura de la ida: la vuelta igual que la ida
+  const factor = current.roundTrip && legs === 1 ? 2 : 1
+  const readMiles = reading.miles == null ? null : Math.round(reading.miles * factor * 10) / 10
+  const readMinutes = reading.minutes == null ? null : reading.minutes * factor
+  let miles = readMiles == null ? (sameRoute ? current.miles : '') : String(readMiles)
+  let minutes = readMinutes == null ? (sameRoute ? current.minutes : '') : String(readMinutes)
   let milesCalculated = false
   let calcError: string | null = null
   if (from.trim().length >= 3 && to.trim().length >= 3 && (!miles.trim() || !minutes.trim())) {
     try {
-      const estimate = await fetchTripRoute(from, to)
+      const estimate = await fetchTripEstimate(from, to, current.roundTrip)
       if (!miles.trim()) {
         miles = String(estimate.miles)
         milesCalculated = true
@@ -221,15 +297,16 @@ async function valuesWithReading(current: TripValues, reading: TripReading, repl
       calcError = e instanceof Error ? e.message : 'No se pudieron calcular las millas'
     }
   }
-  return { values: { from, to, miles, minutes, numbersFor: routeKey(from, to) }, milesCalculated, calcError }
+  return { values: { ...current, from, to, miles, minutes, numbersFor: routeKey(from, to) }, milesCalculated, calcError, legs }
 }
 
-/** Ruta en las tarjetas: "12.4 mi · 28 min" y un ícono si tiene captura del GPS */
+/** Ruta en las tarjetas: "12.4 mi · 28 min" (y "ida y vuelta") y un ícono si tiene captura del GPS */
 export function TripBadge({ trip, className }: { readonly trip: TripFields; readonly className: string }) {
   const parts = [
     trip.tripMiles == null ? null : formatMiles(trip.tripMiles),
     trip.tripMinutes == null ? null : formatTripMinutes(trip.tripMinutes),
   ].filter(Boolean)
+  if (parts.length > 0 && trip.tripRoundTrip) parts.push('ida y vuelta')
   const photos = trip.tripPhotoCount ?? 0
   if (parts.length === 0 && photos === 0 && !trip.tripFrom && !trip.tripTo) return null
   return (
@@ -246,17 +323,35 @@ type CalcStatus =
   | { kind: 'loading' }
   | { kind: 'done'; estimate: RouteEstimate }
   | { kind: 'error'; message: string }
-  /** Se llenó con la captura del GPS */
-  | { kind: 'read'; milesCalculated: boolean; calcError: string | null }
+  /** Se llenó con la captura del GPS (o las dos: ida y vuelta) */
+  | { kind: 'read'; milesCalculated: boolean; calcError: string | null; legs: 1 | 2; roundTrip: boolean }
+  /** Se cambió entre solo ida e ida y vuelta con millas o tiempo ya puestos */
+  | { kind: 'switched'; roundTrip: boolean }
+
+/** Los avisos de cálculo o de captura ya no valen cuando la persona cambia los números a mano */
+function afterManualEdit(status: CalcStatus): CalcStatus {
+  return status.kind === 'loading' || status.kind === 'error' ? status : { kind: 'idle' }
+}
 
 function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; readonly editing: boolean }) {
+  if (status.kind === 'switched') {
+    return (
+      <div className="text-[11px] text-gray-500">
+        {status.roundTrip
+          ? 'Se duplicaron las millas y el tiempo para contar la vuelta. Corrígelos si la vuelta fue distinta.'
+          : 'Se dejaron solo las millas y el tiempo de la ida (la mitad).'}
+      </div>
+    )
+  }
   if (status.kind === 'read') {
+    const both = status.legs === 2
     return (
       <div className="space-y-0.5 text-[11px] text-gray-500">
         <div className="flex items-center gap-1 font-semibold text-emerald-700">
-          <CheckCircle2 className="h-3 w-3" /> Datos tomados de la captura del GPS
+          <CheckCircle2 className="h-3 w-3" /> {both ? 'Ida y vuelta sumadas de las 2 capturas del GPS' : 'Datos tomados de la captura del GPS'}
         </div>
-        {status.milesCalculated && <div>Las millas no se ven en la captura: las calculó la app.</div>}
+        {status.roundTrip && !both && <div>No hay captura del regreso: la vuelta se contó igual que la ida.</div>}
+        {status.milesCalculated && <div>{both ? 'Las millas no se ven en las capturas' : 'Las millas no se ven en la captura'}: las calculó la app.</div>}
         {status.calcError && <div className="text-red-600">{status.calcError}</div>}
         <div className="text-gray-400">{editing ? 'Revísalos y corrígelos aquí si hace falta.' : 'Revísalos; toca Editar si hay que corregir algo.'}</div>
       </div>
@@ -276,7 +371,7 @@ function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; read
       <div className="space-y-0.5 text-[11px] text-gray-500">
         <div className="flex items-center gap-1 font-semibold text-emerald-700">
           <CheckCircle2 className="h-3 w-3" />
-          {formatMiles(estimate.miles)} · {formatTripMinutes(estimate.minutes)} por la ruta más rápida (sin tráfico)
+          {formatMiles(estimate.miles)} · {formatTripMinutes(estimate.minutes)} {estimate.roundTrip ? 'ida y vuelta ' : ''}por la ruta más rápida (sin tráfico)
         </div>
         <div className="break-words">A: {estimate.from}</div>
         <div className="break-words">B: {estimate.to}</div>
@@ -350,6 +445,8 @@ interface ViewerProps {
   readonly onDelete: (photo: TripPhotoInfo) => Promise<boolean>
   /** Llenar el viaje con los datos de esta captura (si la app puede leerla) */
   readonly onUse?: (photo: TripPhotoInfo) => void
+  /** Texto del botón de llenar el viaje */
+  readonly useLabel?: string
 }
 
 /** Distancia del dedo (px) a partir de la cual el gesto cuenta como deslizar */
@@ -400,7 +497,7 @@ function zoomAround(v: Zoom, s: number, at: Point, box: Box): Zoom {
   return fitZoom({ index: v.index, s, x: at.x - box.cx - s * px, y: at.y - box.cy - s * py }, box)
 }
 
-function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete, onUse }: ViewerProps) {
+function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete, onUse, useLabel = 'Llenar el viaje con esta captura' }: ViewerProps) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   // Cuánto se arrastró la tira de fotos mientras el dedo está abajo (null = suelta)
@@ -712,7 +809,7 @@ function PhotoViewer({ photos, index, onIndexChange, onClose, onDelete, onUse }:
             onClick={() => onUse(photo)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-[13px] font-semibold text-gray-900 hover:bg-gray-100"
           >
-            <ScanText className="h-4 w-4" /> Llenar el viaje con esta captura
+            <ScanText className="h-4 w-4" /> {useLabel}
           </button>
         </div>
       )}
@@ -754,14 +851,13 @@ interface TripPhotosProps {
   readonly onCount?: (count: number) => void
   /** Tarjeta propia (en el trabajo en curso) en vez de una parte de la sección Viaje */
   readonly framed?: boolean
-  /**
-   * Pone en el viaje lo leído en una captura. `replacePlaces`: la persona eligió
-   * esa captura (cambia también la recogida y el destino). Sin esto no se leen.
-   */
-  readonly onRead?: (reading: TripReading, replacePlaces: boolean) => Promise<void>
+  /** Pone en el viaje lo leído en las capturas. Sin esto no se leen. */
+  readonly onRead?: (read: TripRead) => Promise<void>
+  /** Viaje de ida y vuelta: se leen todas las capturas y se suman la ida y el regreso */
+  readonly roundTrip?: boolean
 }
 
-function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: TripPhotosProps) {
+function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roundTrip = false }: TripPhotosProps) {
   const [photos, setPhotos] = useState<TripPhotoInfo[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -770,6 +866,8 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: Tr
   const [canRead, setCanRead] = useState(false)
   const [reading, setReading] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Cada captura se lee una sola vez (al sumar la ida y la vuelta se vuelven a usar)
+  const readings = useRef(new Map<string, Promise<TripReading>>())
   // Sin volver a cargar la lista cuando cambia quien escucha la cuenta
   const countRef = useRef(onCount)
   useEffect(() => { countRef.current = onCount })
@@ -791,12 +889,33 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: Tr
 
   const readable = canRead && onRead !== undefined
 
-  const readPhoto = async (photo: TripPhotoInfo, replacePlaces: boolean) => {
+  const readCached = (photoId: string): Promise<TripReading> => {
+    const known = readings.current.get(photoId)
+    if (known) return known
+    const request = readTripPhoto(photoId)
+    readings.current.set(photoId, request)
+    request.catch(() => readings.current.delete(photoId))
+    return request
+  }
+
+  /**
+   * Lee la captura y llena el viaje. En un viaje de ida y vuelta con varias
+   * capturas las lee todas para sumar la ida y la del regreso.
+   */
+  const readPhoto = async (photo: TripPhotoInfo, replacePlaces: boolean, all: readonly TripPhotoInfo[]) => {
     if (!onRead) return
     setReading(true)
     setError(null)
     try {
-      await onRead(await readTripPhoto(photo.id), replacePlaces)
+      if (roundTrip && all.length >= 2) {
+        const results = await Promise.allSettled(all.map(p => readCached(p.id)))
+        const legs = results.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []))
+        const failed = results.find(result => result.status === 'rejected')
+        if (legs.length === 0) throw failed?.reason ?? new Error('No se pudo leer la captura')
+        await onRead({ ...combineLegs(legs), replacePlaces })
+      } else {
+        await onRead({ reading: await readCached(photo.id), legs: 1, replacePlaces })
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo leer la captura')
     } finally {
@@ -822,9 +941,10 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: Tr
       setPhotos(next)
       onCount?.(next.length)
       onChanged('Captura del GPS guardada')
-      // La primera captura del trabajo se lee sola y llena lo que falte del viaje
-      // (las siguientes, como la del regreso, solo si la persona lo pide)
-      if (readable && next.length === 1) void readPhoto(added, false)
+      // La primera captura del trabajo se lee sola y llena lo que falte del viaje.
+      // En ida y vuelta también la segunda (el regreso): se suman las dos. Las
+      // demás solo si la persona lo pide.
+      if (readable && (next.length === 1 || (roundTrip && next.length === 2))) void readPhoto(added, false, next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir la captura')
     } finally {
@@ -906,17 +1026,23 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: Tr
       {list.length === 0 && photos !== null && !uploading && (
         <p className="mt-2 text-[11px] text-gray-400">
           {readable
-            ? 'Sube la captura de pantalla del GPS con la ruta: la app lee la recogida, el destino y el tiempo y llena el viaje.'
+            ? roundTrip
+              ? 'Sube la captura del GPS de la ida y la del regreso: la app las lee y suma las millas y el tiempo.'
+              : 'Sube la captura de pantalla del GPS con la ruta: la app lee la recogida, el destino y el tiempo y llena el viaje.'
             : 'Sube la captura de pantalla del GPS con la ruta, las millas y el tiempo. Se guarda al instante.'}
         </p>
       )}
       {reading && (
         <p className="mt-2 flex items-center gap-1.5 text-[11px] text-gray-500">
-          <Loader2 className="h-3 w-3 animate-spin" /> Leyendo la captura...
+          <Loader2 className="h-3 w-3 animate-spin" /> {roundTrip && list.length >= 2 ? 'Leyendo las capturas...' : 'Leyendo la captura...'}
         </p>
       )}
       {readable && list.length > 0 && !reading && (
-        <p className="mt-2 text-[11px] text-gray-400">Para llenar el viaje con una captura, ábrela y toca «Llenar el viaje».</p>
+        <p className="mt-2 text-[11px] text-gray-400">
+          {roundTrip && list.length === 1
+            ? 'Sube también la captura del regreso: la app suma la ida y la vuelta.'
+            : 'Para llenar el viaje con una captura, ábrela y toca «Llenar el viaje».'}
+        </p>
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       {viewing !== null && list[viewing] && (
@@ -926,7 +1052,8 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead }: Tr
           onIndexChange={setViewing}
           onClose={() => setViewing(null)}
           onDelete={remove}
-          onUse={readable && !reading ? photo => { setViewing(null); void readPhoto(photo, true) } : undefined}
+          onUse={readable && !reading ? photo => { setViewing(null); void readPhoto(photo, true, list) } : undefined}
+          useLabel={roundTrip && list.length >= 2 ? 'Llenar el viaje con la ida y la vuelta' : undefined}
         />
       )}
     </div>
@@ -947,6 +1074,23 @@ async function saveActiveTrip(kind: TripKind, values: TripValues): Promise<void>
 }
 
 const samePayload = (a: TripValues, b: TripValues) => JSON.stringify(tripPayload(a)) === JSON.stringify(tripPayload(b))
+
+/** Solo ida (A → B) o ida y vuelta (A → B → A) */
+function RoundTripChoice({ value, onChange }: { readonly value: boolean; readonly onChange: (roundTrip: boolean) => void }) {
+  const option = (selected: boolean) => `inline-flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border px-2 py-2 text-[12px] font-semibold touch-manipulation ${
+    selected ? 'border-[#37352f] bg-[#37352f] text-white' : 'border-[rgba(55,53,47,0.16)] bg-white text-[#37352f] hover:bg-[rgba(55,53,47,0.04)]'
+  }`
+  return (
+    <div className="flex gap-2" role="radiogroup" aria-label="Tipo de viaje">
+      <button type="button" role="radio" aria-checked={!value} onClick={() => onChange(false)} className={option(!value)}>
+        <ArrowRight className="h-3.5 w-3.5" /> Solo ida
+      </button>
+      <button type="button" role="radio" aria-checked={value} onClick={() => onChange(true)} className={option(value)}>
+        <ArrowLeftRight className="h-3.5 w-3.5" /> Ida y vuelta
+      </button>
+    </div>
+  )
+}
 
 /**
  * Viaje del trabajo en curso, en dos tarjetas:
@@ -1002,7 +1146,7 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     lastTried.current = routeKey(a, b)
     setStatus({ kind: 'loading' })
     try {
-      const estimate = await fetchTripRoute(a, b)
+      const estimate = await fetchTripEstimate(a, b, latest.current.roundTrip)
       if (id !== requestId.current || !alive.current) return
       setStatus({ kind: 'done', estimate })
       // Solo si la persona no cambió las direcciones mientras tanto
@@ -1037,17 +1181,32 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     void calculate(a, b)
   }
 
-  /** Lo leído en una captura del GPS: se pone en la ruta y se guarda */
-  const applyReading = async (reading: TripReading, replacePlaces: boolean) => {
+  /** Lo leído en las capturas del GPS: se pone en la ruta y se guarda */
+  const applyReading = async (read: TripRead) => {
     if (!alive.current) return
     // Un cálculo que estaba en camino ya no pisa lo de la captura
     const id = ++requestId.current
-    const outcome = await valuesWithReading(latest.current, reading, replacePlaces)
+    const outcome = await valuesWithReading(latest.current, read)
     if (id !== requestId.current || !alive.current) return
     lastTried.current = routeKey(outcome.values.from, outcome.values.to)
     setValues(outcome.values)
-    setStatus({ kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError })
+    setStatus({ kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError, legs: outcome.legs, roundTrip: outcome.values.roundTrip })
     await persist(outcome.values)
+  }
+
+  /** Solo ida ⇄ ida y vuelta: ajusta las millas y el tiempo que había y lo guarda */
+  const chooseRoundTrip = async (roundTrip: boolean) => {
+    const current = latest.current
+    if (current.roundTrip === roundTrip) return
+    // Un cálculo en camino era del otro modo
+    ++requestId.current
+    const next = withRoundTrip(current, roundTrip)
+    const hadNumbers = Boolean(current.miles.trim() || current.minutes.trim())
+    setValues(next)
+    setStatus(hadNumbers ? { kind: 'switched', roundTrip } : { kind: 'idle' })
+    if (!(await persist(next))) return
+    // Todavía sin millas: se calculan ya con el nuevo modo
+    if (!hadNumbers && next.from.trim().length >= 3 && next.to.trim().length >= 3) void calculate(next.from.trim(), next.to.trim())
   }
 
   const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1073,14 +1232,15 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         <label htmlFor="active-trip-to" className={label}>Destino (B)</label>
         <input id="active-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
       </div>
+      <RoundTripChoice value={values.roundTrip} onChange={roundTrip => void chooseRoundTrip(roundTrip)} />
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label htmlFor="active-trip-miles" className={label}>Distancia (millas)</label>
-          <input id="active-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 12.4" className={input} style={{ fontSize: '16px' }} />
+          <label htmlFor="active-trip-miles" className={label}>{values.roundTrip ? 'Distancia total (millas)' : 'Distancia (millas)'}</label>
+          <input id="active-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => { set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) }); setStatus(afterManualEdit) }} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 12.4" className={input} style={{ fontSize: '16px' }} />
         </div>
         <div>
-          <label htmlFor="active-trip-minutes" className={label}>Tiempo (minutos)</label>
-          <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 28" className={input} style={{ fontSize: '16px' }} />
+          <label htmlFor="active-trip-minutes" className={label}>{values.roundTrip ? 'Tiempo total (minutos)' : 'Tiempo (minutos)'}</label>
+          <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => { set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) }); setStatus(afterManualEdit) }} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 28" className={input} style={{ fontSize: '16px' }} />
           {minutesHint && <div className="mt-0.5 text-[10px] text-[#9b9a97]">= {minutesHint}</div>}
         </div>
       </div>
@@ -1105,22 +1265,24 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         <p className="text-[11px] text-[#9b9a97]">Escribe la recogida y el destino: las millas y el tiempo se calculan solos y se guardan en el trabajo.</p>
       )}
       {bothPlaces && (
-        <a href={mapsUrl(values.from.trim(), values.to.trim())} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#37352f] underline underline-offset-2">
+        <a href={mapsUrl(values.from.trim(), values.to.trim(), values.roundTrip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#37352f] underline underline-offset-2">
           <ExternalLink className="h-3 w-3" /> Ver ruta en Google Maps
         </a>
       )}
       {saveError && <p className="text-[12px] text-red-600">{saveError}</p>}
     </div>
-    <TripPhotos endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onPhotoCount} framed onRead={applyReading} />
+    <TripPhotos endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onPhotoCount} framed onRead={applyReading} roundTrip={values.roundTrip} />
     </>
   )
 }
 
 // ── Sección ───────────────────────────────────────────────────────────────────
 
-/** Enlace a Google Maps con la ruta de A a B (lo abre la persona, no la app) */
-function mapsUrl(from: string, to: string): string {
-  const params = new URLSearchParams({ api: '1', origin: from, destination: to, travelmode: 'driving' })
+/** Enlace a Google Maps con la ruta de A a B, o A → B → A si es de ida y vuelta (lo abre la persona, no la app) */
+function mapsUrl(from: string, to: string, roundTrip = false): string {
+  const params = new URLSearchParams(roundTrip
+    ? { api: '1', origin: from, destination: from, waypoints: to, travelmode: 'driving' }
+    : { api: '1', origin: from, destination: to, travelmode: 'driving' })
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
@@ -1143,6 +1305,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
 
   const from = entry.tripFrom ?? ''
   const to = entry.tripTo ?? ''
+  const savedRoundTrip = entry.tripRoundTrip === true
   const hasStats = entry.tripMiles != null || entry.tripMinutes != null
 
   // Estado del cálculo, guardado junto al modo (editar / ver) en que se pidió
@@ -1154,15 +1317,15 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
   const lastKey = useRef(from && to && hasStats ? routeKey(from, to) : '')
   const requestId = useRef(0)
 
-  const calculate = async (a: string, b: string) => {
+  const calculate = async (a: string, b: string, roundTrip = values.roundTrip) => {
     const id = ++requestId.current
     lastKey.current = routeKey(a, b)
     setCalc({ status: { kind: 'loading' }, editing })
     try {
-      const estimate = await fetchTripRoute(a, b)
+      const estimate = await fetchTripEstimate(a, b, roundTrip)
       if (id !== requestId.current) return
-      // Solo si la persona no cambió las direcciones mientras tanto
-      onChange(current => routeKey(current.from, current.to) === routeKey(a, b)
+      // Solo si la persona no cambió las direcciones (ni el tipo de viaje) mientras tanto
+      onChange(current => routeKey(current.from, current.to) === routeKey(a, b) && current.roundTrip === roundTrip
         ? { ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(a, b) }
         : current)
       setCalc({ status: { kind: 'done', estimate }, editing })
@@ -1186,7 +1349,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
     const id = ++requestId.current
     setCalc({ status: { kind: 'loading' }, editing })
     try {
-      const estimate = await fetchTripRoute(from, to)
+      const estimate = await fetchTripEstimate(from, to, savedRoundTrip)
       await saveRouteNumbers(kind, entry.id, estimate.miles, estimate.minutes)
       if (id !== requestId.current) return
       onChange(current => ({ ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(from, to) }))
@@ -1203,16 +1366,34 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
    * Lo leído en una captura del GPS. Editando: queda en el formulario (se
    * guarda con Guardar). Viendo: se guarda al instante en el trabajo.
    */
-  const applyReading = async (reading: TripReading, replacePlaces: boolean) => {
+  const applyReading = async (read: TripRead) => {
     const id = ++requestId.current
-    const outcome = await valuesWithReading(editing ? values : tripValuesOf(entry), reading, replacePlaces)
+    const outcome = await valuesWithReading(editing ? values : tripValuesOf(entry), read)
     if (id !== requestId.current) return
     if (!editing) await saveTripFields(kind, entry.id, tripPayload(outcome.values))
     lastKey.current = routeKey(outcome.values.from, outcome.values.to)
     onChange(outcome.values)
-    setCalc({ status: { kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError }, editing })
-    if (!editing) onRefresh('Viaje lleno con la captura del GPS')
+    setCalc({
+      status: { kind: 'read', milesCalculated: outcome.milesCalculated, calcError: outcome.calcError, legs: outcome.legs, roundTrip: outcome.values.roundTrip },
+      editing,
+    })
+    if (!editing) onRefresh(outcome.legs === 2 ? 'Viaje lleno con la ida y la vuelta' : 'Viaje lleno con la captura del GPS')
   }
+
+  /** Solo ida ⇄ ida y vuelta (en el formulario; se guarda con Guardar) */
+  const chooseRoundTrip = (roundTrip: boolean) => {
+    if (values.roundTrip === roundTrip) return
+    // Un cálculo en camino era del otro modo
+    ++requestId.current
+    const hadNumbers = Boolean(values.miles.trim() || values.minutes.trim())
+    onChange(current => withRoundTrip(current, roundTrip))
+    setCalc({ status: hadNumbers ? { kind: 'switched', roundTrip } : { kind: 'idle' }, editing })
+    // Todavía sin millas: se calculan ya con el nuevo modo
+    if (!hadNumbers && bothPlaces) void calculate(values.from.trim(), values.to.trim(), roundTrip)
+  }
+
+  /** Cambiaron un número a mano: el aviso del cálculo o de la captura ya no vale */
+  const manualEdit = () => setCalc(current => ({ ...current, status: afterManualEdit(current.status) }))
 
   // Enter termina la dirección (y calcula), sin enviar el formulario donde lo hay (Por Pago)
   const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1238,14 +1419,15 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
             <label htmlFor="edit-trip-to" className="text-[11px] text-gray-500">Destino (B)</label>
             <input id="edit-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={calcIfChanged} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
           </div>
+          <RoundTripChoice value={values.roundTrip} onChange={chooseRoundTrip} />
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="edit-trip-miles" className="text-[11px] text-gray-500">Distancia (millas)</label>
-              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} placeholder="Ej: 12.4" className={sc} style={{ fontSize: '16px' }} />
+              <label htmlFor="edit-trip-miles" className="text-[11px] text-gray-500">{values.roundTrip ? 'Distancia total (millas)' : 'Distancia (millas)'}</label>
+              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => { set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) }); manualEdit() }} placeholder="Ej: 12.4" className={sc} style={{ fontSize: '16px' }} />
             </div>
             <div>
-              <label htmlFor="edit-trip-minutes" className="text-[11px] text-gray-500">Tiempo (minutos)</label>
-              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} placeholder="Ej: 28" className={sc} style={{ fontSize: '16px' }} />
+              <label htmlFor="edit-trip-minutes" className="text-[11px] text-gray-500">{values.roundTrip ? 'Tiempo total (minutos)' : 'Tiempo (minutos)'}</label>
+              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => { set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) }); manualEdit() }} placeholder="Ej: 28" className={sc} style={{ fontSize: '16px' }} />
               {minutesHint && <div className="mt-0.5 text-[10px] text-gray-400">= {minutesHint}</div>}
             </div>
           </div>
@@ -1285,6 +1467,15 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
                   <div className="text-sm font-semibold text-gray-900 break-words">{to || '—'}</div>
                 </div>
               </li>
+              {savedRoundTrip && (
+                <li className="relative flex gap-3">
+                  <span aria-hidden className="mt-1 h-[11px] w-[11px] flex-shrink-0 rounded-full border-[3px] border-gray-900 bg-white" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wide text-gray-400">Regreso a la recogida</div>
+                    <div className="text-sm font-semibold text-gray-900 break-words">{from || '—'}</div>
+                  </div>
+                </li>
+              )}
             </ol>
           ) : (
             !hasStats && <span className="text-xs text-gray-400 italic">Sin ruta anotada · toca Editar para poner la recogida y el destino</span>
@@ -1293,11 +1484,11 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
           {hasStats && (
             <div className={`grid grid-cols-2 gap-2 ${from || to ? 'mt-3' : ''}`}>
               <div className="rounded-lg bg-white px-2.5 py-1.5 border border-gray-100">
-                <div className="text-[10px] uppercase tracking-wide text-gray-400 flex items-center gap-1"><Route className="h-2.5 w-2.5" />Distancia</div>
+                <div className="text-[10px] uppercase tracking-wide text-gray-400 flex items-center gap-1"><Route className="h-2.5 w-2.5" />{savedRoundTrip ? 'Distancia ida y vuelta' : 'Distancia'}</div>
                 <div className="text-[15px] font-bold text-gray-900">{entry.tripMiles == null ? '—' : formatMiles(entry.tripMiles)}</div>
               </div>
               <div className="rounded-lg bg-white px-2.5 py-1.5 border border-gray-100">
-                <div className="text-[10px] uppercase tracking-wide text-gray-400 flex items-center gap-1"><Clock className="h-2.5 w-2.5" />Tiempo</div>
+                <div className="text-[10px] uppercase tracking-wide text-gray-400 flex items-center gap-1"><Clock className="h-2.5 w-2.5" />{savedRoundTrip ? 'Tiempo ida y vuelta' : 'Tiempo'}</div>
                 <div className="text-[15px] font-bold text-gray-900">{entry.tripMinutes == null ? '—' : formatTripMinutes(entry.tripMinutes)}</div>
               </div>
             </div>
@@ -1324,7 +1515,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
 
           {from && to && (
             <a
-              href={mapsUrl(from, to)}
+              href={mapsUrl(from, to, savedRoundTrip)}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-2.5 inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 underline underline-offset-2"
@@ -1336,7 +1527,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
       )}
 
       {entry.id ? (
-        <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} onRead={applyReading} />
+        <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} onRead={applyReading} roundTrip={editing ? values.roundTrip : savedRoundTrip} />
       ) : (
         <p className="border-t border-gray-100 px-3 py-2.5 text-[11px] text-gray-400">Guarda el trabajo y luego ábrelo para agregar la captura del GPS.</p>
       )}

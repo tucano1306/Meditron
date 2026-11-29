@@ -134,6 +134,8 @@ model TimeEntry {
   /// Distancia recorrida en millas y tiempo del viaje en minutos
   tripMiles              Float?
   tripMinutes            Int?
+  /// El viaje vuelve a la recogida: las millas y el tiempo son de ida y vuelta
+  tripRoundTrip          Boolean   @default(false)
   /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
   tripPhotoCount         Int       @default(0)
   createdAt              DateTime  @default(now())
@@ -250,6 +252,8 @@ model PaymentEntry {
   tripTo          String?
   tripMiles       Float?
   tripMinutes     Int?
+  /// El viaje vuelve a la recogida: las millas y el tiempo son de ida y vuelta
+  tripRoundTrip   Boolean   @default(false)
   /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
   tripPhotoCount  Int       @default(0)
   createdAt       DateTime  @default(now())

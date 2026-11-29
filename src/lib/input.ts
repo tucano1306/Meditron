@@ -89,17 +89,25 @@ function optionalNumber(value: unknown, min: number, max: number): Result<number
   return { ok: true, value: n }
 }
 
-/**
- * Ruta del viaje de un trabajo: recogida (A), destino (B), millas y minutos.
- * Solo devuelve los que vienen en el body.
- */
-export function parseTripFields(body: Record<string, unknown>): Result<{
+export interface TripFieldValues {
   tripFrom?: string | null
   tripTo?: string | null
   tripMiles?: number | null
   tripMinutes?: number | null
-}> {
-  const value: { tripFrom?: string | null; tripTo?: string | null; tripMiles?: number | null; tripMinutes?: number | null } = {}
+  /** Las millas y el tiempo son de ida y vuelta */
+  tripRoundTrip?: boolean
+}
+
+/**
+ * Ruta del viaje de un trabajo: recogida (A), destino (B), millas, minutos y
+ * si es de ida y vuelta. Solo devuelve los que vienen en el body.
+ */
+export function parseTripFields(body: Record<string, unknown>): Result<TripFieldValues> {
+  const value: TripFieldValues = {}
+  if (body.tripRoundTrip !== undefined) {
+    if (typeof body.tripRoundTrip !== 'boolean') return { ok: false, error: 'Elige si el viaje es de ida y vuelta' }
+    value.tripRoundTrip = body.tripRoundTrip
+  }
   const from = optionalText(body.tripFrom, 'El punto de recogida', TRIP_PLACE_MAX)
   if (!from.ok) return from
   if (from.value !== undefined) value.tripFrom = from.value

@@ -61,6 +61,8 @@ export interface PaymentJob {
   tripTo: string | null
   tripMiles: number | null
   tripMinutes: number | null
+  /** Las millas y el tiempo son de ida y vuelta */
+  tripRoundTrip: boolean
   tripPhotoCount: number
 }
 

@@ -43,6 +43,7 @@ export interface ModalEntry {
   tripTo?: string | null
   tripMiles?: number | null
   tripMinutes?: number | null
+  tripRoundTrip?: boolean | null
   tripPhotoCount?: number | null
   updatedAt?: string | null
   createdAt?: string | null

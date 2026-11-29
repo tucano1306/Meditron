@@ -133,7 +133,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         if (data.data.observation) setObservation(data.data.observation)
         setEntryId((running || paused) ? data.data.currentEntryId ?? null : null)
         setTripPhotos(data.data.tripPhotoCount ?? 0)
-        setTripInitial({ tripFrom: data.data.tripFrom, tripTo: data.data.tripTo, tripMiles: data.data.tripMiles, tripMinutes: data.data.tripMinutes })
+        setTripInitial({ tripFrom: data.data.tripFrom, tripTo: data.data.tripTo, tripMiles: data.data.tripMiles, tripMinutes: data.data.tripMinutes, tripRoundTrip: data.data.tripRoundTrip })
       } catch (err) {
         console.error('Error loading timer state:', err)
       }

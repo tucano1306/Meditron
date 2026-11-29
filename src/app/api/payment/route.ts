@@ -5,7 +5,7 @@ import { clientNow, parseClientDateTime, getFloridaDateComponents } from '@/lib/
 import { checkStartTime, lastPaymentEndTime } from '@/lib/timer-start'
 import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDayPay, rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
-import { parseTripFields } from '@/lib/input'
+import { parseTripFields, type TripFieldValues } from '@/lib/input'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -250,6 +250,7 @@ export async function GET() {
           tripTo: activeEntry.tripTo,
           tripMiles: activeEntry.tripMiles,
           tripMinutes: activeEntry.tripMinutes,
+          tripRoundTrip: activeEntry.tripRoundTrip,
           tripPhotoCount: activeEntry.tripPhotoCount,
           companyId: activeEntry.companyId,
           elapsedSeconds: Math.max(0, elapsedSeconds),
@@ -338,8 +339,7 @@ async function handleActiveEntryUpdate(userId: string, body: Record<string, unkn
   // Solo los campos que vinieron (parseJobInput ya los validó)
   const updateData: {
     jobNumber?: string | null; vehicle?: string | null; client?: string | null; notes?: string | null; companyId?: string | null
-    tripFrom?: string | null; tripTo?: string | null; tripMiles?: number | null; tripMinutes?: number | null
-  } = { ...trip.value }
+  } & TripFieldValues = { ...trip.value }
   if (body.jobNumber !== undefined) updateData.jobNumber = details.value.jobNumber as string | null
   if (body.vehicle !== undefined) updateData.vehicle = details.value.vehicle as string | null
   if (body.client !== undefined) updateData.client = details.value.client as string | null
