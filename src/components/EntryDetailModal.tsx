@@ -14,6 +14,7 @@ import {
 import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, weekLabel, type Company } from '@/lib/companies'
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
+import { TripSection, hasTripData, tripPayload, tripValuesOf } from './TripSection'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -37,6 +38,12 @@ export interface ModalEntry {
   correctionNote?: string | null
   correctionResolved?: boolean
   correctionResolvedNote?: string | null
+  /** Ruta del viaje (compañías con trackTrip) */
+  tripFrom?: string | null
+  tripTo?: string | null
+  tripMiles?: number | null
+  tripMinutes?: number | null
+  tripPhotoCount?: number | null
   updatedAt?: string | null
   createdAt?: string | null
 }
@@ -622,6 +629,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const [serviceType, setServiceType] = useState(entry.serviceType ?? '')
   const [paidAmount, setPaidAmount] = useState(entry.paidAmount?.toString() ?? '')
   const [observation, setObservation] = useState(entry.observation ?? '')
+  const [trip, setTrip] = useState(() => tripValuesOf(entry))
   const entryCompany = companyOfEntry(entry.companyId, companies)
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null)
   const company = companies.find(c => c.id === selectedCompanyId) ?? entryCompany
@@ -633,6 +641,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const hourlyRate = company ? ruleFor(company, editDate).hourlyRate : fallbackRate
   const hasOvertime = company ? payScopeOf(company, editDate, entry.id).kind !== 'entry' : false
   const tracksJobDetails = company ? company.trackJobNumber || company.trackVehicle || company.trackServiceType : false
+  // La ruta se muestra si la compañía la pide o si el trabajo ya tiene algo guardado
+  const showTrip = Boolean(company?.trackTrip) || hasTripData(entry)
   const calc = entry.calculatedAmount ?? ((entry.duration ?? 0) / 3600) * hourlyRate
   const [customAmount, setCustomAmount] = useState(calc.toFixed(2))
   const [editStart, setEditStart] = useState(() => {
@@ -717,6 +727,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
           paidAmount: company?.trackCompanyPaid ? (paidAmount ? Number.parseFloat(paidAmount) : null) : undefined,
           // Con overtime el monto lo calcula el servidor
           calculatedAmount: !hasOvertime && customAmount ? Number.parseFloat(customAmount) : undefined,
+          ...(showTrip ? tripPayload(trip) : {}),
           startTime: newStart.toISOString(),
           endTime: newEnd.toISOString(),
         }),
@@ -758,6 +769,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       {company && tracksJobDetails && (
         <JobSection entry={entry} company={company} editing={editing} jobNumber={jobNumber} vehicle={vehicle} serviceType={serviceType} onJobChange={setJobNumber} onVehicleChange={setVehicle} onServiceChange={setServiceType} />
       )}
+      {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onPhotosChanged={onUpdate} />}
       {company && hasOvertime ? (
         <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />
       ) : (
@@ -771,7 +783,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         deleting={deleting}
         confirmDelete={confirmDelete}
         onSave={handleSave}
-        onCancelEdit={() => { setAmountTouched(false); setSaveError(null); setSelectedCompanyId(null); setEditing(false) }}
+        onCancelEdit={() => { setAmountTouched(false); setSaveError(null); setSelectedCompanyId(null); setTrip(tripValuesOf(entry)); setEditing(false) }}
         onEdit={() => { setAmountTouched(false); setSaveError(null); setJustSaved(false); setEditing(true) }}
         onDeleteRequest={() => setConfirmDelete(true)}
         onDeleteConfirm={handleDelete}

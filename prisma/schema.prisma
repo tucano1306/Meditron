@@ -25,6 +25,7 @@ model User {
   companies      Company[]
   payCompanies   PayCompany[]
   orgMembers     OrgMember[]
+  tripPhotos     TripPhoto[]
 }
 
 // Compañía (empleador) de un usuario. Cada persona configura las suyas: qué
@@ -40,6 +41,8 @@ model Company {
   trackVehicle     Boolean  @default(false)
   trackServiceType Boolean  @default(false)
   trackCompanyPaid Boolean  @default(false)
+  /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
+  trackTrip        Boolean  @default(false)
   archived         Boolean  @default(false)
   sortOrder        Int      @default(0)
   /// Correos que reciben el reporte semanal, separados por coma
@@ -125,20 +128,51 @@ model TimeEntry {
   /// Break sin pago ya descontado de `duration`, en segundos. En un turno en
   /// curso: null = según la compañía al terminar, 0 = no descontar
   breakSeconds           Int?
+  /// Ruta del viaje (compañías con trackTrip): punto de recogida (A) y destino (B)
+  tripFrom               String?
+  tripTo                 String?
+  /// Distancia recorrida en millas y tiempo del viaje en minutos
+  tripMiles              Float?
+  tripMinutes            Int?
+  /// Capturas del GPS guardadas (para mostrarlo sin cargar las imágenes)
+  tripPhotoCount         Int       @default(0)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  weekId    String
-  week      Week     @relation(fields: [weekId], references: [id])
-  companyId String?
-  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekId     String
+  week       Week        @relation(fields: [weekId], references: [id])
+  companyId  String?
+  company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  tripPhotos TripPhoto[]
 
   @@index([date])
   @@index([weekId])
   @@index([userId])
   @@index([companyId])
+}
+
+// Captura del GPS de un trabajo (la ruta de A a B con distancia y tiempo).
+// Va en su propia tabla para que las consultas de trabajos no carguen imágenes.
+model TripPhoto {
+  id        String   @id @default(cuid())
+  /// image/jpeg, image/png o image/webp
+  mimeType  String
+  data      Bytes
+  /// Tamaño en bytes
+  size      Int
+  width     Int?
+  height    Int?
+  createdAt DateTime @default(now())
+
+  entryId String
+  entry   TimeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([entryId])
+  @@index([userId])
 }
 
 model Week {

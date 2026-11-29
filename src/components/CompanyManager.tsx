@@ -118,6 +118,7 @@ interface DetailsDraft {
   trackVehicle: boolean
   trackServiceType: boolean
   trackCompanyPaid: boolean
+  trackTrip: boolean
   /** Correos del reporte semanal, separados por coma */
   reportEmails: string
   autoSendReport: boolean
@@ -126,11 +127,12 @@ interface DetailsDraft {
   breakAfterHours: number
 }
 
-const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid'>; label: string }[] = [
+const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid' | 'trackTrip'>; label: string }[] = [
   { key: 'trackJobNumber', label: 'Número de trabajo' },
   { key: 'trackVehicle', label: 'Vehículo' },
   { key: 'trackServiceType', label: 'Tipo de servicio (Hourly / P2P)' },
   { key: 'trackCompanyPaid', label: 'Lo que pagó la empresa (para comparar)' },
+  { key: 'trackTrip', label: 'Ruta del viaje (A → B, millas, tiempo y captura del GPS)' },
 ]
 
 function draftFromCompany(company?: Company): DetailsDraft {
@@ -142,6 +144,7 @@ function draftFromCompany(company?: Company): DetailsDraft {
     trackVehicle: company?.trackVehicle ?? false,
     trackServiceType: company?.trackServiceType ?? false,
     trackCompanyPaid: company?.trackCompanyPaid ?? false,
+    trackTrip: company?.trackTrip ?? false,
     reportEmails: company?.reportEmails.join(', ') ?? '',
     autoSendReport: company?.autoSendReport ?? false,
     breakMinutes: company?.breakMinutes ?? 0,

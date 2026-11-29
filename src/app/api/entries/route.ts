@@ -6,7 +6,7 @@ import { getFloridaDateComponents } from '@/lib/utils'
 import { breakRuleOf, breakToDeduct, payScopeOf, ruleFor, toDateKey, type Company } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompany, resolveWriteCompany } from '@/lib/company-store'
-import { intInRange, isDateKey, optionalMoney, parseEntryTexts } from '@/lib/input'
+import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parseTripFields } from '@/lib/input'
 import { findBreakEntry, setEntryBreaks } from '@/lib/breaks'
 
 export const runtime = 'nodejs'
@@ -390,6 +390,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: !calculated.ok ? calculated.error : (paid as { error: string }).error }, { status: 400 })
     }
     const { jobNumber, vehicle, serviceType, observation } = texts.value
+    // Ruta del viaje (A → B, millas, minutos): se guarda tal cual, no afecta el pago
+    const trip = parseTripFields(body)
+    if (!trip.ok) {
+      return NextResponse.json({ success: false, error: trip.error }, { status: 400 })
+    }
+    const tripData = trip.value
     const paidAmount = paid.value
     let calculatedAmount = calculated.value ?? undefined
 
@@ -438,7 +444,8 @@ export async function PATCH(request: NextRequest) {
         where: { id },
         data: {
           companyId: newCompany.id,
-          ...buildJobUpdateData(jobNumber, vehicle, calculatedAmount, paidAmount, observation, serviceType)
+          ...buildJobUpdateData(jobNumber, vehicle, calculatedAmount, paidAmount, observation, serviceType),
+          ...tripData
         }
       })
       // Actualizar totales de semana y mes para mantener consistencia
@@ -513,7 +520,8 @@ export async function PATCH(request: NextRequest) {
         pausedAt: null,
         lastResumeTime: null,
         companyId: newCompany.id,
-        ...buildJobUpdateData(jobNumber, vehicle, resolvedCalculatedAmount, paidAmount, observation, serviceType)
+        ...buildJobUpdateData(jobNumber, vehicle, resolvedCalculatedAmount, paidAmount, observation, serviceType),
+        ...tripData
       }
     })
 

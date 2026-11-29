@@ -74,6 +74,49 @@ export function passwordError(value: unknown): string | null {
   return null
 }
 
+/** Largo máximo de la dirección de recogida o destino de un viaje */
+export const TRIP_PLACE_MAX = 200
+/** Distancia máxima de un viaje en millas y tiempo máximo en minutos (48 h) */
+export const TRIP_MILES_MAX = 3000
+export const TRIP_MINUTES_MAX = 48 * 60
+
+/** Número opcional dentro de un rango; undefined = no viene, null o vacío = borrarlo */
+function optionalNumber(value: unknown, min: number, max: number): Result<number | null | undefined> {
+  if (value === undefined) return { ok: true, value: undefined }
+  if (value === null || value === '') return { ok: true, value: null }
+  const n = typeof value === 'string' ? Number(value.trim().replace(',', '.')) : value
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) return { ok: false, error: '' }
+  return { ok: true, value: n }
+}
+
+/**
+ * Ruta del viaje de un trabajo: recogida (A), destino (B), millas y minutos.
+ * Solo devuelve los que vienen en el body.
+ */
+export function parseTripFields(body: Record<string, unknown>): Result<{
+  tripFrom?: string | null
+  tripTo?: string | null
+  tripMiles?: number | null
+  tripMinutes?: number | null
+}> {
+  const value: { tripFrom?: string | null; tripTo?: string | null; tripMiles?: number | null; tripMinutes?: number | null } = {}
+  const from = optionalText(body.tripFrom, 'El punto de recogida', TRIP_PLACE_MAX)
+  if (!from.ok) return from
+  if (from.value !== undefined) value.tripFrom = from.value
+  const to = optionalText(body.tripTo, 'El destino', TRIP_PLACE_MAX)
+  if (!to.ok) return to
+  if (to.value !== undefined) value.tripTo = to.value
+  const miles = optionalNumber(body.tripMiles, 0, TRIP_MILES_MAX)
+  if (!miles.ok) return { ok: false, error: `Las millas deben estar entre 0 y ${TRIP_MILES_MAX}` }
+  if (miles.value !== undefined) value.tripMiles = miles.value === null ? null : Math.round(miles.value * 10) / 10
+  const minutes = optionalNumber(body.tripMinutes, 0, TRIP_MINUTES_MAX)
+  if (!minutes.ok || (typeof minutes.value === 'number' && !Number.isInteger(minutes.value))) {
+    return { ok: false, error: 'Revisa el tiempo del viaje' }
+  }
+  if (minutes.value !== undefined) value.tripMinutes = minutes.value
+  return { ok: true, value }
+}
+
 /**
  * Campos de texto de un trabajo por hora (número, vehículo, servicio, nota).
  * Solo devuelve los que vienen en el body.

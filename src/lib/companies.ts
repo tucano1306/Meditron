@@ -39,6 +39,8 @@ export interface Company {
   trackVehicle: boolean
   trackServiceType: boolean
   trackCompanyPaid: boolean
+  /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
+  trackTrip: boolean
   archived: boolean
   sortOrder: number
   /** Correos que reciben el reporte semanal */

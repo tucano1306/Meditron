@@ -10,6 +10,19 @@ export function formatHM(seconds: number): string {
   return `${hours}h ${String(minutes).padStart(2, '0')}m`
 }
 
+/** Tiempo de un viaje: "28 min" o "1 h 05 min" */
+export function formatTripMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = Math.round(minutes % 60)
+  if (hours === 0) return `${rest} min`
+  return `${hours} h ${String(rest).padStart(2, '0')} min`
+}
+
+/** Distancia de un viaje: "12.4 mi" */
+export function formatMiles(miles: number): string {
+  return `${Number.isInteger(miles) ? miles : miles.toFixed(1)} mi`
+}
+
 /** "5–11 oct" o "28 sep – 4 oct" */
 export function formatRange(start: string, end: string): string {
   const [, m1, d1] = start.split('-').map(Number)
