@@ -929,11 +929,11 @@ export function ActiveTripRoute({ kind, initial }: {
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label htmlFor="active-trip-miles" className={label}>Distancia (millas)</label>
-          <input id="active-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="12.4" className={input} style={{ fontSize: '16px' }} />
+          <input id="active-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 12.4" className={input} style={{ fontSize: '16px' }} />
         </div>
         <div>
           <label htmlFor="active-trip-minutes" className={label}>Tiempo (minutos)</label>
-          <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="28" className={input} style={{ fontSize: '16px' }} />
+          <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 28" className={input} style={{ fontSize: '16px' }} />
           {minutesHint && <div className="mt-0.5 text-[10px] text-[#9b9a97]">= {minutesHint}</div>}
         </div>
       </div>
@@ -1077,11 +1077,11 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="edit-trip-miles" className="text-[11px] text-gray-500">Distancia (millas)</label>
-              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} placeholder="12.4" className={sc} style={{ fontSize: '16px' }} />
+              <input id="edit-trip-miles" type="text" inputMode="decimal" value={values.miles} onChange={e => set({ miles: e.target.value, numbersFor: routeKey(values.from, values.to) })} placeholder="Ej: 12.4" className={sc} style={{ fontSize: '16px' }} />
             </div>
             <div>
               <label htmlFor="edit-trip-minutes" className="text-[11px] text-gray-500">Tiempo (minutos)</label>
-              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} placeholder="28" className={sc} style={{ fontSize: '16px' }} />
+              <input id="edit-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) })} placeholder="Ej: 28" className={sc} style={{ fontSize: '16px' }} />
               {minutesHint && <div className="mt-0.5 text-[10px] text-gray-400">= {minutesHint}</div>}
             </div>
           </div>

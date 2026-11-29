@@ -6,15 +6,15 @@ import { calculateTripRoute } from '@/lib/trip-route'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-// Dos búsquedas de dirección (con 1 s entre ellas) y la ruta
+// Dos búsquedas de dirección (cada una puede probar varias formas) y la ruta
 export const maxDuration = 30
 
 /** Cálculos por usuario en una hora: los servicios de mapas son gratuitos */
 const MAX_PER_HOUR = 40
 
 const ERRORS = {
-  from_not_found: { status: 404, error: 'No encontramos la recogida (A). Escribe la dirección más completa: número, calle y ciudad.' },
-  to_not_found: { status: 404, error: 'No encontramos el destino (B). Escribe la dirección más completa: número, calle y ciudad.' },
+  from_not_found: { status: 404, error: 'No encontramos la recogida (A). Revisa que el número, la calle y la ciudad estén bien escritos.' },
+  to_not_found: { status: 404, error: 'No encontramos el destino (B). Revisa que el número, la calle y la ciudad estén bien escritos.' },
   no_route: { status: 422, error: 'No hay ruta en carro entre esos dos puntos. Revisa las direcciones.' },
   too_far: { status: 422, error: 'La ruta salió demasiado larga. Revisa que las direcciones sean las correctas.' },
   unavailable: { status: 502, error: 'El servicio de mapas no respondió. Intenta otra vez o escribe las millas a mano.' },

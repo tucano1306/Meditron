@@ -1,9 +1,9 @@
 // Millas y tiempo de un viaje de A a B: la ruta en carro más rápida, sin
-// tráfico. Usa los servicios gratuitos de OpenStreetMap (Nominatim para
-// encontrar las direcciones y OSRM para la ruta) desde el servidor, así el
+// tráfico. Usa los servicios gratuitos de OpenStreetMap (Photon y Nominatim
+// para encontrar las direcciones, OSRM para la ruta) desde el servidor, así el
 // navegador sigue hablando solo con la app (CSP connect-src 'self').
 
-import { geocodeAddress } from './org-server'
+import { findAddress, type Place } from './trip-geocode'
 import { METERS_PER_MILE } from './geo'
 import { TRIP_MILES_MAX } from './input'
 
@@ -13,10 +13,6 @@ const ROUTERS = [
   'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
   'https://router.project-osrm.org/route/v1/driving/',
 ]
-/** Da preferencia a Florida al buscar direcciones (sin excluir otros estados) */
-const FLORIDA_VIEWBOX = '-87.7,31.1,-79.8,24.3'
-/** Nominatim pide como máximo una búsqueda por segundo */
-const GEOCODE_GAP_MS = 1100
 
 export interface TripRoute {
   miles: number
@@ -30,23 +26,21 @@ export type TripRouteResult =
   | { ok: true; route: TripRoute }
   | { ok: false; reason: 'from_not_found' | 'to_not_found' | 'no_route' | 'too_far' | 'unavailable' }
 
-type Point = { latitude: number; longitude: number; label: string }
-
 // Direcciones ya encontradas en esta instancia del servidor (evita repetir
 // búsquedas al recalcular el mismo viaje). Lo no encontrado no se guarda: pudo
 // ser que el servicio estaba ocupado.
-const geocodeCache = new Map<string, Point>()
+const geocodeCache = new Map<string, Place>()
 const GEOCODE_CACHE_MAX = 300
 
 function cacheKey(address: string): string {
   return address.trim().toLowerCase().replaceAll(/\s+/g, ' ')
 }
 
-async function findPlace(address: string): Promise<{ point: Point | null; cached: boolean }> {
+async function findPlace(address: string): Promise<Place | null> {
   const key = cacheKey(address)
   const known = geocodeCache.get(key)
-  if (known) return { point: known, cached: true }
-  const point = await geocodeAddress(address, { viewbox: FLORIDA_VIEWBOX })
+  if (known) return known
+  const point = await findAddress(address)
   if (point) {
     if (geocodeCache.size >= GEOCODE_CACHE_MAX) {
       const oldest = geocodeCache.keys().next().value
@@ -54,15 +48,10 @@ async function findPlace(address: string): Promise<{ point: Point | null; cached
     }
     geocodeCache.set(key, point)
   }
-  return { point, cached: false }
+  return point
 }
 
-/** "Fontainebleau, 4441, Collins Avenue, Miami Beach, ..." → las 3 primeras partes */
-function shortLabel(label: string): string {
-  return label.split(', ').slice(0, 3).join(', ')
-}
-
-async function drivingRoute(a: Point, b: Point): Promise<{ meters: number; seconds: number } | 'no_route' | null> {
+async function drivingRoute(a: Place, b: Place): Promise<{ meters: number; seconds: number } | 'no_route' | null> {
   const coords = `${a.longitude},${a.latitude};${b.longitude},${b.latitude}`
   for (const base of ROUTERS) {
     try {
@@ -85,21 +74,18 @@ async function drivingRoute(a: Point, b: Point): Promise<{ meters: number; secon
 export async function calculateTripRoute(from: string, to: string): Promise<TripRouteResult> {
   try {
     const a = await findPlace(from)
-    if (!a.point) return { ok: false, reason: 'from_not_found' }
-    const b = cacheKey(from) === cacheKey(to) ? { point: a.point, cached: true } : await (async () => {
-      if (!a.cached) await new Promise(resolve => setTimeout(resolve, GEOCODE_GAP_MS))
-      return findPlace(to)
-    })()
-    if (!b.point) return { ok: false, reason: 'to_not_found' }
+    if (!a) return { ok: false, reason: 'from_not_found' }
+    const b = cacheKey(from) === cacheKey(to) ? a : await findPlace(to)
+    if (!b) return { ok: false, reason: 'to_not_found' }
 
-    const route = await drivingRoute(a.point, b.point)
+    const route = await drivingRoute(a, b)
     if (route === 'no_route') return { ok: false, reason: 'no_route' }
     if (!route) return { ok: false, reason: 'unavailable' }
 
     const miles = Math.round((route.meters / METERS_PER_MILE) * 10) / 10
     if (miles > TRIP_MILES_MAX) return { ok: false, reason: 'too_far' }
     const minutes = route.meters === 0 ? 0 : Math.max(1, Math.round(route.seconds / 60))
-    return { ok: true, route: { miles, minutes, from: shortLabel(a.point.label), to: shortLabel(b.point.label) } }
+    return { ok: true, route: { miles, minutes, from: a.label, to: b.label } }
   } catch (error) {
     console.error('Error calculating trip route:', error)
     return { ok: false, reason: 'unavailable' }
