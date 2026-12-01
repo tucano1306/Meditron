@@ -104,6 +104,8 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
   const role = body.role === undefined ? base.role : body.role
   if (!isFareRole(role)) return { ok: false, error: 'Elige tu caso: chofer de la compañía, dueño del vehículo o chofer de un dueño' }
   if (body.hasDriver !== undefined && typeof body.hasDriver !== 'boolean') return { ok: false, error: 'Datos inválidos' }
+  if (body.companyPaysExtras !== undefined && typeof body.companyPaysExtras !== 'boolean') return { ok: false, error: 'Datos inválidos' }
+  const companyPaysExtras = body.companyPaysExtras === undefined ? base.companyPaysExtras : body.companyPaysExtras === true
   const hasDriver = role === 'owner' && (body.hasDriver === undefined ? base.hasDriver : body.hasDriver === true)
 
   // Al cambiar de caso sin mandar porcentajes, se usan los comunes del nuevo caso
@@ -120,7 +122,7 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
     driverPlan = parsed.value
   }
   if (plan.length === 0) return { ok: false, error: 'Agrega al menos un porcentaje' }
-  return { ok: true, value: { role, hasDriver, plan, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver') } }
+  return { ok: true, value: { role, hasDriver, plan, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver'), companyPaysExtras } }
 }
 
 // ── Leer lo guardado (sin confiar en el JSON) ─────────────────────────────────
@@ -144,7 +146,7 @@ function readPaidLines(json: Prisma.JsonValue | null | undefined): PaidLine[] | 
   return parsed.ok ? parsed.value : null
 }
 
-type FareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'driverPlan'>
+type FareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'driverPlan' | 'fareCompanyPaysExtras'>
 
 /** Configuración de porcentaje de la compañía, o null si no paga así */
 export function fareSettingsOf(company: FareColumns): FareSettings | null {
@@ -155,6 +157,7 @@ export function fareSettingsOf(company: FareColumns): FareSettings | null {
     hasDriver: role === 'owner' && company.fareHasDriver,
     plan: readPlan(company.farePlan) ?? defaultPlan(role),
     driverPlan: readPlan(company.driverPlan) ?? defaultPlan('driver'),
+    companyPaysExtras: company.fareCompanyPaysExtras,
   }
 }
 
@@ -166,6 +169,7 @@ export function fareColumns(settings: FareSettings | null): Prisma.PayCompanyUnc
     fareHasDriver: settings.hasDriver,
     farePlan: settings.plan as unknown as Prisma.InputJsonValue,
     driverPlan: settings.driverPlan as unknown as Prisma.InputJsonValue,
+    fareCompanyPaysExtras: settings.companyPaysExtras,
   }
 }
 

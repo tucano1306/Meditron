@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { BadgeCheck, ChevronDown, Hourglass, Pencil, ScanText, UserRound } from 'lucide-react'
-import { applyPlan, fareState, percentLabel, round2, type PaidLine } from '@/lib/fare-share'
+import { applyPlan, driverShareLines, fareState, percentLabel, round2, splitDriverPay, type PaidLine } from '@/lib/fare-share'
 import { formatCurrency } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
@@ -93,6 +93,14 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
 
   const share = applyPlan(fare!.charges, company.fare.plan)
   const driverExpected = fare!.byDriver ? fare!.expectedDriverPay : null
+  // Dueño con chofer: lo que le pone él (del reporte del chofer si ya está, si no de sus %)
+  const driverSplit = driverExpected === null
+    ? null
+    : splitDriverPay(fare!.driverPaidLines ?? driverShareLines(fare!.charges, company.fare.driverPlan), company.fare.companyPaysExtras)
+  // Chofer de un dueño: cuánto le paga el dueño y cuánto la compañía directo
+  const hiredSplit = company.fare.role === 'hired' && company.fare.companyPaysExtras
+    ? splitDriverPay(fare!.paidLines ?? share.lines.map(l => ({ label: l.label, amount: l.share })), true)
+    : null
 
   return (
     <section className="rounded-xl border border-[rgba(55,53,47,0.09)]">
@@ -118,13 +126,30 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
           )}
         </div>
 
-        {driverExpected !== null && (
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[13px]">
-            <span className="flex items-center gap-1.5 text-[#37352f]"><UserRound className="h-4 w-4 text-[#787774]" />A tu chofer</span>
-            <span className="text-right tabular-nums">
-              <span className="font-semibold text-[#37352f]">{formatCurrency(fare!.driverPaidTotal ?? driverExpected)}</span>
-              {fare!.expectedPay !== null && <span className="block text-[11px] text-[#787774]">te queda {formatCurrency(round2((fare!.paidTotal ?? fare!.expectedPay) - (fare!.driverPaidTotal ?? driverExpected)))}</span>}
-            </span>
+        {driverSplit && (
+          <div className="rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[13px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-[#37352f]"><UserRound className="h-4 w-4 text-[#787774]" />Le pagas a tu chofer</span>
+              <span className="text-right tabular-nums">
+                <span className="font-semibold text-[#37352f]">{formatCurrency(driverSplit.fromOwner)}</span>
+                {fare!.expectedPay !== null && <span className="block text-[11px] text-[#787774]">te queda {formatCurrency(round2((fare!.paidTotal ?? fare!.expectedPay) - driverSplit.fromOwner))}</span>}
+              </span>
+            </div>
+            {driverSplit.fromCompany > 0 && (
+              <p className="mt-1 text-[11px] tabular-nums text-[#787774]">{company.name} le paga a él {formatCurrency(driverSplit.fromCompany)} directo (propina, gasolina, peajes)</p>
+            )}
+          </div>
+        )}
+        {hiredSplit && hiredSplit.fromCompany > 0 && (
+          <div className="grid grid-cols-2 gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[13px] tabular-nums">
+            <div>
+              <div className="text-[11px] text-[#787774]">Te paga el dueño</div>
+              <div className="font-semibold text-[#37352f]">{formatCurrency(hiredSplit.fromOwner)}</div>
+            </div>
+            <div>
+              <div className="truncate text-[11px] text-[#787774]">Te paga {company.name}</div>
+              <div className="font-semibold text-[#37352f]">{formatCurrency(hiredSplit.fromCompany)}</div>
+            </div>
           </div>
         )}
 

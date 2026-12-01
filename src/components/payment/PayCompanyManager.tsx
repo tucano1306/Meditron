@@ -101,9 +101,12 @@ function Preview({ draft }: { readonly draft: Draft }) {
       : <>Escribe cuánto te paga {name} por trabajo.</>
   } else if (draft.payType === 'fare_share') {
     if (draft.fare.role === 'owner') {
-      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te pagan a ti{draft.fare.hasDriver ? ' y lo que le toca a tu chofer' : ''}. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
+      const driverPart = draft.fare.companyPaysExtras ? ' y lo que le pagas tú a tu chofer' : ' y lo que le toca a tu chofer'
+      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te pagan a ti{draft.fare.hasDriver ? driverPart : ''}. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
     } else if (draft.fare.role === 'hired') {
-      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te toca con los % que te paga el dueño del vehículo. Cuando te pague, subes el reporte de pago y compara lo pagado con lo esperado.</>
+      text = draft.fare.companyPaysExtras
+        ? <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te toca: cuánto te paga el dueño del vehículo y cuánto {name} directo. Cuando te paguen, subes el reporte de pago y compara lo pagado con lo esperado.</>
+        : <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te toca con los % que te paga el dueño del vehículo. Cuando te pague, subes el reporte de pago y compara lo pagado con lo esperado.</>
     } else {
       text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula tu %. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
     }

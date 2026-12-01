@@ -61,6 +61,12 @@ export interface FareSettings {
   plan: PlanLine[]
   /** Los de tu chofer (solo si hasDriver) */
   driverPlan: PlanLine[]
+  /**
+   * Dueño con chofer o chofer de un dueño: la compañía le paga al chofer directo
+   * todo menos la tarifa base (propina, gasolina, peajes...) y el dueño solo su
+   * % de la tarifa base. false: el dueño le paga al chofer todo lo suyo.
+   */
+  companyPaysExtras: boolean
 }
 
 /** La tarifa y el pago de un trabajo, como los ve la app */
@@ -129,7 +135,7 @@ export function defaultPlan(role: FareRole): PlanLine[] {
 }
 
 export function defaultFareSettings(role: FareRole = 'driver'): FareSettings {
-  return { role, hasDriver: false, plan: defaultPlan(role), driverPlan: defaultPlan('driver') }
+  return { role, hasDriver: false, plan: defaultPlan(role), driverPlan: defaultPlan('driver'), companyPaysExtras: true }
 }
 
 export const round2 = (value: number): number => Math.round(value * 100) / 100
@@ -185,6 +191,46 @@ export function fareAmounts(charges: readonly FareCharge[], settings: FareSettin
     expectedPay: applyPlan(charges, settings.plan).total,
     expectedDriverPay: byDriver && settings.role === 'owner' && settings.hasDriver ? applyPlan(charges, settings.driverPlan).total : null,
   }
+}
+
+// ── Quién le paga al chofer cada parte ───────────────────────────────────────
+
+/** Tarifa base del viaje (las "Base Charges" del reporte: Flat Rate, Hourly Rate...) */
+const BASE_CHARGE_KEYS = ['flatrate', 'hourlyrate', 'baserate', 'basefare'] as const
+
+export function isBaseCharge(label: string): boolean {
+  const key = chargeKey(label)
+  // startsWith: "STC - Flat Rate" es un recargo sobre la tarifa, no la tarifa base
+  return BASE_CHARGE_KEYS.some(base => key.startsWith(base))
+}
+
+/** Hay un chofer que cobra del dueño: el dueño con chofer o el chofer de un dueño */
+export function hasDriverPay(settings: Pick<FareSettings, 'role' | 'hasDriver'>): boolean {
+  return settings.role === 'hired' || (settings.role === 'owner' && settings.hasDriver)
+}
+
+export interface DriverPaySplit {
+  /** Lo que le paga el dueño del vehículo */
+  fromOwner: number
+  /** Lo que le paga la compañía directo (propina, gasolina, peajes...) */
+  fromCompany: number
+}
+
+/**
+ * Quién le paga al chofer cada parte de lo suyo (`lines`: lo del chofer por
+ * línea). Si la compañía le paga directo lo que no es tarifa base, el dueño
+ * solo pone su % del Flat Rate; si no, el dueño le paga todo.
+ */
+export function splitDriverPay(lines: readonly { label: string; amount: number }[], companyPaysExtras: boolean): DriverPaySplit {
+  const total = sumAmounts(lines)
+  if (!companyPaysExtras) return { fromOwner: total, fromCompany: 0 }
+  const fromOwner = sumAmounts(lines.filter(line => isBaseCharge(line.label)))
+  return { fromOwner, fromCompany: round2(total - fromOwner) }
+}
+
+/** Lo del chofer en cada línea de la tarifa según sus porcentajes */
+export function driverShareLines(charges: readonly FareCharge[], plan: readonly PlanLine[]): { label: string; amount: number }[] {
+  return applyPlan(charges, plan).lines.map(line => ({ label: line.label, amount: line.share }))
 }
 
 export interface PlanChange {

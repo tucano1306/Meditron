@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, Trash2 } from 'lucide-react'
 import {
-  applyPlan, chargeKey, FARE_LIMITS, percentLabel, round2, sumAmounts,
+  applyPlan, chargeKey, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
 } from '@/lib/fare-share'
 import { formatKeyShort } from '@/lib/report-format'
@@ -261,6 +261,10 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
 
   const chosen = items.filter(item => item.selected && applicable(item, target) && linesOf(item.lines) !== null)
   const paidTotal = round2(chosen.reduce((sum, item) => sum + sumAmounts(linesOf(item.lines) ?? []), 0))
+  // De lo que le toca a tu chofer, lo que le pagas tú (si la compañía le paga lo demás directo)
+  const ownerOwes = target === 'driver' && fare?.companyPaysExtras
+    ? round2(chosen.reduce((sum, item) => sum + splitDriverPay(linesOf(item.lines) ?? [], true).fromOwner, 0))
+    : null
   const expectedTotal = chosen.every(item => expectedOf(item.job, company, target) !== null)
     ? round2(chosen.reduce((sum, item) => sum + (expectedOf(item.job, company, target) ?? 0), 0))
     : null
@@ -347,7 +351,10 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
               <div className="text-[12px] font-semibold text-[#37352f]">¿De quién es el reporte?</div>
               <Segmented label="De quién es el reporte" value={target} options={[{ value: 'me', label: 'Mío' }, { value: 'driver', label: 'De mi chofer' }]} onChange={setTarget} />
               <p className="text-[12px] text-[#787774]">
-                {target === 'me' ? 'Lo que la compañía te pagó a ti por cada viaje.' : 'Lo que la compañía calculó para tu chofer: así sabes cuánto le debes.'}
+                {target === 'me' && 'Lo que la compañía te pagó a ti por cada viaje.'}
+                {target === 'driver' && (fare?.companyPaysExtras
+                  ? 'Lo que le toca a tu chofer por cada viaje. Tú le pagas su % del Flat Rate; la compañía le paga lo demás directo.'
+                  : 'Lo que la compañía calculó para tu chofer: así sabes cuánto le debes.')}
               </p>
             </div>
           )}
@@ -381,6 +388,12 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
               <span>{chosen.length} de {items.length} {items.length === 1 ? 'trabajo' : 'trabajos'}</span>
               {expectedTotal !== null && chosen.length > 0 && <DiffBadge paid={paidTotal} expected={expectedTotal} />}
             </div>
+            {ownerOwes !== null && chosen.length > 0 && (
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[13px] tabular-nums">
+                <span className="text-[#787774]">Le pagas tú (su % del Flat Rate)</span>
+                <span className="text-[16px] font-bold text-[#37352f]">{formatCurrency(ownerOwes)}</span>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

@@ -373,6 +373,10 @@ model PayCompany {
   farePlan      Json?
   /// Los porcentajes de tu chofer (dueño con chofer)
   driverPlan    Json?
+  /// Dueño con chofer o chofer de un dueño: la compañía le paga al chofer
+  /// directo la propina, gasolina y peajes, y el dueño solo su % de la tarifa
+  /// base (Flat Rate). false: el dueño le paga todo lo suyo
+  fareCompanyPaysExtras Boolean @default(true)
   /// Lo que paga por día o por trabajo (null si es variable)
   rate          Float?
   /// Cómo suele pagar (cash, zelle, check...) para proponerlo al guardar

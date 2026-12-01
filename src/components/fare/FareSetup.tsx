@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { Car, ChevronDown, Handshake, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
-import { chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, percentLabel, type FareRole, type FareSettings, type PlanLine } from '@/lib/fare-share'
+import { chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
-import { Notice, parseAmount } from './shared'
+import { Notice, parseAmount, Segmented } from './shared'
 
 // Configuración de una compañía que paga un % de cada viaje: tu caso (chofer
 // de la compañía, dueño del vehículo con o sin chofer, o chofer de un dueño) y
@@ -20,7 +20,34 @@ const ROLE_ICONS: Record<FareRole, React.ReactNode> = {
 const PLAN_TEXT: Record<FareRole, { title: string; subtitle: string }> = {
   driver: { title: 'Tus porcentajes', subtitle: 'Qué % de cada línea de la tarifa te toca' },
   owner: { title: 'Lo que la compañía te paga a ti', subtitle: 'Qué % de cada línea de la tarifa te toca' },
-  hired: { title: 'Lo que te paga el dueño', subtitle: 'Qué % de cada línea de la tarifa te paga el dueño del vehículo' },
+  hired: { title: 'Tus porcentajes', subtitle: 'Qué % de cada línea de la tarifa te toca' },
+}
+
+/** Quién le paga al chofer la propina, gasolina y peajes (dueño con chofer o chofer de un dueño) */
+function ExtrasPayer({ value, onChange }: { readonly value: FareSettings; readonly onChange: (value: FareSettings) => void }) {
+  const hired = value.role === 'hired'
+  let help: string
+  if (value.companyPaysExtras) {
+    help = hired
+      ? 'El dueño te paga tu % del Flat Rate y la compañía te paga lo demás directo.'
+      : 'Tú le pagas solo su % del Flat Rate; la compañía le paga lo demás directo.'
+  } else {
+    help = hired ? 'El dueño te paga todo lo tuyo.' : 'Tú le pagas todo lo suyo: su % del Flat Rate, la propina, la gasolina y los peajes.'
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[12px] font-semibold text-[#37352f]">
+        {hired ? '¿Quién te paga la propina, gasolina y peajes?' : '¿Quién le paga a tu chofer la propina, gasolina y peajes?'}
+      </div>
+      <Segmented
+        label="Quién paga la propina, gasolina y peajes del chofer"
+        value={value.companyPaysExtras ? 'company' : 'owner'}
+        options={[{ value: 'company', label: 'La compañía' }, { value: 'owner', label: hired ? 'El dueño' : 'Yo' }]}
+        onChange={payer => onChange({ ...value, companyPaysExtras: payer === 'company' })}
+      />
+      <p className="text-[12px] text-[#787774]">{help}</p>
+    </div>
+  )
 }
 
 const samePlan = (a: readonly PlanLine[], b: readonly PlanLine[]) => JSON.stringify(a) === JSON.stringify(b)
@@ -173,6 +200,8 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
         </button>
       )}
 
+      {hasDriverPay(value) && <ExtrasPayer value={value} onChange={onChange} />}
+
       <PlanEditor
         key={`me-${value.role}`}
         title={PLAN_TEXT[value.role].title}
@@ -184,7 +213,7 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
         <PlanEditor
           key="driver"
           title="Lo que le toca a tu chofer"
-          subtitle="Qué % de cada línea le pagas a tu chofer"
+          subtitle="Qué % de cada línea le toca a tu chofer"
           plan={value.driverPlan}
           onChange={driverPlan => onChange({ ...value, driverPlan })}
         />

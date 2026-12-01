@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Info, Link2, Loader2, Pencil, Plus, ScanText, Trash2, TriangleAlert } from 'lucide-react'
-import { applyPlan, FARE_LIMITS, percentLabel, round2, type FareCharge } from '@/lib/fare-share'
+import { applyPlan, driverShareLines, FARE_LIMITS, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -145,7 +145,12 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
   const fare = company.fare
   if (!fare) return null
   const mine = applyPlan(charges, fare.plan)
-  const driver = byDriver && fare.role === 'owner' && fare.hasDriver ? applyPlan(charges, fare.driverPlan) : null
+  // Dueño con chofer: lo que le pone él a su chofer (y lo que la compañía le paga directo)
+  const driver = byDriver && fare.role === 'owner' && fare.hasDriver
+    ? splitDriverPay(driverShareLines(charges, fare.driverPlan), fare.companyPaysExtras)
+    : null
+  // Chofer de un dueño: de quién viene lo suyo
+  const hired = fare.role === 'hired' && fare.companyPaysExtras ? splitDriverPay(mine.lines.map(l => ({ label: l.label, amount: l.share })), true) : null
   const fareTotal = round2(charges.reduce((sum, c) => sum + c.amount, 0))
   return (
     <div className="rounded-2xl bg-[rgba(15,123,108,0.07)] p-4">
@@ -153,14 +158,31 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
       <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(mine.total)}</div>
       <div className="mt-2 text-[12px] text-[#787774] tabular-nums">de {formatCurrency(fareTotal)} de tarifa del viaje</div>
       {driver && (
+        <div className="mt-3 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[12px]">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="text-[#787774]">Le pagas a tu chofer</div>
+              <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(driver.fromOwner)}</div>
+            </div>
+            <div>
+              <div className="text-[#787774]">Te queda</div>
+              <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(round2(mine.total - driver.fromOwner))}</div>
+            </div>
+          </div>
+          {driver.fromCompany > 0 && (
+            <p className="mt-2 text-[#787774] tabular-nums">{company.name} le paga a él {formatCurrency(driver.fromCompany)} directo (propina, gasolina, peajes).</p>
+          )}
+        </div>
+      )}
+      {hired && hired.fromCompany > 0 && (
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[12px]">
           <div>
-            <div className="text-[#787774]">A tu chofer</div>
-            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(driver.total)}</div>
+            <div className="text-[#787774]">Te paga el dueño</div>
+            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(hired.fromOwner)}</div>
           </div>
           <div>
-            <div className="text-[#787774]">Te queda</div>
-            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(round2(mine.total - driver.total))}</div>
+            <div className="truncate text-[#787774]">Te paga {company.name}</div>
+            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(hired.fromCompany)}</div>
           </div>
         </div>
       )}
