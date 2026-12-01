@@ -102,7 +102,7 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
   const body = value as Record<string, unknown>
 
   const role = body.role === undefined ? base.role : body.role
-  if (!isFareRole(role)) return { ok: false, error: 'Elige si eres chofer de la compañía o dueño del vehículo' }
+  if (!isFareRole(role)) return { ok: false, error: 'Elige tu caso: chofer de la compañía, dueño del vehículo o chofer de un dueño' }
   if (body.hasDriver !== undefined && typeof body.hasDriver !== 'boolean') return { ok: false, error: 'Datos inválidos' }
   const hasDriver = role === 'owner' && (body.hasDriver === undefined ? base.hasDriver : body.hasDriver === true)
 

@@ -7,6 +7,7 @@ import { ArrowRight, Loader2, Pause, Plus, Settings2 } from 'lucide-react'
 import { CompanyManager } from '@/components/CompanyManager'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
+import { WorkContextCard } from '@/components/WorkContextCard'
 import { dateKeyToUTC, overtimeRulesOf, ruleFor, weekShortLabel, type Company, type PayRule } from '@/lib/companies'
 import { formatCurrency, formatDuration, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
@@ -492,6 +493,9 @@ export default function ModeSelectPage() {
             onOpen={() => runningCompany && openCompany(runningCompany.id)}
           />
         )}
+
+        {/* Lo de su oficio: pregunta a qué se dedica o le da consejos */}
+        {session?.user?.id && <WorkContextCard userId={session.user.id} onConfigure={() => setManager('list')} />}
 
         {/* Compañías */}
         <section className="mt-10">

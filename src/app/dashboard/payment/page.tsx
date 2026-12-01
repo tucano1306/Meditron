@@ -25,6 +25,8 @@ import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/li
 import type { PayCompany } from '@/lib/pay-companies'
 import { NO_COMPANY } from '@/lib/payment-search'
 import { formatCurrency } from '@/lib/utils'
+import { useProfile } from '@/hooks/useProfile'
+import { offersDrivingTools } from '@/lib/work-profiles'
 
 type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel'
 
@@ -69,6 +71,9 @@ export default function PaymentDashboardPage() {
   const { status } = useSession()
   const [refreshKey, setRefreshKey] = useState(0)
   const [tab, setTab] = useState<Tab>('jobs')
+  const profile = useProfile()
+  // Gasolina es para quien maneja; sin tipo de trabajo (cuentas de antes) se ve como siempre
+  const showFuel = !profile || offersDrivingTools(profile.workType)
   const [sheet, setSheet] = useState<SheetMode | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
@@ -244,10 +249,12 @@ export default function PaymentDashboardPage() {
                 <Search className="h-4 w-4" />
                 <span>Buscar</span>
               </TabsTrigger>
-              <TabsTrigger value="fuel" className={tabTriggerClass}>
-                <Fuel className="h-4 w-4" />
-                <span>Gasolina</span>
-              </TabsTrigger>
+              {showFuel && (
+                <TabsTrigger value="fuel" className={tabTriggerClass}>
+                  <Fuel className="h-4 w-4" />
+                  <span>Gasolina</span>
+                </TabsTrigger>
+              )}
             </TabsList>
 
             {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
@@ -284,9 +291,11 @@ export default function PaymentDashboardPage() {
                 </TabsContent>
               </>
             )}
-            <TabsContent value="fuel">
-              {tab === 'fuel' && <FuelPanel />}
-            </TabsContent>
+            {showFuel && (
+              <TabsContent value="fuel">
+                {tab === 'fuel' && <FuelPanel />}
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </main>

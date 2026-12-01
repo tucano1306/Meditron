@@ -11,6 +11,8 @@ import {
 import { getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong } from '@/lib/report-format'
 import { refreshCompanies } from '@/hooks/useCompanies'
+import { useProfile } from '@/hooks/useProfile'
+import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 
 interface CompanyManagerProps {
   readonly companies: Company[]
@@ -127,12 +129,13 @@ interface DetailsDraft {
   breakAfterHours: number
 }
 
-const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid' | 'trackTrip'>; label: string }[] = [
+/** `driving`: solo se ofrece a choferes (o si la compañía ya lo registra) */
+const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid' | 'trackTrip'>; label: string; driving?: boolean }[] = [
   { key: 'trackJobNumber', label: 'Número de trabajo' },
-  { key: 'trackVehicle', label: 'Vehículo' },
-  { key: 'trackServiceType', label: 'Tipo de servicio (Hourly / P2P)' },
+  { key: 'trackVehicle', label: 'Vehículo', driving: true },
+  { key: 'trackServiceType', label: 'Tipo de servicio (Hourly / P2P)', driving: true },
   { key: 'trackCompanyPaid', label: 'Lo que pagó la empresa (para comparar)' },
-  { key: 'trackTrip', label: 'Ruta del viaje (A → B, millas, tiempo y captura del GPS)' },
+  { key: 'trackTrip', label: 'Ruta del viaje (A → B, millas, tiempo y captura del GPS)', driving: true },
 ]
 
 function draftFromCompany(company?: Company): DetailsDraft {
@@ -213,11 +216,18 @@ function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readon
 
 function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; readonly onChange: (draft: DetailsDraft) => void }) {
   const set = (patch: Partial<DetailsDraft>) => onChange({ ...draft, ...patch })
+  const profile = useProfile()
+  // Lo de choferes solo a choferes, o si la compañía ya lo registraba al abrirla
+  // (así no desaparece al apagarlo). Mientras llega el perfil se ofrece todo.
+  const [opened] = useState(draft)
+  const driving = !profile || offersDrivingTools(profile.workType)
+  const trackOptions = TRACK_OPTIONS.filter(option => driving || !option.driving || opened[option.key])
+  const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes ABC'
   return (
     <div className="space-y-3">
       <label className="block text-[11px] text-[#787774]">
         Nombre
-        <input type="text" value={draft.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder="Ej: Transportes ABC" className={inputClass} style={{ fontSize: '16px' }} />
+        <input type="text" value={draft.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={example} className={inputClass} style={{ fontSize: '16px' }} />
       </label>
       <div>
         <div className="text-[11px] text-[#787774] mb-1">Color</div>
@@ -247,7 +257,7 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
       <div>
         <div className="text-[11px] text-[#787774] mb-1">Qué registras en cada trabajo (además de las horas)</div>
         <div className="space-y-1">
-          {TRACK_OPTIONS.map(option => (
+          {trackOptions.map(option => (
             <label key={option.key} className="flex items-center gap-2 py-1 text-[14px] text-[#37352f] touch-manipulation">
               <input type="checkbox" checked={draft[option.key]} onChange={e => set({ [option.key]: e.target.checked })} className="h-4 w-4 accent-[#37352f]" />
               {option.label}

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { recalculateCompanyAmounts } from './pay-periods'
 import { splitEmails } from './company-input'
+import { STARTER_COMPANY_NAME, STARTER_OVERTIME_MULTIPLIER, starterCompanyOf } from './work-profiles'
 import {
   dateKeyToUTC,
   defaultCompany,
@@ -93,22 +94,46 @@ async function adoptOrphanEntries(userId: string, companies: Company[]) {
 }
 
 /**
- * Compañías del usuario. Un usuario nuevo empieza con "Mi trabajo" (por hora,
- * con su tarifa) y puede crear o editar las suyas desde la app.
+ * "Mi trabajo" de una cuenta sin compañías, con su tarifa y preparada para su
+ * tipo de trabajo (overtime y qué se registra). Al entrar, varias pantallas
+ * piden las compañías a la vez: con el candado de la cuenta solo una la crea.
+ */
+async function createStarterCompany(userId: string): Promise<void> {
+  await prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`starter-company:${userId}`}))`
+    if (await tx.company.count({ where: { userId } }) > 0) return
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { hourlyRate: true, workType: true } })
+    const starter = starterCompanyOf(user?.workType)
+    const overtime = starter.overtimeAfterHours !== null
+    await tx.company.create({
+      data: {
+        userId,
+        name: STARTER_COMPANY_NAME,
+        trackJobNumber: starter.trackJobNumber,
+        trackVehicle: starter.trackVehicle,
+        trackTrip: starter.trackTrip,
+        payRules: {
+          create: {
+            effectiveFrom: dateKeyToUTC(FIRST_RULE_DATE),
+            payType: starter.payType,
+            hourlyRate: user?.hourlyRate ?? 25,
+            overtimeAfterHours: overtime ? starter.overtimeAfterHours : null,
+            overtimeMultiplier: overtime ? STARTER_OVERTIME_MULTIPLIER : null,
+          },
+        },
+      },
+    })
+  })
+}
+
+/**
+ * Compañías del usuario. Un usuario nuevo empieza con "Mi trabajo" y puede
+ * crear o editar las suyas desde la app.
  */
 export async function getUserCompanies(userId: string): Promise<Company[]> {
   let companies = await loadCompanies(userId)
   if (companies.length === 0) {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { hourlyRate: true } })
-    await prisma.company.create({
-      data: {
-        userId,
-        name: 'Mi trabajo',
-        payRules: {
-          create: { effectiveFrom: dateKeyToUTC(FIRST_RULE_DATE), payType: 'hourly', hourlyRate: user?.hourlyRate ?? 25 },
-        },
-      },
-    })
+    await createStarterCompany(userId)
     companies = await loadCompanies(userId)
   }
   await adoptOrphanEntries(userId, companies)

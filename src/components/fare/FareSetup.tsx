@@ -1,17 +1,26 @@
 'use client'
 
 import { useState } from 'react'
-import { Car, ChevronDown, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
+import { Car, ChevronDown, Handshake, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
 import { chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, percentLabel, type FareRole, type FareSettings, type PlanLine } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { Notice, parseAmount } from './shared'
 
 // Configuración de una compañía que paga un % de cada viaje: tu caso (chofer
-// de la compañía o dueño del vehículo, con o sin chofer) y los porcentajes.
+// de la compañía, dueño del vehículo con o sin chofer, o chofer de un dueño) y
+// los porcentajes.
 
 const ROLE_ICONS: Record<FareRole, React.ReactNode> = {
   driver: <Car className="h-5 w-5" />,
   owner: <KeyRound className="h-5 w-5" />,
+  hired: <Handshake className="h-5 w-5" />,
+}
+
+/** Título y explicación de tus porcentajes según quién te paga */
+const PLAN_TEXT: Record<FareRole, { title: string; subtitle: string }> = {
+  driver: { title: 'Tus porcentajes', subtitle: 'Qué % de cada línea de la tarifa te toca' },
+  owner: { title: 'Lo que la compañía te paga a ti', subtitle: 'Qué % de cada línea de la tarifa te toca' },
+  hired: { title: 'Lo que te paga el dueño', subtitle: 'Qué % de cada línea de la tarifa te paga el dueño del vehículo' },
 }
 
 const samePlan = (a: readonly PlanLine[], b: readonly PlanLine[]) => JSON.stringify(a) === JSON.stringify(b)
@@ -166,8 +175,8 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
 
       <PlanEditor
         key={`me-${value.role}`}
-        title={value.role === 'owner' ? 'Lo que la compañía te paga a ti' : 'Tus porcentajes'}
-        subtitle="Qué % de cada línea de la tarifa te toca"
+        title={PLAN_TEXT[value.role].title}
+        subtitle={PLAN_TEXT[value.role].subtitle}
         plan={value.plan}
         onChange={plan => onChange({ ...value, plan })}
       />
@@ -181,7 +190,9 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
         />
       )}
       <Notice icon={<Lightbulb className="h-4 w-4" style={{ color: PAY_ACCENT }} />}>
-        ¿No sabes los porcentajes? Déjalos así: al subir tu primer reporte de pago, la app te propone los que usa la compañía.
+        {value.role === 'hired'
+          ? '¿No sabes los porcentajes? Pídeselos al dueño o déjalos así: al subir tu primer reporte de pago, la app te propone los del reporte.'
+          : '¿No sabes los porcentajes? Déjalos así: al subir tu primer reporte de pago, la app te propone los que usa la compañía.'}
       </Notice>
     </div>
   )

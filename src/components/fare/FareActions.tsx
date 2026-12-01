@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { HandCoins, ScanText } from 'lucide-react'
+import { FARE_ROLE_SHORT } from '@/lib/fare-share'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { PAY_ACCENT } from '../payment/shared'
@@ -20,14 +21,13 @@ interface FareActionsProps {
 
 export function FareActions({ company, onChanged }: FareActionsProps) {
   const [open, setOpen] = useState<'job' | 'payroll' | null>(null)
-  const owner = company.fare?.role === 'owner'
 
   return (
     <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-3 shadow-sm">
       <div className="flex items-center gap-2 px-1 pb-2.5">
         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#37352f]">{company.name}</span>
-        <span className="flex-shrink-0 text-[12px] text-[#787774]">{owner ? 'Dueño del vehículo' : 'Chofer'}</span>
+        <span className="flex-shrink-0 text-[12px] text-[#787774]">{FARE_ROLE_SHORT[company.fare?.role ?? 'driver']}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button

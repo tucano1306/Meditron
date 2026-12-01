@@ -353,7 +353,9 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
           )}
           {!withDriver && (
             <p className="text-[13px] text-[#787774]">
-              Sube las fotos o capturas del reporte de pago. La app busca cada trabajo por su número y compara lo que pagaron con lo que te tocaba.
+              {fare?.role === 'hired'
+                ? 'Sube las fotos o capturas del reporte de pago que te pasa el dueño del vehículo. La app busca cada trabajo por su número y compara lo que te pagaron con lo que te tocaba.'
+                : 'Sube las fotos o capturas del reporte de pago. La app busca cada trabajo por su número y compara lo que pagaron con lo que te tocaba.'}
             </p>
           )}
           <PhotoPicker

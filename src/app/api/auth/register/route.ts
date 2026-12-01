@@ -3,6 +3,7 @@ import { hash } from "bcryptjs"
 import { prisma } from "@/lib/prisma"
 import { normalizeEmail, optionalText, passwordError } from "@/lib/input"
 import { clientIp, countHits, recordHit } from "@/lib/rate-limit"
+import { isWorkType } from "@/lib/work-profiles"
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,6 +29,11 @@ export async function POST(request: Request) {
     const name = optionalText(body.name, "El nombre", 80)
     if (!name.ok) {
       return NextResponse.json({ success: false, error: name.error }, { status: 400 })
+    }
+    // A qué se dedica (opcional: una versión vieja de la app no lo manda)
+    const workType = body.workType ?? null
+    if (workType !== null && !isWorkType(workType)) {
+      return NextResponse.json({ success: false, error: "Elige a qué te dedicas" }, { status: 400 })
     }
 
     // Freno a la creación masiva de cuentas
@@ -60,7 +66,8 @@ export async function POST(request: Request) {
       data: {
         email,
         password: hashedPassword,
-        name: name.value ?? null
+        name: name.value ?? null,
+        workType,
       }
     })
     await recordHit(limitKey)

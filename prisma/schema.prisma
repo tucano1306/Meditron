@@ -14,6 +14,8 @@ model User {
   name         String?
   /// Empresa o negocio de la persona; en los reportes sale "Nombre / Empresa"
   businessName String?
+  /// A qué se dedica (ver src/lib/work-profiles.ts); null en las cuentas de antes
+  workType     String?
   hourlyRate   Float    @default(25)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -363,7 +365,7 @@ model PayCompany {
   color         String   @default("#2e75cc")
   /// 'per_day' | 'per_job' | 'variable' | 'fare_share' (un % de cada viaje)
   payType       String   @default("per_day")
-  /// Con fare_share: 'driver' (chofer de la compañía) | 'owner' (dueño del vehículo)
+  /// Con fare_share: 'driver' (chofer de la compañía) | 'owner' (dueño del vehículo) | 'hired' (chofer de un dueño)
   fareRole      String?
   /// Dueño del vehículo que tiene un chofer al que le paga
   fareHasDriver Boolean  @default(false)

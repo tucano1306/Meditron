@@ -3,9 +3,15 @@
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Clock, Mail, Lock, User, Eye, EyeOff, ArrowRight, Check } from 'lucide-react'
+import { Clock, Mail, Lock, User, Eye, EyeOff, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { WorkTypePicker } from '@/components/WorkTypePicker'
+import type { WorkType } from '@/lib/work-profiles'
+
+/** Color del tipo de trabajo elegido (el verde de esta pantalla) */
+const REGISTER_ACCENT = '#10b981'
+const WORK_TYPE_ERROR = 'Elige a qué te dedicas'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -17,9 +23,12 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  // Primero los datos de la cuenta y después a qué se dedica
+  const [step, setStep] = useState<'account' | 'work'>('account')
+  const [workType, setWorkType] = useState<WorkType | null>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
@@ -33,13 +42,23 @@ export default function RegisterPage() {
       return
     }
 
+    setStep('work')
+  }
+
+  const handleCreate = async () => {
+    setError('')
+    if (!workType) {
+      setError(WORK_TYPE_ERROR)
+      return
+    }
+
     setIsLoading(true)
 
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, name })
+        body: JSON.stringify({ email, password, name, workType })
       })
 
       const data = await res.json()
@@ -50,6 +69,8 @@ export default function RegisterPage() {
           router.push('/login')
         }, 2000)
       } else {
+        // Un problema con el correo o la contraseña se corrige en el paso anterior
+        if (res.status === 400 && data.error !== WORK_TYPE_ERROR) setStep('account')
         setError(data.error || 'Error al registrar')
       }
     } catch {
@@ -104,12 +125,54 @@ export default function RegisterPage() {
 
         <Card className="border-0 shadow-xl shadow-gray-200/50">
           <CardHeader className="text-center pb-2">
-            <CardTitle className="text-xl">Crear Cuenta</CardTitle>
+            <CardTitle className="text-xl">{step === 'account' ? 'Crear Cuenta' : '¿A qué te dedicas?'}</CardTitle>
             <CardDescription>
-              Completa tus datos para registrarte
+              {step === 'account' ? 'Completa tus datos para registrarte' : 'Así la app se adapta a tu trabajo. Lo puedes cambiar después.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {step === 'work' ? (
+              <div className="space-y-4 animate-fade-in">
+                <WorkTypePicker value={workType} onChange={value => { setWorkType(value); setError('') }} accent={REGISTER_ACCENT} />
+
+                {error && (
+                  <div className="bg-red-50 text-red-600 text-sm p-3 rounded-xl text-center">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => { setStep('account'); setError('') }}
+                    disabled={isLoading}
+                    className="py-5 sm:py-6 rounded-xl touch-manipulation"
+                    aria-label="Volver a tus datos"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleCreate}
+                    disabled={isLoading || !workType}
+                    className="flex-1 py-5 sm:py-6 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-xl font-medium text-base sm:text-lg shadow-lg shadow-emerald-200 transition-all active:scale-[0.98] touch-manipulation"
+                  >
+                    {isLoading ? (
+                      <div className="flex items-center gap-2">
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Creando cuenta...
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        Crear Cuenta
+                        <ArrowRight className="w-5 h-5" />
+                      </div>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Name */}
               <div className="space-y-2">
@@ -207,25 +270,18 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              {/* Submit */}
+              {/* Submit: sigue al paso de a qué te dedicas */}
               <Button
                 type="submit"
-                disabled={isLoading}
                 className="w-full py-5 sm:py-6 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-xl font-medium text-base sm:text-lg shadow-lg shadow-emerald-200 transition-all active:scale-[0.98] touch-manipulation"
               >
-                {isLoading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Creando cuenta...
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    Crear Cuenta
-                    <ArrowRight className="w-5 h-5" />
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  Continuar
+                  <ArrowRight className="w-5 h-5" />
+                </div>
               </Button>
             </form>
+            )}
 
             {/* Link a login */}
             <div className="mt-6 text-center">

@@ -11,6 +11,8 @@ import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
 import { PAY_COMPANY_TYPES, countLabel, describePay, shortMoney, type PayCompany, type PayCompanyType } from '@/lib/pay-companies'
+import { useProfile } from '@/hooks/useProfile'
+import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
 
 // Hoja para crear y configurar las compañías del modo "Por pago": quién te
@@ -98,9 +100,13 @@ function Preview({ draft }: { readonly draft: Draft }) {
       ? <>Cada trabajo con <b>{name}</b> se anota con <b>{shortMoney(rate)}</b> {state}. Si uno paga distinto, lo cambias al guardarlo.</>
       : <>Escribe cuánto te paga {name} por trabajo.</>
   } else if (draft.payType === 'fare_share') {
-    text = draft.fare.role === 'owner'
-      ? <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te pagan a ti{draft.fare.hasDriver ? ' y lo que le toca a tu chofer' : ''}. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
-      : <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula tu %. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
+    if (draft.fare.role === 'owner') {
+      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te pagan a ti{draft.fare.hasDriver ? ' y lo que le toca a tu chofer' : ''}. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
+    } else if (draft.fare.role === 'hired') {
+      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula lo que te toca con los % que te paga el dueño del vehículo. Cuando te pague, subes el reporte de pago y compara lo pagado con lo esperado.</>
+    } else {
+      text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula tu %. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
+    }
   } else {
     text = <>Al terminar cada trabajo con <b>{name}</b> escribes cuánto te pagó. Se guardan {state}.</>
   }
@@ -115,6 +121,15 @@ function Preview({ draft }: { readonly draft: Draft }) {
 function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; readonly onChange: (draft: Draft) => void; readonly autoFocus: boolean }) {
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch })
   const type = PAY_COMPANY_TYPES.find(t => t.value === draft.payType) ?? PAY_COMPANY_TYPES[0]
+  const profile = useProfile()
+  // Lo de choferes (% del viaje y ruta) solo a choferes, o si la compañía ya lo
+  // usaba al abrirla (así no desaparece al apagarlo). Mientras llega el perfil
+  // se ofrece todo, como antes.
+  const [opened] = useState(draft)
+  const driving = !profile || offersDrivingTools(profile.workType)
+  const payTypes = PAY_COMPANY_TYPES.filter(t => driving || t.value !== 'fare_share' || opened.payType === 'fare_share')
+  const showTrip = driving || opened.trackTrip
+  const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes López'
 
   return (
     <div className="space-y-5">
@@ -125,7 +140,7 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
           value={draft.name}
           maxLength={60}
           onChange={e => set({ name: e.target.value })}
-          placeholder="Ej: Transportes López"
+          placeholder={example}
           className={inputClass}
           style={{ fontSize: '16px' }}
           autoFocus={autoFocus}
@@ -153,8 +168,8 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
 
       <div>
         <div className={labelClass}>¿Cómo te paga?</div>
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Cómo te paga">
-          {PAY_COMPANY_TYPES.map(option => {
+        <div className={`mt-1.5 grid gap-1.5 ${payTypes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="radiogroup" aria-label="Cómo te paga">
+          {payTypes.map(option => {
             const active = draft.payType === option.value
             return (
               <button
@@ -240,24 +255,26 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
         </div>
       </div>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={draft.trackTrip}
-        onClick={() => set({ trackTrip: !draft.trackTrip })}
-        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.trackTrip ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
-      >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
-          <Route className="h-4 w-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[#37352f]">Ruta del viaje</span>
-          <span className="block text-[12px] text-[#787774]">Recogida y destino (A → B), millas, tiempo y captura del GPS en cada trabajo</span>
-        </span>
-        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.trackTrip ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.trackTrip ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-        </span>
-      </button>
+      {showTrip && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={draft.trackTrip}
+          onClick={() => set({ trackTrip: !draft.trackTrip })}
+          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.trackTrip ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+        >
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+            <Route className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold text-[#37352f]">Ruta del viaje</span>
+            <span className="block text-[12px] text-[#787774]">Recogida y destino (A → B), millas, tiempo y captura del GPS en cada trabajo</span>
+          </span>
+          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.trackTrip ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.trackTrip ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
+      )}
 
       <Preview draft={draft} />
     </div>
@@ -505,12 +522,13 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
   const editing = view.mode === 'edit' ? companies.find(c => c.id === view.id) : undefined
+  const profile = useProfile()
 
   let title = 'Compañías'
   let subtitle = 'Quién te paga y cuánto'
   if (view.mode === 'create') {
     title = 'Nueva compañía'
-    subtitle = 'Por día, por trabajo, variable o % del viaje'
+    subtitle = !profile || offersDrivingTools(profile.workType) ? 'Por día, por trabajo, variable o % del viaje' : 'Por día, por trabajo o variable'
   } else if (editing) {
     title = editing.name
     subtitle = describePay(editing)

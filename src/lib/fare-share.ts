@@ -4,17 +4,29 @@
 // línea: al chofer de la compañía, o al dueño del vehículo (que a su vez le paga
 // a su chofer). Lo comparten el servidor y la app.
 
-export type FareRole = 'driver' | 'owner'
+/**
+ * driver: chofer de la compañía · owner: dueño del vehículo (con o sin chofer) ·
+ * hired: chofer que maneja el vehículo de un dueño y cobra su % del dueño
+ */
+export type FareRole = 'driver' | 'owner' | 'hired'
 /** De quién es un reporte de pago: tuyo o del chofer que te maneja el vehículo */
 export type PayrollTarget = 'me' | 'driver'
 
 export const FARE_ROLES: readonly { value: FareRole; label: string; help: string }[] = [
   { value: 'driver', label: 'Soy chofer de la compañía', help: 'Manejas un vehículo de ellos y te pagan un porcentaje de cada viaje' },
   { value: 'owner', label: 'El vehículo es mío', help: 'La compañía te paga a ti cada viaje; si tienes chofer, tú le pagas a él' },
+  { value: 'hired', label: 'Manejo el vehículo de un dueño', help: 'El dueño del vehículo te paga un porcentaje de cada viaje que haces' },
 ]
 
+/** Tu caso en pocas palabras */
+export const FARE_ROLE_SHORT: Readonly<Record<FareRole, string>> = {
+  driver: 'Chofer',
+  owner: 'Dueño del vehículo',
+  hired: 'Chofer de un dueño',
+}
+
 export function isFareRole(value: unknown): value is FareRole {
-  return value === 'driver' || value === 'owner'
+  return value === 'driver' || value === 'owner' || value === 'hired'
 }
 
 export function isPayrollTarget(value: unknown): value is PayrollTarget {
@@ -111,6 +123,7 @@ export const DEFAULT_OWNER_PLAN: readonly PlanLine[] = [
   { label: 'STC - Flat Rate', percent: 0 },
 ]
 
+/** El chofer de un dueño cobra como el de la compañía: los mismos % de cada línea */
 export function defaultPlan(role: FareRole): PlanLine[] {
   return (role === 'owner' ? DEFAULT_OWNER_PLAN : DEFAULT_DRIVER_PLAN).map(line => ({ ...line }))
 }

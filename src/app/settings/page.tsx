@@ -5,10 +5,13 @@ import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import { ArrowLeft, Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut } from 'lucide-react'
 import { CompanyManager } from '@/components/CompanyManager'
+import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { PAY_ACCENT } from '@/components/payment/shared'
 import { useFetchData } from '@/components/payment/data'
 import { resetCompanies, useCompanies } from '@/hooks/useCompanies'
+import { resetProfile, useProfile } from '@/hooks/useProfile'
+import { workProfileOf } from '@/lib/work-profiles'
 import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
 
@@ -87,10 +90,11 @@ export default function SettingsPage() {
   const { data: session, status } = useSession()
   const authed = status === 'authenticated'
   const companies = useCompanies()
+  const profile = useProfile()
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
-  const [manager, setManager] = useState<'hourly' | 'payment' | null>(null)
+  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | null>(null)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
 
@@ -113,8 +117,9 @@ export default function SettingsPage() {
   const logout = async () => {
     setBusy('logout')
     await signOut({ redirect: false })
-    // Que la siguiente cuenta en este teléfono no vea las compañías de esta
+    // Que la siguiente cuenta en este teléfono no vea las compañías ni el perfil de esta
     resetCompanies()
+    resetProfile()
     router.push('/login')
   }
 
@@ -123,6 +128,8 @@ export default function SettingsPage() {
   const email = session?.user?.email ?? ''
   const hourly = companies?.filter(c => !c.archived) ?? null
   const paying = payCompanies?.filter(c => !c.archived) ?? null
+  const work = profile ? workProfileOf(profile.workType) : null
+  const WorkIcon = work ? WORK_ICONS[work.value] : WORK_ICONS.other
 
   return (
     <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
@@ -166,6 +173,13 @@ export default function SettingsPage() {
 
         <Section title="Trabajo" delay={60}>
           <Row
+            icon={<WorkIcon className="h-5 w-5" />}
+            tint="#0f7b6c"
+            title="Tu trabajo"
+            description={profile ? (work ? `${work.label} · la app se adapta a tu oficio` : 'Elige a qué te dedicas y la app se adapta') : 'Cargando…'}
+            onClick={() => { if (profile) setManager('work') }}
+          />
+          <Row
             icon={<Building2 className="h-5 w-5" />}
             tint="#2e75cc"
             title="Empresa"
@@ -208,6 +222,13 @@ export default function SettingsPage() {
           onClose={() => setManager(null)}
           // La hoja ya refresca la lista y muestra sus propios avisos
           onChanged={() => {}}
+        />
+      )}
+      {manager === 'work' && profile && (
+        <WorkTypeSheet
+          current={profile.workType}
+          onClose={() => setManager(null)}
+          onSaved={saved => { setManager(null); notify(`Tu trabajo: ${saved.label}`) }}
         />
       )}
       {manager === 'payment' && payCompanies && (
