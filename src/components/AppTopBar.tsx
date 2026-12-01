@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { Clock, DollarSign, Settings } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { ArrowLeft, Clock, DollarSign, Settings } from 'lucide-react'
 import { PAY_ACCENT } from './payment/shared'
 
 // Barra de arriba de la app: el logo (lleva al inicio), el interruptor entre
@@ -19,6 +19,39 @@ const MODES: { value: AppMode; label: string; href: string; color: string; icon:
 ]
 /** Lo que tarda la píldora en deslizarse antes de cambiar de pantalla */
 const SLIDE_MS = 220
+
+// Configuración vuelve a la pantalla desde la que se abrió (no al historial, que
+// puede dar vueltas entre Configuración y Empresa)
+const SETTINGS_RETURN_KEY = 'meditron_settings_from'
+const RETURN_SCREENS = new Set([HOME, '/dashboard/hourly', '/dashboard/payment'])
+
+/** Enlace a Configuración que recuerda desde qué pantalla se abrió */
+function settingsHref(pathname: string | null): string {
+  return pathname && RETURN_SCREENS.has(pathname) ? `/settings?from=${encodeURIComponent(pathname)}` : '/settings'
+}
+
+function originParam(): string | null {
+  const from = new URLSearchParams(globalThis.location?.search ?? '').get('from')
+  return from && RETURN_SCREENS.has(from) ? from : null
+}
+
+/** Guarda la pantalla de origen al abrir Configuración (sigue valiendo al volver de Empresa) */
+export function rememberSettingsOrigin(): void {
+  const from = originParam()
+  if (!from) return
+  try { sessionStorage.setItem(SETTINGS_RETURN_KEY, from) } catch { /* sin almacenamiento */ }
+}
+
+/** Pantalla a la que vuelve Configuración: la de origen o, si no se sabe, el inicio */
+export function settingsReturnPath(): string {
+  const from = originParam()
+  if (from) return from
+  try {
+    const saved = sessionStorage.getItem(SETTINGS_RETURN_KEY)
+    if (saved && RETURN_SCREENS.has(saved)) return saved
+  } catch { /* sin almacenamiento */ }
+  return HOME
+}
 
 interface ModeSwitchProps {
   readonly active: AppMode
@@ -81,35 +114,63 @@ interface AppTopBarProps {
   readonly mode?: AppMode
   /** Fondo de la barra (el de la pantalla) */
   readonly surface?: 'white' | 'canvas'
+  /** Título en el centro en vez del interruptor (pantallas como Configuración) */
+  readonly title?: string
+  /** Botón para volver, a la izquierda del logo */
+  readonly onBack?: () => void
 }
 
-export function AppTopBar({ mode, surface = 'canvas' }: AppTopBarProps) {
+export function AppTopBar({ mode, surface = 'canvas', title, onBack }: AppTopBarProps) {
+  const pathname = usePathname()
   const background = surface === 'white' ? 'bg-white/85' : 'bg-[#fbfbfa]/85'
   return (
     <header className={`sticky top-0 z-20 border-b border-[rgba(55,53,47,0.07)] ${background} backdrop-blur-md`}>
-      <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2.5">
-        <Link
-          href={HOME}
-          aria-label="Inicio"
-          title="Inicio"
-          className="-ml-1.5 flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-[rgba(55,53,47,0.08)] touch-manipulation"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#37352f] shadow-sm">
-            <Clock className="h-4 w-4 text-white" />
-          </span>
-          <span className="hidden text-[15px] font-semibold tracking-tight text-[#37352f] sm:inline">Meditron</span>
-        </Link>
+      <div className="relative mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2.5">
+        <div className="-ml-1.5 flex items-center gap-0.5">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Volver"
+              title="Volver"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.08)] touch-manipulation"
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          <Link
+            href={HOME}
+            aria-label="Inicio"
+            title="Inicio"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-[rgba(55,53,47,0.08)] touch-manipulation"
+          >
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#37352f] shadow-sm">
+              <Clock className="h-4 w-4 text-white" />
+            </span>
+            <span className={`text-[15px] font-semibold tracking-tight text-[#37352f] ${title ? 'hidden md:inline' : 'hidden sm:inline'}`}>Meditron</span>
+          </Link>
+        </div>
 
         {mode && <ModeSwitch active={mode} />}
+        {title && (
+          <h1 className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[15px] font-semibold tracking-tight text-[#37352f]">
+            {title}
+          </h1>
+        )}
 
-        <Link
-          href="/settings"
-          aria-label="Configuración"
-          title="Configuración"
-          className="group -mr-1.5 flex h-9 w-9 items-center justify-center rounded-full text-[#787774] transition-colors hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] touch-manipulation"
-        >
-          <Settings className="h-[18px] w-[18px] transition-transform duration-500 group-hover:rotate-90" />
-        </Link>
+        {title ? (
+          // Ocupa el lugar del botón de Configuración para que el título quede centrado
+          <span aria-hidden className="h-9 w-9" />
+        ) : (
+          <Link
+            href={settingsHref(pathname)}
+            aria-label="Configuración"
+            title="Configuración"
+            className="group -mr-1.5 flex h-9 w-9 items-center justify-center rounded-full text-[#787774] transition-colors hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] touch-manipulation"
+          >
+            <Settings className="h-[18px] w-[18px] transition-transform duration-500 group-hover:rotate-90" />
+          </Link>
+        )}
       </div>
     </header>
   )

@@ -41,6 +41,8 @@ export interface Company {
   trackCompanyPaid: boolean
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
+  /** Usa el cronómetro; apagado, las horas se anotan a mano (entrada y salida) */
+  timerEnabled: boolean
   archived: boolean
   sortOrder: number
   /** Correos que reciben el reporte semanal */

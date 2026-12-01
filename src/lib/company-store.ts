@@ -29,6 +29,7 @@ export function serializeCompany(c: DbCompany): Company {
     trackServiceType: c.trackServiceType,
     trackCompanyPaid: c.trackCompanyPaid,
     trackTrip: c.trackTrip,
+    timerEnabled: c.timerEnabled,
     archived: c.archived,
     sortOrder: c.sortOrder,
     reportEmails: splitEmails(c.reportEmails),

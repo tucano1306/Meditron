@@ -620,9 +620,11 @@ interface AddHoursFormProps {
   /** Mostrar el formulario abierto desde el inicio */
   readonly startOpen?: boolean
   readonly buttonLabel?: string
+  /** Botón principal de la pantalla (cuando la compañía no usa cronómetro) */
+  readonly prominent?: boolean
 }
 
-export function AddHoursForm({ company, onSaved, initialDate, startOpen = false, buttonLabel = 'Agregar horas (entrada y salida)' }: AddHoursFormProps) {
+export function AddHoursForm({ company, onSaved, initialDate, startOpen = false, buttonLabel = 'Agregar horas (entrada y salida)', prominent = false }: AddHoursFormProps) {
   const [open, setOpen] = useState(startOpen)
   const [date, setDate] = useState(initialDate ?? getFloridaDateString())
   const [start, setStart] = useState('08:00')
@@ -689,9 +691,11 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
         <button
           type="button"
           onClick={() => { setError(null); setSavedSummary(null); setOpen(true) }}
-          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-[#37352f] bg-white text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] transition-colors touch-manipulation"
+          className={prominent
+            ? 'w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-[#37352f] text-[15px] font-semibold text-white shadow-sm hover:bg-[#2f2d28] active:scale-[0.99] transition-[background-color,transform] touch-manipulation'
+            : 'w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-[#37352f] bg-white text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] transition-colors touch-manipulation'}
         >
-          <Plus className="h-4 w-4" />
+          <Plus className={prominent ? 'h-5 w-5' : 'h-4 w-4'} />
           {buttonLabel}
         </button>
       </div>

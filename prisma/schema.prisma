@@ -47,6 +47,8 @@ model Company {
   trackCompanyPaid Boolean  @default(false)
   /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
   trackTrip        Boolean  @default(false)
+  /// Usa el cronómetro; apagado, las horas se anotan a mano (entrada y salida)
+  timerEnabled     Boolean  @default(true)
   archived         Boolean  @default(false)
   sortOrder        Int      @default(0)
   /// Correos que reciben el reporte semanal, separados por coma

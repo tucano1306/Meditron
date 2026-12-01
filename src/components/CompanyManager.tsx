@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Plus, ChevronRight, ArrowLeft, Archive, ArchiveRestore, Trash2, Check, Coffee } from 'lucide-react'
+import { X, Plus, ChevronRight, ArrowLeft, Archive, ArchiveRestore, Trash2, Check, Coffee, Timer } from 'lucide-react'
 import {
   BREAK_AFTER_OPTIONS, BREAK_MINUTE_OPTIONS, COMPANY_COLORS, DAY_NAMES, FIRST_RULE_DATE, PAY_TYPES,
   breakRuleOf, describeBreak, describeRule, getPayPeriod, ruleFor, weekShortLabel,
@@ -121,6 +121,8 @@ interface DetailsDraft {
   trackServiceType: boolean
   trackCompanyPaid: boolean
   trackTrip: boolean
+  /** Cronómetro para iniciar y terminar cada turno (apagado: horas a mano) */
+  timerEnabled: boolean
   /** Correos del reporte semanal, separados por coma */
   reportEmails: string
   autoSendReport: boolean
@@ -148,6 +150,7 @@ function draftFromCompany(company?: Company): DetailsDraft {
     trackServiceType: company?.trackServiceType ?? false,
     trackCompanyPaid: company?.trackCompanyPaid ?? false,
     trackTrip: company?.trackTrip ?? false,
+    timerEnabled: company?.timerEnabled ?? true,
     reportEmails: company?.reportEmails.join(', ') ?? '',
     autoSendReport: company?.autoSendReport ?? false,
     breakMinutes: company?.breakMinutes ?? 0,
@@ -157,6 +160,36 @@ function draftFromCompany(company?: Company): DetailsDraft {
 
 const chipClass = (active: boolean) =>
   `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`
+
+/** Interruptor con ícono, título y una línea que explica el estado */
+function SwitchRow({ icon, title, description, checked, onChange }: {
+  readonly icon: ReactNode
+  readonly title: string
+  readonly description: string
+  readonly checked: boolean
+  readonly onChange: (checked: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors touch-manipulation ${checked ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+    >
+      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold text-[#37352f]">{title}</span>
+        <span className="block text-[12px] text-[#787774]">{description}</span>
+      </span>
+      <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${checked ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+      </span>
+    </button>
+  )
+}
 
 /** Break sin pago que la compañía descuenta de cada turno (opcional) */
 function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readonly onChange: (patch: Partial<DetailsDraft>) => void }) {
@@ -254,6 +287,13 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
           ))}
         </select>
       </label>
+      <SwitchRow
+        icon={<Timer className="h-4 w-4" />}
+        title="Usar cronómetro"
+        description={draft.timerEnabled ? 'Inicias y terminas cada turno con el cronómetro' : 'Sin cronómetro: anotas la entrada y la salida a mano'}
+        checked={draft.timerEnabled}
+        onChange={timerEnabled => set({ timerEnabled })}
+      />
       <div>
         <div className="text-[11px] text-[#787774] mb-1">Qué registras en cada trabajo (además de las horas)</div>
         <div className="space-y-1">

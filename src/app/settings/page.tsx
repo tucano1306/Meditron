@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
-import { ArrowLeft, Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut } from 'lucide-react'
+import { Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut } from 'lucide-react'
+import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
@@ -102,17 +103,16 @@ export default function SettingsPage() {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
 
+  useEffect(() => { rememberSettingsOrigin() }, [])
+
   useEffect(() => {
     if (!toast) return
     const id = setTimeout(() => setToast(null), 2600)
     return () => clearTimeout(id)
   }, [toast])
 
-  const goBack = () => {
-    // Vuelve a donde estaba (Por Hora o Por Pago); si entró directo, al inicio
-    if (window.history.length > 1) router.back()
-    else router.push('/mode-select')
-  }
+  // Vuelve a la pantalla desde la que se abrió (Por Hora o Por Pago); si no se sabe, al inicio
+  const goBack = () => router.push(settingsReturnPath())
 
   const logout = async () => {
     setBusy('logout')
@@ -133,19 +133,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
-      <header className="sticky top-0 z-20 border-b border-[rgba(55,53,47,0.07)] bg-[#fbfbfa]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="-ml-1.5 flex h-9 w-9 items-center justify-center rounded-full text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.08)] touch-manipulation"
-          >
-            <ArrowLeft className="h-[18px] w-[18px]" />
-          </button>
-          <span className="text-[15px] font-semibold tracking-tight text-[#37352f]">Configuración</span>
-        </div>
-      </header>
+      <AppTopBar title="Configuración" onBack={goBack} />
 
       <main className="mx-auto max-w-3xl space-y-7 px-4 pb-16 pt-6">
         {/* Cuenta */}

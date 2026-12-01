@@ -13,6 +13,11 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // POST - Iniciar timer
+/** La compañía no usa cronómetro: sus horas se anotan a mano */
+function timerOffError(companyName: string): string {
+  return `${companyName} no usa cronómetro. Anota las horas a mano o actívalo en su configuración.`
+}
+
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -47,6 +52,9 @@ export async function POST(request: NextRequest) {
     const company = await resolveWriteCompany(userId, companyId)
     if (!company) {
       return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
+    }
+    if (!company.timerEnabled) {
+      return NextResponse.json({ success: false, error: timerOffError(company.name) }, { status: 400 })
     }
 
     // Verificar si hay un timer activo para este usuario
@@ -435,6 +443,9 @@ export async function PATCH(request: NextRequest) {
       const company = await getUserCompany(userId, companyId)
       if (!company) {
         return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
+      }
+      if (!company.timerEnabled && company.id !== activeEntry.companyId) {
+        return NextResponse.json({ success: false, error: timerOffError(company.name) }, { status: 400 })
       }
       updateData.companyId = company.id
     }
