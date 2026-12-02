@@ -176,6 +176,8 @@ export default function PaymentDashboardPage() {
   const pendingCount = summary?.pending.count ?? 0
   // Compañía elegida que paga un % del viaje: sus acciones van arriba
   const fareCompany = companies?.find(c => c.id === companyId && c.payType === 'fare_share' && c.fare && !c.archived) ?? null
+  // Sin cronómetro, "Agregar trabajo" va en el lugar del cronómetro
+  const timerOff = companies?.find(c => c.id === companyId)?.timerEnabled === false
   const companyOfJob = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.fare) ?? null
 
   return (
@@ -191,6 +193,7 @@ export default function PaymentDashboardPage() {
           onCompanyChange={changeCompany}
           onManageCompanies={create => setManager({ create: Boolean(create) })}
           onEditCompany={id => setManager({ create: false, editId: id })}
+          onAddJob={fareCompany ? undefined : () => setSheet({ kind: 'create' })}
         />
 
         {/* Compañía de % del viaje: subir cada trabajo y el reporte de pago */}
@@ -199,7 +202,7 @@ export default function PaymentDashboardPage() {
             company={fareCompany}
             onChanged={(text, job) => { refresh(); setToast({ text, job }) }}
           />
-        ) : (
+        ) : !timerOff && (
           /* Un trabajo hecho sin cronómetro */
           <button
             type="button"

@@ -29,6 +29,8 @@ export interface PayCompany {
   paysLater: boolean
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
+  /** Usa el cronómetro; apagado, cada trabajo se anota a mano (hora y pago) */
+  timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes; null en los demás tipos */
   fare: FareSettings | null
   archived: boolean

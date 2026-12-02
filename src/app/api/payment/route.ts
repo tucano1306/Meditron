@@ -11,6 +11,11 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // POST - Iniciar trabajo por pago
+/** La compañía no usa cronómetro: sus trabajos se anotan a mano */
+function timerOffError(companyName: string): string {
+  return `${companyName} no usa cronómetro. Agrega el trabajo a mano o actívalo en su configuración.`
+}
+
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -40,6 +45,9 @@ export async function POST(request: NextRequest) {
     const choice = await resolveJobCompany(userId, { companyId: body.companyId }, null)
     if (!choice.ok) {
       return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
+    }
+    if (choice.value.company && !choice.value.company.timerEnabled) {
+      return NextResponse.json({ success: false, error: timerOffError(choice.value.company.name) }, { status: 400 })
     }
 
     if (requestedStart) {
@@ -339,6 +347,11 @@ async function handleActiveEntryUpdate(userId: string, body: Record<string, unkn
       { success: false, error: 'No hay trabajo en progreso' },
       { status: 400 }
     )
+  }
+  // No se pasa el trabajo en curso a una compañía que no usa cronómetro
+  const target = choice.value.company
+  if (body.companyId !== undefined && target && !target.timerEnabled && target.id !== activeEntry.companyId) {
+    return NextResponse.json({ success: false, error: timerOffError(target.name) }, { status: 400 })
   }
 
   // Solo los campos que vinieron (parseJobInput ya los validó)

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Smartphone, Square, Undo2, User, X } from 'lucide-react'
+import { Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Plus, Smartphone, Square, TimerOff, Undo2, User, X } from 'lucide-react'
 import { formatDuration, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
@@ -34,6 +34,11 @@ interface PaymentTimerProps {
   readonly onManageCompanies: (create?: boolean) => void
   /** Abre la configuración de una compañía (al tocar la elegida) */
   readonly onEditCompany: (companyId: string) => void
+  /**
+   * Anota un trabajo a mano. Se ofrece en lugar del cronómetro cuando la
+   * compañía elegida no lo usa (sin esto, solo se avisa)
+   */
+  readonly onAddJob?: () => void
 }
 
 interface FinishDraft {
@@ -327,7 +332,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
   )
 }
 
-export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany }: Readonly<PaymentTimerProps>) {
+export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany, onAddJob }: Readonly<PaymentTimerProps>) {
   const [isRunning, setIsRunning] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [startTime, setStartTime] = useState<Date | null>(null)
@@ -557,6 +562,8 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
   }
 
   const company = companies?.find(c => c.id === companyId) ?? null
+  // La compañía elegida no usa cronómetro: sus trabajos se anotan a mano
+  const timerOff = !isRunning && company !== null && !company.timerEnabled
 
   const handleSelectVehicle = (value: string) => {
     const next = vehicleType === value ? '' : value
@@ -581,6 +588,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         />
 
         {/* Tiempo */}
+        {!timerOff && (
         <div className="py-3 text-center">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
             {isRunning ? (client || company?.name || 'Trabajo en curso') : 'Trabajo por pago'}
@@ -605,6 +613,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             </div>
           )}
         </div>
+        )}
 
         {isRunning && picker === 'adjust' && (
           <StartTimePicker
@@ -683,7 +692,27 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         {error && <div className="rounded-[4px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
         {/* Botones */}
-        {isRunning ? (
+        {timerOff ? (
+          <div className="space-y-2.5 pt-1">
+            {onAddJob && (
+              <button
+                type="button"
+                onClick={onAddJob}
+                className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#37352f] py-4 text-[15px] font-semibold text-white transition-colors hover:bg-[#2f2d28] touch-manipulation active:scale-[0.99]"
+              >
+                <Plus className="h-5 w-5" />
+                <span className="truncate">Agregar trabajo · {company.name}</span>
+              </button>
+            )}
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-[#787774]">
+              <TimerOff className="h-3.5 w-3.5" />
+              {onAddJob ? 'Sin cronómetro: anotas cada trabajo con su hora y su pago.' : 'Sin cronómetro: anota cada viaje abajo.'}
+              <button type="button" onClick={() => onEditCompany(company.id)} className="font-semibold text-[#37352f] underline underline-offset-2 touch-manipulation">
+                Activarlo
+              </button>
+            </p>
+          </div>
+        ) : isRunning ? (
           <button
             type="button"
             onClick={() => { setFinishError(null); setFinishing(true) }}
