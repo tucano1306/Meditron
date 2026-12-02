@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ImagePlus, Loader2, ScanText, X } from 'lucide-react'
+import { Camera, ImageIcon, ImagePlus, Loader2, ScanText, X } from 'lucide-react'
 import { compressImage } from '@/lib/image-client'
 import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
 import { PAY_ACCENT } from '../payment/shared'
@@ -114,19 +114,25 @@ interface PhotoPickerProps {
   readonly hint: string
   readonly icon?: ReactNode
   readonly disabled?: boolean
+  /**
+   * Foto de algo en papel (un ticket): el botón grande abre la cámara del
+   * teléfono y debajo se puede elegir de la galería
+   */
+  readonly camera?: boolean
   /** Se eligieron fotos: la lista completa */
   readonly onChange: (files: File[]) => void
 }
 
 /** Botón grande para elegir fotos o capturas (cámara o galería) */
-export function PhotoPicker({ files, max, title, hint, icon, disabled = false, onChange }: PhotoPickerProps) {
+export function PhotoPicker({ files, max, title, hint, icon, disabled = false, camera = false, onChange }: PhotoPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
   const room = max - files.length
 
-  const pick = (list: FileList | null) => {
-    const chosen = Array.from(list ?? []).filter(file => file.type.startsWith('image/') || file.type === '')
-    if (inputRef.current) inputRef.current.value = ''
+  const pick = (input: HTMLInputElement) => {
+    const chosen = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/') || file.type === '')
+    input.value = ''
     if (chosen.length === 0) return
     setNote(chosen.length > room ? `Solo se usan ${max} a la vez` : null)
     onChange([...files, ...chosen.slice(0, room)])
@@ -134,8 +140,40 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, o
 
   return (
     <div className="space-y-2">
-      <input ref={inputRef} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={e => pick(e.target.files)} />
-      {room > 0 && (
+      <input ref={inputRef} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={e => pick(e.currentTarget)} />
+      {camera && (
+        // capture: el teléfono abre la cámara directo (sin esto, Android abre la galería)
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => pick(e.currentTarget)} />
+      )}
+      {room > 0 && camera && (
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => cameraRef.current?.click()}
+            className="flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 touch-manipulation active:scale-[0.99]"
+            style={{ backgroundColor: PAY_ACCENT }}
+          >
+            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-white/20">
+              {icon ?? <Camera className="h-5 w-5" />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold">{files.length > 0 ? 'Tomar otra' : title}</span>
+              <span className="block text-[12px] text-white/80">{hint}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white py-3 text-[14px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation"
+          >
+            <ImageIcon className="h-4 w-4" />
+            Elegir de la galería
+          </button>
+        </div>
+      )}
+      {room > 0 && !camera && (
         <button
           type="button"
           disabled={disabled}

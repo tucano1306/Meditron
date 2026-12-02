@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ExternalLink, Fuel, Loader2, Trash2, TriangleAlert } from 'lucide-react'
+import { Camera, Check, ExternalLink, Loader2, Trash2, TriangleAlert } from 'lucide-react'
 import { FUEL_LIMITS, fuelAddsUp, type FuelExpense } from '@/lib/fuel'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -94,10 +94,23 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   const read = async (files: File[]) => {
     const file = files[0]
     if (!file) return
-    setReceipt(file)
     setStep('reading')
     setError(null)
-    const result = await sendImages<FuelReading>('/api/fuel/read', 'receipt', [file], {})
+    // La foto se prepara una vez (reducida a JPEG): se lee y se guarda esa
+    let photo: File
+    try {
+      const { blob } = await compressImage(file)
+      photo = new File([blob], 'ticket.jpg', { type: blob.type || 'image/jpeg' })
+    } catch (e) {
+      // No se pudo abrir la foto: se sigue a mano y se guarda sin ella
+      setReceipt(null)
+      setError(e instanceof Error ? e.message : 'No se pudo abrir la foto')
+      setDraft(draftOf())
+      setStep('form')
+      return
+    }
+    setReceipt(photo)
+    const result = await sendImages<FuelReading>('/api/fuel/read', 'receipt', [photo], {})
     if (!result.ok) {
       // Se puede seguir a mano con la foto guardada
       setError(result.error)
@@ -119,7 +132,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
       try {
         const form = new FormData()
         form.append('data', JSON.stringify(bodyOf(draft)))
-        if (receipt) form.append('receipt', (await compressImage(receipt)).blob, 'ticket.jpg')
+        if (receipt) form.append('receipt', receipt, 'ticket.jpg')
         const res = await fetch('/api/fuel', { method: 'POST', body: form })
         const json = await res.json().catch(() => null) as { success?: boolean; error?: string } | null
         result = json?.success ? { ok: true as const } : { ok: false as const, error: json?.error || 'No se pudo guardar el ticket' }
@@ -169,7 +182,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
       {step === 'pick' && (
         <div className="space-y-4">
           <p className="text-[13px] text-[#787774]">Toma una foto del ticket. La app lee la fecha, los galones, el precio y el total.</p>
-          <PhotoPicker files={[]} max={1} title="Foto del ticket" hint="Con la cámara o de la galería" icon={<Fuel className="h-5 w-5" />} onChange={read} />
+          <PhotoPicker camera files={[]} max={1} title="Tomar foto del ticket" hint="Se abre la cámara del teléfono" icon={<Camera className="h-5 w-5" />} onChange={read} />
           <button type="button" onClick={() => setStep('form')} className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.05)]">
             Escribirlo a mano
           </button>
