@@ -369,9 +369,11 @@ function CreateCompany({ onCreated }: { readonly onCreated: (company: PayCompany
 
 // ── Editar ────────────────────────────────────────────────────────────────────
 
-function EditCompany({ company, onChanged, onGone }: {
+function EditCompany({ company, onChanged, onSaved, onGone }: {
   readonly company: PayCompany
   readonly onChanged: (message: string) => void
+  /** Se guardaron los cambios: la hoja se cierra */
+  readonly onSaved: (message: string) => void
   readonly onGone: () => void
 }) {
   const today = getFloridaDateString()
@@ -399,8 +401,7 @@ function EditCompany({ company, onChanged, onGone }: {
       return
     }
     const updatedDays = (result.data as { updatedDays: number }).updatedDays
-    onChanged(updatedDays > 0 ? `Compañía guardada · ${countLabel(updatedDays, true)} actualizados` : 'Compañía guardada')
-    setApplyPast(false)
+    onSaved(updatedDays > 0 ? `Compañía guardada · ${countLabel(updatedDays, true)} actualizados` : 'Compañía guardada')
   }
 
   const toggleArchived = async () => {
@@ -623,7 +624,13 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
             </>
           )}
           {view.mode === 'edit' && editing && (
-            <EditCompany key={editing.id} company={editing} onChanged={message => onChanged(message)} onGone={() => setView({ mode: 'list' })} />
+            <EditCompany
+              key={editing.id}
+              company={editing}
+              onChanged={message => onChanged(message)}
+              onSaved={message => { onChanged(message); onClose() }}
+              onGone={() => setView({ mode: 'list' })}
+            />
           )}
         </div>
       </div>

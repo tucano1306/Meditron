@@ -167,9 +167,10 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Safe area padding for mobile modals (iOS notch/home indicator) */
+/* Safe area padding for mobile modals (iOS notch/home indicator).
+   Sin barra de inicio el inset vale 0: se deja 1rem para que nada quede pegado al borde. */
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
 }
 
 .pt-safe {

@@ -728,9 +728,9 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
         try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
       }
       if (mode.kind === 'edit') {
-        const job = await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', draftToBody(draft, companies))
+        await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', draftToBody(draft, companies))
         onChanged('Trabajo actualizado')
-        if (job) setMode({ kind: 'view', job })
+        onClose()
       } else {
         await request('/api/payment/jobs', 'POST', draftToBody(draft, companies))
         onChanged(draft.paymentStatus === 'pending' ? 'Trabajo agregado como por cobrar' : 'Trabajo agregado')
