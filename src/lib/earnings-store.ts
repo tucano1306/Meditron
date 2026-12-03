@@ -1,10 +1,13 @@
 // Lo que ganó el usuario cada día, sumando sus dos modos: trabajos de Por Pago
-// (pago + propina + gastos que le devuelven) y turnos de Por Hora. Sirve para
-// comparar con lo que gasta (p. ej. la gasolina). Solo servidor.
+// (pago + propina; los tolls, parking y misceláneos se los devuelven, no son
+// ganancia) y turnos de Por Hora. Sirve para comparar con lo que gasta (p. ej.
+// la gasolina). Solo servidor.
 
 import { prisma } from './prisma'
 import { dateKeyToUTC, ruleFor, toDateKey } from './companies'
 import { loadCompanies } from './company-store'
+import { fareRefundsOf } from './fare-store'
+import { jobEarned } from './payment-jobs'
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
@@ -14,7 +17,11 @@ export async function earnedByDay(userId: string, start: string, end: string): P
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
       where: { userId, completed: true, date },
-      select: { date: true, amount: true, tip: true, tolls: true, parking: true, misc: true },
+      select: {
+        date: true, amount: true, tip: true,
+        fare: { select: { charges: true, paidLines: true } },
+        company: { select: { farePlan: true } },
+      },
     }),
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date },
@@ -29,7 +36,10 @@ export async function earnedByDay(userId: string, start: string, end: string): P
     byDay.set(key, (byDay.get(key) ?? 0) + amount)
   }
 
-  for (const job of jobs) add(job.date, (job.amount ?? 0) + (job.tip ?? 0) + job.tolls + job.parking + job.misc)
+  for (const job of jobs) {
+    const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company?.farePlan) } : null
+    add(job.date, jobEarned({ amount: job.amount ?? 0, tip: job.tip ?? 0, fare }))
+  }
 
   // Un turno sin monto calculado se cuenta con la tarifa de su compañía ese día
   const needRates = shifts.some(s => s.calculatedAmount === null)

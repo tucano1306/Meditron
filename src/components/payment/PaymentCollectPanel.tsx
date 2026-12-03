@@ -5,7 +5,7 @@ import { Check, CheckCircle2, Hourglass, Loader2 } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { jobEarned, PAYMENT_METHODS, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { jobTotal, PAYMENT_METHODS, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
 import { METHOD_ICONS } from './shared'
@@ -72,7 +72,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   // Lo que ya no está pendiente se quita de la selección
   const chosen = jobs.filter(j => selected.has(j.id))
   const totals = summarizeJobs(jobs)
-  const chosenTotal = chosen.reduce((sum, j) => sum + jobEarned(j), 0)
+  const chosenTotal = chosen.reduce((sum, j) => sum + jobTotal(j), 0)
   const oldest = jobs.reduce<string | null>((min, j) => (!min || j.date < min ? j.date : min), null)
 
   const groups = groupPending(jobs)
@@ -115,7 +115,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
     setBusy(true)
     setError(null)
     const ids = list.map(j => j.id)
-    const total = list.reduce((sum, j) => sum + jobEarned(j), 0)
+    const total = list.reduce((sum, j) => sum + jobTotal(j), 0)
     try {
       await setStatus(ids, 'paid', method)
       setSelected(new Set())
@@ -153,7 +153,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
         <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-amber-800">
           <Hourglass className="h-3.5 w-3.5" /> Te deben
         </div>
-        <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-amber-700">{formatCurrency(totals.earned)}</div>
+        <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-amber-700">{formatCurrency(totals.total)}</div>
         <div className="mt-2 text-[13px] text-[#787774]">
           {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}
           {oldest && ` · el más antiguo es del ${formatKeyShort(oldest)}${daysAgo(oldest, today) > 0 ? ` (hace ${daysAgo(oldest, today)} días)` : ''}`}
@@ -169,7 +169,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
 
       {/* Por compañía o cliente */}
       {groups.map(({ key, label, color, perDay, jobs: list }) => {
-        const subtotal = list.reduce((sum, j) => sum + jobEarned(j), 0)
+        const subtotal = list.reduce((sum, j) => sum + jobTotal(j), 0)
         const allChosen = list.every(j => selected.has(j.id))
         const units = perDay ? new Set(list.map(j => j.date)).size : list.length
         const focused = key === focusKey

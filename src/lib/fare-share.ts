@@ -88,6 +88,8 @@ export interface JobFareInfo {
   driverPaidLines: PaidLine[] | null
   driverPaidTotal: number | null
   driverReconciledAt: string | null
+  /** Tolls, parking y misceláneos dentro de tu pago (te los devuelven: no son ganancia) */
+  refunds: Record<FareExtraKey, number>
 }
 
 export const FARE_LIMITS = {
@@ -209,6 +211,21 @@ export function withFareExtras(charges: readonly FareCharge[], extras: Readonly<
     if (extras[extra] > 0) next.push({ label: labels[0], amount: round2(extras[extra]) })
   }
   return next
+}
+
+/**
+ * Tolls, parking y misceláneos que vienen dentro de tu pago: los pagas tú y la
+ * compañía te los devuelve, así que no son ganancia. Con el reporte de pago es
+ * lo que pagaron en esas líneas; si no, tu % de ellas en la tarifa.
+ */
+export function fareRefunds(charges: readonly FareCharge[], paidLines: readonly PaidLine[] | null, plan: readonly PlanLine[]): Record<FareExtraKey, number> {
+  const totals: Record<FareExtraKey, number> = { tolls: 0, parking: 0, misc: 0 }
+  const lines = paidLines ?? applyPlan(charges.filter(charge => fareExtraOf(charge.label) !== null), plan).lines.map(line => ({ label: line.label, amount: line.share }))
+  for (const line of lines) {
+    const extra = fareExtraOf(line.label)
+    if (extra) totals[extra] = round2(totals[extra] + line.amount)
+  }
+  return totals
 }
 
 /** Lo que te toca de cada línea de la tarifa según los porcentajes */

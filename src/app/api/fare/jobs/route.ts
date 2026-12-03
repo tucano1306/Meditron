@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
       vehicle: optionalText(body.vehicle, 30),
       pickup: optionalText(body.pickup, TRIP_PLACE_MAX),
       dropoff: optionalText(body.dropoff, TRIP_PLACE_MAX),
+      tip: body.tip,
       details: details.value,
     })
     if (!saved.ok) return NextResponse.json({ success: false, error: saved.error }, { status: saved.status ?? 400 })

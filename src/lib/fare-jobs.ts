@@ -120,6 +120,8 @@ export interface FareJobInput {
   vehicle: string | null
   pickup: string | null
   dropoff: string | null
+  /** Propina en cash tal como llega (se valida con el trabajo); undefined: no cambia */
+  tip?: unknown
   details: FareJobDetails
 }
 
@@ -152,6 +154,7 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
       ...(title && !current.client ? { client: title } : {}),
       ...(input.pickup ? { tripFrom: input.pickup } : {}),
       ...(input.dropoff ? { tripTo: input.dropoff } : {}),
+      ...(input.tip === undefined ? {} : { tip: input.tip }),
     }, true)
     if (!parsed.ok) return parsed
     const seconds = typeof parsed.value.duration === 'number' ? parsed.value.duration : current.duration
@@ -181,6 +184,7 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
     client: title,
     tripFrom: input.pickup,
     tripTo: input.dropoff,
+    tip: input.tip,
     paymentMethod: company.row.paymentMethod,
     paymentStatus: company.row.paysLater ? 'pending' : 'paid',
   }, true)

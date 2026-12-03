@@ -78,7 +78,7 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
         onClick={onPendingClick}
       >
         <div className={`text-[22px] font-bold leading-tight tabular-nums sm:text-[26px] ${pending.count > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-          {formatCurrency(pending.earned)}
+          {formatCurrency(pending.total)}
         </div>
         <Sub>{pending.count > 0 ? `${pending.count} ${pending.count === 1 ? 'trabajo' : 'trabajos'}` : 'Todo cobrado'}</Sub>
         {pending.oldestDate && <Sub>Desde {formatKeyShort(pending.oldestDate)}</Sub>}

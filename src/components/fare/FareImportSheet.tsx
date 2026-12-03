@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Check, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
-import { applyPlan, driverShareLines, FARE_LIMITS, fareExtraOf, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
+import { applyPlan, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -58,6 +58,8 @@ interface Draft {
   serviceType: string
   vehicle: string
   collect: boolean | null
+  /** Propina en cash del cliente (cuenta como ganancia) */
+  tip: string
 }
 
 type Step = { kind: 'pick' } | { kind: 'reading' } | { kind: 'review'; fromReading: boolean }
@@ -86,9 +88,12 @@ function emptyDraft(): Draft {
   return {
     existing: null, date: getFloridaDateString(), ...defaultTimes(), timesGuessed: true, jobNumber: '',
     charges: chargeDraftsOf([]), byDriver: false,
-    passenger: '', pickup: '', dropoff: '', requirements: '', account: '', billing: '', serviceType: '', vehicle: '', collect: null,
+    passenger: '', pickup: '', dropoff: '', requirements: '', account: '', billing: '', serviceType: '', vehicle: '', collect: null, tip: '',
   }
 }
+
+/** La propina que ya tenía el trabajo, para el campo */
+const tipText = (job: PaymentJob | undefined): string => (job && job.tip > 0 ? String(job.tip) : '')
 
 /** Lo que ya tiene un trabajo (para corregir su tarifa) */
 function draftOfJob(job: PaymentJob): Draft {
@@ -112,6 +117,7 @@ function draftOfJob(job: PaymentJob): Draft {
     serviceType: fare?.serviceType ?? '',
     vehicle: job.vehicle ?? '',
     collect: fare?.collect ?? null,
+    tip: tipText(job),
   }
 }
 
@@ -146,6 +152,7 @@ function draftOfReading(reading: JobReading, match: Match | null, forJob: Paymen
     serviceType: reading.serviceType ?? '',
     vehicle: reading.vehicle ?? '',
     collect: reading.collect,
+    tip: tipText(forJob ?? match?.job),
   }
 }
 
@@ -162,11 +169,18 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
   // Chofer de un dueño: de quién viene lo suyo
   const hired = fare.role === 'hired' && fare.companyPaysExtras ? splitDriverPay(mine.lines.map(l => ({ label: l.label, amount: l.share })), true) : null
   const fareTotal = round2(charges.reduce((sum, c) => sum + c.amount, 0))
+  const refunds = fareRefunds(charges, null, fare.plan)
+  const refunded = round2(refunds.tolls + refunds.parking + refunds.misc)
   return (
     <div className="rounded-2xl bg-[rgba(15,123,108,0.07)] p-4">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-[#0f7b6c]">{fare.role === 'owner' ? 'Te pagan' : 'Te toca'}</div>
       <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(mine.total)}</div>
       <div className="mt-2 text-[12px] text-[#787774] tabular-nums">de {formatCurrency(fareTotal)} de tarifa del viaje</div>
+      {refunded > 0 && (
+        <div className="mt-1 text-[12px] text-[#787774] tabular-nums">
+          Incluye {formatCurrency(refunded)} de tolls, parking o misceláneos que te devuelven (no es ganancia)
+        </div>
+      )}
       {driver && (
         <div className="mt-3 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[12px]">
           <div className="grid grid-cols-2 gap-2">
@@ -321,6 +335,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
       serviceType: draft.serviceType,
       vehicle: draft.vehicle,
       collect: draft.collect,
+      tip: draft.tip.trim() || null,
     }
     const result = await sendJson<PaymentJob>('/api/fare/jobs', 'POST', body)
     setSaving(false)
@@ -391,7 +406,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
                 ? <>Ya tenías el trabajo #{draft.existing.job.jobNumber}: se actualiza con esta captura.</>
                 : <>Se agrega al trabajo del {formatKeyLong(draft.existing.job.date).toLowerCase()} a las {formatTime12(draft.existing.job.startTime)} (el del cronómetro).</>}
               {draft.existing.by === 'time' && (
-                <button type="button" onClick={() => set({ existing: null })} className="mt-1 block font-semibold underline" style={{ color: PAY_ACCENT }}>
+                <button type="button" onClick={() => set({ existing: null, tip: '' })} className="mt-1 block font-semibold underline" style={{ color: PAY_ACCENT }}>
                   No, es otro trabajo
                 </button>
               )}
@@ -409,6 +424,14 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
 
           {/* Lo único que hace falta para guardar: la tarifa (el Flat Rate) */}
           <ChargesEditor company={company} lines={draft.charges} onChange={lines => set({ charges: lines })} />
+
+          <label className={labelClass}>
+            Propina en cash <span className="font-normal text-[#9b9a97]">(opcional · cuenta en lo ganado)</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+              <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.tip} onChange={e => set({ tip: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
+            </div>
+          </label>
 
           <section className="space-y-3">
             <label className={labelClass}>

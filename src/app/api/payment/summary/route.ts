@@ -4,7 +4,7 @@ import { companyWhere, parseCompanyIds } from '@/lib/payment-search'
 import { validateSession } from '@/lib/auth-utils'
 import { jobInclude, serializeJob } from '@/lib/payment-store'
 import { addDaysToKey, getPayPeriod } from '@/lib/companies'
-import { jobEarned, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
+import { jobEarned, jobTotal, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { getFloridaDateString } from '@/lib/utils'
 
 export const runtime = 'nodejs'
@@ -48,7 +48,7 @@ function companyGroups(jobs: PaymentJob[]) {
     group.earned += jobEarned(job)
     group.count += 1
     group.seconds += job.duration
-    if (job.paymentStatus === 'pending') group.pending += jobEarned(job)
+    if (job.paymentStatus === 'pending') group.pending += jobTotal(job)
     group.dates.add(job.date)
     groups.set(job.companyId, group)
   }

@@ -5,7 +5,7 @@
 import { prisma } from './prisma'
 import { escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
 import { formatHM, formatMiles, formatRange, formatTripMinutes } from './display'
-import { JOB_EXTRAS, jobEarned, methodLabel, vehicleLabel } from './payment-jobs'
+import { JOB_EXTRAS, jobTotal, methodLabel, vehicleLabel } from './payment-jobs'
 import type { ReportIdentity } from './report-identity'
 import { getFloridaDateComponents } from './utils'
 
@@ -139,7 +139,7 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
     rows.push([j.amountAuto ? 'Pago del día' : 'Pago', money(amount)])
     if (tip > 0) rows.push(['Propina', money(tip)])
     for (const extra of JOB_EXTRAS) if (j[extra.key] > 0) rows.push([extra.label, money(j[extra.key])])
-    const total = jobEarned({ amount, tip, tolls: j.tolls, parking: j.parking, misc: j.misc })
+    const total = jobTotal({ amount, tip, tolls: j.tolls, parking: j.parking, misc: j.misc })
     if (total !== amount) rows.push(['Total', money(total)])
     const method = methodLabel(j.paymentMethod)
     if (method) rows.push(['Método de pago', method])

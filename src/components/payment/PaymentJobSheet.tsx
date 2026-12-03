@@ -9,10 +9,10 @@ import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFlorida
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import {
-  isCoveredByDayPay, JOB_EXTRAS, jobEarned, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, JOB_EXTRAS, jobEarned, jobExtras, jobPay, jobRefunds, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
-import { applyPlan, fareExtras, round2, withFareExtras, type JobFareInfo } from '@/lib/fare-share'
+import { applyPlan, fareExtras, fareRefunds, round2, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
 import { METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
@@ -239,6 +239,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const rate = ratePerHour(earned, job.duration)
   const pending = job.paymentStatus === 'pending'
   const covered = isCoveredByDayPay(job)
+  const refunds = jobRefunds(job)
+  const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
+  const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
 
   return (
     <div className="space-y-5">
@@ -258,11 +261,20 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           <p className="mt-3 text-[12px] text-[#787774]">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
         )}
         <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#787774] tabular-nums">
-          <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(job.amount)}</span>
-          {job.tip > 0 && <span>+ Propina {formatCurrency(job.tip)}</span>}
-          {JOB_EXTRAS.filter(e => job[e.key] > 0).map(e => <span key={e.key}>+ {e.label} {formatCurrency(job[e.key])}</span>)}
+          <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
+          {job.tip > 0
+            ? <span className="font-semibold text-[#0f7b6c]">+ {tipLabel} {formatCurrency(job.tip)}</span>
+            : <span>· Sin propina incluida</span>}
           <span>· {formatHM(job.duration)}</span>
         </div>
+        {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
+        {refunded.length > 0 && (
+          <div className="mt-2.5 border-t border-[rgba(55,53,47,0.08)] pt-2.5 text-[12px] text-[#787774] tabular-nums">
+            <span className="font-semibold text-[#37352f]">Te devuelven {formatCurrency(jobExtras(job))}</span>
+            {' · '}{refunded.map(e => `${e.label} ${formatCurrency(refunds[e.key])}`).join(' · ')}
+            <span className="block text-[11px] text-[#9b9a97]">No cuenta como ganancia ni en el pago por hora.</span>
+          </div>
+        )}
       </div>
 
       {/* Cobro */}
@@ -397,6 +409,8 @@ const extraValuesOf = (draft: Pick<JobDraft, JobExtraKey>): Record<JobExtraKey, 
   tolls: toNumber(draft.tolls), parking: toNumber(draft.parking), misc: toNumber(draft.misc),
 })
 
+const refundTotal = (refunds: Readonly<Record<JobExtraKey, number>>): number => round2(refunds.tolls + refunds.parking + refunds.misc)
+
 /** Tolls, parking y misceláneos: se abren solo si se necesitan */
 function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobExtraKey>; readonly onChange: (patch: Partial<JobDraft>) => void }) {
   const [open, setOpen] = useState(() => JOB_EXTRAS.some(e => draft[e.key] !== ''))
@@ -472,12 +486,24 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const fareLines = fareEdit ? chargesOf(fareDraft.lines) : []
   const fareWritten = fareLines !== null && fareLines.length > 0
   let amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
+  // Tolls, parking y misceláneos: te los devuelven, no son ganancia (en las de
+  // % del viaje vienen dentro del pago de la tarifa)
+  let refunded = extrasTotal
   if (fareSettings) {
-    if (paidByReport) amount = toNumber(initial.amount)
-    else if (fareEdit && fareLines && fareLines.length > 0) amount = applyPlan(withFareExtras(fareLines, extras), fareSettings.plan).total
-    else if (jobId && !fareTouched) amount = toNumber(initial.amount)
-    else amount = applyPlan(withFareExtras(jobFare?.charges ?? [], extras), fareSettings.plan).total
+    // La tarifa con que se calcula el pago; sin ella se queda el de antes
+    let charges: FareCharge[] | null = null
+    if (paidByReport) charges = null
+    else if (fareEdit && fareLines && fareLines.length > 0) charges = withFareExtras(fareLines, extras)
+    else if (!jobId || fareTouched) charges = withFareExtras(jobFare?.charges ?? [], extras)
+    if (charges) {
+      amount = applyPlan(charges, fareSettings.plan).total
+      refunded = refundTotal(fareRefunds(charges, null, fareSettings.plan))
+    } else {
+      amount = toNumber(initial.amount)
+      refunded = jobFare ? refundTotal(jobFare.refunds) : 0
+    }
   }
+  const pay = fareSettings ? Math.max(0, round2(amount - refunded)) : amount
   // Tarifa a medio escribir, o borrada en un trabajo que ya la tenía (o con datos del viaje)
   let fareBlocked: string | null = null
   if (fareEdit && fareLines === null) fareBlocked = 'Revisa la tarifa: cada línea con su nombre y su monto'
@@ -486,7 +512,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
     if (fareDraft.had || detailsTyped) fareBlocked = 'Escribe el Flat Rate del viaje para guardar'
   }
   const tip = toNumber(draft.tip)
-  const earned = amount + tip + (fareSettings ? 0 : extrasTotal)
+  const earned = round2(pay + tip)
   const crossesMidnight = Boolean(times) && draft.end <= draft.start
   const perDayAuto = draft.autoPay && paysPerDay(company)
   const payReady = fareSettings !== null || (perDayAuto ? covered !== null : amount > 0)
@@ -606,7 +632,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           <div className={labelClass}>
             Pago
             <div className="mt-1 rounded-lg border border-[rgba(55,53,47,0.12)] bg-[rgba(55,53,47,0.03)] px-3 py-1.5">
-              <div className="text-[18px] font-bold leading-tight tabular-nums text-[#37352f]">{formatCurrency(amount)}</div>
+              <div className="text-[18px] font-bold leading-tight tabular-nums text-[#37352f]">{formatCurrency(pay)}</div>
               <div className="truncate text-[11px] font-normal text-[#787774]">
                 {paidByReport ? 'Según el reporte de pago' : 'Sale de la tarifa del viaje'}
               </div>
@@ -624,7 +650,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           />
         )}
         <label className={labelClass}>
-          Propina <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          {fareSettings ? 'Propina en cash' : 'Propina'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
             <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.tip} onChange={e => set({ tip: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
@@ -634,20 +660,27 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       <ExtrasFields draft={draft} onChange={set} />
 
-      {/* Vista previa en vivo */}
-      <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-3 text-center">
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Total</div>
-          <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+      {/* Vista previa en vivo: lo ganado es pago + propina */}
+      <div>
+        <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-3 text-center">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Ganado</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+          </div>
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Tiempo</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{times && seconds > 0 ? formatHM(seconds) : '—'}</div>
+          </div>
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Por hora</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{seconds > 0 && earned > 0 ? formatCurrency(ratePerHour(earned, seconds)) : '—'}</div>
+          </div>
         </div>
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Tiempo</div>
-          <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{times && seconds > 0 ? formatHM(seconds) : '—'}</div>
-        </div>
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Por hora</div>
-          <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{seconds > 0 && earned > 0 ? formatCurrency(ratePerHour(earned, seconds)) : '—'}</div>
-        </div>
+        {refunded > 0 && (
+          <p className="mt-1.5 text-[11px] text-[#787774] tabular-nums">
+            Tolls, parking y misceláneos ({formatCurrency(refunded)}) te los devuelven: no cuentan en lo ganado ni por hora.
+          </p>
+        )}
       </div>
 
       {/* Cobro */}

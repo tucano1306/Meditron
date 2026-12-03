@@ -15,13 +15,16 @@ const MAX_SHIFT_SECONDS = 24 * 3600
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
-/** Lo que se trae de la compañía junto con cada trabajo */
+/** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
 export const jobInclude = {
-  company: { select: { name: true, color: true, payType: true } },
+  company: { select: { name: true, color: true, payType: true, farePlan: true } },
   fare: true,
 } satisfies Prisma.PaymentEntryInclude
 
-type JobRow = PaymentEntry & { company?: { name: string; color: string; payType: string } | null; fare?: JobFare | null }
+type JobRow = PaymentEntry & {
+  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue } | null
+  fare?: JobFare | null
+}
 
 export function serializeJob(row: JobRow): PaymentJob {
   const start = row.startTime
@@ -61,7 +64,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     tripPhotoCount: row.tripPhotoCount,
     emailedAt: row.emailedAt?.toISOString() ?? null,
     emailedTo: row.emailedTo,
-    fare: row.fare ? serializeFare(row.fare) : null,
+    fare: row.fare ? serializeFare(row.fare, row.company?.farePlan) : null,
   }
 }
 

@@ -7,7 +7,7 @@ import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey, dateKeyToUTC } from '@/lib/companies'
 import {
-  isCoveredByDayPay, jobEarned, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, jobEarned, jobExtras, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type PaymentJob, type PaymentMethod,
 } from '@/lib/payment-jobs'
 import {
@@ -178,6 +178,7 @@ interface ResultCardProps {
 
 function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultCardProps) {
   const earned = jobEarned(job)
+  const refunded = jobExtras(job)
   const rate = ratePerHour(earned, job.duration)
   const covered = isCoveredByDayPay(job)
   const title = jobTitle(job)
@@ -252,9 +253,10 @@ function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultC
             <Detail label={job.company ? 'Descripción' : 'Cliente'}>{job.client ? highlight(job.client, query) : empty}</Detail>
             <Detail label="Trabajo #">{job.jobNumber ? <span className="font-mono font-semibold">{highlight(job.jobNumber, query)}</span> : empty}</Detail>
             <Detail label="Vehículo">{job.vehicle ? highlight(vehicleLabel(job.vehicle) ?? job.vehicle, query) : empty}</Detail>
-            <Detail label="Pago"><span className="tabular-nums">{covered ? 'Día ya pagado' : formatCurrency(job.amount)}</span></Detail>
+            <Detail label="Pago"><span className="tabular-nums">{covered ? 'Día ya pagado' : formatCurrency(jobPay(job))}</span></Detail>
             <Detail label="Propina"><span className="tabular-nums">{job.tip > 0 ? formatCurrency(job.tip) : empty}</span></Detail>
-            <Detail label="Total"><span className="font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</span></Detail>
+            <Detail label="Ganado"><span className="font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</span></Detail>
+            {refunded > 0 && <Detail label="Te devuelven"><span className="tabular-nums">{formatCurrency(refunded)} <span className="text-[#9b9a97]">tolls, parking…</span></span></Detail>}
             <Detail label="Por hora"><span className="tabular-nums">{earned > 0 ? `${formatCurrency(rate)}/h` : empty}</span></Detail>
             <Detail label="Cómo te pagaron">
               {job.paymentMethod ? (
@@ -437,7 +439,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
 
   const exportParams = jobSearchParams(effective)
   const exportUrl = `/api/payment/export${exportParams.toString() ? `?${exportParams}` : ''}`
-  const paidTotal = totals ? totals.earned - totals.pending : 0
+  const paidTotal = totals ? totals.total - totals.pending : 0
   const average = totals && totals.count > 0 ? totals.earned / totals.count : 0
 
   return (

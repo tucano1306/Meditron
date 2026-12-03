@@ -4,8 +4,8 @@
 
 import type { JobFare, PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import {
-  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, fareAmounts, fareSettingsProblem, isFareRole, round2,
-  type FareCharge, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine,
+  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, fareAmounts, fareRefunds, fareSettingsProblem, isFareRole, round2,
+  type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine,
 } from './fare-share'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -177,8 +177,17 @@ export function fareColumns(settings: FareSettings | null): Prisma.PayCompanyUnc
   }
 }
 
-export function serializeFare(row: JobFare): JobFareInfo {
+/**
+ * Tolls, parking y misceláneos dentro del pago de un trabajo (`farePlan`: los %
+ * de su compañía; sin ellos esas líneas se devuelven completas)
+ */
+export function fareRefundsOf(row: Pick<JobFare, 'charges' | 'paidLines'>, farePlan: Prisma.JsonValue | null | undefined): Record<FareExtraKey, number> {
+  return fareRefunds(readFareCharges(row.charges), readPaidLines(row.paidLines), readPlan(farePlan) ?? [])
+}
+
+export function serializeFare(row: JobFare, farePlan: Prisma.JsonValue | null | undefined): JobFareInfo {
   return {
+    refunds: fareRefundsOf(row, farePlan),
     charges: readFareCharges(row.charges),
     chargesTotal: row.chargesTotal,
     expectedPay: row.expectedPay,

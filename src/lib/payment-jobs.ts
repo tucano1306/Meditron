@@ -33,9 +33,35 @@ export const JOB_EXTRAS: readonly { key: JobExtraKey; label: string }[] = [
   { key: 'misc', label: 'Misceláneos' },
 ]
 
-/** Lo que suman los gastos del viaje (tolls, parking y misceláneos) */
-export function jobExtras(job: Partial<Pick<PaymentJob, JobExtraKey>>): number {
-  return (job.tolls ?? 0) + (job.parking ?? 0) + (job.misc ?? 0)
+/** Lo que hace falta de un trabajo para saber cuánto dejó */
+export type JobMoney = Pick<PaymentJob, 'amount' | 'tip'> & Partial<Pick<PaymentJob, JobExtraKey>> & {
+  fare?: Pick<JobFareInfo, 'refunds'> | null
+}
+
+const cents = (value: number) => Math.round(value * 100) / 100
+const sumExtras = (values: Partial<Record<JobExtraKey, number>> | null | undefined) => (values?.tolls ?? 0) + (values?.parking ?? 0) + (values?.misc ?? 0)
+
+/**
+ * Tolls, parking y misceláneos del trabajo: los pagas tú y te los devuelven.
+ * Los anotados aparte y los que vienen en la tarifa del viaje (% del viaje).
+ */
+export function jobRefunds(job: JobMoney): Record<JobExtraKey, number> {
+  const fare = job.fare?.refunds
+  return {
+    tolls: cents((job.tolls ?? 0) + (fare?.tolls ?? 0)),
+    parking: cents((job.parking ?? 0) + (fare?.parking ?? 0)),
+    misc: cents((job.misc ?? 0) + (fare?.misc ?? 0)),
+  }
+}
+
+/** Lo que suman los gastos del viaje que te devuelven (no son ganancia) */
+export function jobExtras(job: JobMoney): number {
+  return cents(sumExtras(jobRefunds(job)))
+}
+
+/** El pago sin lo que te devuelven (en las de % del viaje la tarifa los trae dentro) */
+export function jobPay(job: JobMoney): number {
+  return Math.max(0, cents(job.amount - sumExtras(job.fare?.refunds)))
 }
 
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
@@ -99,9 +125,14 @@ export interface JobCompany {
   payType: PayCompanyType
 }
 
-/** Pago + propina + gastos del viaje que te devuelven */
-export function jobEarned(job: Pick<PaymentJob, 'amount' | 'tip'> & Partial<Pick<PaymentJob, JobExtraKey>>): number {
-  return job.amount + job.tip + jobExtras(job)
+/** Lo ganado: pago + propina. Los tolls, parking y misceláneos no: te los devuelven */
+export function jobEarned(job: JobMoney): number {
+  return cents(jobPay(job) + job.tip)
+}
+
+/** Todo lo que te pagan por el trabajo: lo ganado + lo que te devuelven (lo que se cobra) */
+export function jobTotal(job: JobMoney): number {
+  return cents(job.amount + job.tip + sumExtras(job))
 }
 
 /** Lo ganado por hora (pago + propina) */
@@ -122,12 +153,18 @@ export function isCoveredByDayPay(job: Pick<PaymentJob, 'autoPay' | 'amount'>): 
 export interface JobTotals {
   count: number
   seconds: number
+  /** Pagos sin lo que te devuelven */
   amount: number
   tips: number
-  /** Tolls, parking y misceláneos */
+  /** Tolls, parking y misceláneos que te devuelven (no son ganancia) */
   extras: number
+  /** Pagos + propinas */
   earned: number
+  /** Lo ganado + lo que te devuelven */
+  total: number
+  /** Lo ganado por hora */
   rate: number
+  /** Lo que falta por cobrar (con lo que te devuelven) */
   pending: number
   pendingCount: number
 }
@@ -137,18 +174,23 @@ export function summarizeJobs(jobs: PaymentJob[]): JobTotals {
     (acc, job) => {
       acc.count += 1
       acc.seconds += job.duration
-      acc.amount += job.amount
+      acc.amount += jobPay(job)
       acc.tips += job.tip
       acc.extras += jobExtras(job)
       if (job.paymentStatus === 'pending') {
-        acc.pending += jobEarned(job)
+        acc.pending += jobTotal(job)
         acc.pendingCount += 1
       }
       return acc
     },
-    { count: 0, seconds: 0, amount: 0, tips: 0, extras: 0, earned: 0, rate: 0, pending: 0, pendingCount: 0 }
+    { count: 0, seconds: 0, amount: 0, tips: 0, extras: 0, earned: 0, total: 0, rate: 0, pending: 0, pendingCount: 0 }
   )
-  totals.earned = totals.amount + totals.tips + totals.extras
+  totals.amount = cents(totals.amount)
+  totals.tips = cents(totals.tips)
+  totals.extras = cents(totals.extras)
+  totals.pending = cents(totals.pending)
+  totals.earned = cents(totals.amount + totals.tips)
+  totals.total = cents(totals.earned + totals.extras)
   totals.rate = ratePerHour(totals.earned, totals.seconds)
   return totals
 }
