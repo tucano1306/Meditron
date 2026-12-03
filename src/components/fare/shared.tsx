@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Camera, ImageIcon, ImagePlus, Loader2, ScanText, X } from 'lucide-react'
+import { Camera, ImageIcon, ImagePlus, Loader2, PenLine, ScanText, X } from 'lucide-react'
 import { compressImage } from '@/lib/image-client'
 import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
 import { PAY_ACCENT } from '../payment/shared'
@@ -50,6 +50,25 @@ export async function sendImages<T>(url: string, field: string, files: readonly 
   } catch (error) {
     return { ok: false, error: error instanceof Error && error.message ? error.message : 'Error de conexión', status: 0 }
   }
+}
+
+/** La otra forma de hacerlo sin captura: escribirlo a mano (bien a la vista, no un enlace) */
+export function ManualEntryButton({ title, hint, onClick }: { readonly title: string; readonly hint: string; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-xl border border-[rgba(55,53,47,0.16)] px-4 py-3 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation"
+    >
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        <PenLine className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold text-[#37352f]">{title}</span>
+        <span className="block text-[12px] text-[#787774]">{hint}</span>
+      </span>
+    </button>
+  )
 }
 
 export function ErrorBox({ text }: { readonly text: string }) {

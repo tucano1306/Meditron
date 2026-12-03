@@ -11,7 +11,7 @@ import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
 import {
-  ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
+  ErrorBox, ghostButton, inputClass, labelClass, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from './shared'
 
 // Subir un trabajo de una compañía de % del viaje: se elige la captura (o dos
@@ -467,9 +467,11 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
             onChange={read}
           />
           {error && <ErrorBox text={error} />}
-          <button type="button" onClick={() => { setError(null); setStep({ kind: 'review', fromReading: false }) }} className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.05)]">
-            {job?.fare ? 'Corregir la tarifa a mano' : 'Escribirlo a mano'}
-          </button>
+          <ManualEntryButton
+            title={job?.fare ? 'Corregir la tarifa a mano' : 'Escribirlo a mano'}
+            hint={job?.fare ? 'Cambia las líneas de la tarifa sin captura' : 'Sin captura: escribe el número, la hora y la tarifa'}
+            onClick={() => { setError(null); setStep({ kind: 'review', fromReading: false }) }}
+          />
         </div>
       )}
 

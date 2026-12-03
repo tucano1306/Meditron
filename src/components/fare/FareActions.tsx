@@ -38,7 +38,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         >
           <ScanText className="h-5 w-5" />
           <span className="text-[14px] font-semibold">Subir trabajo</span>
-          <span className="text-[11px] opacity-85">Captura del viaje</span>
+          <span className="text-[11px] opacity-85">Captura o a mano</span>
         </button>
         <button
           type="button"
@@ -47,7 +47,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         >
           <HandCoins className="h-5 w-5 text-[#0f7b6c]" />
           <span className="text-[14px] font-semibold">Me pagaron</span>
-          <span className="text-[11px] text-[#787774]">Reporte de pago</span>
+          <span className="text-[11px] text-[#787774]">Reporte o a mano</span>
         </button>
       </div>
 

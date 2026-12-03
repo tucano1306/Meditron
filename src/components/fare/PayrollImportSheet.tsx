@@ -3,17 +3,20 @@
 import { useMemo, useState } from 'react'
 import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, Trash2 } from 'lucide-react'
 import {
-  applyPlan, chargeKey, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
+  applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
 } from '@/lib/fare-share'
-import { formatKeyShort } from '@/lib/report-format'
-import { formatCurrency } from '@/lib/utils'
+import { formatKeyShort, formatTime12 } from '@/lib/report-format'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField, formatTimeValue } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
-import { ErrorBox, ghostButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson } from './shared'
+import { useFetchData, type JobsResult } from '../payment/data'
+import {
+  ErrorBox, ghostButton, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
+} from './shared'
 
 // Subir el reporte de pago de una compañía de % del viaje: la IA lee cada
 // trabajo (Conf#), la app lo busca por su número, compara lo pagado con lo que
@@ -35,8 +38,92 @@ interface ReadItem {
 interface LineDraft { label: string; percent: string; amount: string }
 
 interface ItemDraft extends Omit<ReadItem, 'lines'> {
+  /** Identifica la tarjeta (dos escritos a mano pueden no tener número aún) */
+  uid: string
+  /** Escrito a mano (sin foto del reporte) */
+  manual: boolean
   lines: LineDraft[]
   selected: boolean
+}
+
+let manualCount = 0
+const nextUid = () => `manual-${++manualCount}`
+
+/**
+ * Lo que se propone que te pagaron en un trabajo escrito a mano: lo que te
+ * tocaba de cada línea de su tarifa, o solo el % del Flat Rate si no la tiene.
+ */
+function linesForJob(job: PaymentJob | null, company: PayCompany, target: PayrollTarget): LineDraft[] {
+  const plan = (target === 'me' ? company.fare?.plan : company.fare?.driverPlan) ?? []
+  const charges = job?.fare?.charges ?? []
+  const shares = applyPlan(charges, plan).lines.filter(l => l.percent !== null && l.share > 0)
+  if (shares.length > 0) return shares.map(l => ({ label: l.label, percent: String(l.percent), amount: String(l.share) }))
+  const flat = plan.find(l => chargeKey(l.label) === chargeKey('Flat Rate'))
+  return [{ label: 'Flat Rate', percent: flat ? String(flat.percent) : '', amount: '' }]
+}
+
+function manualItem(job: PaymentJob | null, company: PayCompany, target: PayrollTarget): ItemDraft {
+  return {
+    uid: nextUid(),
+    manual: true,
+    conf: job?.jobNumber ?? '',
+    job,
+    date: job?.date ?? getFloridaDateString(),
+    time: null,
+    durationHours: null,
+    pickup: job?.tripFrom ?? null,
+    dropoff: job?.tripTo ?? null,
+    printedTotal: null,
+    consistent: true,
+    lines: linesForJob(job, company, target),
+    selected: true,
+  }
+}
+
+/** Elegir los trabajos que te pagaron (los que aún no tienen pago) o uno que no está */
+function ManualPicker({ company, target, taken, onAdd }: {
+  readonly company: PayCompany
+  readonly target: PayrollTarget
+  readonly taken: ReadonlySet<string>
+  readonly onAdd: (item: ItemDraft) => void
+}) {
+  const { data } = useFetchData<JobsResult>(`/api/payment/jobs?companyId=${encodeURIComponent(company.id)}&sort=recent`)
+  const open = (data?.jobs ?? [])
+    .filter(job => !taken.has(job.id) && !(target === 'me' ? job.fare?.reconciledAt : job.fare?.driverReconciledAt))
+    .slice(0, 80)
+  let placeholder = 'Cargando trabajos…'
+  if (data) placeholder = open.length > 0 ? 'Elegir un trabajo…' : 'No hay trabajos sin pago'
+  return (
+    <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.12)] p-3">
+      <div className="text-[12px] font-semibold text-[#37352f]">{target === 'driver' ? '¿Qué viajes le pagaron a tu chofer?' : '¿Qué trabajos te pagaron?'}</div>
+      <select
+        value=""
+        disabled={!data || open.length === 0}
+        onChange={e => {
+          const job = open.find(j => j.id === e.target.value)
+          if (job) onAdd(manualItem(job, company, target))
+        }}
+        aria-label="Agregar un trabajo"
+        className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] disabled:opacity-60"
+        style={{ fontSize: '16px' }}
+      >
+        <option value="">{placeholder}</option>
+        {open.map(job => {
+          const expected = expectedOf(job, company, target)
+          return (
+            <option key={job.id} value={job.id}>
+              {[job.jobNumber ? `#${job.jobNumber}` : 'Sin número', formatKeyShort(job.date), formatTime12(job.startTime), expected === null ? null : formatCurrency(expected)].filter(Boolean).join(' · ')}
+            </option>
+          )
+        })}
+      </select>
+      {target === 'me' && (
+        <button type="button" onClick={() => onAdd(manualItem(null, company, target))} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+          <Plus className="h-3.5 w-3.5" /> Otro trabajo que no está en la lista
+        </button>
+      )}
+    </div>
+  )
 }
 
 type Outcome = { conf: string; ok: true; job: PaymentJob; created: boolean } | { conf: string; ok: false; error: string }
@@ -78,8 +165,9 @@ function expectedLines(job: PaymentJob | null, company: PayCompany, target: Payr
   return new Map(applyPlan(fare.charges, plan).lines.filter(l => l.percent !== null).map(l => [chargeKey(l.label), l.share]))
 }
 
-/** Se puede aplicar: los del chofer necesitan el trabajo; los nuevos, día y hora */
+/** Se puede aplicar: con número; los del chofer necesitan el trabajo; los nuevos, día y hora */
 function applicable(item: ItemDraft, target: PayrollTarget): boolean {
+  if (!cleanJobNumber(item.conf)) return false
   if (target === 'driver') return item.job !== null
   return item.job !== null || Boolean(item.date && item.time)
 }
@@ -89,9 +177,11 @@ function alreadyApplied(item: ReadItem | ItemDraft, target: PayrollTarget): bool
   return Boolean(fare && (target === 'me' ? fare.reconciledAt : fare.driverReconciledAt))
 }
 
-function toDraft(item: ReadItem, target: PayrollTarget): ItemDraft {
+function toDraft(item: ReadItem, target: PayrollTarget, index: number): ItemDraft {
   const draft: ItemDraft = {
     ...item,
+    uid: `read-${index}-${item.conf}`,
+    manual: false,
     lines: item.lines.map(l => ({ label: l.label, percent: l.percent === null ? '' : String(l.percent), amount: String(l.amount) })),
     selected: false,
   }
@@ -109,13 +199,15 @@ function DiffBadge({ paid, expected }: { readonly paid: number; readonly expecte
   return <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">{formatCurrency(diff)} de más</span>
 }
 
-function ItemCard({ item, company, target, onChange }: {
+function ItemCard({ item, company, target, onChange, onRemove }: {
   readonly item: ItemDraft
   readonly company: PayCompany
   readonly target: PayrollTarget
   readonly onChange: (patch: Partial<ItemDraft>) => void
+  /** Solo los escritos a mano se quitan */
+  readonly onRemove: () => void
 }) {
-  const [open, setOpen] = useState(!item.consistent)
+  const [open, setOpen] = useState(!item.consistent || item.manual)
   // La línea recién agregada recibe el cursor
   const [added, setAdded] = useState(false)
   const lines = linesOf(item.lines)
@@ -128,7 +220,10 @@ function ItemCard({ item, company, target, onChange }: {
 
   let status: React.ReactNode
   if (!applicable(item, target)) {
-    status = <span className="text-[11px] font-semibold text-[#9b9a97]">{target === 'driver' ? 'No está en tus trabajos' : 'Falta el día o la hora'}</span>
+    let missing = 'Falta el día o la hora'
+    if (!cleanJobNumber(item.conf)) missing = 'Falta el número del trabajo'
+    else if (target === 'driver') missing = 'No está en tus trabajos'
+    status = <span className="text-[11px] font-semibold text-[#9b9a97]">{missing}</span>
   } else if (!item.job) {
     status = <span className="rounded-full bg-[rgba(46,117,204,0.1)] px-2 py-0.5 text-[11px] font-semibold" style={{ color: PAY_ACCENT }}>Nuevo: se agrega</span>
   } else if (paid !== null) {
@@ -149,7 +244,10 @@ function ItemCard({ item, company, target, onChange }: {
         />
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-semibold text-[#37352f]"><span className="font-mono">#{item.conf}</span>{when && <span className="font-normal text-[#787774]"> · {when}</span>}</span>
+            <span className="block truncate text-[14px] font-semibold text-[#37352f]">
+              {item.conf ? <span className="font-mono">#{item.conf}</span> : 'Trabajo'}
+              {when && <span className="font-normal text-[#787774]"> · {when}</span>}
+            </span>
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
               {status}
               {alreadyApplied(item, target) && <span className="text-[11px] text-[#9b9a97]">Ya estaba aplicado</span>}
@@ -166,6 +264,20 @@ function ItemCard({ item, company, target, onChange }: {
 
       {open && (
         <div className="space-y-2 border-t border-[rgba(55,53,47,0.09)] px-3 py-3 animate-fade-in">
+          {item.manual && !item.job?.jobNumber && (
+            <label className="block text-[11px] font-semibold text-[#37352f]">
+              Trabajo #
+              <input
+                value={item.conf}
+                maxLength={30}
+                onChange={e => onChange({ conf: e.target.value })}
+                placeholder="Ej: 263249"
+                className="mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] px-2 py-1.5 font-mono text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                style={{ fontSize: '16px' }}
+              />
+            </label>
+          )}
+          {item.manual && <p className="text-[11px] text-[#787774]">Escribe lo que te pagaron de cada línea (el % es opcional).</p>}
           {!item.consistent && (
             <p className="text-[12px] text-amber-800">
               {item.printedTotal !== null
@@ -235,6 +347,11 @@ function ItemCard({ item, company, target, onChange }: {
             </div>
           )}
           {lines === null && <p className="text-[12px] text-red-600">Cada línea necesita un nombre y un monto (el % es opcional, de 0 a 100).</p>}
+          {item.manual && (
+            <button type="button" onClick={onRemove} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold text-red-600 hover:bg-red-50">
+              <Trash2 className="h-3.5 w-3.5" /> Quitar este trabajo
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -258,6 +375,16 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
   const [learn, setLearn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Se escribe a mano (sin fotos del reporte) */
+  const [manual, setManual] = useState(false)
+
+  const startManual = () => {
+    setError(null)
+    setItems([])
+    setLearn(false)
+    setManual(true)
+    setStep({ kind: 'review', planChanges: [] })
+  }
 
   const chosen = items.filter(item => item.selected && applicable(item, target) && linesOf(item.lines) !== null)
   const paidTotal = round2(chosen.reduce((sum, item) => sum + sumAmounts(linesOf(item.lines) ?? []), 0))
@@ -283,8 +410,9 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
       setStep({ kind: 'pick' })
       return
     }
-    setItems(result.data.items.map(item => toDraft(item, target)))
+    setItems(result.data.items.map((item, i) => toDraft(item, target, i)))
     setLearn(false)
+    setManual(false)
     setStep({ kind: 'review', planChanges: result.data.planChanges })
   }
 
@@ -374,6 +502,11 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
             onChange={read}
           />
           {error && <ErrorBox text={error} />}
+          <ManualEntryButton
+            title="Escribirlo a mano"
+            hint={target === 'driver' ? 'Sin foto: eliges el viaje y escribes lo que le pagaron' : 'Sin foto: eliges el trabajo y escribes lo que te pagaron'}
+            onClick={startManual}
+          />
         </div>
       )}
 
@@ -396,9 +529,25 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
             )}
           </div>
 
+          {manual && (
+            <ManualPicker
+              company={company}
+              target={target}
+              taken={new Set(items.flatMap(item => (item.job ? [item.job.id] : [])))}
+              onAdd={item => setItems(list => [...list, item])}
+            />
+          )}
+
           <div className="space-y-2">
-            {items.map((item, i) => (
-              <ItemCard key={item.conf} item={item} company={company} target={target} onChange={patch => setItems(list => list.map((it, j) => (j === i ? { ...it, ...patch } : it)))} />
+            {items.map(item => (
+              <ItemCard
+                key={item.uid}
+                item={item}
+                company={company}
+                target={target}
+                onChange={patch => setItems(list => list.map(it => (it.uid === item.uid ? { ...it, ...patch } : it)))}
+                onRemove={() => setItems(list => list.filter(it => it.uid !== item.uid))}
+              />
             ))}
           </div>
 
