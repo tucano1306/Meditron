@@ -5,7 +5,7 @@ import { formOf, imagesFromForm } from '@/lib/image-upload'
 import { readPayrollReport } from '@/lib/fare-reader'
 import { canHaveDriver, fareCompanyOf } from '@/lib/fare-jobs'
 import { jobInclude, serializeJob } from '@/lib/payment-store'
-import { FARE_LIMITS, isPayrollTarget, learnPlan } from '@/lib/fare-share'
+import { FARE_LIMITS, fareSettingsProblem, isPayrollTarget, learnPlan } from '@/lib/fare-share'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { visionError, visionFailure, visionGate } from '@/lib/vision-route'
 
@@ -52,15 +52,17 @@ export async function POST(request: NextRequest) {
     for (const row of rows) if (row.jobNumber && !byNumber.has(row.jobNumber)) byNumber.set(row.jobNumber, serializeJob(row))
 
     // Porcentajes del reporte frente a los guardados (solo de los trabajos que cuadran)
-    const plan = target === 'me' ? company.settings.plan : company.settings.driverPlan
-    const learned = learnPlan(plan, result.blocks.filter(block => block.consistent).flatMap(block => block.lines))
+    const key = target === 'me' ? 'plan' : 'driverPlan'
+    const learned = learnPlan(company.settings[key], result.blocks.filter(block => block.consistent).flatMap(block => block.lines))
+    // No se proponen porcentajes que no cuadran con los otros (se calcularía mal)
+    const fits = !fareSettingsProblem({ ...company.settings, [key]: learned.plan })
 
     return NextResponse.json({
       success: true,
       data: {
         target,
         items: result.blocks.map(block => ({ ...block, job: byNumber.get(block.conf) ?? null })),
-        planChanges: learned.changes,
+        planChanges: fits ? learned.changes : [],
       },
     })
   } catch (error) {

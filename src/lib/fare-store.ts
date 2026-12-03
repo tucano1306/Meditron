@@ -4,7 +4,7 @@
 
 import type { JobFare, PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import {
-  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, fareAmounts, isFareRole, round2,
+  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, fareAmounts, fareSettingsProblem, isFareRole, round2,
   type FareCharge, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine,
 } from './fare-share'
 
@@ -122,7 +122,11 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
     driverPlan = parsed.value
   }
   if (plan.length === 0) return { ok: false, error: 'Agrega al menos un porcentaje' }
-  return { ok: true, value: { role, hasDriver, plan, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver'), companyPaysExtras } }
+  const settings: FareSettings = { role, hasDriver, plan, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver'), companyPaysExtras }
+  // Tus porcentajes y los de tu chofer tienen que cuadrar o la app calcularía mal
+  const problem = fareSettingsProblem(settings)
+  if (problem) return { ok: false, error: problem }
+  return { ok: true, value: settings }
 }
 
 // ── Leer lo guardado (sin confiar en el JSON) ─────────────────────────────────

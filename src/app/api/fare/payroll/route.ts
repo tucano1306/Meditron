@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { applyPayroll, canHaveDriver, fareCompanyOf, type PayrollItemInput } from '@/lib/fare-jobs'
 import { parsePaidLines } from '@/lib/fare-store'
-import { cleanJobNumber, FARE_LIMITS, isPayrollTarget, learnPlan, type FareSettings } from '@/lib/fare-share'
+import { cleanJobNumber, FARE_LIMITS, fareSettingsProblem, isPayrollTarget, learnPlan, type FareSettings } from '@/lib/fare-share'
 import { isDateKey, TRIP_PLACE_MAX } from '@/lib/input'
 
 export const runtime = 'nodejs'
@@ -76,7 +76,9 @@ export async function POST(request: NextRequest) {
     if (body.learnPlan === true) {
       const key = target === 'me' ? 'plan' : 'driverPlan'
       const next = learnPlan(company.settings[key], items.flatMap(item => item.lines))
-      if (next.changes.length > 0) learned = { ...company.settings, [key]: next.plan }
+      const candidate: FareSettings = { ...company.settings, [key]: next.plan }
+      // Si los del reporte no cuadran con los otros (p. ej. el chofer con más % del Flat Rate que tú), no se aprenden
+      if (next.changes.length > 0 && !fareSettingsProblem(candidate)) learned = candidate
     }
 
     const outcomes = await applyPayroll(userId, company, target, items, learned)

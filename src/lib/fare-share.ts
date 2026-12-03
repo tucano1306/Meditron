@@ -245,6 +245,26 @@ export function isBaseCharge(label: string): boolean {
   return BASE_CHARGE_KEYS.some(base => key.startsWith(base))
 }
 
+/**
+ * Lo que no cuadra entre tus porcentajes y los de tu chofer (la app calcularía
+ * mal); null si todo cuadra. Se revisa al guardar la compañía y al aprender
+ * los porcentajes de un reporte de pago.
+ */
+export function fareSettingsProblem(settings: FareSettings): string | null {
+  if (!settings.plan.some(line => isBaseCharge(line.label))) return 'Falta tu % del Flat Rate'
+  if (settings.role !== 'owner' || !settings.hasDriver) return null
+  if (!settings.driverPlan.some(line => isBaseCharge(line.label))) return 'Falta el % del Flat Rate de tu chofer'
+  // El dueño le paga al chofer su % de la tarifa base: no puede ser más de lo que recibe
+  const mine = new Map(settings.plan.map(line => [chargeKey(line.label), line.percent]))
+  for (const line of settings.driverPlan) {
+    const own = mine.get(chargeKey(line.label))
+    if (isBaseCharge(line.label) && own !== undefined && own >= 0 && line.percent > own) {
+      return `A tu chofer le darías más del ${line.label} (${percentLabel(line.percent)}) de lo que te pagan a ti (${percentLabel(own)})`
+    }
+  }
+  return null
+}
+
 /** Hay un chofer que cobra del dueño: el dueño con chofer o el chofer de un dueño */
 export function hasDriverPay(settings: Pick<FareSettings, 'role' | 'hasDriver'>): boolean {
   return settings.role === 'hired' || (settings.role === 'owner' && settings.hasDriver)

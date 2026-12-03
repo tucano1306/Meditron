@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { Car, ChevronDown, Handshake, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
-import { chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine } from '@/lib/fare-share'
+import {
+  chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, fareSettingsProblem, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine,
+} from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { Notice, parseAmount, Segmented } from './shared'
 
@@ -59,8 +61,9 @@ export function planIsValid(plan: readonly PlanLine[]): boolean {
   return plan.every((line, i) => keys[i] && line.percent >= 0 && line.percent <= 100) && new Set(keys).size === keys.length
 }
 
+/** Se puede guardar: cada lista bien escrita y tus % y los de tu chofer cuadran (como lo revisa el servidor) */
 export function fareSettingsValid(settings: FareSettings): boolean {
-  return planIsValid(settings.plan) && (!settings.hasDriver || planIsValid(settings.driverPlan))
+  return planIsValid(settings.plan) && (!settings.hasDriver || planIsValid(settings.driverPlan)) && fareSettingsProblem(settings) === null
 }
 
 interface DraftLine { label: string; percent: string }
@@ -138,7 +141,12 @@ export function FlatRateFields({ value, onChange }: { readonly value: FareSettin
 
   const share = (percent: number | null) => (percent !== null && percent >= 0 ? `$${percent.toFixed(2).replace(/\.00$/, '')}` : null)
   const parts = [share(mine) && `te tocan ${share(mine)}`, driver !== null && share(driver) && `a tu chofer ${share(driver)}`].filter(Boolean)
-  const invalid = (mine !== null && mine < 0) || (driver !== null && driver < 0)
+  const badPercent = (mine !== null && mine < 0) || (driver !== null && driver < 0)
+  // Falta el Flat Rate o el chofer recibiría más que tú: no deja guardar
+  const problem = badPercent ? 'Escribe un % de 0 a 100.' : fareSettingsProblem(value)
+  let help = 'Escribe el % que te pagan del Flat Rate de cada viaje.'
+  if (problem) help = problem.endsWith('.') ? problem : `${problem}.`
+  else if (parts.length > 0) help = `Ej: de un Flat Rate de $100, ${parts.join(' y ')}.`
 
   return (
     <div className="mt-2 rounded-xl border px-3 py-3" style={{ borderColor: 'rgba(46,117,204,0.35)', backgroundColor: 'rgba(46,117,204,0.04)' }}>
@@ -149,9 +157,7 @@ export function FlatRateFields({ value, onChange }: { readonly value: FareSettin
           <PercentField label="Le pagas a tu chofer" percent={driver} onChange={percent => onChange({ ...value, driverPlan: withFlatRatePercent(value.driverPlan, percent) })} />
         )}
       </div>
-      <p className={`mt-1.5 text-[12px] ${invalid ? 'text-red-600' : 'text-[#787774]'}`}>
-        {invalid ? 'Escribe un % de 0 a 100.' : parts.length > 0 ? `Ej: de un Flat Rate de $100, ${parts.join(' y ')}.` : 'Escribe el % que te pagan del Flat Rate de cada viaje.'}
-      </p>
+      <p role={problem ? 'alert' : undefined} className={`mt-1.5 text-[12px] ${problem ? 'font-medium text-red-600' : 'text-[#787774]'}`}>{help}</p>
     </div>
   )
 }
@@ -181,6 +187,8 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
   const update = (i: number, patch: Partial<DraftLine>) => commit(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
   const valid = planIsValid(plan)
   const summary = plan.slice(0, 3).map(line => `${line.label} ${percentLabel(line.percent)}`).join(' · ')
+  // La línea del Flat Rate es la del campo de arriba: no se quita ni se renombra (solo cambia su %)
+  const linkedIndex = lines.findIndex(line => chargeKey(line.label) === FLAT_RATE_KEY)
 
   return (
     <div className={`rounded-xl border ${valid ? 'border-[rgba(55,53,47,0.16)]' : 'border-red-300'}`}>
@@ -202,10 +210,11 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
                 value={line.label}
                 maxLength={FARE_LIMITS.label}
                 onChange={e => update(i, { label: e.target.value })}
+                readOnly={i === linkedIndex}
                 placeholder="Ej: Flat Rate"
                 aria-label="Línea de la tarifa"
                 autoFocus={added && i === lines.length - 1}
-                className="min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2.5 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                className={`min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2.5 py-2 focus:border-[#37352f] focus:outline-none ${i === linkedIndex ? 'bg-[rgba(55,53,47,0.04)] font-semibold text-[#37352f]' : 'text-[#37352f]'}`}
                 style={{ fontSize: '16px' }}
               />
               <span className="relative w-24 flex-shrink-0">
@@ -223,11 +232,18 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
                 />
                 <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[13px] text-[#9b9a97]">%</span>
               </span>
-              <button type="button" onClick={() => commit(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {i === linkedIndex ? (
+                <span className="w-8 flex-shrink-0" aria-hidden="true" />
+              ) : (
+                <button type="button" onClick={() => commit(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
             </div>
           ))}
+          {linkedIndex >= 0 && (
+            <p className="text-[12px] text-[#787774]">El % del Flat Rate es el mismo del campo de arriba: si cambias uno, cambia el otro.</p>
+          )}
           {lines.length < FARE_LIMITS.lines && (
             <button type="button" onClick={() => { setAdded(true); commit([...lines, { label: '', percent: '0' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
               <Plus className="h-4 w-4" /> Agregar línea
