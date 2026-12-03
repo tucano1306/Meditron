@@ -380,6 +380,9 @@ model PayCompany {
   farePlan      Json?
   /// Los porcentajes de tu chofer (dueño con chofer)
   driverPlan    Json?
+  /// Tus porcentajes guardados de cada caso, para no mezclarlos al cambiar de
+  /// caso: { driver?: [...], owner?: [...], hired?: [...] }. El del caso actual es farePlan
+  fareRolePlans Json?
   /// Dueño con chofer o chofer de un dueño: la compañía le paga al chofer
   /// directo la propina, gasolina y peajes, y el dueño solo su % de la tarifa
   /// base (Flat Rate). false: el dueño le paga todo lo suyo

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Car, ChevronDown, Handshake, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
 import {
-  basePercentOf, chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, fareSettingsProblem, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine,
+  basePercentOf, chargeKey, FARE_LIMITS, FARE_ROLES, fareSettingsProblem, hasDriverPay, percentLabel, switchFareRole, type FareRole, type FareSettings, type PlanLine,
 } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { Notice, parseAmount, Segmented } from './shared'
@@ -62,8 +62,11 @@ export function planIsValid(plan: readonly PlanLine[]): boolean {
 }
 
 /** Se puede guardar: cada lista bien escrita y tus % y los de tu chofer cuadran (como lo revisa el servidor) */
+/** Dueño con chofer: su lista de % cuenta (el interruptor se guarda en los otros casos, pero no cuenta) */
+const ownerWithDriver = (settings: FareSettings) => settings.role === 'owner' && settings.hasDriver
+
 export function fareSettingsValid(settings: FareSettings): boolean {
-  return planIsValid(settings.plan) && (!settings.hasDriver || planIsValid(settings.driverPlan)) && fareSettingsProblem(settings) === null
+  return planIsValid(settings.plan) && (!ownerWithDriver(settings) || planIsValid(settings.driverPlan)) && fareSettingsProblem(settings) === null
 }
 
 interface DraftLine { label: string; percent: string }
@@ -179,13 +182,9 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
 }
 
 export function FareSetup({ value, onChange }: { readonly value: FareSettings; readonly onChange: (value: FareSettings) => void }) {
-  const setRole = (role: FareRole) => {
-    if (role === value.role) return
-    // Si no tocó los porcentajes, se ponen los comunes del otro caso
-    const plan = samePlan(value.plan, defaultPlan(value.role)) ? defaultPlan(role) : value.plan
-    onChange({ ...value, role, plan, hasDriver: role === 'owner' ? value.hasDriver : false })
-  }
-  const listsWritten = planIsValid(value.plan) && (!value.hasDriver || planIsValid(value.driverPlan))
+  // Cada caso tiene sus propios %: al cambiar se guardan los del caso que se deja
+  const setRole = (role: FareRole) => onChange(switchFareRole(value, role))
+  const listsWritten = planIsValid(value.plan) && (!ownerWithDriver(value) || planIsValid(value.driverPlan))
   const problem = listsWritten ? fareSettingsProblem(value) : null
 
   return (
@@ -246,7 +245,7 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
         plan={value.plan}
         onChange={plan => onChange({ ...value, plan })}
       />
-      {value.role === 'owner' && value.hasDriver && (
+      {ownerWithDriver(value) && (
         <PlanEditor
           key="driver"
           title="Lo que le toca a tu chofer"

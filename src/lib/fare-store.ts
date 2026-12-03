@@ -4,8 +4,8 @@
 
 import type { JobFare, PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import {
-  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, fareAmounts, fareRefunds, fareSettingsProblem, isFareRole, round2,
-  type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine,
+  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, FARE_ROLES, fareAmounts, fareRefunds, fareSettingsProblem, isFareRole, round2,
+  type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine, type RolePlans,
 } from './fare-share'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -53,6 +53,20 @@ export function parsePlan(value: unknown, field: string): Result<PlanLine[]> {
     plan.push({ label, percent })
   }
   return { ok: true, value: plan }
+}
+
+/** Tus % de cada caso ({ driver, owner, hired }); se ignora lo que no es un caso o viene vacío */
+function parseRolePlans(value: unknown): Result<RolePlans> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, error: 'Tus porcentajes: datos inválidos' }
+  const plans: RolePlans = {}
+  for (const role of FARE_ROLES) {
+    const raw = (value as Record<string, unknown>)[role.value]
+    if (raw === undefined || raw === null) continue
+    const parsed = parsePlan(raw, `Tus porcentajes (${role.label})`)
+    if (!parsed.ok) return parsed
+    if (parsed.value.length > 0) plans[role.value] = parsed.value
+  }
+  return { ok: true, value: plans }
 }
 
 /** Líneas de la tarifa del viaje (al menos una) */
@@ -106,10 +120,18 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
   if (body.hasDriver !== undefined && typeof body.hasDriver !== 'boolean') return { ok: false, error: 'Datos inválidos' }
   if (body.companyPaysExtras !== undefined && typeof body.companyPaysExtras !== 'boolean') return { ok: false, error: 'Datos inválidos' }
   const companyPaysExtras = body.companyPaysExtras === undefined ? base.companyPaysExtras : body.companyPaysExtras === true
-  const hasDriver = role === 'owner' && (body.hasDriver === undefined ? base.hasDriver : body.hasDriver === true)
+  // Se guarda aunque no seas dueño, para tenerlo al volver a ese caso (solo cuenta siendo dueño)
+  const hasDriver = body.hasDriver === undefined ? base.hasDriver : body.hasDriver === true
 
-  // Al cambiar de caso sin mandar porcentajes, se usan los comunes del nuevo caso
-  let plan = role === base.role ? base.plan : defaultPlan(role)
+  // Los % de cada caso se guardan aparte: los que se mandan se suman a los guardados
+  let rolePlans: RolePlans = { ...base.rolePlans, [base.role]: base.plan }
+  if (body.rolePlans !== undefined) {
+    const parsed = parseRolePlans(body.rolePlans)
+    if (!parsed.ok) return parsed
+    rolePlans = { ...rolePlans, ...parsed.value }
+  }
+  // Al cambiar de caso sin mandar porcentajes, se usan los que ya tenía ese caso (o los comunes)
+  let plan = role === base.role ? base.plan : rolePlans[role] ?? defaultPlan(role)
   if (body.plan !== undefined) {
     const parsed = parsePlan(body.plan, 'Tus porcentajes')
     if (!parsed.ok) return parsed
@@ -122,7 +144,9 @@ export function parseFareSettings(value: unknown, current: FareSettings | null):
     driverPlan = parsed.value
   }
   if (plan.length === 0) return { ok: false, error: 'Agrega al menos un porcentaje' }
-  const settings: FareSettings = { role, hasDriver, plan, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver'), companyPaysExtras }
+  const settings: FareSettings = {
+    role, hasDriver, plan, rolePlans: { ...rolePlans, [role]: plan }, driverPlan: driverPlan.length > 0 ? driverPlan : defaultPlan('driver'), companyPaysExtras,
+  }
   // Tus porcentajes y los de tu chofer tienen que cuadrar o la app calcularía mal
   const problem = fareSettingsProblem(settings)
   if (problem) return { ok: false, error: problem }
@@ -150,16 +174,30 @@ function readPaidLines(json: Prisma.JsonValue | null | undefined): PaidLine[] | 
   return parsed.ok ? parsed.value : null
 }
 
-type FareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'driverPlan' | 'fareCompanyPaysExtras'>
+type FareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras'>
+
+/** Los % guardados de cada caso (lo que no sea válido se descarta) */
+function readRolePlans(json: Prisma.JsonValue | null | undefined): RolePlans {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return {}
+  const plans: RolePlans = {}
+  for (const role of FARE_ROLES) {
+    const plan = readPlan(json[role.value])
+    if (plan && plan.length > 0) plans[role.value] = plan
+  }
+  return plans
+}
 
 /** Configuración de porcentaje de la compañía, o null si no paga así */
 export function fareSettingsOf(company: FareColumns): FareSettings | null {
   if (company.payType !== 'fare_share') return null
   const role = isFareRole(company.fareRole) ? company.fareRole : 'driver'
+  // Los del caso actual siempre son farePlan (lo que usa toda la app)
+  const plan = readPlan(company.farePlan) ?? defaultPlan(role)
   return {
     role,
-    hasDriver: role === 'owner' && company.fareHasDriver,
-    plan: readPlan(company.farePlan) ?? defaultPlan(role),
+    hasDriver: company.fareHasDriver,
+    plan,
+    rolePlans: { ...readRolePlans(company.fareRolePlans), [role]: plan },
     driverPlan: readPlan(company.driverPlan) ?? defaultPlan('driver'),
     companyPaysExtras: company.fareCompanyPaysExtras,
   }
@@ -172,6 +210,7 @@ export function fareColumns(settings: FareSettings | null): Prisma.PayCompanyUnc
     fareRole: settings.role,
     fareHasDriver: settings.hasDriver,
     farePlan: settings.plan as unknown as Prisma.InputJsonValue,
+    fareRolePlans: { ...settings.rolePlans, [settings.role]: settings.plan } as unknown as Prisma.InputJsonValue,
     driverPlan: settings.driverPlan as unknown as Prisma.InputJsonValue,
     fareCompanyPaysExtras: settings.companyPaysExtras,
   }

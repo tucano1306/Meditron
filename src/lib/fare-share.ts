@@ -9,6 +9,8 @@
  * hired: chofer que maneja el vehículo de un dueño y cobra su % del dueño
  */
 export type FareRole = 'driver' | 'owner' | 'hired'
+/** Tus porcentajes guardados de cada caso */
+export type RolePlans = Partial<Record<FareRole, PlanLine[]>>
 /** De quién es un reporte de pago: tuyo o del chofer que te maneja el vehículo */
 export type PayrollTarget = 'me' | 'driver'
 
@@ -55,10 +57,12 @@ export interface PaidLine {
 /** Cómo paga una compañía de porcentaje (en la configuración de la compañía) */
 export interface FareSettings {
   role: FareRole
-  /** Dueño del vehículo con un chofer al que le paga */
+  /** Dueño del vehículo con un chofer al que le paga (se guarda al cambiar de caso; solo cuenta siendo dueño) */
   hasDriver: boolean
-  /** Tus porcentajes */
+  /** Tus porcentajes (los del caso actual) */
   plan: PlanLine[]
+  /** Tus porcentajes de cada caso, para no mezclarlos al cambiar de caso */
+  rolePlans: RolePlans
   /** Los de tu chofer (solo si hasDriver) */
   driverPlan: PlanLine[]
   /**
@@ -132,7 +136,19 @@ export function defaultPlan(role: FareRole): PlanLine[] {
 }
 
 export function defaultFareSettings(role: FareRole = 'driver'): FareSettings {
-  return { role, hasDriver: false, plan: defaultPlan(role), driverPlan: defaultPlan('driver'), companyPaysExtras: true }
+  const plan = defaultPlan(role)
+  return { role, hasDriver: false, plan, rolePlans: { [role]: plan }, driverPlan: defaultPlan('driver'), companyPaysExtras: true }
+}
+
+/**
+ * Cambiar de caso: los % del caso que se deja quedan guardados y se usan los
+ * que ya tenía el nuevo caso (o los comunes si nunca los tuvo). No se mezclan.
+ */
+export function switchFareRole(settings: FareSettings, role: FareRole): FareSettings {
+  if (role === settings.role) return settings
+  const rolePlans: RolePlans = { ...settings.rolePlans, [settings.role]: settings.plan }
+  const plan = rolePlans[role] ?? defaultPlan(role)
+  return { ...settings, role, plan, rolePlans: { ...rolePlans, [role]: plan } }
 }
 
 export const round2 = (value: number): number => Math.round(value * 100) / 100
