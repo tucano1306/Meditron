@@ -45,6 +45,8 @@ interface Draft {
   date: string
   start: string
   end: string
+  /** Las horas las propuso la app (nadie las escribió) */
+  timesGuessed: boolean
   jobNumber: string
   charges: ChargeDraft[]
   byDriver: boolean
@@ -72,9 +74,18 @@ function floridaTime(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
 }
 
+/** Sin hora: termina ahora y empezó una hora antes (sin pasar de medianoche). Se ve y se puede cambiar. */
+function defaultTimes(): { start: string; end: string } {
+  const [h, m] = floridaTime(new Date().toISOString()).split(':').map(Number)
+  const end = Math.max(h * 60 + m - (m % 5), 5)
+  const start = Math.max(end - 60, 0)
+  const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  return { start: hhmm(start), end: hhmm(end) }
+}
+
 function emptyDraft(): Draft {
   return {
-    existing: null, date: getFloridaDateString(), start: '', end: '', jobNumber: '',
+    existing: null, date: getFloridaDateString(), ...defaultTimes(), timesGuessed: true, jobNumber: '',
     charges: [{ label: 'Flat Rate', amount: '' }], byDriver: false,
     passenger: '', pickup: '', dropoff: '', requirements: '', account: '', billing: '', serviceType: '', vehicle: '', collect: null,
   }
@@ -89,6 +100,7 @@ function draftOfJob(job: PaymentJob): Draft {
     date: job.date,
     start: floridaTime(job.startTime),
     end: floridaTime(job.endTime),
+    timesGuessed: false,
     jobNumber: job.jobNumber ?? '',
     charges: fare && fare.charges.length > 0 ? fare.charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
     byDriver: fare?.byDriver ?? false,
@@ -114,13 +126,15 @@ function keptExtras(job: PaymentJob | undefined, read: readonly FareCharge[]): F
 }
 
 function draftOfReading(reading: JobReading, match: Match | null, forJob: PaymentJob | undefined): Draft {
-  const start = reading.start ?? ''
+  // La captura no trae la hora: se propone una que se puede cambiar
+  const fallback = defaultTimes()
   const charges = [...reading.charges, ...keptExtras(forJob ?? match?.job, reading.charges)]
   return {
     existing: forJob ? { job: forJob, by: 'edit' } : match,
     date: reading.date ?? getFloridaDateString(),
-    start,
-    end: reading.end ?? (start ? plusHour(start) : ''),
+    start: reading.start ?? fallback.start,
+    end: reading.end ?? (reading.start ? plusHour(reading.start) : fallback.end),
+    timesGuessed: !reading.start,
     jobNumber: reading.jobNumber ?? forJob?.jobNumber ?? '',
     charges: charges.length > 0 ? charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
     byDriver: forJob?.fare?.byDriver ?? false,
@@ -319,7 +333,7 @@ function MoreDetails({ draft, onChange }: { readonly draft: Draft; readonly onCh
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] font-semibold text-[#37352f]">Datos del viaje</span>
           <span className="block truncate text-[12px] text-[#787774]">
-            {draft.pickup && draft.dropoff ? `${draft.pickup} → ${draft.dropoff}` : filled > 0 ? `${filled} datos` : 'Recogida, destino, pasajero…'}
+            {draft.pickup && draft.dropoff ? `${draft.pickup} → ${draft.dropoff}` : filled > 0 ? `${filled} datos` : 'Opcional · recogida, destino, pasajero…'}
           </span>
         </span>
         <ChevronDown className={`h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -431,7 +445,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
   }
 
   if (!fare) return null
-  const title = job ? (step.kind === 'review' && !step.fromReading ? 'Tarifa del viaje' : 'Subir captura') : 'Subir trabajo'
+  const title = job ? (step.kind === 'review' && !step.fromReading ? 'Tarifa del viaje' : 'Subir captura') : 'Agregar trabajo'
 
   const footer = step.kind === 'review' ? (
     <>
@@ -469,7 +483,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
           {error && <ErrorBox text={error} />}
           <ManualEntryButton
             title={job?.fare ? 'Corregir la tarifa a mano' : 'Escribirlo a mano'}
-            hint={job?.fare ? 'Cambia las líneas de la tarifa sin captura' : 'Sin captura: escribe el número, la hora y la tarifa'}
+            hint={job?.fare ? 'Cambia las líneas de la tarifa sin captura' : 'Sin captura: escribe el Flat Rate y listo'}
             onClick={() => { setError(null); setStep({ kind: 'review', fromReading: false }) }}
           />
         </div>
@@ -503,6 +517,9 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
             </div>
           )}
 
+          {/* Lo único que hace falta para guardar: la tarifa (el Flat Rate) */}
+          <ChargesEditor company={company} lines={draft.charges} onChange={lines => set({ charges: lines })} />
+
           <section className="space-y-3">
             <label className={labelClass}>
               Número del trabajo
@@ -517,13 +534,25 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
                 <div className="grid grid-cols-2 gap-3">
                   <div className={labelClass}>
                     Empezó
-                    <TimeField value={draft.start} onChange={start => set({ start, end: draft.end || plusHour(start) })} title="¿A qué hora empezó?" accent={PAY_ACCENT} className={inputClass} />
+                    <TimeField
+                      value={draft.start}
+                      onChange={start => set({ start, end: draft.timesGuessed || !draft.end ? plusHour(start) : draft.end, timesGuessed: false })}
+                      title="¿A qué hora empezó?"
+                      accent={PAY_ACCENT}
+                      className={inputClass}
+                    />
                   </div>
                   <div className={labelClass}>
                     Terminó
-                    <TimeField value={draft.end} onChange={end => set({ end })} title="¿A qué hora terminó?" accent={PAY_ACCENT} className={inputClass} />
+                    <TimeField value={draft.end} onChange={end => set({ end, timesGuessed: false })} title="¿A qué hora terminó?" accent={PAY_ACCENT} className={inputClass} />
                   </div>
                 </div>
+                {draft.timesGuessed && (
+                  <p className="flex items-center gap-1.5 text-[12px] text-[#787774]">
+                    <Info className="h-3.5 w-3.5 flex-shrink-0" />
+                    Hora aproximada. Cámbiala si quieres; si no, se guarda así.
+                  </p>
+                )}
               </>
             ) : draft.existing && (
               <p className="flex items-center gap-1.5 text-[12px] text-[#787774]">
@@ -533,7 +562,6 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
             )}
           </section>
 
-          <ChargesEditor company={company} lines={draft.charges} onChange={lines => set({ charges: lines })} />
           <MoreDetails draft={draft} onChange={set} />
           {error && <ErrorBox text={error} />}
         </div>

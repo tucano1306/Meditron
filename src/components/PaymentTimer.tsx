@@ -230,7 +230,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
               <ImageUp className="mt-0.5 h-5 w-5 flex-shrink-0" style={{ color: PAY_ACCENT }} />
               <div className="text-[13px] leading-snug text-[#37352f]">
                 <div className="font-semibold">Tu pago sale de la captura del trabajo</div>
-                <div className="mt-0.5 text-[#787774]">Guarda el trabajo y luego toca <span className="font-semibold text-[#37352f]">Subir trabajo</span>: la app lee la tarifa y calcula lo que te toca.</div>
+                <div className="mt-0.5 text-[#787774]">Guarda el trabajo y luego toca <span className="font-semibold text-[#37352f]">Agregar trabajo</span>: la app lee la tarifa y calcula lo que te toca.</div>
               </div>
             </div>
           ) : (<>
@@ -706,7 +706,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             )}
             <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-[#787774]">
               <TimerOff className="h-3.5 w-3.5" />
-              {onAddJob ? 'Sin cronómetro: anotas cada trabajo con su hora y su pago.' : 'Sin cronómetro: anota cada viaje abajo.'}
+              {onAddJob ? 'Sin cronómetro: anotas cada trabajo con su hora y su pago.' : 'Sin cronómetro: anota cada viaje con "Agregar trabajo".'}
               <button type="button" onClick={() => onEditCompany(company.id)} className="font-semibold text-[#37352f] underline underline-offset-2 touch-manipulation">
                 Activarlo
               </button>

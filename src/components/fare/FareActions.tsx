@@ -37,7 +37,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
           style={{ backgroundColor: PAY_ACCENT }}
         >
           <ScanText className="h-5 w-5" />
-          <span className="text-[14px] font-semibold">Subir trabajo</span>
+          <span className="text-[14px] font-semibold">Agregar trabajo</span>
           <span className="text-[11px] opacity-85">Captura o a mano</span>
         </button>
         <button
