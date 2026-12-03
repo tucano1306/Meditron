@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
 
     // Porcentajes del reporte frente a los guardados (solo de los trabajos que cuadran)
     const key = target === 'me' ? 'plan' : 'driverPlan'
-    const learned = learnPlan(company.settings[key], result.blocks.filter(block => block.consistent).flatMap(block => block.lines))
+    const learned = learnPlan(company.settings[key], result.blocks.filter(block => block.consistent).map(block => block.lines))
     // No se proponen porcentajes que no cuadran con los otros (se calcularía mal)
     const fits = !fareSettingsProblem({ ...company.settings, [key]: learned.plan })
 

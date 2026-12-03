@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Car, ChevronDown, Handshake, KeyRound, Lightbulb, Plus, Trash2, UserRound } from 'lucide-react'
 import {
-  chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, fareSettingsProblem, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine,
+  basePercentOf, chargeKey, defaultPlan, FARE_LIMITS, FARE_ROLES, fareSettingsProblem, hasDriverPay, percentLabel, type FareRole, type FareSettings, type PlanLine,
 } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { Notice, parseAmount, Segmented } from './shared'
@@ -20,9 +20,9 @@ const ROLE_ICONS: Record<FareRole, React.ReactNode> = {
 
 /** Título y explicación de tus porcentajes según quién te paga */
 const PLAN_TEXT: Record<FareRole, { title: string; subtitle: string }> = {
-  driver: { title: 'Tus porcentajes', subtitle: 'Qué % de cada línea de la tarifa te toca' },
-  owner: { title: 'Lo que la compañía te paga a ti', subtitle: 'Qué % de cada línea de la tarifa te toca' },
-  hired: { title: 'Tus porcentajes', subtitle: 'Qué % de cada línea de la tarifa te toca' },
+  driver: { title: 'Tus porcentajes', subtitle: 'Todo sale del Flat Rate: qué % te toca de cada parte' },
+  owner: { title: 'Lo que la compañía te paga a ti', subtitle: 'Todo sale del Flat Rate: qué % te toca de cada parte' },
+  hired: { title: 'Tus porcentajes', subtitle: 'Todo sale del Flat Rate: qué % te toca de cada parte' },
 }
 
 /** Quién le paga al chofer la propina, gasolina y peajes (dueño con chofer o chofer de un dueño) */
@@ -101,6 +101,8 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
   const update = (i: number, patch: Partial<DraftLine>) => commit(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
   const valid = planIsValid(plan)
   const summary = plan.slice(0, 3).map(line => `${line.label} ${percentLabel(line.percent)}`).join(' · ')
+  // Lo que sale del Flat Rate no puede pasar de 100% (tolls, parking y misceláneos van aparte)
+  const fromBase = basePercentOf(plan)
   // La línea del Flat Rate no se quita ni se renombra (solo cambia su %)
   const linkedIndex = lines.findIndex(line => chargeKey(line.label) === FLAT_RATE_KEY)
 
@@ -155,9 +157,15 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
               )}
             </div>
           ))}
-          {linkedIndex >= 0 && (
-            <p className="text-[12px] text-[#787774]">El Flat Rate siempre va: solo cambia su %.</p>
+          {valid && (
+            <p className={`text-[12px] font-semibold tabular-nums ${fromBase > 100 ? 'text-red-600' : 'text-[#37352f]'}`}>
+              Suman {percentLabel(fromBase)} del Flat Rate
+            </p>
           )}
+          <p className="text-[12px] text-[#787774]">
+            {linkedIndex >= 0 && 'El Flat Rate siempre va: solo cambia su %. '}
+            Tolls, parking y misceláneos no salen del Flat Rate: es el % de lo que pagaste (te lo devuelven).
+          </p>
           {lines.length < FARE_LIMITS.lines && (
             <button type="button" onClick={() => { setAdded(true); commit([...lines, { label: '', percent: '0' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
               <Plus className="h-4 w-4" /> Agregar línea
@@ -242,7 +250,7 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
         <PlanEditor
           key="driver"
           title="Lo que le toca a tu chofer"
-          subtitle="Qué % de cada línea le toca a tu chofer"
+          subtitle="Todo sale del Flat Rate: qué % le toca de cada parte"
           plan={value.driverPlan}
           onChange={driverPlan => onChange({ ...value, driverPlan })}
         />

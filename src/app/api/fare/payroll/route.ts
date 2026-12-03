@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     let learned: FareSettings | null = null
     if (body.learnPlan === true) {
       const key = target === 'me' ? 'plan' : 'driverPlan'
-      const next = learnPlan(company.settings[key], items.flatMap(item => item.lines))
+      const next = learnPlan(company.settings[key], items.map(item => item.lines))
       const candidate: FareSettings = { ...company.settings, [key]: next.plan }
       // Si los del reporte no cuadran con los otros (p. ej. el chofer con más % del Flat Rate que tú), no se aprenden
       if (next.changes.length > 0 && !fareSettingsProblem(candidate)) learned = candidate

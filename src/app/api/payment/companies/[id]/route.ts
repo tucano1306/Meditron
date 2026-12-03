@@ -32,11 +32,10 @@ export async function PATCH(request: NextRequest, context: Context) {
     const result = await prisma.$transaction(async tx => {
       const row = await tx.payCompany.update({ where: { id }, data: parsed.value })
       let updatedDays = 0
-      // Cambiaron los porcentajes: lo que toca en los trabajos sin pagar se recalcula
+      // Lo que toca en los trabajos sin reporte de pago se pone al día con los
+      // porcentajes (solo cambian los que no cuadran)
       const fare = fareSettingsOf(row)
-      if (fare && JSON.stringify(fareSettingsOf(current)) !== JSON.stringify(fare)) {
-        await recomputeCompanyFares(tx, userId, id, fare)
-      }
+      if (fare) await recomputeCompanyFares(tx, userId, id, fare)
       if (row.payType !== 'per_day') {
         // Ya no paga por día: los pagos quedan como están, pero dejan de ser automáticos
         await tx.paymentEntry.updateMany({ where: { userId, companyId: id, amountAuto: true }, data: { amountAuto: false } })

@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import { Check, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
-import { applyPlan, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
+import {
+  applyPlan, chargeShares, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, isBaseCharge, percentLabel, round2, splitDriverPay, type FareCharge,
+} from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -168,14 +170,15 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
     : null
   // Chofer de un dueño: de quién viene lo suyo
   const hired = fare.role === 'hired' && fare.companyPaysExtras ? splitDriverPay(mine.lines.map(l => ({ label: l.label, amount: l.share })), true) : null
-  const fareTotal = round2(charges.reduce((sum, c) => sum + c.amount, 0))
   const refunds = fareRefunds(charges, null, fare.plan)
   const refunded = round2(refunds.tolls + refunds.parking + refunds.misc)
   return (
     <div className="rounded-2xl bg-[rgba(15,123,108,0.07)] p-4">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-[#0f7b6c]">{fare.role === 'owner' ? 'Te pagan' : 'Te toca'}</div>
       <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(mine.total)}</div>
-      <div className="mt-2 text-[12px] text-[#787774] tabular-nums">de {formatCurrency(fareTotal)} de tarifa del viaje</div>
+      {mine.base > 0 && (
+        <div className="mt-2 text-[12px] text-[#787774] tabular-nums">{percentLabel(mine.basePercent)} del Flat Rate de {formatCurrency(mine.base)}</div>
+      )}
       {refunded > 0 && (
         <div className="mt-1 text-[12px] text-[#787774] tabular-nums">
           Incluye {formatCurrency(refunded)} de tolls, parking o misceláneos que te devuelven (no es ganancia)
@@ -220,8 +223,10 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
   // Sin tarifa leída (a mano) se empieza escribiendo y sigue abierto hasta "Listo"
   const [editing, setEditing] = useState(() => !chargesOf(lines)?.length)
   const charges = chargesOf(lines)
-  const share = charges && company.fare ? applyPlan(charges, company.fare.plan) : null
+  const rows = charges && company.fare ? chargeShares(charges, company.fare.plan) : null
   const showEditor = editing || !charges || charges.length === 0
+  // Lo tuyo sale del Flat Rate: sin él solo cuentan tolls, parking y misceláneos
+  const noBase = Boolean(charges && charges.length > 0 && !charges.some(c => isBaseCharge(c.label)))
 
   return (
     <section className="space-y-2">
@@ -242,16 +247,16 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
             <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
           )}
         />
-      ) : share && (
+      ) : rows && (
         <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)]">
-          {share.lines.map((line, i) => (
+          {rows.map((line, i) => (
             <div key={i} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14px] text-[#37352f]">{line.label}</span>
                 <span className="block text-[12px] tabular-nums text-[#787774]">{formatCurrency(line.amount)}</span>
               </span>
-              {line.percent === null ? (
-                <span className="flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">sin %</span>
+              {line.percent === null || line.share === null ? (
+                <span className="flex-shrink-0 text-[11px] text-[#9b9a97]">ya va en el Flat Rate</span>
               ) : (
                 <span className="flex-shrink-0 text-right">
                   <span className="block text-[14px] font-semibold tabular-nums text-[#37352f]">{formatCurrency(line.share)}</span>
@@ -262,9 +267,9 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
           ))}
         </div>
       )}
-      {share && share.unknown.length > 0 && (
+      {noBase && (
         <Notice tone="warn" icon={<TriangleAlert className="h-4 w-4" />}>
-          {share.unknown.join(', ')} no {share.unknown.length === 1 ? 'está' : 'están'} en tus porcentajes y cuenta $0. Agrégalo en la compañía o espera el reporte de pago.
+          Falta el Flat Rate: lo tuyo sale de él. Sin él solo cuentan tolls, parking y misceláneos.
         </Notice>
       )}
     </section>

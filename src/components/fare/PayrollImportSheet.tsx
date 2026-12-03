@@ -51,12 +51,13 @@ const nextUid = () => `manual-${++manualCount}`
 
 /**
  * Lo que se propone que te pagaron en un trabajo escrito a mano: lo que te
- * tocaba de cada línea de su tarifa, o solo el % del Flat Rate si no la tiene.
+ * tocaba de cada parte (sus % del Flat Rate y lo que te devuelven), o solo el
+ * % del Flat Rate si no tiene tarifa.
  */
 function linesForJob(job: PaymentJob | null, company: PayCompany, target: PayrollTarget): LineDraft[] {
   const plan = (target === 'me' ? company.fare?.plan : company.fare?.driverPlan) ?? []
   const charges = job?.fare?.charges ?? []
-  const shares = applyPlan(charges, plan).lines.filter(l => l.percent !== null && l.share > 0)
+  const shares = applyPlan(charges, plan).lines.filter(l => l.share > 0)
   if (shares.length > 0) return shares.map(l => ({ label: l.label, percent: String(l.percent), amount: String(l.share) }))
   const flat = plan.find(l => chargeKey(l.label) === chargeKey('Flat Rate'))
   return [{ label: 'Flat Rate', percent: flat ? String(flat.percent) : '', amount: '' }]
@@ -157,12 +158,12 @@ function expectedOf(job: PaymentJob | null, company: PayCompany, target: Payroll
   return fare.charges.length > 0 ? applyPlan(fare.charges, company.fare.driverPlan).total : null
 }
 
-/** Lo que tocaba de cada línea (para comparar línea por línea) */
+/** Lo que tocaba de cada parte (para comparar línea por línea) */
 function expectedLines(job: PaymentJob | null, company: PayCompany, target: PayrollTarget): Map<string, number> {
   const fare = job?.fare
   if (!fare || fare.charges.length === 0 || !company.fare) return new Map()
   const plan = target === 'me' ? company.fare.plan : company.fare.driverPlan
-  return new Map(applyPlan(fare.charges, plan).lines.filter(l => l.percent !== null).map(l => [chargeKey(l.label), l.share]))
+  return new Map(applyPlan(fare.charges, plan).lines.map(l => [chargeKey(l.label), l.share]))
 }
 
 /** Se puede aplicar: con número; los del chofer necesitan el trabajo; los nuevos, día y hora */

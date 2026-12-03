@@ -159,8 +159,9 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
         </button>
         {open && (
           <div className="space-y-3 animate-fade-in">
-            <Lines title="Tarifa del viaje" lines={share.lines.map(l => ({ label: l.label, amount: l.amount }))} />
-            <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: l.percent === null ? 'sin %' : percentLabel(l.percent) }))} />
+            <Lines title="Tarifa del viaje" lines={fare!.charges} />
+            {/* Cada % sale del Flat Rate; tolls, parking y misceláneos, de lo que pagaste */}
+            <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: `${percentLabel(l.percent)} de ${formatCurrency(l.amount)}` }))} />
             {fare!.paidLines && <Lines title="Lo que pagaron" lines={paidRows(fare!.paidLines)} />}
             {fare!.driverPaidLines && <Lines title="Reporte de tu chofer" lines={paidRows(fare!.driverPaidLines)} />}
             {fare!.requirements && <p className="rounded-lg bg-[rgba(55,53,47,0.03)] px-3 py-2 text-[12px] text-[#37352f]"><span className="font-semibold">Indicaciones:</span> {fare!.requirements}</p>}

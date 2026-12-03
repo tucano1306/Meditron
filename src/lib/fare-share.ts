@@ -104,34 +104,29 @@ export const FARE_LIMITS = {
   payrollItems: 60,
 } as const
 
-// Porcentajes comunes en los reportes de pago de los despachos de limusinas.
+// Porcentajes del Flat Rate de cada viaje: todo sale de él (tu parte, la
+// propina incluida en la tarifa, la gasolina...) y no pasa de 100%. Tolls,
+// parking y misceláneos no: son el % de lo que pagaste (te los devuelven).
 // Son un punto de partida: cada quien los cambia, y la app propone los del
 // primer reporte de pago que se suba.
 export const DEFAULT_DRIVER_PLAN: readonly PlanLine[] = [
   { label: 'Flat Rate', percent: 30 },
-  { label: 'Std Grat', percent: 100 },
-  { label: 'Fuel Surcharge', percent: 50 },
-  { label: 'TMP Fuel Surcharge', percent: 100 },
+  { label: 'Std Grat', percent: 20 },
+  { label: 'Fuel Surcharge', percent: 5 },
+  { label: 'TMP Fuel Surcharge', percent: 5 },
   { label: 'Tolls', percent: 100 },
   { label: 'Parking', percent: 100 },
-  { label: 'Airport Access Fee', percent: 0 },
-  { label: 'CC Fee', percent: 0 },
-  { label: 'STC - Flat Rate', percent: 0 },
 ]
 
 export const DEFAULT_OWNER_PLAN: readonly PlanLine[] = [
-  { label: 'Flat Rate', percent: 80 },
-  { label: 'Std Grat', percent: 100 },
-  { label: 'Fuel Surcharge', percent: 50 },
-  { label: 'TMP Fuel Surcharge', percent: 0 },
+  { label: 'Flat Rate', percent: 70 },
+  { label: 'Std Grat', percent: 20 },
+  { label: 'Fuel Surcharge', percent: 10 },
   { label: 'Tolls', percent: 100 },
   { label: 'Parking', percent: 100 },
-  { label: 'Airport Access Fee', percent: 0 },
-  { label: 'CC Fee', percent: 0 },
-  { label: 'STC - Flat Rate', percent: 0 },
 ]
 
-/** El chofer de un dueño cobra como el de la compañía: los mismos % de cada línea */
+/** El chofer de un dueño cobra como el de la compañía: los mismos % del Flat Rate */
 export function defaultPlan(role: FareRole): PlanLine[] {
   return (role === 'owner' ? DEFAULT_OWNER_PLAN : DEFAULT_DRIVER_PLAN).map(line => ({ ...line }))
 }
@@ -158,19 +153,24 @@ export function sumAmounts(lines: readonly { amount: number }[]): number {
   return round2(lines.reduce((sum, line) => sum + line.amount, 0))
 }
 
+/** Una parte de lo que te toca: un % del Flat Rate, o de un toll, parking o misceláneo */
 export interface ShareLine {
   label: string
+  /** De cuánto sale: el Flat Rate del viaje, o el monto de ese gasto */
   amount: number
-  /** null: no está en tus porcentajes (no se sabe si te la pagan) */
-  percent: number | null
+  percent: number
   share: number
+  /** Sale del Flat Rate (si no, es un gasto que te devuelven) */
+  fromBase: boolean
 }
 
 export interface ShareResult {
   total: number
+  /** El Flat Rate del viaje (la tarifa base) */
+  base: number
+  /** Cuánto del Flat Rate te toca en total (la suma de tus %) */
+  basePercent: number
   lines: ShareLine[]
-  /** Líneas de la tarifa que no están en los porcentajes */
-  unknown: string[]
 }
 
 // ── Gastos del viaje (tolls, parking, misceláneos) ───────────────────────────
@@ -228,19 +228,49 @@ export function fareRefunds(charges: readonly FareCharge[], paidLines: readonly 
   return totals
 }
 
-/** Lo que te toca de cada línea de la tarifa según los porcentajes */
+/** El % de un toll, parking o misceláneo que te devuelven (100% si no está en tus porcentajes) */
+function extraPercent(label: string, plan: readonly PlanLine[]): number {
+  const extra = fareExtraOf(label)
+  return plan.find(line => fareExtraOf(line.label) === extra)?.percent ?? 100
+}
+
+/** Cuánto del Flat Rate suman unos porcentajes (sin tolls, parking ni misceláneos) */
+export function basePercentOf(plan: readonly PlanLine[]): number {
+  return Math.round(plan.reduce((sum, line) => sum + (fareExtraOf(line.label) === null ? line.percent : 0), 0) * 1000) / 1000
+}
+
+/**
+ * Lo que te toca de un viaje: cada uno de tus % sale del Flat Rate (tu parte,
+ * la propina de la tarifa, la gasolina...), y de los tolls, parking y
+ * misceláneos su % (te los devuelven). Las demás líneas de la tarifa (Std
+ * Grat, Fuel Surcharge...) ya van dentro del Flat Rate: no se suman aparte.
+ */
 export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[]): ShareResult {
-  const percents = new Map(plan.map(line => [chargeKey(line.label), line.percent]))
-  const lines = charges.map(charge => {
-    // Un gasto del viaje que no está en los porcentajes se devuelve completo
-    const percent = percents.get(chargeKey(charge.label)) ?? (fareExtraOf(charge.label) ? 100 : null)
-    return { label: charge.label, amount: charge.amount, percent, share: percent === null ? 0 : round2(charge.amount * percent / 100) }
+  const base = sumAmounts(charges.filter(charge => isBaseCharge(charge.label)))
+  const parts: ShareLine[] = base > 0
+    ? plan
+        .filter(line => fareExtraOf(line.label) === null && line.percent > 0)
+        .map(line => ({ label: line.label, amount: base, percent: line.percent, share: round2(base * line.percent / 100), fromBase: true }))
+    : []
+  const extras: ShareLine[] = charges
+    .filter(charge => fareExtraOf(charge.label) !== null)
+    .map(charge => {
+      const percent = extraPercent(charge.label, plan)
+      return { label: charge.label, amount: charge.amount, percent, share: round2(charge.amount * percent / 100), fromBase: false }
+    })
+  const lines = [...parts, ...extras]
+  return { total: sumAmounts(lines.map(line => ({ amount: line.share }))), base, basePercent: basePercentOf(plan), lines }
+}
+
+/** Cada línea de la tarifa con lo que te toca de ella (null: ya va dentro del Flat Rate) */
+export function chargeShares(charges: readonly FareCharge[], plan: readonly PlanLine[]): { label: string; amount: number; percent: number | null; share: number | null }[] {
+  const basePercent = basePercentOf(plan)
+  return charges.map(charge => {
+    let percent: number | null = null
+    if (isBaseCharge(charge.label)) percent = basePercent
+    else if (fareExtraOf(charge.label) !== null) percent = extraPercent(charge.label, plan)
+    return { label: charge.label, amount: charge.amount, percent, share: percent === null ? null : round2(charge.amount * percent / 100) }
   })
-  return {
-    total: round2(lines.reduce((sum, line) => sum + line.share, 0)),
-    lines,
-    unknown: lines.filter(line => line.percent === null).map(line => line.label),
-  }
 }
 
 /** Lo que te toca y lo que le toca a tu chofer (si él manejó el viaje) */
@@ -269,8 +299,13 @@ export function isBaseCharge(label: string): boolean {
  */
 export function fareSettingsProblem(settings: FareSettings): string | null {
   if (!settings.plan.some(line => isBaseCharge(line.label))) return 'Falta tu % del Flat Rate'
+  // Todo sale del Flat Rate: no te puede tocar más de 100%
+  const mineTotal = basePercentOf(settings.plan)
+  if (mineTotal > 100) return `Tus % suman ${percentLabel(mineTotal)} del Flat Rate: no pueden pasar de 100%`
   if (settings.role !== 'owner' || !settings.hasDriver) return null
   if (!settings.driverPlan.some(line => isBaseCharge(line.label))) return 'Falta el % del Flat Rate de tu chofer'
+  const driverTotal = basePercentOf(settings.driverPlan)
+  if (driverTotal > 100) return `Los % de tu chofer suman ${percentLabel(driverTotal)} del Flat Rate: no pueden pasar de 100%`
   // El dueño le paga al chofer su % de la tarifa base: no puede ser más de lo que recibe
   const mine = new Map(settings.plan.map(line => [chargeKey(line.label), line.percent]))
   for (const line of settings.driverPlan) {
@@ -306,7 +341,7 @@ export function splitDriverPay(lines: readonly { label: string; amount: number }
   return { fromOwner, fromCompany: round2(total - fromOwner) }
 }
 
-/** Lo del chofer en cada línea de la tarifa según sus porcentajes */
+/** Lo del chofer en cada parte (su % del Flat Rate, la propina... y los gastos del viaje) */
 export function driverShareLines(charges: readonly FareCharge[], plan: readonly PlanLine[]): { label: string; amount: number }[] {
   return applyPlan(charges, plan).lines.map(line => ({ label: line.label, amount: line.share }))
 }
@@ -318,15 +353,33 @@ export interface PlanChange {
 }
 
 /**
- * Los porcentajes que usa un reporte de pago frente a los guardados. Las líneas
- * que no salen en el reporte no cambian (el viaje no las tenía).
+ * El % que usó un trabajo del reporte de pago en cada línea, como % del Flat
+ * Rate: el reporte trae lo pagado de cada línea, y lo pagado entre el Flat
+ * Rate del viaje (lo pagado de la tarifa base entre su %) da su % del Flat
+ * Rate. Tolls, parking y misceláneos se quedan con el % de su línea.
  */
-export function learnPlan(plan: readonly PlanLine[], paid: readonly PaidLine[]): { plan: PlanLine[]; changes: PlanChange[] } {
+function reportPercents(lines: readonly PaidLine[]): { label: string; percent: number }[] {
+  const baseLine = lines.find(line => isBaseCharge(line.label) && line.percent !== null && line.percent > 0 && line.amount > 0)
+  const base = baseLine?.percent ? baseLine.amount * 100 / baseLine.percent : null
+  const found: { label: string; percent: number }[] = []
+  for (const line of lines) {
+    let percent: number | null = null
+    if (fareExtraOf(line.label) !== null) percent = line.percent
+    else if (base) percent = round2(line.amount * 100 / base)
+    if (percent !== null && percent >= 0 && percent <= 100) found.push({ label: line.label, percent })
+  }
+  return found
+}
+
+/**
+ * Los porcentajes que usa un reporte de pago (cada trabajo con sus líneas)
+ * frente a los guardados. Las líneas que no salen en el reporte no cambian.
+ */
+export function learnPlan(plan: readonly PlanLine[], items: readonly (readonly PaidLine[])[]): { plan: PlanLine[]; changes: PlanChange[] } {
   const next = plan.map(line => ({ ...line }))
   const changes: PlanChange[] = []
   const seen = new Set<string>()
-  for (const line of paid) {
-    if (line.percent === null) continue
+  for (const line of items.flatMap(reportPercents)) {
     const key = chargeKey(line.label)
     if (seen.has(key)) continue
     seen.add(key)
@@ -334,7 +387,7 @@ export function learnPlan(plan: readonly PlanLine[], paid: readonly PaidLine[]):
     if (!current) {
       next.push({ label: line.label, percent: line.percent })
       changes.push({ label: line.label, from: null, to: line.percent })
-    } else if (Math.abs(current.percent - line.percent) > 0.001) {
+    } else if (Math.abs(current.percent - line.percent) >= 0.01) {
       changes.push({ label: current.label, from: current.percent, to: line.percent })
       current.percent = line.percent
     }
