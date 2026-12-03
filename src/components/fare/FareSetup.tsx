@@ -65,6 +65,97 @@ export function fareSettingsValid(settings: FareSettings): boolean {
 
 interface DraftLine { label: string; percent: string }
 
+// Un % a medio escribir (vacío) llega como -1: se muestra vacío
+const linesOf = (plan: readonly PlanLine[]): DraftLine[] => plan.map(line => ({ label: line.label, percent: line.percent < 0 ? '' : String(line.percent) }))
+const planOf = (lines: readonly DraftLine[]): PlanLine[] =>
+  lines.map(line => ({ label: line.label.replaceAll(/\s+/g, ' ').trim(), percent: Math.min(100, Math.max(0, parseAmount(line.percent) ?? -1)) }))
+
+// ── % del Flat Rate ───────────────────────────────────────────────────────────
+
+const FLAT_RATE = 'Flat Rate'
+const FLAT_RATE_KEY = chargeKey(FLAT_RATE)
+
+/** El % del Flat Rate en unos porcentajes (null si no está) */
+export function flatRatePercent(plan: readonly PlanLine[]): number | null {
+  return plan.find(line => chargeKey(line.label) === FLAT_RATE_KEY)?.percent ?? null
+}
+
+/** Los porcentajes con este % del Flat Rate (la línea se agrega si no está) */
+export function withFlatRatePercent(plan: readonly PlanLine[], percent: number): PlanLine[] {
+  if (flatRatePercent(plan) === null) return [{ label: FLAT_RATE, percent }, ...plan]
+  return plan.map(line => (chargeKey(line.label) === FLAT_RATE_KEY ? { ...line, percent } : line))
+}
+
+const percentText = (percent: number | null) => (percent === null || percent < 0 ? '' : String(percent))
+/** Lo escrito como porcentaje; -1 si no es un % de 0 a 100 (no deja guardar) */
+const typedPercent = (text: string) => {
+  const n = parseAmount(text)
+  return n === null || n < 0 || n > 100 ? -1 : n
+}
+
+function PercentField({ label, percent, onChange }: { readonly label: string; readonly percent: number | null; readonly onChange: (percent: number) => void }) {
+  const [text, setText] = useState(() => percentText(percent))
+  // Si el % cambia desde otro lado (los porcentajes completos o el caso), se muestra
+  const [shown, setShown] = useState(percent)
+  if (percent !== shown) {
+    setShown(percent)
+    if (typedPercent(text) !== percent) setText(percentText(percent))
+  }
+  const invalid = percent !== null && percent < 0
+  return (
+    <label className="block min-w-0 text-[12px] font-semibold text-[#37352f]">
+      {label}
+      <span className="relative mt-1 block">
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          max="100"
+          step="0.01"
+          value={text}
+          onChange={e => { setText(e.target.value); onChange(typedPercent(e.target.value)) }}
+          placeholder="0"
+          className={`w-full rounded-lg border bg-white py-2.5 pl-3 pr-8 font-bold tabular-nums text-[#37352f] focus:outline-none ${invalid ? 'border-red-300 focus:border-red-500' : 'border-[rgba(55,53,47,0.16)] focus:border-[#37352f]'}`}
+          style={{ fontSize: '20px' }}
+        />
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-[#9b9a97]">%</span>
+      </span>
+    </label>
+  )
+}
+
+/**
+ * El % del Flat Rate de cada chofer, a la vista junto a "¿Cómo te paga?". Es
+ * lo que cambia de chofer a chofer; las demás líneas siguen en los porcentajes.
+ */
+export function FlatRateFields({ value, onChange }: { readonly value: FareSettings; readonly onChange: (value: FareSettings) => void }) {
+  const withDriver = value.role === 'owner' && value.hasDriver
+  const mine = flatRatePercent(value.plan)
+  const driver = withDriver ? flatRatePercent(value.driverPlan) : null
+  let label = 'Tu %'
+  if (value.role === 'owner') label = 'Te paga la compañía'
+  else if (value.role === 'hired') label = 'Te paga el dueño'
+
+  const share = (percent: number | null) => (percent !== null && percent >= 0 ? `$${percent.toFixed(2).replace(/\.00$/, '')}` : null)
+  const parts = [share(mine) && `te tocan ${share(mine)}`, driver !== null && share(driver) && `a tu chofer ${share(driver)}`].filter(Boolean)
+  const invalid = (mine !== null && mine < 0) || (driver !== null && driver < 0)
+
+  return (
+    <div className="mt-2 rounded-xl border px-3 py-3" style={{ borderColor: 'rgba(46,117,204,0.35)', backgroundColor: 'rgba(46,117,204,0.04)' }}>
+      <div className="mb-1.5 text-[12px] font-semibold" style={{ color: PAY_ACCENT }}>% del Flat Rate</div>
+      <div className={`grid gap-3 ${withDriver ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <PercentField label={label} percent={mine} onChange={percent => onChange({ ...value, plan: withFlatRatePercent(value.plan, percent) })} />
+        {withDriver && (
+          <PercentField label="Le pagas a tu chofer" percent={driver} onChange={percent => onChange({ ...value, driverPlan: withFlatRatePercent(value.driverPlan, percent) })} />
+        )}
+      </div>
+      <p className={`mt-1.5 text-[12px] ${invalid ? 'text-red-600' : 'text-[#787774]'}`}>
+        {invalid ? 'Escribe un % de 0 a 100.' : parts.length > 0 ? `Ej: de un Flat Rate de $100, ${parts.join(' y ')}.` : 'Escribe el % que te pagan del Flat Rate de cada viaje.'}
+      </p>
+    </div>
+  )
+}
+
 function PlanEditor({ title, subtitle, plan, onChange }: {
   readonly title: string
   readonly subtitle: string
@@ -73,13 +164,19 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
 }) {
   const [open, setOpen] = useState(false)
   // Lo que se escribe (el porcentaje puede quedar vacío mientras se escribe)
-  const [lines, setLines] = useState<DraftLine[]>(() => plan.map(line => ({ label: line.label, percent: String(line.percent) })))
+  const [lines, setLines] = useState<DraftLine[]>(() => linesOf(plan))
+  // Si los porcentajes cambian desde afuera (el % del Flat Rate), se muestran
+  const [shown, setShown] = useState(plan)
+  if (plan !== shown) {
+    setShown(plan)
+    if (!samePlan(planOf(lines), plan)) setLines(linesOf(plan))
+  }
   // La línea recién agregada recibe el cursor
   const [added, setAdded] = useState(false)
 
   const commit = (next: DraftLine[]) => {
     setLines(next)
-    onChange(next.map(line => ({ label: line.label.replaceAll(/\s+/g, ' ').trim(), percent: Math.min(100, Math.max(0, parseAmount(line.percent) ?? -1)) })))
+    onChange(planOf(next))
   }
   const update = (i: number, patch: Partial<DraftLine>) => commit(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
   const valid = planIsValid(plan)

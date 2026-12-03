@@ -5,8 +5,9 @@ import { validateSession } from '@/lib/auth-utils'
 import { countHits, recordHit } from '@/lib/rate-limit'
 import { getFloridaDateString } from '@/lib/utils'
 import { formOf, imagesFromForm } from '@/lib/image-upload'
-import { fuelMonth, fuelSelect, fuelSummary, parseFuelInput, serializeFuel } from '@/lib/fuel-store'
-import { MONTH_KEY, monthOf } from '@/lib/fuel'
+import { fuelBetween, fuelSelect, fuelSummary, parseFuelInput, serializeFuel } from '@/lib/fuel-store'
+import { fuelRange, isFuelPeriod, MONTH_KEY, monthOf } from '@/lib/fuel'
+import { isDateKey } from '@/lib/input'
 import { MAX_TRIP_PHOTO_BYTES_PER_USER } from '@/lib/trip-photos'
 
 export const runtime = 'nodejs'
@@ -15,18 +16,30 @@ export const dynamic = 'force-dynamic'
 /** Tickets nuevos por usuario en un día */
 const MAX_PER_DAY = 60
 
-// GET - Gasto de hoy, la semana y el mes, y los tickets del mes pedido (?month=YYYY-MM)
+// GET - Gasto y lo ganado hoy, en la semana y en el mes, y los tickets del
+// periodo pedido: ?period=day|week|month&date=YYYY-MM-DD (por defecto el mes en
+// curso). ?month=YYYY-MM sigue funcionando.
 export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
 
-    const asked = new URL(request.url).searchParams.get('month')
-    const current = monthOf(getFloridaDateString())
-    const month = asked && MONTH_KEY.test(asked) && asked <= current ? asked : current
-    const [summary, list] = await Promise.all([fuelSummary(userId), fuelMonth(userId, month)])
-    return NextResponse.json({ success: true, data: { summary, month, currentMonth: current, ...list } })
+    const params = new URL(request.url).searchParams
+    const today = getFloridaDateString()
+    const askedMonth = params.get('month')
+    const askedPeriod = params.get('period')
+    const askedDate = params.get('date')
+    const period = isFuelPeriod(askedPeriod) ? askedPeriod : 'month'
+    let date = isDateKey(askedDate) && askedDate <= today ? askedDate : today
+    if (!askedDate && askedMonth && MONTH_KEY.test(askedMonth) && askedMonth <= monthOf(today)) date = `${askedMonth}-01`
+    const { start, end } = fuelRange(period, date)
+
+    const [summary, list] = await Promise.all([fuelSummary(userId), fuelBetween(userId, start, end)])
+    return NextResponse.json({
+      success: true,
+      data: { summary, period, date, start, end, today, month: monthOf(date), currentMonth: monthOf(today), ...list },
+    })
   } catch (error) {
     console.error('Error listing fuel:', error)
     return NextResponse.json({ success: false, error: 'Error al obtener la gasolina' }, { status: 500 })

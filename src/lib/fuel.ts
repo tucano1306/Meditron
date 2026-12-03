@@ -1,6 +1,8 @@
 // Gastos de gasolina: cada ticket con su fecha, galones, precio y total. Lo
 // comparten el servidor y la app.
 
+import { addDaysToKey, getPayPeriod } from './companies'
+
 export const FUEL_LIMITS = {
   total: 5_000,
   gallons: 500,
@@ -33,14 +35,52 @@ export interface FuelTotals {
   count: number
 }
 
+/** La gasolina de un periodo frente a lo que ganaste en él (Por Pago y Por Hora) */
+export interface FuelBalance extends FuelTotals {
+  earned: number
+}
+
 export interface FuelSummary {
-  today: FuelTotals
+  today: FuelBalance
   /** Semana de lunes a domingo */
-  week: FuelTotals
+  week: FuelBalance
   /** Mes en curso */
-  month: FuelTotals
+  month: FuelBalance
   /** Lunes de la semana en curso (YYYY-MM-DD) */
   weekStart: string
+}
+
+/** Ver el gasto por día, por semana (lunes a domingo) o por mes */
+export type FuelPeriod = 'day' | 'week' | 'month'
+
+export const FUEL_PERIODS: readonly { value: FuelPeriod; label: string }[] = [
+  { value: 'day', label: 'Día' },
+  { value: 'week', label: 'Semana' },
+  { value: 'month', label: 'Mes' },
+]
+
+export function isFuelPeriod(value: unknown): value is FuelPeriod {
+  return value === 'day' || value === 'week' || value === 'month'
+}
+
+/** Primer y último día (inclusive) del periodo que contiene ese día */
+export function fuelRange(period: FuelPeriod, day: string): { start: string; end: string } {
+  if (period === 'day') return { start: day, end: day }
+  if (period === 'week') return getPayPeriod(day, 1)
+  const month = monthOf(day)
+  return { start: `${month}-01`, end: addDaysToKey(`${shiftMonth(month, 1)}-01`, -1) }
+}
+
+/** Un día del periodo anterior (-1) o siguiente (+1) */
+export function shiftFuelPeriod(period: FuelPeriod, day: string, delta: number): string {
+  if (period === 'day') return addDaysToKey(day, delta)
+  if (period === 'week') return addDaysToKey(fuelRange('week', day).start, 7 * delta)
+  return `${shiftMonth(monthOf(day), delta)}-01`
+}
+
+/** Qué % de lo ganado se fue en gasolina (null si no ganaste nada) */
+export function fuelShare(balance: Pick<FuelBalance, 'total' | 'earned'>): number | null {
+  return balance.earned > 0 ? Math.round((balance.total / balance.earned) * 1000) / 10 : null
 }
 
 /** "2026-11" */

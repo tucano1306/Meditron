@@ -47,7 +47,8 @@ export function serializeCompany(c: DbCompany): Company {
   }
 }
 
-async function loadCompanies(userId: string): Promise<Company[]> {
+/** Compañías por hora del usuario, solo para leer (no crea ni adopta nada) */
+export async function loadCompanies(userId: string): Promise<Company[]> {
   const rows = await prisma.company.findMany({
     where: { userId },
     include: companyInclude,

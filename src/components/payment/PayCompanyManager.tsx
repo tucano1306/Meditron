@@ -6,7 +6,7 @@ import {
   Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Percent, Plus, Route, Shuffle, Timer, Trash2, X,
 } from 'lucide-react'
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
-import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
+import { FareSetup, fareSettingsValid, FlatRateFields } from '../fare/FareSetup'
 import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
@@ -193,6 +193,8 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
             )
           })}
         </div>
+        {/* Lo que cambia de chofer a chofer, a la vista */}
+        {draft.payType === 'fare_share' && <FlatRateFields value={draft.fare} onChange={fare => set({ fare })} />}
         <p className="mt-1.5 text-[12px] text-[#787774]">{type.help}</p>
       </div>
 
