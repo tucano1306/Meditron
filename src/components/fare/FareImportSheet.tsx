@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Check, ChevronDown, Info, Link2, Loader2, Pencil, Plus, ScanText, Trash2, TriangleAlert } from 'lucide-react'
-import { applyPlan, driverShareLines, FARE_LIMITS, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
+import { applyPlan, driverShareLines, FARE_LIMITS, fareExtraOf, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -104,15 +104,25 @@ function draftOfJob(job: PaymentJob): Draft {
   }
 }
 
+/** Tolls, parking o misceláneos que ya tenía el trabajo y la captura no trae: se conservan */
+function keptExtras(job: PaymentJob | undefined, read: readonly FareCharge[]): FareCharge[] {
+  const inReading = new Set(read.map(c => fareExtraOf(c.label)).filter(Boolean))
+  return (job?.fare?.charges ?? []).filter(c => {
+    const extra = fareExtraOf(c.label)
+    return extra !== null && !inReading.has(extra)
+  })
+}
+
 function draftOfReading(reading: JobReading, match: Match | null, forJob: PaymentJob | undefined): Draft {
   const start = reading.start ?? ''
+  const charges = [...reading.charges, ...keptExtras(forJob ?? match?.job, reading.charges)]
   return {
     existing: forJob ? { job: forJob, by: 'edit' } : match,
     date: reading.date ?? getFloridaDateString(),
     start,
     end: reading.end ?? (start ? plusHour(start) : ''),
     jobNumber: reading.jobNumber ?? forJob?.jobNumber ?? '',
-    charges: reading.charges.length > 0 ? reading.charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
+    charges: charges.length > 0 ? charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
     byDriver: forJob?.fare?.byDriver ?? false,
     passenger: reading.passenger ?? '',
     pickup: reading.pickup ?? '',

@@ -7,6 +7,7 @@ import { countHits, recordHit } from '@/lib/rate-limit'
 import { reportIdentity } from '@/lib/report-identity'
 import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
+import { jobEarned } from '@/lib/payment-jobs'
 import {
   attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs,
   MAX_ATTACHMENT_BYTES, MAX_EMAIL_MESSAGE, MAX_JOBS_PER_EMAIL, type JobEmailKind,
@@ -89,7 +90,7 @@ async function candidatesFor(userId: string, kind: JobEmailKind, companyId: stri
     orderBy: { startTime: 'desc' },
     take: MAX_CANDIDATES,
   })
-  return jobs.map(j => describe(j, j.client?.trim().slice(0, 40) || 'Trabajo', money((j.amount ?? 0) + (j.tip ?? 0))))
+  return jobs.map(j => describe(j, j.client?.trim().slice(0, 40) || 'Trabajo', money(jobEarned({ amount: j.amount ?? 0, tip: j.tip ?? 0, tolls: j.tolls, parking: j.parking, misc: j.misc }))))
 }
 
 // GET - Lo necesario para enviar un trabajo por correo (?kind=hourly|payment&jobId):

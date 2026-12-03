@@ -18,10 +18,25 @@ export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
 ]
 
 export const VEHICLES: { value: string; label: string }[] = [
+  { value: 'suburban', label: 'Suburban' },
   { value: 'sprinter', label: 'Sprinter' },
   { value: 'mini-bus', label: 'Mini Bus' },
   { value: 'motorcoach', label: 'Motorcoach' },
 ]
+
+/** Gastos del viaje que pagas tú y la compañía te devuelve aparte del pago */
+export type JobExtraKey = 'tolls' | 'parking' | 'misc'
+
+export const JOB_EXTRAS: readonly { key: JobExtraKey; label: string }[] = [
+  { key: 'tolls', label: 'Tolls' },
+  { key: 'parking', label: 'Parking' },
+  { key: 'misc', label: 'Misceláneos' },
+]
+
+/** Lo que suman los gastos del viaje (tolls, parking y misceláneos) */
+export function jobExtras(job: Partial<Pick<PaymentJob, JobExtraKey>>): number {
+  return (job.tolls ?? 0) + (job.parking ?? 0) + (job.misc ?? 0)
+}
 
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
   return PAYMENT_METHODS.some(m => m.value === value)
@@ -47,6 +62,10 @@ export interface PaymentJob {
   duration: number
   amount: number
   tip: number
+  /** Gastos del viaje que la compañía devuelve (en las de % del viaje van en la tarifa) */
+  tolls: number
+  parking: number
+  misc: number
   client: string | null
   jobNumber: string | null
   vehicle: string | null
@@ -80,9 +99,9 @@ export interface JobCompany {
   payType: PayCompanyType
 }
 
-/** Pago + propina */
-export function jobEarned(job: Pick<PaymentJob, 'amount' | 'tip'>): number {
-  return job.amount + job.tip
+/** Pago + propina + gastos del viaje que te devuelven */
+export function jobEarned(job: Pick<PaymentJob, 'amount' | 'tip'> & Partial<Pick<PaymentJob, JobExtraKey>>): number {
+  return job.amount + job.tip + jobExtras(job)
 }
 
 /** Lo ganado por hora (pago + propina) */
@@ -105,6 +124,8 @@ export interface JobTotals {
   seconds: number
   amount: number
   tips: number
+  /** Tolls, parking y misceláneos */
+  extras: number
   earned: number
   rate: number
   pending: number
@@ -118,15 +139,16 @@ export function summarizeJobs(jobs: PaymentJob[]): JobTotals {
       acc.seconds += job.duration
       acc.amount += job.amount
       acc.tips += job.tip
+      acc.extras += jobExtras(job)
       if (job.paymentStatus === 'pending') {
         acc.pending += jobEarned(job)
         acc.pendingCount += 1
       }
       return acc
     },
-    { count: 0, seconds: 0, amount: 0, tips: 0, earned: 0, rate: 0, pending: 0, pendingCount: 0 }
+    { count: 0, seconds: 0, amount: 0, tips: 0, extras: 0, earned: 0, rate: 0, pending: 0, pendingCount: 0 }
   )
-  totals.earned = totals.amount + totals.tips
+  totals.earned = totals.amount + totals.tips + totals.extras
   totals.rate = ratePerHour(totals.earned, totals.seconds)
   return totals
 }

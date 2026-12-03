@@ -246,6 +246,11 @@ model PaymentEntry {
   companyPaidDate DateTime?
   /// Propina recibida (aparte del pago)
   tip             Float?
+  /// Gastos del viaje que la compañía devuelve aparte del pago (en las compañías
+  /// de % del viaje van como líneas de la tarifa y aquí quedan en 0)
+  tolls           Float     @default(0)
+  parking         Float     @default(0)
+  misc            Float     @default(0)
   /// Cliente o descripción del trabajo
   client          String?
   notes           String?

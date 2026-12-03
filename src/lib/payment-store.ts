@@ -4,7 +4,7 @@
 import type { JobFare, PaymentEntry, Prisma } from '@prisma/client'
 import { floridaShiftToUTC } from './utils'
 import { toDateKey } from './companies'
-import { isPaymentMethod, type PaymentJob } from './payment-jobs'
+import { isPaymentMethod, JOB_EXTRAS, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
 import { serializeFare } from './fare-store'
@@ -34,6 +34,9 @@ export function serializeJob(row: JobRow): PaymentJob {
     duration: row.duration ?? Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000)),
     amount: row.amount ?? 0,
     tip: row.tip ?? 0,
+    tolls: row.tolls,
+    parking: row.parking,
+    misc: row.misc,
     client: row.client,
     jobNumber: row.jobNumber,
     vehicle: row.vehicle,
@@ -79,12 +82,26 @@ function text(value: unknown, field: string, max: number): Result<string | null>
   return { ok: true, value: trimmed || null }
 }
 
+/** Tolls, parking y misceláneos que vienen (los vacíos quedan en 0) */
+export function parseJobExtras(body: Record<string, unknown>): Result<Partial<Record<JobExtraKey, number>>> {
+  const extras: Partial<Record<JobExtraKey, number>> = {}
+  for (const { key, label } of JOB_EXTRAS) {
+    if (body[key] === undefined) continue
+    const value = money(body[key], label, false)
+    if (!value.ok) return value
+    extras[key] = value.value ?? 0
+  }
+  return { ok: true, value: extras }
+}
+
 /**
  * Datos de un trabajo (crear o editar). Las horas llegan como fecha + hora de
  * entrada y salida en Florida; si la salida es antes que la entrada, el trabajo
  * cruzó la medianoche. Con `partial` solo se validan los campos que vienen.
+ * Con `fareShare` (compañía de % del viaje) el pago sale de la tarifa: no se
+ * pide, y los gastos del viaje no se guardan aquí sino en la tarifa.
  */
-export function parseJobInput(body: Record<string, unknown>, partial: boolean): Result<Prisma.PaymentEntryUncheckedUpdateInput> {
+export function parseJobInput(body: Record<string, unknown>, partial: boolean, fareShare = false): Result<Prisma.PaymentEntryUncheckedUpdateInput> {
   const data: Prisma.PaymentEntryUncheckedUpdateInput = {}
   const touchesTime = body.date !== undefined || body.start !== undefined || body.end !== undefined
 
@@ -106,8 +123,9 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean): 
     data.duration = seconds
   }
 
-  // Con `autoPay` el pago lo pone la compañía (paga por día): se calcula al guardar
-  if (body.autoPay === true) {
+  // Con `autoPay` el pago lo pone la compañía (paga por día): se calcula al guardar.
+  // En las de % del viaje lo pone la tarifa del trabajo.
+  if (body.autoPay === true || fareShare) {
     if (!partial) data.amount = 0
   } else if (body.amount !== undefined || !partial) {
     const amount = money(body.amount, 'El pago', true)
@@ -119,6 +137,14 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean): 
     const tip = money(body.tip, 'La propina', false)
     if (!tip.ok) return tip
     data.tip = tip.value
+  }
+  const extras = parseJobExtras(body)
+  if (!extras.ok) return extras
+  if (fareShare) {
+    // Van en la tarifa: aquí se ponen en 0 (por si el trabajo venía de otra compañía)
+    if (Object.keys(extras.value).length > 0) Object.assign(data, { tolls: 0, parking: 0, misc: 0 })
+  } else {
+    Object.assign(data, extras.value)
   }
 
   const texts: [keyof typeof body, 'client' | 'jobNumber' | 'vehicle' | 'notes', string, number][] = [

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { jobInclude, serializeJob } from '@/lib/payment-store'
-import { jobEarned, methodLabel, ratePerHour, vehicleLabel } from '@/lib/payment-jobs'
+import { JOB_EXTRAS, jobEarned, methodLabel, ratePerHour, vehicleLabel } from '@/lib/payment-jobs'
 import { csvCell, dayName, formatKeyUS, formatTime12, hoursDecimal, noteText } from '@/lib/report-format'
 import { jobSearchOrder, jobSearchWhere, parseJobSearch, refineJobs } from '@/lib/payment-search'
 import { getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     })
     const jobs = refineJobs(rows.map(serializeJob), search)
 
-    const header = ['Fecha', 'Día', 'Inicio', 'Fin', 'Horas', 'Compañía', 'Cliente', 'Trabajo #', 'Vehículo', 'Pago', 'Propina', 'Total', 'Por hora', 'Método', 'Estado', 'Cobrado el', 'Notas']
+    const header = ['Fecha', 'Día', 'Inicio', 'Fin', 'Horas', 'Compañía', 'Cliente', 'Trabajo #', 'Vehículo', 'Pago', 'Propina', ...JOB_EXTRAS.map(e => e.label), 'Total', 'Por hora', 'Método', 'Estado', 'Cobrado el', 'Notas']
     const lines = jobs.map(job => {
       const earned = jobEarned(job)
       return [
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
         vehicleLabel(job.vehicle),
         job.amount.toFixed(2),
         job.tip.toFixed(2),
+        ...JOB_EXTRAS.map(e => job[e.key].toFixed(2)),
         earned.toFixed(2),
         ratePerHour(earned, job.duration).toFixed(2),
         methodLabel(job.paymentMethod),

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
+import { jobInclude, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
+import { fareSettingsOf } from '@/lib/fare-store'
+import { setFareExtras } from '@/lib/fare-jobs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -40,16 +42,21 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!current) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
 
     const body = await request.json()
-    const parsed = parseJobInput(body, true)
-    if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
     const choice = await resolveJobCompany(userId, body, current)
     if (!choice.ok) return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
+    // Compañía de % del viaje: el pago y los gastos del viaje van en la tarifa
+    const fare = choice.value.company ? fareSettingsOf(choice.value.company) : null
+    const parsed = parseJobInput(body, true, fare !== null)
+    if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    const extras = parseJobExtras(body)
+    if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
 
     // Si deja de ser automático, necesita un pago escrito
     const { companyId, amountAuto } = choice.value
     const touchesPay = body.amount !== undefined || body.autoPay !== undefined || body.companyId !== undefined
     const amount = typeof parsed.value.amount === 'number' ? parsed.value.amount : current.amount ?? 0
-    if (touchesPay && !amountAuto && amount <= 0) {
+    if (!fare && touchesPay && !amountAuto && amount <= 0) {
       return NextResponse.json({ success: false, error: 'Escribe cuánto te pagaron' }, { status: 400 })
     }
 
@@ -68,13 +75,14 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
         },
       })
+      if (fare) await setFareExtras(tx, userId, updated, fare, extras.value)
       // El día de antes y el de ahora (por si cambió de fecha o de compañía)
       await rebalanceDays(tx, userId, [
         { companyId: current.companyId, date: current.date },
         { companyId: updated.companyId, date: updated.date },
       ])
       return tx.paymentEntry.findUniqueOrThrow({ where: { id }, include: jobInclude })
-    })
+    }, { maxWait: 10_000, timeout: 30_000 })
     return NextResponse.json({ success: true, data: serializeJob(row) })
   } catch (error) {
     console.error('Error updating payment job:', error)

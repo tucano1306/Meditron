@@ -669,7 +669,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             />
             <div className="rounded-[8px] border border-[rgba(55,53,47,0.09)] p-3">
               <div className="mb-2 flex items-center gap-2 text-[13px] text-[#787774]"><Bus className="h-3.5 w-3.5" />Vehículo</div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {VEHICLES.map(v => (
                   <button
                     key={v.value}

@@ -60,7 +60,7 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
       by: ['companyId', 'date'],
       where: { userId, completed: true, companyId: { not: null }, paymentStatus: 'pending' },
       _count: { _all: true },
-      _sum: { amount: true, tip: true },
+      _sum: { amount: true, tip: true, tolls: true, parking: true, misc: true },
     }),
   ])
   const stats = new Map<string, CompanyStats>()
@@ -72,7 +72,8 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
   for (const group of pending) {
     const entry = group.companyId ? stats.get(group.companyId) : undefined
     if (!entry) continue
-    const amount = (group._sum.amount ?? 0) + (group._sum.tip ?? 0)
+    const sum = group._sum
+    const amount = (sum.amount ?? 0) + (sum.tip ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0)
     entry.pending += amount
     entry.pendingCount += group._count._all
     // Un día cuyo pago ya se cobró (solo quedan registros en $0) no cuenta

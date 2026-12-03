@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
+import { jobInclude, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDayPay, resolveJobCompany } from '@/lib/pay-company-store'
+import { fareSettingsOf } from '@/lib/fare-store'
+import { setFareExtras } from '@/lib/fare-jobs'
 import { summarizeJobs } from '@/lib/payment-jobs'
 import { jobSearchOrder, jobSearchWhere, parseJobSearch, refineJobs } from '@/lib/payment-search'
 
@@ -55,10 +57,15 @@ export async function POST(request: NextRequest) {
     const userId = authResult.user.id
 
     const body = await request.json()
-    const parsed = parseJobInput(body, false)
-    if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
     const choice = await resolveJobCompany(userId, body, null)
     if (!choice.ok) return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
+    // Compañía de % del viaje: el pago y los gastos del viaje van en la tarifa
+    const fare = choice.value.company ? fareSettingsOf(choice.value.company) : null
+    const parsed = parseJobInput(body, false, fare !== null)
+    if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    const extras = parseJobExtras(body)
+    if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
 
     const data = withDerivedFields(parsed.value, null)
     const row = await prisma.$transaction(async tx => {
@@ -71,9 +78,10 @@ export async function POST(request: NextRequest) {
           completed: true,
         },
       })
+      if (fare) await setFareExtras(tx, userId, created, fare, extras.value)
       await rebalanceDayPay(tx, userId, created.companyId, created.date)
       return tx.paymentEntry.findUniqueOrThrow({ where: { id: created.id }, include: jobInclude })
-    })
+    }, { maxWait: 10_000, timeout: 30_000 })
     return NextResponse.json({ success: true, data: serializeJob(row) })
   } catch (error) {
     console.error('Error creating payment job:', error)

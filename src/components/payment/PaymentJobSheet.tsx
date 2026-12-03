@@ -3,15 +3,16 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Trash2, User, Wallet, X,
+  ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
 } from 'lucide-react'
 import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import {
-  isCoveredByDayPay, jobEarned, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
-  type PaymentJob, type PaymentMethod, type PaymentStatus,
+  isCoveredByDayPay, JOB_EXTRAS, jobEarned, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
+import { applyPlan, fareExtras, round2, withFareExtras, type JobFareInfo } from '@/lib/fare-share'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
 import { METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
@@ -56,6 +57,10 @@ export interface JobDraft {
   end: string
   amount: string
   tip: string
+  /** Gastos del viaje que te devuelven (en las de % del viaje van en la tarifa) */
+  tolls: string
+  parking: string
+  misc: string
   client: string
   jobNumber: string
   vehicle: string
@@ -77,7 +82,19 @@ function hhmm(iso: string | Date): string {
   return `${String(hour % 24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
+const moneyText = (value: number) => (value > 0 ? String(value) : '')
+
+/** Compañía que paga un % del viaje: el pago sale de la tarifa */
+const isFareShare = (company: Pick<PayCompany, 'payType'> | null | undefined) => company?.payType === 'fare_share'
+
+/** Los gastos del viaje de un trabajo (en las de % del viaje están en la tarifa) */
+function jobExtraValues(job: PaymentJob): Record<JobExtraKey, number> {
+  const inFare = isFareShare(job.company) ? fareExtras(job.fare?.charges ?? []) : { tolls: 0, parking: 0, misc: 0 }
+  return { tolls: round2(inFare.tolls + job.tolls), parking: round2(inFare.parking + job.parking), misc: round2(inFare.misc + job.misc) }
+}
+
 function draftFromJob(job: PaymentJob): JobDraft {
+  const extras = jobExtraValues(job)
   return {
     companyId: job.companyId ?? '',
     autoPay: job.autoPay,
@@ -86,6 +103,9 @@ function draftFromJob(job: PaymentJob): JobDraft {
     end: hhmm(job.endTime),
     amount: String(job.amount),
     tip: job.tip ? String(job.tip) : '',
+    tolls: moneyText(extras.tolls),
+    parking: moneyText(extras.parking),
+    misc: moneyText(extras.misc),
     client: job.client ?? '',
     jobNumber: job.jobNumber ?? '',
     vehicle: job.vehicle ?? '',
@@ -124,7 +144,7 @@ function emptyDraft(company: PayCompany | null): JobDraft {
   const lastMethod = lastUsedMethod()
   return {
     companyId: '', autoPay: false,
-    date: getFloridaDateString(), start: hhmm(start), end: hhmm(end), amount: '', tip: '', client: '',
+    date: getFloridaDateString(), start: hhmm(start), end: hhmm(end), amount: '', tip: '', tolls: '', parking: '', misc: '', client: '',
     jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '', trip: EMPTY_TRIP,
     ...companyDefaults(company, lastMethod),
   }
@@ -206,6 +226,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
         <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#787774] tabular-nums">
           <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(job.amount)}</span>
           {job.tip > 0 && <span>+ Propina {formatCurrency(job.tip)}</span>}
+          {JOB_EXTRAS.filter(e => job[e.key] > 0).map(e => <span key={e.key}>+ {e.label} {formatCurrency(job[e.key])}</span>)}
           <span>· {formatHM(job.duration)}</span>
         </div>
       </div>
@@ -334,9 +355,56 @@ interface JobFormProps {
   readonly tripEntry: TripEntry
   /** Se subió o borró una captura */
   readonly onTripChanged: (message: string) => void
+  /** Tarifa del trabajo que se edita (compañías de % del viaje) */
+  readonly fare?: JobFareInfo | null
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged }: JobFormProps) {
+const extraValuesOf = (draft: Pick<JobDraft, JobExtraKey>): Record<JobExtraKey, number> => ({
+  tolls: toNumber(draft.tolls), parking: toNumber(draft.parking), misc: toNumber(draft.misc),
+})
+
+/** Tolls, parking y misceláneos: se abren solo si se necesitan */
+function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobExtraKey>; readonly onChange: (patch: Partial<JobDraft>) => void }) {
+  const [open, setOpen] = useState(() => JOB_EXTRAS.some(e => draft[e.key] !== ''))
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(55,53,47,0.06)] px-3 py-1.5 text-[12px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.12)] touch-manipulation">
+        <Plus className="h-3.5 w-3.5" /> Tolls, parking o misceláneos
+      </button>
+    )
+  }
+  return (
+    <div>
+      <div className={labelClass}>
+        <Receipt className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-[#9b9a97]" />
+        Gastos del viaje <span className="font-normal text-[#9b9a97]">(te los devuelven)</span>
+      </div>
+      <div className="mt-1 grid grid-cols-3 gap-2">
+        {JOB_EXTRAS.map(e => (
+          <label key={e.key} className="block min-w-0 text-[11px] font-medium text-[#787774]">
+            <span className="block truncate">{e.label}</span>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                value={draft[e.key]}
+                onChange={ev => onChange({ [e.key]: ev.target.value })}
+                placeholder="0.00"
+                className={`${inputClass} pl-6 tabular-nums`}
+                style={{ fontSize: '16px' }}
+              />
+            </div>
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const clients = useClientSuggestions()
   const set = (patch: Partial<JobDraft>) => setDraft(d => ({ ...d, ...patch }))
@@ -353,12 +421,31 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
   const times = floridaShiftToUTC(draft.date, draft.start, draft.end)
   const seconds = times ? Math.round((times.end.getTime() - times.start.getTime()) / 1000) : 0
-  const amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
+  const extras = extraValuesOf(draft)
+  const extrasTotal = round2(extras.tolls + extras.parking + extras.misc)
+  // % del viaje: el pago sale de la tarifa (los gastos son líneas de ella), como
+  // lo calcula el servidor; si ya pagaron según el reporte no cambia
+  const fareSettings = isFareShare(company) ? company?.fare ?? null : null
+  const jobFare = jobId ? fare : null
+  const fareBefore = fareExtras(jobFare?.charges ?? [])
+  const fareTouched = JOB_EXTRAS.some(e => extras[e.key] !== fareBefore[e.key])
+  const paidByReport = jobFare?.paidTotal != null
+  let amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
+  if (fareSettings) {
+    amount = paidByReport || (jobId && !fareTouched)
+      ? toNumber(initial.amount)
+      : applyPlan(withFareExtras(jobFare?.charges ?? [], extras), fareSettings.plan).total
+  }
   const tip = toNumber(draft.tip)
-  const earned = amount + tip
+  const earned = amount + tip + (fareSettings ? 0 : extrasTotal)
   const crossesMidnight = Boolean(times) && draft.end <= draft.start
-  const payReady = draft.autoPay && paysPerDay(company) ? covered !== null : amount > 0
-  const canSave = Boolean(times) && seconds > 0 && payReady && !busy
+  const perDayAuto = draft.autoPay && paysPerDay(company)
+  const payReady = fareSettings !== null || (perDayAuto ? covered !== null : amount > 0)
+  const timesReady = Boolean(times) && seconds > 0
+  const canSave = timesReady && payReady && !busy
+  let blocked: string | null = null
+  if (!timesReady) blocked = 'Revisa la hora en que empezó y terminó'
+  else if (!payReady) blocked = perDayAuto ? 'Buscando el pago del día…' : 'Escribe cuánto te pagaron para poder guardar'
 
   const pickCompany = (next: PayCompany | null) => {
     if (next?.id === company?.id) return
@@ -371,9 +458,10 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
   return (
     <form
-      className="space-y-5"
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={e => { e.preventDefault(); if (canSave) onSubmit(draft) }}
     >
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
       {/* Para quién */}
       {choices.length > 0 && (
         <section>
@@ -427,15 +515,27 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Cuánto */}
       <section className="grid grid-cols-2 gap-3">
-        <PayAmountField
-          company={company}
-          autoPay={draft.autoPay}
-          amount={draft.amount}
-          covered={covered}
-          onAutoChange={autoPay => set({ autoPay })}
-          onAmountChange={value => set({ amount: value })}
-          autoFocus={!initial.amount && !initial.autoPay}
-        />
+        {fareSettings ? (
+          <div className={labelClass}>
+            Pago
+            <div className="mt-1 rounded-lg border border-[rgba(55,53,47,0.12)] bg-[rgba(55,53,47,0.03)] px-3 py-1.5">
+              <div className="text-[18px] font-bold leading-tight tabular-nums text-[#37352f]">{formatCurrency(amount)}</div>
+              <div className="truncate text-[11px] font-normal text-[#787774]">
+                {paidByReport ? 'Según el reporte de pago' : 'Sale de la tarifa del viaje'}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <PayAmountField
+            company={company}
+            autoPay={draft.autoPay}
+            amount={draft.amount}
+            covered={covered}
+            onAutoChange={autoPay => set({ autoPay })}
+            onAmountChange={value => set({ amount: value })}
+            autoFocus={!initial.amount && !initial.autoPay}
+          />
+        )}
         <label className={labelClass}>
           Propina <span className="font-normal text-[#9b9a97]">(opcional)</span>
           <div className="relative">
@@ -444,6 +544,8 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           </div>
         </label>
       </section>
+
+      <ExtrasFields draft={draft} onChange={set} />
 
       {/* Vista previa en vivo */}
       <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-3 text-center">
@@ -511,7 +613,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </label>
         <div>
           <div className={labelClass}>Vehículo <span className="font-normal text-[#9b9a97]">(opcional)</span></div>
-          <div className="mt-1 grid grid-cols-3 gap-1.5">
+          <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {VEHICLES.map(v => (
               <button
                 key={v.value}
@@ -536,16 +638,21 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       )}
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
+      </div>
 
-      <button
-        type="submit"
-        disabled={!canSave}
-        className="sticky bottom-0 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white shadow-lg transition-opacity disabled:opacity-50 touch-manipulation active:scale-[0.99]"
-        style={{ backgroundColor: PAY_ACCENT }}
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-        {busy ? 'Guardando…' : submitLabel}
-      </button>
+      {/* Siempre a la vista y por encima de la barra del teléfono */}
+      <div className="border-t border-[rgba(55,53,47,0.09)] bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {blocked && !busy && <p className="mb-2 text-center text-[12px] text-[#787774]">{blocked}</p>}
+        <button
+          type="submit"
+          disabled={!canSave}
+          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white transition-opacity disabled:opacity-50 touch-manipulation active:scale-[0.99]"
+          style={{ backgroundColor: PAY_ACCENT }}
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          {busy ? 'Guardando…' : submitLabel}
+        </button>
+      </div>
     </form>
   )
 }
@@ -559,8 +666,10 @@ function draftToBody(draft: JobDraft, companies: PayCompany[] | null) {
     date: draft.date,
     start: draft.start,
     end: draft.end,
-    ...(autoPay ? {} : { amount: toNumber(draft.amount) }),
+    // % del viaje: el pago lo calcula el servidor con la tarifa
+    ...(autoPay || isFareShare(company) ? {} : { amount: toNumber(draft.amount) }),
     tip: draft.tip.trim() ? toNumber(draft.tip) : null,
+    ...extraValuesOf(draft),
     client: draft.client,
     jobNumber: draft.jobNumber,
     vehicle: draft.vehicle || null,
@@ -696,7 +805,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 pb-safe">
+        {(mode.kind === 'view' || mode.kind === 'move') && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 pb-safe">
           {mode.kind === 'view' && (
             <>
               <JobDetail
@@ -721,20 +831,6 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
               {error && <div className="mt-3 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
             </>
           )}
-          {mode.kind === 'edit' && (
-            <JobForm
-              key={`edit-${mode.job.id}`}
-              initial={draftFromJob(mode.job)}
-              companies={companies}
-              jobId={mode.job.id}
-              busy={busy === 'save'}
-              error={error}
-              submitLabel="Guardar cambios"
-              onSubmit={save}
-              tripEntry={mode.job}
-              onTripChanged={message => refreshJob(mode.job.id, message)}
-            />
-          )}
           {mode.kind === 'move' && (
             <MoveToHourly
               jobs={mode.jobs}
@@ -742,20 +838,37 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
               onCancel={() => (mode.back ? setMode({ kind: 'view', job: mode.back }) : onClose())}
             />
           )}
-          {mode.kind === 'create' && (
-            <JobForm
-              key={`create-${JSON.stringify(mode.prefill ?? {})}`}
-              initial={{ ...emptyDraft(companies?.find(c => c.id === defaultCompanyId && !c.archived) ?? null), ...mode.prefill }}
-              companies={companies}
-              busy={busy === 'save'}
-              error={error}
-              submitLabel="Guardar trabajo"
-              onSubmit={save}
-              tripEntry={{ id: '' }}
-              onTripChanged={onChanged}
-            />
-          )}
         </div>
+        )}
+        {/* El formulario tiene su propio scroll y el botón de guardar fijo abajo */}
+        {mode.kind === 'edit' && (
+          <JobForm
+            key={`edit-${mode.job.id}`}
+            initial={draftFromJob(mode.job)}
+            companies={companies}
+            jobId={mode.job.id}
+            busy={busy === 'save'}
+            error={error}
+            submitLabel="Guardar cambios"
+            onSubmit={save}
+            tripEntry={mode.job}
+            onTripChanged={message => refreshJob(mode.job.id, message)}
+            fare={mode.job.fare}
+          />
+        )}
+        {mode.kind === 'create' && (
+          <JobForm
+            key={`create-${JSON.stringify(mode.prefill ?? {})}`}
+            initial={{ ...emptyDraft(companies?.find(c => c.id === defaultCompanyId && !c.archived) ?? null), ...mode.prefill }}
+            companies={companies}
+            busy={busy === 'save'}
+            error={error}
+            submitLabel="Guardar trabajo"
+            onSubmit={save}
+            tripEntry={{ id: '' }}
+            onTripChanged={onChanged}
+          />
+        )}
       </div>
     </dialog>,
     document.body

@@ -8,7 +8,7 @@
 // Este módulo no usa Prisma: lo comparten el backend y el frontend.
 
 import { ruleFor, type Company } from './companies'
-import { jobEarned, methodLabel, type PaymentJob } from './payment-jobs'
+import { JOB_EXTRAS, jobEarned, methodLabel, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { formatCurrency } from './utils'
 
 /** Monto del registro: horas × la tarifa de la compañía, o lo que te pagaron */
@@ -49,10 +49,11 @@ export function companyPaidFor(job: Pick<PaymentJob, 'amount' | 'paymentStatus'>
 }
 
 /** Nota del registro: lo de Por Pago que no tiene lugar propio en Por Hora */
-export function observationFor(job: Pick<PaymentJob, 'client' | 'notes' | 'tip' | 'paymentMethod'>): string | null {
+export function observationFor(job: Pick<PaymentJob, 'client' | 'notes' | 'tip' | 'paymentMethod'> & Partial<Pick<PaymentJob, JobExtraKey>>): string | null {
   const parts = [
     job.client ? `Cliente: ${job.client}` : null,
     job.tip > 0 ? `Propina ${formatCurrency(job.tip)}` : null,
+    ...JOB_EXTRAS.map(e => ((job[e.key] ?? 0) > 0 ? `${e.label} ${formatCurrency(job[e.key] ?? 0)}` : null)),
     job.paymentMethod ? `Método de pago: ${methodLabel(job.paymentMethod) ?? job.paymentMethod}` : null,
     job.notes,
   ].filter((p): p is string => Boolean(p))

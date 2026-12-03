@@ -171,11 +171,52 @@ export interface ShareResult {
   unknown: string[]
 }
 
+// ── Gastos del viaje (tolls, parking, misceláneos) ───────────────────────────
+
+/** Gasto del viaje que la compañía devuelve: en la tarifa es una línea propia */
+export type FareExtraKey = 'tolls' | 'parking' | 'misc'
+
+/** Cómo sale cada gasto en la tarifa (el primero es el nombre con que se guarda) */
+const FARE_EXTRA_LABELS: Readonly<Record<FareExtraKey, readonly string[]>> = {
+  tolls: ['Tolls', 'Toll'],
+  parking: ['Parking'],
+  misc: ['Miscellaneous', 'Misc'],
+}
+
+const FARE_EXTRA_BY_KEY = new Map(
+  (Object.entries(FARE_EXTRA_LABELS) as [FareExtraKey, readonly string[]][]).flatMap(([extra, labels]) => labels.map(label => [chargeKey(label), extra] as const))
+)
+
+/** El gasto del viaje que es una línea de la tarifa, o null */
+export function fareExtraOf(label: string): FareExtraKey | null {
+  return FARE_EXTRA_BY_KEY.get(chargeKey(label)) ?? null
+}
+
+/** Lo que suma cada gasto del viaje en una tarifa */
+export function fareExtras(charges: readonly FareCharge[]): Record<FareExtraKey, number> {
+  const totals: Record<FareExtraKey, number> = { tolls: 0, parking: 0, misc: 0 }
+  for (const charge of charges) {
+    const extra = fareExtraOf(charge.label)
+    if (extra) totals[extra] = round2(totals[extra] + charge.amount)
+  }
+  return totals
+}
+
+/** La tarifa con estos gastos del viaje (los de antes se reemplazan; los de $0 se quitan) */
+export function withFareExtras(charges: readonly FareCharge[], extras: Readonly<Record<FareExtraKey, number>>): FareCharge[] {
+  const next = charges.filter(charge => fareExtraOf(charge.label) === null)
+  for (const [extra, labels] of Object.entries(FARE_EXTRA_LABELS) as [FareExtraKey, readonly string[]][]) {
+    if (extras[extra] > 0) next.push({ label: labels[0], amount: round2(extras[extra]) })
+  }
+  return next
+}
+
 /** Lo que te toca de cada línea de la tarifa según los porcentajes */
 export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[]): ShareResult {
   const percents = new Map(plan.map(line => [chargeKey(line.label), line.percent]))
   const lines = charges.map(charge => {
-    const percent = percents.get(chargeKey(charge.label)) ?? null
+    // Un gasto del viaje que no está en los porcentajes se devuelve completo
+    const percent = percents.get(chargeKey(charge.label)) ?? (fareExtraOf(charge.label) ? 100 : null)
     return { label: charge.label, amount: charge.amount, percent, share: percent === null ? 0 : round2(charge.amount * percent / 100) }
   })
   return {

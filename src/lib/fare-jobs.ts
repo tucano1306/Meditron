@@ -7,7 +7,9 @@ import type { PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { floridaShiftToUTC } from './utils'
 import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from './payment-store'
-import { fareAmounts, sumAmounts, type FareSettings, type PaidLine, type PayrollTarget } from './fare-share'
+import {
+  fareAmounts, fareExtras, round2, sumAmounts, withFareExtras, type FareExtraKey, type FareSettings, type PaidLine, type PayrollTarget,
+} from './fare-share'
 import { fareRowData, fareSettingsOf, payColumns, readFareCharges, recomputeCompanyFares, type FareJobDetails } from './fare-store'
 import type { PaymentJob } from './payment-jobs'
 
@@ -198,6 +200,49 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
     return tx.paymentEntry.findUniqueOrThrow({ where: { id: created.id }, include: jobInclude })
   }, TX_OPTIONS)
   return { ok: true, value: serializeJob(row) }
+}
+
+// ── Gastos del viaje en la tarifa ─────────────────────────────────────────────
+
+/**
+ * Pone los tolls, parking y misceláneos de un trabajo en su tarifa (en las
+ * compañías de % del viaje son líneas de la tarifa) y recalcula lo que toca.
+ * Lo ya pagado según el reporte no cambia. Si no cambiaron, no hace nada.
+ */
+export async function setFareExtras(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  entry: { id: string; duration: number | null },
+  settings: FareSettings,
+  extras: Partial<Record<FareExtraKey, number>>,
+): Promise<void> {
+  const current = await tx.jobFare.findFirst({ where: { entryId: entry.id, userId } })
+  const charges = readFareCharges(current?.charges)
+  const before = fareExtras(charges)
+  const wanted = { ...before, ...extras }
+  if ((Object.keys(wanted) as FareExtraKey[]).every(key => round2(wanted[key]) === before[key])) return
+  const next = withFareExtras(charges, wanted)
+
+  if (!current) {
+    const fare = fareRowData({ charges: next, byDriver: false, passenger: null, requirements: null, serviceType: null, account: null, billing: null, collect: null }, settings)
+    await tx.jobFare.create({ data: { ...fare, entryId: entry.id, userId } })
+    await tx.paymentEntry.update({ where: { id: entry.id }, data: payColumns(fare.expectedPay, entry.duration) })
+    return
+  }
+  const amounts = fareAmounts(next, settings, current.byDriver)
+  await tx.jobFare.update({
+    where: { id: current.id },
+    data: {
+      charges: next as unknown as Prisma.InputJsonValue,
+      chargesTotal: sumAmounts(next),
+      ...(current.reconciledAt ? {} : { expectedPay: amounts.expectedPay }),
+      ...(current.driverReconciledAt ? {} : { expectedDriverPay: amounts.expectedDriverPay }),
+    },
+  })
+  // Ya pagado según el reporte: el pago no cambia; si no, es lo que toca
+  if (current.paidTotal === null) {
+    await tx.paymentEntry.update({ where: { id: entry.id }, data: payColumns(amounts.expectedPay, entry.duration) })
+  }
 }
 
 // ── Reporte de pago ───────────────────────────────────────────────────────────
