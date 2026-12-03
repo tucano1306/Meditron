@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, Info, Link2, Loader2, Pencil, Plus, ScanText, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
 import { applyPlan, driverShareLines, FARE_LIMITS, fareExtraOf, percentLabel, round2, splitDriverPay, type FareCharge } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
@@ -11,8 +11,9 @@ import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
 import {
-  ErrorBox, ghostButton, inputClass, labelClass, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
+  ErrorBox, ghostButton, inputClass, labelClass, ManualEntryButton, Notice, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from './shared'
+import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, type ChargeDraft } from './FareFields'
 
 // Subir un trabajo de una compañía de % del viaje: se elige la captura (o dos
 // si el trabajo no cabe en una), la IA la lee, se revisa lo que te toca y se
@@ -36,8 +37,6 @@ interface JobReading {
 }
 
 interface Match { job: PaymentJob; by: 'number' | 'time' }
-
-interface ChargeDraft { label: string; amount: string }
 
 interface Draft {
   /** Trabajo que ya tienes y al que va la tarifa */
@@ -86,7 +85,7 @@ function defaultTimes(): { start: string; end: string } {
 function emptyDraft(): Draft {
   return {
     existing: null, date: getFloridaDateString(), ...defaultTimes(), timesGuessed: true, jobNumber: '',
-    charges: [{ label: 'Flat Rate', amount: '' }], byDriver: false,
+    charges: chargeDraftsOf([]), byDriver: false,
     passenger: '', pickup: '', dropoff: '', requirements: '', account: '', billing: '', serviceType: '', vehicle: '', collect: null,
   }
 }
@@ -102,7 +101,7 @@ function draftOfJob(job: PaymentJob): Draft {
     end: floridaTime(job.endTime),
     timesGuessed: false,
     jobNumber: job.jobNumber ?? '',
-    charges: fare && fare.charges.length > 0 ? fare.charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
+    charges: chargeDraftsOf(fare?.charges ?? []),
     byDriver: fare?.byDriver ?? false,
     passenger: fare?.passenger ?? '',
     pickup: job.tripFrom ?? '',
@@ -136,7 +135,7 @@ function draftOfReading(reading: JobReading, match: Match | null, forJob: Paymen
     end: reading.end ?? (reading.start ? plusHour(reading.start) : fallback.end),
     timesGuessed: !reading.start,
     jobNumber: reading.jobNumber ?? forJob?.jobNumber ?? '',
-    charges: charges.length > 0 ? charges.map(c => ({ label: c.label, amount: String(c.amount) })) : emptyDraft().charges,
+    charges: chargeDraftsOf(charges),
     byDriver: forJob?.fare?.byDriver ?? false,
     passenger: reading.passenger ?? '',
     pickup: reading.pickup ?? '',
@@ -148,19 +147,6 @@ function draftOfReading(reading: JobReading, match: Match | null, forJob: Paymen
     vehicle: reading.vehicle ?? '',
     collect: reading.collect,
   }
-}
-
-/** Líneas de la tarifa ya escritas (sin las vacías); null si alguna está mal */
-function chargesOf(drafts: readonly ChargeDraft[]): FareCharge[] | null {
-  const charges: FareCharge[] = []
-  for (const line of drafts) {
-    const label = line.label.replaceAll(/\s+/g, ' ').trim()
-    if (!label && !line.amount.trim()) continue
-    const amount = parseAmount(line.amount)
-    if (!label || amount === null || Math.abs(amount) > FARE_LIMITS.amount) return null
-    charges.push({ label, amount: round2(amount) })
-  }
-  return charges
 }
 
 // ── Lo que te toca ────────────────────────────────────────────────────────────
@@ -219,11 +205,8 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
 function ChargesEditor({ company, lines, onChange }: { readonly company: PayCompany; readonly lines: ChargeDraft[]; readonly onChange: (lines: ChargeDraft[]) => void }) {
   // Sin tarifa leída (a mano) se empieza escribiendo y sigue abierto hasta "Listo"
   const [editing, setEditing] = useState(() => !chargesOf(lines)?.length)
-  // La línea recién agregada recibe el cursor
-  const [added, setAdded] = useState(false)
   const charges = chargesOf(lines)
   const share = charges && company.fare ? applyPlan(charges, company.fare.plan) : null
-  const update = (i: number, patch: Partial<ChargeDraft>) => onChange(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
   const showEditor = editing || !charges || charges.length === 0
 
   return (
@@ -238,50 +221,13 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
       </div>
 
       {showEditor ? (
-        <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.16)] p-3">
-          {lines.map((line, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input
-                value={line.label}
-                maxLength={FARE_LIMITS.label}
-                onChange={e => update(i, { label: e.target.value })}
-                placeholder="Ej: Flat Rate"
-                aria-label="Línea de la tarifa"
-                autoFocus={added && i === lines.length - 1}
-                className="min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2.5 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
-                style={{ fontSize: '16px' }}
-              />
-              <span className="relative w-28 flex-shrink-0">
-                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-[#9b9a97]">$</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  value={line.amount}
-                  onChange={e => update(i, { amount: e.target.value })}
-                  placeholder="0.00"
-                  aria-label={`Monto de ${line.label || 'la línea'}`}
-                  className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-2 pl-6 pr-2.5 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
-                  style={{ fontSize: '16px' }}
-                />
-              </span>
-              <button type="button" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-          <div className="flex items-center justify-between">
-            {lines.length < FARE_LIMITS.lines ? (
-              <button type="button" onClick={() => { setAdded(true); onChange([...lines, { label: '', amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
-                <Plus className="h-4 w-4" /> Agregar línea
-              </button>
-            ) : <span />}
-            {charges && charges.length > 0 && (
-              <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
-            )}
-          </div>
-          {!charges && <p className="text-[12px] text-red-600">Cada línea necesita un nombre y un monto.</p>}
-        </div>
+        <ChargeLinesInput
+          lines={lines}
+          onChange={onChange}
+          action={charges && charges.length > 0 && (
+            <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
+          )}
+        />
       ) : share && (
         <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)]">
           {share.lines.map((line, i) => (
@@ -306,62 +252,6 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
         <Notice tone="warn" icon={<TriangleAlert className="h-4 w-4" />}>
           {share.unknown.join(', ')} no {share.unknown.length === 1 ? 'está' : 'están'} en tus porcentajes y cuenta $0. Agrégalo en la compañía o espera el reporte de pago.
         </Notice>
-      )}
-    </section>
-  )
-}
-
-// ── Más datos del viaje (plegado) ─────────────────────────────────────────────
-
-const MORE_FIELDS: { key: 'passenger' | 'pickup' | 'dropoff' | 'requirements' | 'account' | 'billing' | 'serviceType' | 'vehicle'; label: string; max: number; long?: boolean }[] = [
-  { key: 'pickup', label: 'Recogida', max: 200 },
-  { key: 'dropoff', label: 'Destino', max: 200 },
-  { key: 'passenger', label: 'Pasajero', max: 80 },
-  { key: 'account', label: 'Cuenta (cliente)', max: 80 },
-  { key: 'requirements', label: 'Indicaciones', max: FARE_LIMITS.text, long: true },
-  { key: 'billing', label: 'Cómo paga el cliente', max: 60 },
-  { key: 'serviceType', label: 'Servicio', max: 80 },
-  { key: 'vehicle', label: 'Vehículo', max: 30 },
-]
-
-function MoreDetails({ draft, onChange }: { readonly draft: Draft; readonly onChange: (patch: Partial<Draft>) => void }) {
-  const [open, setOpen] = useState(false)
-  const filled = MORE_FIELDS.filter(f => draft[f.key].trim()).length
-  return (
-    <section className="rounded-xl border border-[rgba(55,53,47,0.09)]">
-      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2.5 text-left touch-manipulation">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-[#37352f]">Datos del viaje</span>
-          <span className="block truncate text-[12px] text-[#787774]">
-            {draft.pickup && draft.dropoff ? `${draft.pickup} → ${draft.dropoff}` : filled > 0 ? `${filled} datos` : 'Opcional · recogida, destino, pasajero…'}
-          </span>
-        </span>
-        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="space-y-3 border-t border-[rgba(55,53,47,0.09)] px-3 py-3 animate-fade-in">
-          {MORE_FIELDS.map(field => (
-            <label key={field.key} className={labelClass}>
-              {field.label}
-              {field.long ? (
-                <textarea value={draft[field.key]} maxLength={field.max} rows={2} onChange={e => onChange({ [field.key]: e.target.value })} className={`${inputClass} resize-none`} style={{ fontSize: '16px' }} />
-              ) : (
-                <input value={draft[field.key]} maxLength={field.max} onChange={e => onChange({ [field.key]: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
-              )}
-            </label>
-          ))}
-          <div>
-            <div className={labelClass}>¿Le cobras al cliente?</div>
-            <div className="mt-1">
-              <Segmented
-                label="Le cobras al cliente"
-                value={draft.collect === null ? 'unknown' : draft.collect ? 'yes' : 'no'}
-                options={[{ value: 'no', label: 'No' }, { value: 'yes', label: 'Sí' }, { value: 'unknown', label: 'No sé' }]}
-                onChange={value => onChange({ collect: value === 'unknown' ? null : value === 'yes' })}
-              />
-            </div>
-          </div>
-        </div>
       )}
     </section>
   )
@@ -562,7 +452,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
             )}
           </section>
 
-          <MoreDetails draft={draft} onChange={set} />
+          <TripDetailsFields value={draft} onChange={set} />
           {error && <ErrorBox text={error} />}
         </div>
       )}

@@ -245,6 +245,37 @@ export async function setFareExtras(
   }
 }
 
+/**
+ * Reemplaza la tarifa y los datos del viaje de un trabajo (al editarlo) y
+ * recalcula lo que toca. Lo ya pagado según el reporte no cambia.
+ */
+export async function setFareDetails(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  entry: { id: string; duration: number | null },
+  settings: FareSettings,
+  details: FareJobDetails,
+): Promise<void> {
+  const { expectedPay, expectedDriverPay, ...data } = fareRowData(details, settings)
+  const current = await tx.jobFare.findFirst({ where: { entryId: entry.id, userId } })
+  if (!current) {
+    await tx.jobFare.create({ data: { ...data, expectedPay, expectedDriverPay, entryId: entry.id, userId } })
+    await tx.paymentEntry.update({ where: { id: entry.id }, data: payColumns(expectedPay, entry.duration) })
+    return
+  }
+  await tx.jobFare.update({
+    where: { id: current.id },
+    data: {
+      ...data,
+      ...(current.reconciledAt ? {} : { expectedPay }),
+      ...(current.driverReconciledAt ? {} : { expectedDriverPay }),
+    },
+  })
+  if (current.paidTotal === null) {
+    await tx.paymentEntry.update({ where: { id: entry.id }, data: payColumns(expectedPay, entry.duration) })
+  }
+}
+
 // ── Reporte de pago ───────────────────────────────────────────────────────────
 
 export interface PayrollItemInput {

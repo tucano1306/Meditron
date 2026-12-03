@@ -3,8 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { jobInclude, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
-import { fareSettingsOf } from '@/lib/fare-store'
-import { setFareExtras } from '@/lib/fare-jobs'
+import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
+import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
+import { fareExtras, withFareExtras } from '@/lib/fare-share'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,6 +53,19 @@ export async function PATCH(request: NextRequest, context: Context) {
     const extras = parseJobExtras(body)
     if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
 
+    // Al editar todo el trabajo de una compañía de % del viaje: su tarifa y los
+    // datos del viaje. Los tolls, parking y misceláneos escritos aparte mandan.
+    let fareDetails: FareJobDetails | null = null
+    if (body.fare !== undefined && body.fare !== null) {
+      if (!fare) return NextResponse.json({ success: false, error: 'La tarifa es solo para compañías que pagan un % de cada viaje' }, { status: 400 })
+      if (typeof body.fare !== 'object' || Array.isArray(body.fare)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+      const details = parseFareJobDetails(body.fare as Record<string, unknown>, canHaveDriver(fare))
+      if (!details.ok) return NextResponse.json({ success: false, error: details.error }, { status: 400 })
+      const charges = withFareExtras(details.value.charges, { ...fareExtras(details.value.charges), ...extras.value })
+      if (charges.length === 0) return NextResponse.json({ success: false, error: 'Agrega las líneas de la tarifa del viaje' }, { status: 400 })
+      fareDetails = { ...details.value, charges }
+    }
+
     // Si deja de ser automático, necesita un pago escrito
     const { companyId, amountAuto } = choice.value
     const touchesPay = body.amount !== undefined || body.autoPay !== undefined || body.companyId !== undefined
@@ -75,7 +89,8 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
         },
       })
-      if (fare) await setFareExtras(tx, userId, updated, fare, extras.value)
+      if (fare && fareDetails) await setFareDetails(tx, userId, updated, fare, fareDetails)
+      else if (fare) await setFareExtras(tx, userId, updated, fare, extras.value)
       // El día de antes y el de ahora (por si cambió de fecha o de compañía)
       await rebalanceDays(tx, userId, [
         { companyId: current.companyId, date: current.date },

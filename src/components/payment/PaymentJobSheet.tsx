@@ -21,6 +21,8 @@ import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
 import { FareSection } from '../fare/FareSection'
+import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, withoutFareExtras, type ChargeDraft, type TripDetailKey } from '../fare/FareFields'
+import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
@@ -69,6 +71,37 @@ export interface JobDraft {
   notes: string
   /** Ruta del viaje (A → B, millas, minutos) */
   trip: TripValues
+  /** Tarifa y datos del viaje de un trabajo que se edita (compañías de % del viaje) */
+  fare: FareEditDraft | null
+}
+
+/** Lo de la tarifa que se edita junto con el trabajo (tolls, parking y misceláneos van aparte) */
+export interface FareEditDraft {
+  lines: ChargeDraft[]
+  byDriver: boolean
+  passenger: string
+  account: string
+  requirements: string
+  billing: string
+  serviceType: string
+  collect: boolean | null
+  /** Ya tenía tarifa: no se puede dejar sin ella */
+  had: boolean
+}
+
+function fareDraftOf(fare: JobFareInfo | null | undefined): FareEditDraft {
+  const lines = withoutFareExtras(fare?.charges ?? [])
+  return {
+    lines: chargeDraftsOf(lines),
+    byDriver: fare?.byDriver ?? false,
+    passenger: fare?.passenger ?? '',
+    account: fare?.account ?? '',
+    requirements: fare?.requirements ?? '',
+    billing: fare?.billing ?? '',
+    serviceType: fare?.serviceType ?? '',
+    collect: fare?.collect ?? null,
+    had: lines.length > 0,
+  }
 }
 
 const EMPTY_TRIP: TripValues = { from: '', to: '', miles: '', minutes: '', roundTrip: false }
@@ -113,6 +146,7 @@ function draftFromJob(job: PaymentJob): JobDraft {
     paymentStatus: job.paymentStatus,
     notes: job.notes ?? '',
     trip: tripValuesOf(job),
+    fare: fareDraftOf(job.fare),
   }
 }
 
@@ -145,7 +179,7 @@ function emptyDraft(company: PayCompany | null): JobDraft {
   return {
     companyId: '', autoPay: false,
     date: getFloridaDateString(), start: hhmm(start), end: hhmm(end), amount: '', tip: '', tolls: '', parking: '', misc: '', client: '',
-    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '', trip: EMPTY_TRIP,
+    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '', trip: EMPTY_TRIP, fare: null,
     ...companyDefaults(company, lastMethod),
   }
 }
@@ -416,8 +450,9 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const choices = (companies ?? []).filter(c => !c.archived || c.id === initial.companyId)
   const company = choices.find(c => c.id === draft.companyId) ?? null
   const covered = useDayCovered(company, draft.date, jobId)
-  // La ruta se pide si la compañía la registra o si el trabajo ya tiene algo
-  const showTrip = Boolean(company?.trackTrip) || hasTripValues(draft.trip) || hasTripData(tripEntry)
+  // La ruta se pide si la compañía la registra o si el trabajo ya tenía algo
+  // (con lo de antes: así no aparece ni desaparece mientras se escribe)
+  const showTrip = Boolean(company?.trackTrip) || hasTripValues(initial.trip) || hasTripData(tripEntry)
 
   const times = floridaShiftToUTC(draft.date, draft.start, draft.end)
   const seconds = times ? Math.round((times.end.getTime() - times.start.getTime()) / 1000) : 0
@@ -430,11 +465,25 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const fareBefore = fareExtras(jobFare?.charges ?? [])
   const fareTouched = JOB_EXTRAS.some(e => extras[e.key] !== fareBefore[e.key])
   const paidByReport = jobFare?.paidTotal != null
+  // Al editar un trabajo de % del viaje se edita también su tarifa y los datos del viaje
+  const fareEdit = fareSettings !== null && jobId !== undefined
+  const fareDraft = draft.fare ?? fareDraftOf(null)
+  const setFare = (patch: Partial<FareEditDraft>) => setDraft(d => ({ ...d, fare: { ...(d.fare ?? fareDraftOf(null)), ...patch } }))
+  const fareLines = fareEdit ? chargesOf(fareDraft.lines) : []
+  const fareWritten = fareLines !== null && fareLines.length > 0
   let amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
   if (fareSettings) {
-    amount = paidByReport || (jobId && !fareTouched)
-      ? toNumber(initial.amount)
-      : applyPlan(withFareExtras(jobFare?.charges ?? [], extras), fareSettings.plan).total
+    if (paidByReport) amount = toNumber(initial.amount)
+    else if (fareEdit && fareLines && fareLines.length > 0) amount = applyPlan(withFareExtras(fareLines, extras), fareSettings.plan).total
+    else if (jobId && !fareTouched) amount = toNumber(initial.amount)
+    else amount = applyPlan(withFareExtras(jobFare?.charges ?? [], extras), fareSettings.plan).total
+  }
+  // Tarifa a medio escribir, o borrada en un trabajo que ya la tenía (o con datos del viaje)
+  let fareBlocked: string | null = null
+  if (fareEdit && fareLines === null) fareBlocked = 'Revisa la tarifa: cada línea con su nombre y su monto'
+  else if (fareEdit && !fareWritten) {
+    const detailsTyped = [fareDraft.passenger, fareDraft.account, fareDraft.requirements, fareDraft.billing, fareDraft.serviceType].some(v => v.trim()) || fareDraft.collect !== null
+    if (fareDraft.had || detailsTyped) fareBlocked = 'Escribe el Flat Rate del viaje para guardar'
   }
   const tip = toNumber(draft.tip)
   const earned = amount + tip + (fareSettings ? 0 : extrasTotal)
@@ -442,10 +491,21 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const perDayAuto = draft.autoPay && paysPerDay(company)
   const payReady = fareSettings !== null || (perDayAuto ? covered !== null : amount > 0)
   const timesReady = Boolean(times) && seconds > 0
-  const canSave = timesReady && payReady && !busy
+  const canSave = timesReady && payReady && fareBlocked === null && !busy
   let blocked: string | null = null
   if (!timesReady) blocked = 'Revisa la hora en que empezó y terminó'
+  else if (fareBlocked) blocked = fareBlocked
   else if (!payReady) blocked = perDayAuto ? 'Buscando el pago del día…' : 'Escribe cuánto te pagaron para poder guardar'
+
+  // Datos del viaje: recogida y destino son la ruta del trabajo; lo demás va en la tarifa
+  const tripDetailsChange = (patch: Partial<Record<TripDetailKey, string>> & { collect?: boolean | null }) => {
+    const { pickup, dropoff, passenger, account, requirements, billing, serviceType, collect } = patch
+    if (pickup !== undefined || dropoff !== undefined) {
+      setTrip(t => ({ ...t, ...(pickup === undefined ? {} : { from: pickup }), ...(dropoff === undefined ? {} : { to: dropoff }) }))
+    }
+    const fields = Object.entries({ passenger, account, requirements, billing, serviceType, collect }).filter(([, v]) => v !== undefined)
+    if (fields.length > 0) setFare(Object.fromEntries(fields) as Partial<FareEditDraft>)
+  }
 
   const pickCompany = (next: PayCompany | null) => {
     if (next?.id === company?.id) return
@@ -512,6 +572,33 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </div>
         {crossesMidnight && <p className="text-[12px] text-[#787774]">Terminó al día siguiente (cruzó la medianoche).</p>}
       </section>
+
+      {/* % del viaje: la tarifa (el pago sale de ella) y quién manejó */}
+      {fareEdit && fareSettings && (
+        <section className="space-y-3">
+          {fareSettings.role === 'owner' && fareSettings.hasDriver && (
+            <div>
+              <div className={labelClass}>¿Quién manejó este viaje?</div>
+              <div className="mt-1.5">
+                <Segmented
+                  label="Quién manejó"
+                  value={fareDraft.byDriver ? 'driver' : 'me'}
+                  options={[{ value: 'me', label: 'Yo' }, { value: 'driver', label: 'Mi chofer' }]}
+                  onChange={value => setFare({ byDriver: value === 'driver' })}
+                />
+              </div>
+            </div>
+          )}
+          <div>
+            <div className={labelClass}>
+              Tarifa del viaje <span className="font-normal text-[#9b9a97]">(tolls, parking y misceláneos van abajo)</span>
+            </div>
+            <div className="mt-1">
+              <ChargeLinesInput lines={fareDraft.lines} onChange={lines => setFare({ lines })} />
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Cuánto */}
       <section className="grid grid-cols-2 gap-3">
@@ -632,6 +719,19 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </label>
       </section>
 
+      {/* Lo que trae la captura del viaje: pasajero, cuenta, indicaciones… (la ruta, si se ve abajo, se edita allí) */}
+      {fareEdit && (
+        <TripDetailsFields
+          value={{
+            pickup: draft.trip.from, dropoff: draft.trip.to,
+            passenger: fareDraft.passenger, account: fareDraft.account, requirements: fareDraft.requirements,
+            billing: fareDraft.billing, serviceType: fareDraft.serviceType, collect: fareDraft.collect,
+          }}
+          hide={showTrip ? ['pickup', 'dropoff', 'vehicle'] : ['vehicle']}
+          onChange={tripDetailsChange}
+        />
+      )}
+
       {/* Ruta del viaje: las millas y el tiempo se calculan solos */}
       {showTrip && (
         <TripSection kind="payment" entry={tripEntry} editing values={draft.trip} onChange={setTrip} onRefresh={onTripChanged} />
@@ -678,6 +778,26 @@ function draftToBody(draft: JobDraft, companies: PayCompany[] | null) {
     notes: draft.notes,
     // El formulario siempre trae la ruta que tenía el trabajo, así que mandarla no borra nada
     ...tripPayload(draft.trip),
+  }
+}
+
+/** Al editar un trabajo de % del viaje: su tarifa y los datos del viaje (si tiene tarifa escrita) */
+function fareBodyOf(draft: JobDraft, companies: PayCompany[] | null) {
+  const company = companies?.find(c => c.id === draft.companyId) ?? null
+  const fare = draft.fare
+  const charges = fare && isFareShare(company) ? chargesOf(fare.lines) : null
+  if (!fare || !charges || charges.length === 0) return {}
+  return {
+    fare: {
+      charges,
+      byDriver: fare.byDriver,
+      passenger: fare.passenger,
+      account: fare.account,
+      requirements: fare.requirements,
+      billing: fare.billing,
+      serviceType: fare.serviceType,
+      collect: fare.collect,
+    },
   }
 }
 
@@ -728,7 +848,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
         try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
       }
       if (mode.kind === 'edit') {
-        await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', draftToBody(draft, companies))
+        await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', { ...draftToBody(draft, companies), ...fareBodyOf(draft, companies) })
         onChanged('Trabajo actualizado')
         onClose()
       } else {
