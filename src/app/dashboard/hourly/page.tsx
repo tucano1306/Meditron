@@ -19,8 +19,9 @@ import { ExportCard } from '@/components/ExportCard'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Calendar, BarChart3, Calculator, Clock, Plus, Search, Settings2, TimerOff } from 'lucide-react'
 // Semanas, Resumen y Calc cambian con usesJobsView; Hoy y Buscar son iguales para todas
-import { describeRule, ruleFor, usesJobsView, weekLabel, weekShortLabel, type Company, type OvertimeRules } from '@/lib/companies'
+import { describeRule, describeSchedule, ruleFor, scheduleShortLabel, usesJobsView, type Company, type OvertimeRules } from '@/lib/companies'
 import { saveCompanyRate } from '@/lib/company-client'
+import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { getFloridaDateString } from '@/lib/utils'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
@@ -128,7 +129,7 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
               )}
               <div className={`truncate text-[16px] font-semibold leading-tight sm:text-[18px] ${active ? 'pr-9' : ''}`}>{company.name}</div>
               <div className={`mt-1.5 text-[12px] leading-snug sm:text-[13px] ${active ? 'text-white/75' : 'text-[#787774]'}`}>
-                {weekShortLabel(company.weekStartsOn)} · {describeRule(ruleFor(company, today))}
+                {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today))}
               </div>
               {!company.timerEnabled && (
                 <div className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ${active ? 'text-white/70' : 'text-[#9b9a97]'}`}>
@@ -166,6 +167,8 @@ export default function HourlyDashboardPage() {
   const tabsRef = useRef<HTMLDivElement>(null)
   // Al abrir la app con un turno en curso se muestra la compañía de ese turno
   const followedRunningEntry = useRef(false)
+  // Última compañía pedida: si la respuesta de otra llega tarde, no pisa la vista
+  const requestedCompanyId = useRef<string | null>(null)
 
   const companies = useCompanies()
   const activeCompanies = companies?.filter(c => !c.archived) ?? []
@@ -194,9 +197,12 @@ export default function HourlyDashboardPage() {
 
   const fetchDashboard = useCallback(async () => {
     if (!companyId) return
+    requestedCompanyId.current = companyId
+    const isCurrent = () => requestedCompanyId.current === companyId
     try {
       const res = await fetch(`/api/dashboard?companyId=${encodeURIComponent(companyId)}`)
       const result = await res.json()
+      if (!isCurrent()) return
 
       if (result.success) {
         setData(result.data)
@@ -210,10 +216,11 @@ export default function HourlyDashboardPage() {
         setError(result.error || 'Error al cargar datos')
       }
     } catch (err) {
+      if (!isCurrent()) return
       setError('Error de conexión')
       console.error('Error fetching dashboard:', err)
     } finally {
-      setIsLoading(false)
+      if (isCurrent()) setIsLoading(false)
     }
   }, [companyId])
 
@@ -289,7 +296,7 @@ export default function HourlyDashboardPage() {
   const showTimer = company.timerEnabled || data.timerState.isRunning
   const tabs = [
     { value: 'today', label: 'Hoy', icon: <Clock className="h-4 w-4" /> },
-    { value: 'weeks', label: 'Semanas', icon: <Calendar className="h-4 w-4" /> },
+    { value: 'weeks', label: capitalize(periodWords(payFrequencyOf(company, today)).plural), icon: <Calendar className="h-4 w-4" /> },
     { value: 'months', label: 'Resumen', icon: <BarChart3 className="h-4 w-4" /> },
     jobsView
       ? { value: 'add', label: 'Calc', icon: <Calculator className="h-4 w-4" /> }
@@ -437,7 +444,7 @@ export default function HourlyDashboardPage() {
         </div>
 
         <footer className="text-center mt-8 text-[12px] text-[#787774] pb-8">
-          Las semanas de pago de {company.name} van de {weekLabel(company.weekStartsOn)}
+          {describeSchedule(company, today)}
         </footer>
       </div>
 

@@ -3,6 +3,7 @@
 
 import type { JobFareInfo } from './fare-share'
 import type { PayCompanyType } from './pay-companies'
+import type { PayScheduleVersion } from './pay-schedule'
 
 export type PaymentMethod = 'cash' | 'zelle' | 'card' | 'check' | 'transfer' | 'app' | 'other'
 export type PaymentStatus = 'paid' | 'pending'
@@ -123,6 +124,8 @@ export interface JobCompany {
   name: string
   color: string
   payType: PayCompanyType
+  /** Frecuencia de pago (vacío = sin fecha fija) */
+  paySchedules?: PayScheduleVersion[]
 }
 
 /** Lo ganado: pago + propina. Los tolls, parking y misceláneos no: te los devuelven */

@@ -8,6 +8,9 @@ import {
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
 import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
 import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
+import { formatRange } from '@/lib/display'
+import { frequencyAt, periodWords, scheduledPeriod, type ScheduleOwner } from '@/lib/pay-schedule'
+import { PayScheduleField, sameScheduleDraft, scheduleBody, scheduleDraftOf, type ScheduleDraft } from '../PayScheduleField'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
 import { PAY_COMPANY_TYPES, countLabel, describePay, shortMoney, type PayCompany, type PayCompanyType } from '@/lib/pay-companies'
@@ -43,7 +46,12 @@ interface Draft {
   timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso y los porcentajes */
   fare: FareSettings
+  /** Cada cuánto paga (solo si paga después) */
+  schedule: ScheduleDraft
 }
+
+/** Compañía nueva: sin fecha fija de pago */
+const NEW_OWNER = { paySchedules: [] }
 
 const TYPE_ICONS: Record<PayCompanyType, React.ReactNode> = {
   per_day: <CalendarDays className="h-4 w-4" />,
@@ -57,6 +65,7 @@ const labelClass = 'block text-[12px] font-semibold text-[#37352f]'
 
 function draftOf(company?: PayCompany): Draft {
   return {
+    schedule: scheduleDraftOf(company ?? NEW_OWNER, getFloridaDateString()),
     name: company?.name ?? '',
     color: company?.color ?? PAY_ACCENT,
     payType: company?.payType ?? 'per_day',
@@ -124,7 +133,13 @@ function Preview({ draft }: { readonly draft: Draft }) {
   )
 }
 
-function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; readonly onChange: (draft: Draft) => void; readonly autoFocus: boolean }) {
+function CompanyFields({ draft, onChange, autoFocus, owner }: {
+  readonly draft: Draft
+  readonly onChange: (draft: Draft) => void
+  readonly autoFocus: boolean
+  /** La compañía como está guardada (o una nueva) */
+  readonly owner: ScheduleOwner
+}) {
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch })
   const type = PAY_COMPANY_TYPES.find(t => t.value === draft.payType) ?? PAY_COMPANY_TYPES[0]
   const profile = useProfile()
@@ -241,6 +256,22 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
         </div>
       </div>
 
+      {draft.paysLater && (
+        <div className="animate-fade-in">
+          <div className={labelClass}>¿Cada cuánto te paga?</div>
+          <div className="mt-1.5">
+            <PayScheduleField
+              value={draft.schedule}
+              onChange={schedule => set({ schedule })}
+              owner={owner}
+              today={getFloridaDateString()}
+              allowNone
+              inputClass={inputClass}
+            />
+          </div>
+        </div>
+      )}
+
       <div>
         <div className={labelClass}>Te paga con <span className="font-normal text-[#9b9a97]">(opcional)</span></div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -308,8 +339,10 @@ function CompanyFields({ draft, onChange, autoFocus }: { readonly draft: Draft; 
   )
 }
 
-function bodyOf(draft: Draft) {
+/** Para la API. La frecuencia solo va si cambió respecto a `saved` (así no se agregan versiones de más) */
+function bodyOf(draft: Draft, saved: ScheduleDraft) {
   return {
+    paySchedule: !draft.paysLater || sameScheduleDraft(draft.schedule, saved) ? undefined : scheduleBody(draft.schedule),
     name: draft.name,
     color: draft.color,
     payType: draft.payType,
@@ -335,14 +368,15 @@ function ErrorBox({ text }: { readonly text: string }) {
 // ── Nueva ─────────────────────────────────────────────────────────────────────
 
 function CreateCompany({ onCreated }: { readonly onCreated: (company: PayCompany) => void }) {
-  const [draft, setDraft] = useState(() => draftOf())
+  const [initial] = useState(() => draftOf())
+  const [draft, setDraft] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const save = async () => {
     setBusy(true)
     setError(null)
-    const result = await sendJson('/api/payment/companies', 'POST', bodyOf(draft))
+    const result = await sendJson('/api/payment/companies', 'POST', bodyOf(draft, initial.schedule))
     setBusy(false)
     if (!result.ok) setError(result.error ?? 'No se pudo crear')
     else onCreated(result.data as PayCompany)
@@ -350,7 +384,7 @@ function CreateCompany({ onCreated }: { readonly onCreated: (company: PayCompany
 
   return (
     <form className="space-y-5" onSubmit={e => { e.preventDefault(); if (canSave(draft) && !busy) save() }}>
-      <CompanyFields draft={draft} onChange={setDraft} autoFocus />
+      <CompanyFields draft={draft} onChange={setDraft} autoFocus owner={NEW_OWNER} />
       {error && <ErrorBox text={error} />}
       <button
         type="submit"
@@ -384,13 +418,15 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
   const [applyFrom, setApplyFrom] = useState(() => getPayPeriod(today, 1).start)
 
   const rateChanged = draft.payType === 'per_day' && company.payType === 'per_day' && rateOf(draft) > 0 && rateOf(draft) !== company.rate
-  const dirty = JSON.stringify(bodyOf(draft)) !== JSON.stringify(bodyOf(draftOf(company)))
+  const saved = draftOf(company)
+  const currentPeriod = scheduledPeriod(company.paySchedules, today)
+  const dirty = JSON.stringify(bodyOf(draft, saved.schedule)) !== JSON.stringify(bodyOf(saved, saved.schedule))
 
   const save = async () => {
     setBusy('save')
     setError(null)
     const result = await sendJson(`/api/payment/companies/${company.id}`, 'PATCH', {
-      ...bodyOf(draft),
+      ...bodyOf(draft, saved.schedule),
       applyFrom: rateChanged && applyPast ? applyFrom : undefined,
     })
     setBusy(null)
@@ -440,9 +476,18 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
           </div>
         </div>
       </div>
+      {currentPeriod && company.paysLater && (
+        <p className="-mt-4 flex items-start gap-1.5 text-[12px] text-[#787774]">
+          <CalendarDays className="mt-px h-3.5 w-3.5 flex-shrink-0" />
+          <span>
+            Periodo actual {formatRange(currentPeriod.start, currentPeriod.end)}
+            {company.upcoming > 0 && <> · <b className="font-semibold text-[#37352f]">{formatCurrency(company.upcoming)}</b> por cobrar al cerrar</>}
+          </span>
+        </p>
+      )}
 
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (canSave(draft) && dirty && !busy) save() }}>
-        <CompanyFields draft={draft} onChange={setDraft} autoFocus={false} />
+        <CompanyFields draft={draft} onChange={setDraft} autoFocus={false} owner={company} />
 
         {rateChanged && company.jobCount > 0 && (
           <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.16)] p-3 animate-fade-in">
@@ -513,6 +558,13 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
 
 // ── Lista ─────────────────────────────────────────────────────────────────────
 
+/** "paga cada quincena", "paga después" o "paga al terminar" */
+function paysWhen(company: PayCompany): string {
+  if (!company.paysLater) return 'paga al terminar'
+  const frequency = frequencyAt(company.paySchedules, getFloridaDateString())
+  return frequency ? `paga cada ${periodWords(frequency).noun}` : 'paga después'
+}
+
 function CompanyRow({ company, onOpen }: { readonly company: PayCompany; readonly onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
@@ -525,7 +577,7 @@ function CompanyRow({ company, onOpen }: { readonly company: PayCompany; readonl
           {company.archived && <span className="ml-1.5 text-[11px] font-normal text-[#787774]">(archivada)</span>}
         </div>
         <div className="truncate text-[12px] text-[#787774]">
-          {describePay(company)} · {company.paysLater ? 'paga después' : 'paga al terminar'}
+          {describePay(company)} · {paysWhen(company)}
         </div>
       </div>
       {company.pending > 0 && (

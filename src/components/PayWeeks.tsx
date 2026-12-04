@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, ChevronLeft, Clock, Plus, Flame, FileText, X, Check, Coffee } from 'lucide-react'
-import { addDaysToKey, breakRuleOf, breakToDeduct, overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
+import { breakRuleOf, breakToDeduct, overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
 import { floridaShiftToUTC, getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort, formatTime12, hoursDecimal, money, noteText } from '@/lib/report-format'
 import { formatHM, formatRange, withAlpha } from '@/lib/display'
@@ -14,6 +14,8 @@ import { TimeField } from './TimeField'
 import { WeeklyReportSender } from './WeeklyReportSender'
 import { MarkOlderPaid, PayStatusPill, WeekPaymentPanel } from './WeekPayment'
 import { weekPayStatus, type WeekPayState } from '@/lib/week-payments'
+import { capitalize, payFrequencyOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
+import { isSingleWeek, type DateRange } from '@/lib/date-keys'
 
 // Vistas de una compañía agrupadas por su semana de pago (el día de inicio que
 // configuró, con overtime si aplica): lista de semanas, resumen con gráfica y
@@ -71,10 +73,10 @@ function Loading({ company }: { readonly company: Company }) {
 
 // ── Desglose de una semana ────────────────────────────────────────────────────
 
-/** Barra hacia el límite de overtime (solo con overtime semanal) */
+/** Barra hacia el límite de overtime (solo con overtime semanal y periodos de una semana) */
 function OvertimeMeter({ period }: { readonly period: PayPeriodSummary }) {
   const ot = overtimeRulesOf(period.rule)
-  if (!ot || period.rule.payType !== 'weekly_overtime') return null
+  if (!ot || period.rule.payType !== 'weekly_overtime' || !isSingleWeek(period)) return null
   const threshold = ot.thresholdHours * 3600
   const percent = Math.min(period.totalSeconds / threshold, 1) * 100
   const remaining = threshold - period.totalSeconds
@@ -189,7 +191,7 @@ function EntryGrid({ period, onOpenEntry }: { readonly period: PayPeriodSummary;
   if (period.entries.length === 0) {
     return (
       <div className="px-3 py-4 text-center text-xs text-gray-400">
-        {period.hasRunningEntry ? 'El turno en curso aparecerá aquí al detener el cronómetro' : 'Sin horas registradas esta semana'}
+        {period.hasRunningEntry ? 'El turno en curso aparecerá aquí al detener el cronómetro' : 'Sin horas registradas en este periodo'}
       </div>
     )
   }
@@ -240,7 +242,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
                   EN CURSO
                 </span>
               )}
-              <PayStatusPill status={status} />
+              <PayStatusPill status={status} words={periodWords(payFrequencyOf(company, period.start))} />
             </div>
             <div className="text-[11px] text-[#787774]">
               {period.entries.length} {period.entries.length === 1 ? 'registro' : 'registros'}
@@ -280,8 +282,10 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
   if (!data) return <Loading company={company} />
 
   const today = getFloridaDateString()
+  const frequency = payFrequencyOf(company, today)
+  const words = periodWords(frequency)
   const stateOf = (period: PayPeriodSummary) => weekPayStatus(period, today).state
-  // Por cobrar: semanas sin ningún pago (lo pagado de menos no cuenta, como en el aviso)
+  // Por cobrar: periodos sin ningún pago (lo pagado de menos no cuenta, como en el aviso)
   const isOwed = (period: PayPeriodSummary) => stateOf(period) === 'owed'
   const isPaid = (period: PayPeriodSummary) => ['paid', 'short', 'over'].includes(stateOf(period))
   const owedPeriods = data.periods.filter(isOwed)
@@ -295,26 +299,26 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
   const visible = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
   const paymentChanged = () => { reload(); onRefresh?.() }
   const filters: { value: PayFilter; label: string }[] = [
-    { value: 'all', label: 'Todas' },
+    { value: 'all', label: capitalize(words.all) },
     { value: 'owed', label: owedPeriods.length > 0 ? `Por cobrar (${owedPeriods.length})` : 'Por cobrar' },
-    { value: 'paid', label: 'Pagadas' },
+    { value: 'paid', label: capitalize(words.paidPlural) },
   ]
   const emptyText = {
     all: `Aún no hay horas de ${company.name}. Inicia el cronómetro o agrega horas.`,
-    owed: '¡Todo cobrado! No hay semanas pendientes de pago.',
-    paid: 'Todavía no marcas ninguna semana como pagada.',
+    owed: `¡Todo cobrado! No hay ${words.plural} pendientes de pago.`,
+    paid: 'Todavía no marcas ningún periodo como pagado.',
   }[filter]
 
   return (
     <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 sm:p-4 shadow-sm">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <Clock className="h-4 w-4 text-[#787774]" />
-        <span className="text-[14px] font-semibold text-[#37352f]">Semanas de {company.name}</span>
-        <span className="text-[11px] text-[#787774]">({weekLabel(company.weekStartsOn).toLowerCase()})</span>
+        <span className="text-[14px] font-semibold text-[#37352f]">{capitalize(words.plural)} de {company.name}</span>
+        <span className="text-[11px] text-[#787774]">({frequency === 'weekly' ? weekLabel(company.weekStartsOn).toLowerCase() : `pago ${words.adjective}`})</span>
       </div>
       {showFilter && (
         <div className="mb-3 space-y-2">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="tablist" aria-label="Filtrar semanas">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="tablist" aria-label="Filtrar periodos">
             {filters.map(f => (
               <button
                 key={f.value}
@@ -383,9 +387,9 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
 
 // ── Resumen (gráfica de las últimas semanas) ──────────────────────────────────
 
-function emptyPeriod(template: PayPeriodSummary, start: string): PayPeriodSummary {
+function emptyPeriod(template: PayPeriodSummary, range: DateRange): PayPeriodSummary {
   return {
-    ...template, start, end: addDaysToKey(start, 6), entries: [],
+    ...template, start: range.start, end: range.end, entries: [],
     totalSeconds: 0, regularSeconds: 0, overtimeSeconds: 0,
     regularPay: 0, overtimePay: 0, totalPay: 0, companyPaidTotal: 0, breakSeconds: 0, hasRunningEntry: false, payment: null,
   }
@@ -397,15 +401,18 @@ interface WeeksChartProps {
   readonly currentStart: string
   readonly today: string
   readonly color: string
+  readonly words: PeriodWords
   readonly onSelect: (start: string) => void
 }
 
-/** Punto bajo cada barra con el estado del pago de esa semana */
-const PAY_DOTS: Partial<Record<WeekPayState, { color: string; label: string }>> = {
-  paid: { color: 'bg-emerald-500', label: 'Pagada' },
-  owed: { color: 'bg-amber-400', label: 'Por cobrar' },
-  short: { color: 'bg-red-500', label: 'Te deben' },
-  over: { color: 'bg-blue-500', label: 'De más' },
+/** Punto bajo cada barra con el estado del pago de ese periodo */
+function payDots(words: PeriodWords): Partial<Record<WeekPayState, { color: string; label: string }>> {
+  return {
+    paid: { color: 'bg-emerald-500', label: capitalize(words.paid) },
+    owed: { color: 'bg-amber-400', label: 'Por cobrar' },
+    short: { color: 'bg-red-500', label: 'Te deben' },
+    over: { color: 'bg-blue-500', label: 'De más' },
+  }
 }
 
 /** Rayado del color de la compañía: distingue el overtime con cualquier color */
@@ -414,26 +421,27 @@ function overtimeFill(color: string): string {
 }
 
 // Horas por semana de pago (overtime apilado y rayado); tocar una barra la selecciona
-function WeeksChart({ weeks, selected, currentStart, today, color, onSelect }: WeeksChartProps) {
+function WeeksChart({ weeks, selected, currentStart, today, color, words, onSelect }: WeeksChartProps) {
   const states = weeks.map(w => weekPayStatus(w, today).state)
+  const dots = payDots(words)
   const ot = overtimeRulesOf(weeks[weeks.length - 1].rule)
-  const threshold = ot && weeks[weeks.length - 1].rule.payType === 'weekly_overtime' ? ot.thresholdHours * 3600 : null
+  const threshold = ot && weeks[weeks.length - 1].rule.payType === 'weekly_overtime' && isSingleWeek(weeks[weeks.length - 1]) ? ot.thresholdHours * 3600 : null
   const scale = Math.max(threshold ?? 40 * 3600, ...weeks.map(w => w.totalSeconds)) * 1.08
 
   return (
     <div>
-      <div className="flex items-end gap-1.5 sm:gap-2" role="listbox" aria-label="Semanas de pago">
+      <div className="flex items-end gap-1.5 sm:gap-2" role="listbox" aria-label="Periodos de pago">
         {weeks.map((week, i) => {
           const isSelected = week.start === selected
           const regular = week.totalSeconds - week.overtimeSeconds
-          const dot = PAY_DOTS[states[i]]
+          const dot = dots[states[i]]
           return (
             <button
               key={week.start}
               type="button"
               role="option"
               aria-selected={isSelected}
-              aria-label={`Semana ${formatRange(week.start, week.end)}: ${formatHM(week.totalSeconds)}, ${money(week.totalPay)}${dot ? `, ${dot.label.toLowerCase()}` : ''}`}
+              aria-label={`Periodo ${formatRange(week.start, week.end)}:${formatHM(week.totalSeconds)}, ${money(week.totalPay)}${dot ? `, ${dot.label.toLowerCase()}` : ''}`}
               onClick={() => onSelect(week.start)}
               className="group flex flex-1 flex-col items-center gap-1 touch-manipulation"
             >
@@ -481,7 +489,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, onSelect }: W
             </span>
           </>
         )}
-        {Object.entries(PAY_DOTS).filter(([state]) => states.includes(state as WeekPayState)).map(([state, dot]) => (
+        {Object.entries(dots).filter(([state]) => states.includes(state as WeekPayState)).map(([state, dot]) => (
           <span key={state} className="inline-flex items-center gap-1.5">
             <span className={`h-2 w-2 rounded-full ${dot.color}`} />
             {dot.label}
@@ -513,27 +521,31 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
   if (error) return <div className="py-8 text-center text-[13px] text-[#dc2626]">{error}</div>
   if (!data) return <Loading company={company} />
 
-  const weeks = Array.from({ length: CHART_WEEKS }, (_, i) => {
-    const start = addDaysToKey(data.current.start, -7 * (CHART_WEEKS - 1 - i))
-    if (start === data.current.start) return data.current
-    return data.periods.find(p => p.start === start) ?? emptyPeriod(data.current, start)
+  // Los últimos periodos según la frecuencia de pago (semanas, quincenas o meses)
+  const ranges: DateRange[] = [data.current]
+  while (ranges.length < CHART_WEEKS) ranges.unshift(previousPayPeriod(company, ranges[0]))
+  const weeks = ranges.map(range => {
+    if (range.start === data.current.start) return data.current
+    return data.periods.find(p => p.start === range.start) ?? emptyPeriod(data.current, range)
   })
   const week = weeks.find(w => w.start === selected) ?? data.current
   const worked = weeks.filter(w => w.totalSeconds > 0)
   const totalPay = weeks.reduce((sum, w) => sum + w.totalPay, 0)
   const average = worked.length > 0 ? worked.reduce((sum, w) => sum + w.totalSeconds, 0) / worked.length : 0
+  const frequency = payFrequencyOf(company, data.current.start)
+  const words = periodWords(frequency)
 
   return (
     <div className="space-y-4">
       <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
-            <div className="text-[14px] font-semibold text-[#37352f]">Últimas {CHART_WEEKS} semanas</div>
-            <div className="text-[11px] text-[#787774]">Toca una semana para ver su detalle</div>
+            <div className="text-[14px] font-semibold text-[#37352f]">{frequency === 'monthly' ? 'Últimos' : 'Últimas'} {CHART_WEEKS} {words.plural}</div>
+            <div className="text-[11px] text-[#787774]">Toca una barra para ver su detalle</div>
           </div>
           <div className="text-right">
             <div className="text-[15px] font-bold text-emerald-700 tabular-nums">{money(totalPay)}</div>
-            <div className="text-[11px] text-[#787774]">Promedio {formatHM(average)}/sem</div>
+            <div className="text-[11px] text-[#787774]">Promedio {formatHM(average)}/{frequency === 'weekly' ? 'sem' : words.noun}</div>
           </div>
         </div>
         <WeeksChart
@@ -542,6 +554,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
           currentStart={data.current.start}
           color={company.color}
           today={getFloridaDateString()}
+          words={words}
           onSelect={start => { setSelected(start); setShowEntries(false); setTaps(t => t + 1) }}
         />
       </section>
@@ -550,8 +563,8 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium uppercase tracking-wide text-[#787774]">
-              {week.start === data.current.start ? 'Semana actual' : 'Semana de pago'}
-              <PayStatusPill status={weekPayStatus(week, getFloridaDateString())} />
+              {week.start === data.current.start ? `${capitalize(words.noun)} actual` : 'Periodo de pago'}
+              <PayStatusPill status={weekPayStatus(week, getFloridaDateString())} words={words} />
             </div>
             <div className="text-[13px] text-[#37352f] mt-0.5">
               {formatKeyShort(week.start)} → {formatKeyShort(week.end)}

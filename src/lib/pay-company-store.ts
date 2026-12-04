@@ -1,8 +1,10 @@
 // Servidor de las compañías del modo "Por pago": validar sus datos, saber a
 // qué compañía va cada trabajo y repartir el pago de las que pagan por día.
 
-import type { PayCompany as PayCompanyRow, Prisma, PrismaClient } from '@prisma/client'
+import { Prisma, type PayCompany as PayCompanyRow, type PrismaClient } from '@prisma/client'
 import { prisma } from './prisma'
+import { getFloridaDateString } from './utils'
+import { parseScheduleInput, readSchedules, sameSchedules, scheduledPeriod, withSchedule } from './pay-schedule'
 import { COMPANY_COLORS } from './companies'
 import { invalid } from './input'
 import { isPaymentMethod } from './payment-jobs'
@@ -16,12 +18,16 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const MAX_RATE = 100_000
 
 export interface CompanyStats {
+  /** Ya se debe: lo de periodos terminados (o todo, sin frecuencia de pago) */
   pending: number
   pendingCount: number
   /** Días distintos con algo por cobrar */
   pendingDays: number
   /** Día más antiguo por cobrar (YYYY-MM-DD) */
   pendingSince: string | null
+  /** Del periodo de pago en curso: todavía no se debe */
+  upcoming: number
+  upcomingCount: number
   jobCount: number
 }
 
@@ -35,6 +41,7 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     rate: payType === 'variable' || payType === 'fare_share' ? null : row.rate,
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
     paysLater: row.paysLater,
+    paySchedules: readSchedules(row.paySchedules),
     trackTrip: row.trackTrip,
     timerEnabled: row.timerEnabled,
     fare: fareSettingsOf(row),
@@ -43,13 +50,18 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     pendingCount: stats?.pendingCount ?? 0,
     pendingDays: stats?.pendingDays ?? 0,
     pendingSince: stats?.pendingSince ?? null,
+    upcoming: Math.round((stats?.upcoming ?? 0) * 100) / 100,
+    upcomingCount: stats?.upcomingCount ?? 0,
     jobCount: stats?.jobCount ?? 0,
   }
 }
 
-/** Trabajos y lo que falta por cobrar de cada compañía del usuario */
+/**
+ * Trabajos y lo que falta por cobrar de cada compañía del usuario. Con
+ * frecuencia de pago, lo del periodo en curso no se debe todavía (`upcoming`).
+ */
 export async function companyStats(userId: string): Promise<Map<string, CompanyStats>> {
-  const [all, pending] = await Promise.all([
+  const [all, pending, schedules] = await Promise.all([
     prisma.paymentEntry.groupBy({
       by: ['companyId'],
       where: { userId, completed: true, companyId: { not: null } },
@@ -62,11 +74,16 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
       _count: { _all: true },
       _sum: { amount: true, tip: true, tolls: true, parking: true, misc: true },
     }),
+    prisma.payCompany.findMany({ where: { userId, paySchedules: { not: Prisma.DbNull } }, select: { id: true, paySchedules: true } }),
   ])
+  const versionsOf = new Map(schedules.map(c => [c.id, readSchedules(c.paySchedules)]))
+  const today = getFloridaDateString()
   const stats = new Map<string, CompanyStats>()
   for (const group of all) {
     if (group.companyId) {
-      stats.set(group.companyId, { pending: 0, pendingCount: 0, pendingDays: 0, pendingSince: null, jobCount: group._count._all })
+      stats.set(group.companyId, {
+        pending: 0, pendingCount: 0, pendingDays: 0, pendingSince: null, upcoming: 0, upcomingCount: 0, jobCount: group._count._all,
+      })
     }
   }
   for (const group of pending) {
@@ -74,6 +91,13 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
     if (!entry) continue
     const sum = group._sum
     const amount = (sum.amount ?? 0) + (sum.tip ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0)
+    // Periodo que todavía no termina: aún no toca cobrarlo
+    const period = scheduledPeriod(versionsOf.get(group.companyId ?? '') ?? [], group.date.toISOString().slice(0, 10))
+    if (period && period.end >= today) {
+      entry.upcoming += amount
+      entry.upcomingCount += group._count._all
+      continue
+    }
     entry.pending += amount
     entry.pendingCount += group._count._all
     // Un día cuyo pago ya se cobró (solo quedan registros en $0) no cuenta
@@ -93,7 +117,7 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
 export function parsePayCompanyInput(
   body: Record<string, unknown>,
   partial: boolean,
-  current?: Pick<PayCompanyRow, 'payType' | 'rate' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras'>,
+  current?: Pick<PayCompanyRow, 'payType' | 'rate' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras' | 'paySchedules'>,
 ): Result<Prisma.PayCompanyUncheckedUpdateInput> {
   const data: Prisma.PayCompanyUncheckedUpdateInput = {}
 
@@ -140,6 +164,19 @@ export function parsePayCompanyInput(
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]
+  }
+
+  // Cada cuánto paga (semanal, quincenal, mensual) o sin fecha fija (null)
+  if (body.paySchedule !== undefined) {
+    const parsed = parseScheduleInput(body.paySchedule, getFloridaDateString(), true)
+    if (!parsed.ok) return parsed
+    const saved = readSchedules(current?.paySchedules)
+    if (parsed.value === null) {
+      if (saved.length > 0) data.paySchedules = Prisma.DbNull
+    } else {
+      const versions = withSchedule(saved, undefined, parsed.value)
+      if (!sameSchedules(versions, saved)) data.paySchedules = versions as unknown as Prisma.InputJsonValue
+    }
   }
 
   // Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes

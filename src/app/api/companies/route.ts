@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompanies } from '@/lib/company-store'
-import { parseCompanyInput, parseRuleInput } from '@/lib/company-input'
+import type { Prisma } from '@prisma/client'
+import { parseCompanyInput, parseRuleInput, parseScheduleChange } from '@/lib/company-input'
 import { dateKeyToUTC, FIRST_RULE_DATE } from '@/lib/companies'
+import { getFloridaDateString } from '@/lib/utils'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,7 +24,7 @@ export async function GET() {
   }
 }
 
-// POST - Crear una compañía con su esquema de pago
+// POST - Crear una compañía con su esquema y su frecuencia de pago (paySchedule)
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -35,11 +37,17 @@ export async function POST(request: NextRequest) {
     // La primera regla cubre todo el historial de la compañía
     const rule = parseRuleInput(body.rule ?? {}, FIRST_RULE_DATE)
     if (!rule.ok) return NextResponse.json({ success: false, error: rule.error }, { status: 400 })
+    const weekStartsOn = fields.value.weekStartsOn ?? 1
+    const schedule = parseScheduleChange(body, { paySchedules: [], weekStartsOn }, getFloridaDateString())
+    if (!schedule.ok) return NextResponse.json({ success: false, error: schedule.error }, { status: 400 })
 
     const existing = await getUserCompanies(userId)
     const company = await prisma.company.create({
       data: {
         ...fields.value,
+        // Semanal y quincenal: las semanas empiezan el día de su fecha de inicio
+        weekStartsOn: schedule.value?.weekStartsOn ?? weekStartsOn,
+        ...(schedule.value ? { paySchedules: schedule.value.paySchedules as unknown as Prisma.InputJsonValue } : {}),
         name: fields.value.name ?? '',
         archived: false,
         sortOrder: fields.value.sortOrder ?? Math.max(-1, ...existing.map(c => c.sortOrder)) + 1,

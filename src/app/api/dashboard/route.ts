@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getISOWeekAndYear, getFloridaDateComponents } from '@/lib/utils'
-import { addDaysToKey, dateKeyToUTC, getPayPeriod, overtimeRulesOf, payScopeOf, ruleFor } from '@/lib/companies'
+import { addDaysToKey, dateKeyToUTC, overtimeRulesOf, payScopeOf, ruleFor } from '@/lib/companies'
+import { payFrequencyOf, workWeekOf } from '@/lib/pay-schedule'
 import { getUserCompanies } from '@/lib/company-store'
 import { getSinglePayPeriod } from '@/lib/pay-periods'
 
@@ -87,8 +88,8 @@ export async function GET(request: NextRequest) {
     const weekData = {
       start: payWeek.start,
       end: payWeek.end,
-      // El número de semana ISO solo coincide con semanas de lunes a domingo
-      weekNumber: company.weekStartsOn === 1 ? weekNumber : null,
+      // El número de semana ISO solo coincide con semanas de pago de lunes a domingo
+      weekNumber: company.weekStartsOn === 1 && payFrequencyOf(company, todayKey) === 'weekly' ? weekNumber : null,
       totalSeconds: payWeek.totalSeconds,
       overtimeSeconds: payWeek.overtimeSeconds,
       earnings: payWeek.totalPay,
@@ -106,7 +107,7 @@ export async function GET(request: NextRequest) {
     // Horas ya cerradas en el grupo de overtime actual (semana de pago o día),
     // para que el cronómetro calcule el overtime en vivo
     const scope = payScopeOf(company, todayKey, '')
-    const period = getPayPeriod(todayKey, company.weekStartsOn)
+    const period = workWeekOf(company, todayKey)
     const overtimeEntries = scope.kind === 'entry' ? [] : await prisma.timeEntry.findMany({
       where: {
         userId,

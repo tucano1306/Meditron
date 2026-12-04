@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { recalculateCompanyAmounts } from './pay-periods'
 import { splitEmails } from './company-input'
+import { readSchedules } from './pay-schedule'
 import { STARTER_COMPANY_NAME, STARTER_OVERTIME_MULTIPLIER, starterCompanyOf } from './work-profiles'
 import {
   dateKeyToUTC,
@@ -24,6 +25,7 @@ export function serializeCompany(c: DbCompany): Company {
     name: c.name,
     color: c.color,
     weekStartsOn: c.weekStartsOn,
+    paySchedules: readSchedules(c.paySchedules),
     trackJobNumber: c.trackJobNumber,
     trackVehicle: c.trackVehicle,
     trackServiceType: c.trackServiceType,

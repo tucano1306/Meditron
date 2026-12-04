@@ -179,7 +179,7 @@ export default function SettingsPage() {
             icon={<Clock className="h-5 w-5" />}
             tint="#37352f"
             title="Compañías por hora"
-            description={hourly ? `${plural(hourly.length, 'compañía', 'compañías')} · tarifa, overtime y semana de pago` : 'Cargando…'}
+            description={hourly ? `${plural(hourly.length, 'compañía', 'compañías')} · tarifa, overtime y frecuencia de pago` : 'Cargando…'}
             onClick={() => { if (companies) setManager('hourly') }}
           />
           <Row

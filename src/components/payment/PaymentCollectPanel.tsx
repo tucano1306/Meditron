@@ -1,10 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle2, Hourglass, Loader2 } from 'lucide-react'
+import { CalendarDays, Check, CheckCircle2, Hourglass, Loader2 } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
+import type { DateRange } from '@/lib/date-keys'
+import { formatRange } from '@/lib/display'
+import { scheduledPeriod } from '@/lib/pay-schedule'
 import { jobTotal, PAYMENT_METHODS, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
@@ -36,6 +39,32 @@ function groupPending(jobs: PaymentJob[]): CollectGroup[] {
   }
   // Primero las compañías, luego los clientes sueltos
   return [...groups.values()].sort((a, b) => Number(Boolean(b.color)) - Number(Boolean(a.color)))
+}
+
+interface PeriodGroup {
+  key: string
+  /** Periodo de pago de la compañía (null: sin frecuencia o antes de ponerla) */
+  period: DateRange | null
+  jobs: PaymentJob[]
+}
+
+/** Trabajos de una compañía repartidos en sus periodos de pago (ya vienen por fecha) */
+function groupByPeriod(jobs: PaymentJob[]): PeriodGroup[] {
+  const groups: PeriodGroup[] = []
+  for (const job of jobs) {
+    const period = scheduledPeriod(job.company?.paySchedules ?? [], job.date)
+    const key = period?.start ?? 'none'
+    const group = groups.find(g => g.key === key)
+    if (group) group.jobs.push(job)
+    else groups.push({ key, period, jobs: [job] })
+  }
+  return groups
+}
+
+/** El periodo todavía no termina: lo de ahí aún no se debe */
+function isOpen(job: PaymentJob, today: string): boolean {
+  const period = scheduledPeriod(job.company?.paySchedules ?? [], job.date)
+  return period !== null && period.end >= today
 }
 
 function daysAgo(dateKey: string, today: string): number {
@@ -74,6 +103,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   const totals = summarizeJobs(jobs)
   const chosenTotal = chosen.reduce((sum, j) => sum + jobTotal(j), 0)
   const oldest = jobs.reduce<string | null>((min, j) => (!min || j.date < min ? j.date : min), null)
+  const upcoming = jobs.filter(j => isOpen(j, today)).reduce((sum, j) => sum + jobTotal(j), 0)
 
   const groups = groupPending(jobs)
   const focusKey = focus ? `company:${focus.companyId}` : null
@@ -158,6 +188,11 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
           {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}
           {oldest && ` · el más antiguo es del ${formatKeyShort(oldest)}${daysAgo(oldest, today) > 0 ? ` (hace ${daysAgo(oldest, today)} días)` : ''}`}
         </div>
+        {upcoming > 0 && (
+          <div className="mt-1 text-[12px] text-[#787774]">
+            {formatCurrency(upcoming)} son de periodos que aún no cierran
+          </div>
+        )}
         <button
           type="button"
           onClick={() => toggle(jobs.map(j => j.id), chosen.length !== jobs.length)}
@@ -201,18 +236,32 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
                 Cobrar {list.length > 1 ? 'todo' : ''}
               </button>
             </div>
-            {list.map(job => (
-              <div key={job.id} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={selected.has(job.id)}
-                  onChange={e => toggle([job.id], e.target.checked)}
-                  aria-label="Seleccionar trabajo"
-                  className="h-5 w-5 flex-shrink-0 accent-amber-600"
-                />
-                <div className="min-w-0 flex-1">
-                  <JobCard job={job} onOpen={onOpen} />
-                </div>
+            {groupByPeriod(list).map(({ key: periodKey, period, jobs: periodJobs }, _index, periods) => (
+              <div key={periodKey} className="space-y-2">
+                {/* Con frecuencia de pago: cada periodo con su estado */}
+                {(period || periods.length > 1) && (
+                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+                    <CalendarDays className="h-3 w-3" />
+                    {period ? formatRange(period.start, period.end) : 'Anteriores'}
+                    {period && (period.end >= today
+                      ? <span className="normal-case tracking-normal text-amber-700">· en curso, cierra el {formatKeyShort(period.end)}</span>
+                      : <span className="normal-case tracking-normal">· cerrado</span>)}
+                  </div>
+                )}
+                {periodJobs.map(job => (
+                  <div key={job.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(job.id)}
+                      onChange={e => toggle([job.id], e.target.checked)}
+                      aria-label="Seleccionar trabajo"
+                      className="h-5 w-5 flex-shrink-0 accent-amber-600"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <JobCard job={job} onOpen={onOpen} />
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
           </section>

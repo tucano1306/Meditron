@@ -8,7 +8,8 @@ import { CompanyManager } from '@/components/CompanyManager'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
 import { WorkContextCard } from '@/components/WorkContextCard'
-import { dateKeyToUTC, overtimeRulesOf, ruleFor, weekShortLabel, type Company, type PayRule } from '@/lib/companies'
+import { dateKeyToUTC, overtimeRulesOf, ruleFor, scheduleShortLabel, type Company, type PayRule } from '@/lib/companies'
+import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { formatCurrency, formatDuration, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM, formatRange, textOn } from '@/lib/display'
@@ -240,6 +241,9 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
   const weekRule = ruleFor(company, week?.start ?? today)
   const weeklyOvertime = weekRule.payType === 'weekly_overtime' ? overtimeRulesOf(weekRule) : null
   const thresholdSeconds = (weeklyOvertime?.thresholdHours ?? 0) * 3600
+  const frequency = payFrequencyOf(company, today)
+  // El overtime se cuenta por semana de trabajo (las barras), aunque pague cada quincena o mes
+  const workWeekSeconds = week ? week.days.reduce((sum, d) => sum + d.seconds, 0) : 0
 
   let footerLabel = lastWorkedLabel(week?.lastWorkedDate ?? null, today)
   if (running) footerLabel = `En curso desde ${formatTime12(running.startTime)}`
@@ -290,7 +294,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
             {badge}
           </div>
           <p className="mt-0.5 truncate text-[12px] text-[#787774]">
-            Semana {weekShortLabel(company.weekStartsOn)} · {shortRule(rule)}
+            {frequency === 'weekly' ? 'Semana ' : ''}{scheduleShortLabel(company, today)} · {shortRule(rule)}
           </p>
         </div>
       </div>
@@ -300,7 +304,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
         <div className="flex items-end justify-between gap-3">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-wide text-[#787774]">
-              Esta semana{week ? ` · ${formatRange(week.start, week.end)}` : ''}
+              {capitalize(periodWords(frequency).current)}{week ? ` · ${formatRange(week.start, week.end)}` : ''}
             </div>
             <div className="mt-1 text-[26px] font-bold leading-none tabular-nums tracking-tight text-[#37352f]">
               {week ? formatHM(week.totalSeconds) : '—'}
@@ -324,18 +328,18 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
           <div className="mt-4">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgba(55,53,47,0.08)]">
               <div
-                className={`h-full rounded-full transition-[width] duration-700 ease-out ${week.overtimeSeconds > 0 ? 'bg-amber-500' : ''}`}
+                className={`h-full rounded-full transition-[width] duration-700 ease-out ${workWeekSeconds > thresholdSeconds ? 'bg-amber-500' : ''}`}
                 style={{
-                  width: `${Math.min(100, (week.totalSeconds / thresholdSeconds) * 100)}%`,
-                  backgroundColor: week.overtimeSeconds > 0 ? undefined : color,
+                  width: `${Math.min(100, (workWeekSeconds / thresholdSeconds) * 100)}%`,
+                  backgroundColor: workWeekSeconds > thresholdSeconds ? undefined : color,
                 }}
               />
             </div>
             <div className="mt-1.5 text-[11px] text-[#787774]">
-              {week.overtimeSeconds > 0 ? (
-                <span className="font-semibold text-amber-700">Overtime: {formatHM(week.overtimeSeconds)} a {weeklyOvertime.multiplier}x</span>
+              {workWeekSeconds > thresholdSeconds ? (
+                <span className="font-semibold text-amber-700">Overtime: {formatHM(workWeekSeconds - thresholdSeconds)} a {weeklyOvertime.multiplier}x</span>
               ) : (
-                <>Faltan {formatHM(thresholdSeconds - week.totalSeconds)} para overtime</>
+                <>Faltan {formatHM(thresholdSeconds - workWeekSeconds)} para overtime</>
               )}
             </div>
           </div>
@@ -544,7 +548,7 @@ export default function ModeSelectPage() {
                   </span>
                   <span>
                     <span className="block text-[14px] font-semibold text-[#37352f]">Agregar compañía</span>
-                    <span className="mt-0.5 block text-[12px] text-[#787774]">Con su tarifa, overtime y semana de pago</span>
+                    <span className="mt-0.5 block text-[12px] text-[#787774]">Con su tarifa, overtime y frecuencia de pago</span>
                   </span>
                 </button>
               </>

@@ -7,6 +7,12 @@
 //
 // Este módulo no usa Prisma: lo comparten el backend y el frontend.
 
+import { addDaysToKey, dateKeyToUTC, toDateKey, weekContaining, type DateRange } from './date-keys'
+import { capitalize, payFrequencyOf, payPeriodOf, periodWords, workWeekOf, type PayScheduleVersion } from './pay-schedule'
+import { formatRange } from './display'
+
+export { addDaysToKey, dateKeyToUTC, toDateKey }
+
 export type PayType = 'hourly' | 'weekly_overtime' | 'daily_overtime'
 
 export const PAY_TYPES: { value: PayType; label: string; help: string }[] = [
@@ -33,8 +39,14 @@ export interface Company {
   id: string
   name: string
   color: string
-  /** 0 = domingo ... 6 = sábado */
+  /**
+   * Día en que empiezan sus semanas: 0 = domingo ... 6 = sábado. Con frecuencia
+   * semanal o quincenal es el día de la semana de su fecha de inicio; con
+   * mensual, la semana del overtime. Sin frecuencia, también la semana de pago.
+   */
   weekStartsOn: number
+  /** Frecuencia de pago por versiones (vacío = semanal, empezando en `weekStartsOn`) */
+  paySchedules: PayScheduleVersion[]
   trackJobNumber: boolean
   trackVehicle: boolean
   trackServiceType: boolean
@@ -71,6 +83,20 @@ export function weekLabel(weekStartsOn: number): string {
 
 export function weekShortLabel(weekStartsOn: number): string {
   return `${DAY_SHORT[weekStartsOn]}–${DAY_SHORT[(weekStartsOn + 6) % 7]}`
+}
+
+/** Cómo le paga hoy: "Lun–Dom" (semanal), "Quincenal" o "Mensual" */
+export function scheduleShortLabel(company: Company, today: string): string {
+  const frequency = payFrequencyOf(company, today)
+  return frequency === 'weekly' ? weekShortLabel(company.weekStartsOn) : capitalize(periodWords(frequency).adjective)
+}
+
+/** "Las semanas de pago de X van de Lunes a Domingo" / "X te paga cada quincena · periodo actual 1–14 dic" */
+export function describeSchedule(company: Company, today: string): string {
+  const frequency = payFrequencyOf(company, today)
+  if (frequency === 'weekly') return `Las semanas de pago de ${company.name} van de ${weekLabel(company.weekStartsOn)}`
+  const period = payPeriodOf(company, today)
+  return `${company.name} te paga cada ${periodWords(frequency).noun} · periodo actual ${formatRange(period.start, period.end)}`
 }
 
 export function tracksJobDetails(company: Company): boolean {
@@ -146,6 +172,7 @@ export function ruleFor(company: Company, dateKey: string): PayRule {
 export function usesJobsView(company: Company, today: string): boolean {
   return ruleFor(company, today).payType === 'hourly'
     && (company.trackJobNumber || company.trackCompanyPaid)
+    && payFrequencyOf(company, today) === 'weekly'
     && company.weekStartsOn === 1
 }
 
@@ -179,28 +206,12 @@ export function describeRule(rule: PayRule): string {
   return `${formatRate(ot.baseRate)}/h · después de ${ot.thresholdHours} h/${unit} a ${ot.multiplier}x`
 }
 
-// ── Fechas como claves YYYY-MM-DD (días de Florida guardados como UTC midnight) ──
-
-export function toDateKey(date: Date | string): string {
-  return (typeof date === 'string' ? date : date.toISOString()).slice(0, 10)
-}
-
-export function dateKeyToUTC(key: string): Date {
-  const [y, m, d] = key.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d))
-}
-
-export function addDaysToKey(key: string, days: number): string {
-  const [y, m, d] = key.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
-}
-
-/** Semana de pago (inicio y fin inclusive) que contiene ese día. */
-export function getPayPeriod(dateKey: string, weekStartsOn: number): { start: string; end: string } {
-  const dayOfWeek = dateKeyToUTC(dateKey).getUTCDay()
-  const offset = (dayOfWeek - weekStartsOn + 7) % 7
-  const start = addDaysToKey(dateKey, -offset)
-  return { start, end: addDaysToKey(start, 6) }
+/**
+ * Semana de 7 días (inicio y fin inclusive) que empieza en `weekStartsOn` y
+ * contiene ese día. El periodo de pago de una compañía es `payPeriodOf`.
+ */
+export function getPayPeriod(dateKey: string, weekStartsOn: number): DateRange {
+  return weekContaining(dateKey, weekStartsOn)
 }
 
 // ── Overtime ──────────────────────────────────────────────────────────────────
@@ -303,11 +314,12 @@ export interface PayScope {
 
 /**
  * Grupo de cálculo de un trabajo: con overtime semanal, todos los trabajos de su
- * semana de pago; con overtime diario, los de su día; por hora, el trabajo solo.
- * La regla de una semana es la vigente el día que empieza la semana.
+ * semana de trabajo (dentro de su periodo de pago); con overtime diario, los de
+ * su día; por hora, el trabajo solo. La regla de una semana es la vigente el día
+ * que empieza la semana.
  */
 export function payScopeOf(company: Company, dateKey: string, entryId: string): PayScope {
-  const week = getPayPeriod(dateKey, company.weekStartsOn)
+  const week = workWeekOf(company, dateKey)
   const weekRule = ruleFor(company, week.start)
   if (weekRule.payType === 'weekly_overtime') {
     return { key: `w:${week.start}`, rule: weekRule, kind: 'week', start: week.start, end: week.end }

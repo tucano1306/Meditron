@@ -5,9 +5,11 @@ import { createPortal } from 'react-dom'
 import { X, Plus, ChevronRight, ArrowLeft, Archive, ArchiveRestore, Trash2, Check, Coffee, Timer } from 'lucide-react'
 import {
   BREAK_AFTER_OPTIONS, BREAK_MINUTE_OPTIONS, COMPANY_COLORS, DAY_NAMES, FIRST_RULE_DATE, PAY_TYPES,
-  breakRuleOf, describeBreak, describeRule, getPayPeriod, ruleFor, weekShortLabel,
+  breakRuleOf, describeBreak, describeRule, ruleFor, scheduleShortLabel, weekShortLabel,
   type Company, type PayRule, type PayType,
 } from '@/lib/companies'
+import { payPeriodOf, periodWords, type ScheduleOwner } from '@/lib/pay-schedule'
+import { PayScheduleField, sameScheduleDraft, scheduleBody, scheduleDraftOf, type ScheduleDraft } from './PayScheduleField'
 import { getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong } from '@/lib/report-format'
 import { refreshCompanies } from '@/hooks/useCompanies'
@@ -129,6 +131,8 @@ interface DetailsDraft {
   /** Break sin pago en minutos (0 = no se descuenta) */
   breakMinutes: number
   breakAfterHours: number
+  /** Frecuencia de pago y primer día del periodo */
+  schedule: ScheduleDraft
 }
 
 /** `driving`: solo se ofrece a choferes (o si la compañía ya lo registra) */
@@ -140,8 +144,12 @@ const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVe
   { key: 'trackTrip', label: 'Ruta del viaje (A → B, millas, tiempo y captura del GPS)', driving: true },
 ]
 
-function draftFromCompany(company?: Company): DetailsDraft {
+/** Compañía nueva: semanal, de lunes a domingo, sin versiones */
+const NEW_OWNER = { paySchedules: [], weekStartsOn: 1 }
+
+function draftFromCompany(company: Company | undefined, today: string): DetailsDraft {
   return {
+    schedule: scheduleDraftOf(company ?? NEW_OWNER, today),
     name: company?.name ?? '',
     color: company?.color ?? COMPANY_COLORS[1],
     weekStartsOn: company?.weekStartsOn ?? 1,
@@ -156,6 +164,12 @@ function draftFromCompany(company?: Company): DetailsDraft {
     breakMinutes: company?.breakMinutes ?? 0,
     breakAfterHours: company?.breakAfterHours ?? 6,
   }
+}
+
+/** Datos para la API: la frecuencia solo va si cambió (así no se agregan versiones de más) */
+function detailsBody(draft: DetailsDraft, saved: ScheduleDraft) {
+  const { schedule, ...fields } = draft
+  return { ...fields, paySchedule: sameScheduleDraft(schedule, saved) ? undefined : scheduleBody(schedule) }
 }
 
 const chipClass = (active: boolean) =>
@@ -247,9 +261,16 @@ function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readon
   )
 }
 
-function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; readonly onChange: (draft: DetailsDraft) => void }) {
+function DetailsFields({ draft, onChange, owner }: {
+  readonly draft: DetailsDraft
+  readonly onChange: (draft: DetailsDraft) => void
+  /** La compañía como está guardada (o una nueva) */
+  readonly owner: ScheduleOwner
+}) {
   const set = (patch: Partial<DetailsDraft>) => onChange({ ...draft, ...patch })
   const profile = useProfile()
+  const today = getFloridaDateString()
+  const words = periodWords(draft.schedule.frequency)
   // Lo de choferes solo a choferes, o si la compañía ya lo registraba al abrirla
   // (así no desaparece al apagarlo). Mientras llega el perfil se ofrece todo.
   const [opened] = useState(draft)
@@ -279,14 +300,20 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
           ))}
         </div>
       </div>
-      <label className="block text-[11px] text-[#787774]">
-        La semana de pago empieza el
-        <select value={draft.weekStartsOn} onChange={e => set({ weekStartsOn: Number(e.target.value) })} className={inputClass} style={{ fontSize: '16px' }}>
-          {DAY_NAMES.map((day, index) => (
-            <option key={day} value={index}>{day} ({weekShortLabel(index)})</option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <div className="text-[11px] text-[#787774] mb-1">¿Cada cuánto te pagan?</div>
+        <PayScheduleField value={draft.schedule} onChange={schedule => set({ schedule })} owner={owner} today={today} inputClass={inputClass} />
+      </div>
+      {draft.schedule.frequency === 'monthly' && (
+        <label className="block text-[11px] text-[#787774]">
+          Tu semana de trabajo empieza el (para el overtime semanal)
+          <select value={draft.weekStartsOn} onChange={e => set({ weekStartsOn: Number(e.target.value) })} className={inputClass} style={{ fontSize: '16px' }}>
+            {DAY_NAMES.map((day, index) => (
+              <option key={day} value={index}>{day} ({weekShortLabel(index)})</option>
+            ))}
+          </select>
+        </label>
+      )}
       <SwitchRow
         icon={<Timer className="h-4 w-4" />}
         title="Usar cronómetro"
@@ -307,7 +334,7 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
       </div>
       <BreakFields draft={draft} onChange={set} />
       <label className="block text-[11px] text-[#787774]">
-        Correos para el reporte semanal (opcional)
+        Correos para el reporte {words.adjective} (opcional)
         <input
           type="text"
           inputMode="email"
@@ -317,7 +344,7 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
           className={inputClass}
           style={{ fontSize: '16px' }}
         />
-        <span className="mt-1 block text-[11px] text-[#9b9a97]">A estos correos se envía el PDF de cada semana con un toque. Sepáralos con comas.</span>
+        <span className="mt-1 block text-[11px] text-[#9b9a97]">A estos correos se envía el PDF de cada {words.noun} con un toque. Sepáralos con comas.</span>
       </label>
       <label className="flex items-start gap-2 py-1 text-[14px] text-[#37352f] touch-manipulation">
         <input
@@ -328,9 +355,9 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
           className="mt-0.5 h-4 w-4 accent-[#37352f] disabled:opacity-40"
         />
         <span>
-          Enviar el reporte solo cada semana
+          Enviar el reporte solo cada {words.noun}
           <span className="block text-[11px] text-[#9b9a97]">
-            El {DAY_NAMES[draft.weekStartsOn].toLowerCase()} por la mañana sale el de la semana que terminó, sin tocar nada.
+            La mañana en que empieza {words.noun === 'mes' ? 'un mes nuevo' : `una ${words.noun} nueva`} sale el reporte {words.noun === 'mes' ? 'del' : 'de la'} que terminó, sin tocar nada.
           </span>
         </span>
       </label>
@@ -341,7 +368,8 @@ function DetailsFields({ draft, onChange }: { readonly draft: DetailsDraft; read
 // ── Crear ─────────────────────────────────────────────────────────────────────
 
 function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => void }) {
-  const [details, setDetails] = useState(() => draftFromCompany())
+  const [initial] = useState(() => draftFromCompany(undefined, getFloridaDateString()))
+  const [details, setDetails] = useState(initial)
   const [rule, setRule] = useState(() => draftFromRule())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -349,7 +377,7 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
   const handleSave = async () => {
     setSaving(true)
     setError(null)
-    const result = await sendJson('/api/companies', 'POST', { ...details, rule })
+    const result = await sendJson('/api/companies', 'POST', { ...detailsBody(details, initial.schedule), rule })
     setSaving(false)
     if (result) setError(result)
     else onDone(null)
@@ -359,7 +387,7 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
     <div className="space-y-5">
       <section className="space-y-2">
         <div className={sectionTitle}>Datos</div>
-        <DetailsFields draft={details} onChange={setDetails} />
+        <DetailsFields draft={details} onChange={setDetails} owner={NEW_OWNER} />
       </section>
       <section className="space-y-2">
         <div className={sectionTitle}>Cómo te pagan</div>
@@ -378,13 +406,14 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
 function EditCompany({ company, onChanged, onDeleted }: { readonly company: Company; readonly onChanged: () => void; readonly onDeleted: () => void }) {
   const today = getFloridaDateString()
   const currentRule = ruleFor(company, today)
-  const [details, setDetails] = useState(() => draftFromCompany(company))
+  const savedSchedule = scheduleDraftOf(company, today)
+  const [details, setDetails] = useState(() => draftFromCompany(company, today))
   const [rule, setRule] = useState(() => draftFromRule(currentRule))
-  const [effectiveFrom, setEffectiveFrom] = useState(() => getPayPeriod(today, company.weekStartsOn).start)
+  const [effectiveFrom, setEffectiveFrom] = useState(() => payPeriodOf(company, today).start)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
   // Break en turnos ya registrados: desde qué día y el resultado
-  const [breakFrom, setBreakFrom] = useState(() => getPayPeriod(today, company.weekStartsOn).start)
+  const [breakFrom, setBreakFrom] = useState(() => payPeriodOf(company, today).start)
   const [breakMessage, setBreakMessage] = useState<{ error: boolean; text: string } | null>(null)
   const savedBreak = breakRuleOf(company)
 
@@ -427,7 +456,11 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
     return error
   }
 
-  const saveDetails = () => run('details', () => sendJson(`/api/companies/${company.id}`, 'PATCH', details), 'Datos guardados')
+  const saveDetails = () => run(
+    'details',
+    () => sendJson(`/api/companies/${company.id}`, 'PATCH', detailsBody(details, savedSchedule)),
+    sameScheduleDraft(details.schedule, savedSchedule) ? 'Datos guardados' : 'Datos guardados · periodos de pago actualizados',
+  )
   const saveRule = () => run('rule', () => sendJson(`/api/companies/${company.id}/rules`, 'PUT', { ...rule, effectiveFrom }), 'Esquema de pago guardado y trabajos recalculados')
   const deleteRule = (ruleId: string) => run('rule', () => sendJson(`/api/companies/${company.id}/rules?ruleId=${ruleId}`, 'DELETE'), 'Versión eliminada y trabajos recalculados')
   const toggleArchived = () => run('archive', () => sendJson(`/api/companies/${company.id}`, 'PATCH', { archived: !company.archived }), company.archived ? 'Compañía restaurada' : 'Compañía archivada')
@@ -442,7 +475,7 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
     <div className="space-y-6">
       <section className="space-y-2">
         <div className={sectionTitle}>Datos</div>
-        <DetailsFields draft={details} onChange={setDetails} />
+        <DetailsFields draft={details} onChange={setDetails} owner={company} />
         <button type="button" onClick={saveDetails} disabled={busy !== null} className="w-full py-2.5 rounded-xl bg-[#37352f] text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
           {busy === 'details' ? 'Guardando...' : 'Guardar datos'}
         </button>
@@ -556,7 +589,7 @@ function CompanyRow({ company, onOpen }: { readonly company: Company; readonly o
           {company.archived && <span className="ml-1.5 text-[11px] font-normal text-[#787774]">(archivada)</span>}
         </div>
         <div className="text-[12px] text-[#787774] truncate">
-          {weekShortLabel(company.weekStartsOn)} · {describeRule(ruleFor(company, today))}
+          {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today))}
         </div>
       </div>
       <ChevronRight className="h-4 w-4 text-[#787774] flex-shrink-0" />
@@ -609,7 +642,7 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
           {view.mode === 'list' && (
             <div className="space-y-3">
               <p className="text-[13px] text-[#787774]">
-                Cada compañía tiene su semana de pago, su tarifa (con overtime si aplica) y los datos que registras en cada trabajo.
+                Cada compañía tiene su frecuencia de pago (semanal, quincenal o mensual), su tarifa (con overtime si aplica) y los datos que registras en cada trabajo.
               </p>
               <div className="rounded-xl border border-[rgba(55,53,47,0.09)] divide-y divide-[rgba(55,53,47,0.09)] overflow-hidden">
                 {companies.map(company => (

@@ -8,6 +8,7 @@ import { isPaymentMethod, JOB_EXTRAS, type JobExtraKey, type PaymentJob } from '
 import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
 import { serializeFare } from './fare-store'
+import { readSchedules } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
@@ -17,12 +18,12 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
 export const jobInclude = {
-  company: { select: { name: true, color: true, payType: true, farePlan: true } },
+  company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true } },
   fare: true,
 } satisfies Prisma.PaymentEntryInclude
 
 type JobRow = PaymentEntry & {
-  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue } | null
+  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue; paySchedules?: Prisma.JsonValue } | null
   fare?: JobFare | null
 }
 
@@ -53,6 +54,7 @@ export function serializeJob(row: JobRow): PaymentJob {
           name: row.company.name,
           color: row.company.color,
           payType: isPayCompanyType(row.company.payType) ? row.company.payType : 'variable',
+          paySchedules: readSchedules(row.company.paySchedules),
         }
       : null,
     autoPay: row.amountAuto,

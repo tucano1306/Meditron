@@ -3,7 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompany } from '@/lib/company-store'
 import { getPayPeriods, getSinglePayPeriod, serializePayment } from '@/lib/pay-periods'
-import { dateKeyToUTC, getPayPeriod, usesJobsView } from '@/lib/companies'
+import { dateKeyToUTC, usesJobsView } from '@/lib/companies'
+import { daysBetweenKeys } from '@/lib/date-keys'
+import { payPeriodOf } from '@/lib/pay-schedule'
 import { isDateKey, optionalMoney, optionalText } from '@/lib/input'
 import { summarizePayStatus, weekPayStatus } from '@/lib/week-payments'
 import { getFloridaDateString } from '@/lib/utils'
@@ -55,10 +57,10 @@ export async function PUT(request: NextRequest, context: Context) {
 
     const body = await request.json()
     const today = getFloridaDateString()
-    if (!isDateKey(body.weekStart) || getPayPeriod(body.weekStart, company.weekStartsOn).start !== body.weekStart) {
-      return bad('Semana de pago inválida')
-    }
-    if (body.weekStart > today) return bad('Esa semana todavía no empieza')
+    const range = isDateKey(body.weekStart) ? payPeriodOf(company, body.weekStart) : null
+    if (!range || range.start !== body.weekStart) return bad('Periodo de pago inválido')
+    if (body.weekStart > today) return bad('Ese periodo todavía no empieza')
+    const maxHours = (daysBetweenKeys(range.start, range.end) + 1) * 24
 
     const amount = optionalMoney(body.amount, 'El monto pagado')
     if (!amount.ok) return bad(amount.error)
@@ -67,7 +69,7 @@ export async function PUT(request: NextRequest, context: Context) {
     if (!netAmount.ok) return bad(netAmount.error)
     const hours = optionalMoney(body.hours, 'Las horas pagadas')
     if (!hours.ok) return bad(hours.error)
-    if (hours.value !== undefined && hours.value !== null && hours.value > 168) return bad('Una semana no tiene más de 168 horas')
+    if (hours.value !== undefined && hours.value !== null && hours.value > maxHours) return bad(`Ese periodo no tiene más de ${maxHours} horas`)
     if (!isDateKey(body.paidOn) || body.paidOn > today) return bad('Revisa la fecha del pago')
     const reference = optionalText(body.reference, 'La referencia', 60)
     if (!reference.ok) return bad(reference.error)
@@ -83,11 +85,18 @@ export async function PUT(request: NextRequest, context: Context) {
       reference: reference.value ?? null,
       note: note.value ?? null,
     }
-    const row = await prisma.weekPayment.upsert({
-      where: { companyId_weekStart: { companyId: company.id, weekStart } },
-      update: data,
-      create: { ...data, weekStart, companyId: company.id },
-    })
+    const [row] = await prisma.$transaction([
+      prisma.weekPayment.upsert({
+        where: { companyId_weekStart: { companyId: company.id, weekStart } },
+        update: data,
+        create: { ...data, weekStart, companyId: company.id },
+      }),
+      // Pagos de semanas que quedaron dentro de este periodo al cambiar la
+      // frecuencia: ya están sumados en lo que se acaba de guardar
+      prisma.weekPayment.deleteMany({
+        where: { companyId: company.id, weekStart: { gt: weekStart, lte: dateKeyToUTC(range.end) } },
+      }),
+    ])
 
     const period = await getSinglePayPeriod(userId, company, body.weekStart)
     return NextResponse.json({
@@ -145,10 +154,14 @@ export async function DELETE(request: NextRequest, context: Context) {
     if (!company) return bad('Compañía no encontrada', 404)
 
     const weekStart = new URL(request.url).searchParams.get('weekStart')
-    if (!isDateKey(weekStart)) return bad('Semana de pago inválida')
+    if (!isDateKey(weekStart)) return bad('Periodo de pago inválido')
 
-    const { count } = await prisma.weekPayment.deleteMany({ where: { companyId: company.id, weekStart: dateKeyToUTC(weekStart) } })
-    if (count === 0) return bad('Esa semana no tiene pago registrado', 404)
+    // Todo lo registrado dentro del periodo (puede haber varios pagos si cambió la frecuencia)
+    const range = payPeriodOf(company, weekStart)
+    const { count } = await prisma.weekPayment.deleteMany({
+      where: { companyId: company.id, weekStart: { gte: dateKeyToUTC(range.start), lte: dateKeyToUTC(range.end) } },
+    })
+    if (count === 0) return bad('Ese periodo no tiene pago registrado', 404)
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error deleting week payment:', error)

@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Loader2, Mail, Repeat, Send, Share2, X } from 'lucide-react'
-import { addDaysToKey, DAY_NAMES, type Company } from '@/lib/companies'
+import { DAY_NAMES, type Company } from '@/lib/companies'
+import { capitalize, nextPayPeriod, payFrequencyOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
+import { getFloridaDateString } from '@/lib/utils'
 import { isEmail, MAX_REPORT_EMAILS } from '@/lib/company-input'
 import { formatRange, formatHM } from '@/lib/display'
 import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
@@ -70,10 +72,11 @@ async function sharePdf(company: Company, status: ReportStatus, profile: ReportP
   const res = await fetch(url)
   if (!res.ok) throw new Error('No se pudo generar el PDF')
   const blob = await res.blob()
-  const fileName = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'reporte-semanal.pdf'
+  const fileName = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'reporte.pdf'
   const sender = reportIdentity({ email: status.senderEmail, ...profile }).label
-  const subject = `Reporte semanal · ${company.name} · ${formatRange(status.week.start, status.week.end)} ${status.week.end.slice(0, 4)} · ${sender}`
-  const text = `Adjunto el reporte semanal de ${sender} en ${company.name}: ${formatHM(status.week.totalSeconds)} · ${money(status.week.totalPay)}.`
+  const adjective = periodWords(payFrequencyOf(company, status.week.start)).adjective
+  const subject = `Reporte ${adjective} · ${company.name} · ${formatRange(status.week.start, status.week.end)} ${status.week.end.slice(0, 4)} · ${sender}`
+  const text = `Adjunto el reporte ${adjective} de ${sender} en ${company.name}: ${formatHM(status.week.totalSeconds)} · ${money(status.week.totalPay)}.`
   const file = new File([blob], fileName, { type: 'application/pdf' })
 
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
@@ -92,21 +95,30 @@ interface AutoSendSwitchProps {
   readonly on: boolean
   readonly busy: boolean
   readonly disabled: boolean
-  readonly sendDay: string
+  /** "cada lunes por la mañana" / "la mañana en que empieza cada quincena" */
+  readonly sendWhen: string
+  readonly words: PeriodWords
   readonly onChange: (next: boolean) => void
 }
 
+/** Cuándo sale el envío automático: al empezar el periodo de pago siguiente */
+function sendWhenOf(company: Company, today: string): string {
+  const frequency = payFrequencyOf(company, today)
+  if (frequency === 'weekly') return `cada ${DAY_NAMES[company.weekStartsOn].toLowerCase()} por la mañana`
+  return `la mañana en que empieza cada ${periodWords(frequency).noun}`
+}
+
 // "Enviar solo cada semana": el reporte sale sin tocar nada
-function AutoSendSwitch({ on, busy, disabled, sendDay, onChange }: AutoSendSwitchProps) {
-  let help = `Cada ${sendDay} por la mañana, sin que tengas que tocar nada.`
-  if (on) help = `Activado: cada ${sendDay} por la mañana se envía la semana que terminó.`
+function AutoSendSwitch({ on, busy, disabled, sendWhen, words, onChange }: AutoSendSwitchProps) {
+  let help = `${capitalize(sendWhen)}, sin que tengas que tocar nada.`
+  if (on) help = `Activado: ${sendWhen} se envía ${words.the} que terminó.`
   else if (disabled) help = 'Escribe primero a qué correo se envía.'
   return (
     <div className={`mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${on ? 'border-emerald-200 bg-emerald-50/60' : 'border-[rgba(55,53,47,0.12)]'}`}>
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
           <Repeat className="h-3.5 w-3.5 flex-shrink-0" />
-          Enviar solo cada semana
+          Enviar solo cada {words.noun}
         </div>
         <div className="mt-0.5 text-[12px] text-[#787774]">{help}</div>
       </div>
@@ -114,7 +126,7 @@ function AutoSendSwitch({ on, busy, disabled, sendDay, onChange }: AutoSendSwitc
         type="button"
         role="switch"
         aria-checked={on}
-        aria-label="Enviar el reporte solo cada semana"
+        aria-label={`Enviar el reporte solo cada ${words.noun}`}
         onClick={() => onChange(!on)}
         disabled={busy || (disabled && !on)}
         className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors disabled:opacity-50 touch-manipulation ${on ? 'bg-emerald-500' : 'bg-[rgba(55,53,47,0.2)]'}`}
@@ -176,7 +188,11 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
   const alreadySent = status.deliveries.length > 0
   const justSent = phase.kind === 'sent'
   const autoSend = autoSendOverride ?? company.autoSendReport
-  const sendDay = DAY_NAMES[company.weekStartsOn].toLowerCase()
+  const today = getFloridaDateString()
+  const sendWhen = sendWhenOf(company, today)
+  // Palabras del periodo que se ve (semana, quincena o mes) y del actual (envío automático)
+  const words = periodWords(payFrequencyOf(company, week.start))
+  const currentWords = periodWords(payFrequencyOf(company, today))
 
   // El aviso solo aparece para la última semana terminada con horas y sin enviar
   if (variant === 'banner') {
@@ -289,7 +305,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
   }
 
   const changeWeek = (delta: number) => {
-    setPickedDate(addDaysToKey(week.start, 7 * delta))
+    setPickedDate((delta < 0 ? previousPayPeriod(company, week) : nextPayPeriod(company, week)).start)
     setPhase({ kind: 'idle' })
     setDraft(null)
     setInputError(null)
@@ -319,7 +335,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-bold text-emerald-900">Reporte enviado</div>
             <div className="mt-0.5 text-[13px] text-emerald-800">
-              Semana {title} a {phase.to.join(', ')}
+              {capitalize(words.noun)} {title} a {phase.to.join(', ')}
               {phase.copiedTo && <> · copia a ti</>} · {formatTime12(new Date(phase.at))}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -337,10 +353,10 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
               <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3 animate-fade-in">
                 <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
                   <Repeat className="h-4 w-4 text-emerald-600" />
-                  ¿Quieres que se envíe solo cada semana?
+                  ¿Quieres que se envíe solo cada {currentWords.noun}?
                 </div>
                 <p className="mt-1 text-[12px] leading-relaxed text-[#787774]">
-                  Cada {sendDay} por la mañana le llegará a {phase.to.join(', ')} el reporte de la semana que terminó, sin que hagas nada. Te llega una copia y puedes quitarlo cuando quieras.
+                  {capitalize(sendWhen)} le llegará a {phase.to.join(', ')} el reporte {currentWords.ofThe} que terminó, sin que hagas nada. Te llega una copia y puedes quitarlo cuando quieras.
                 </p>
                 {autoSendError && <p className="mt-2 text-[12px] text-red-600">{autoSendError}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -362,7 +378,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
             {autoSend && (
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-emerald-800 animate-pop-in">
                 <Repeat className="h-3.5 w-3.5" />
-                Envío automático activado: cada {sendDay} por la mañana
+                Envío automático activado: {sendWhen}
               </div>
             )}
           </div>
@@ -384,14 +400,14 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
         </span>
         <div className="min-w-0 flex-1">
           {variant === 'banner' ? (
-            <div className="text-[15px] font-bold text-[#37352f]">Semana {title} terminada</div>
+            <div className="text-[15px] font-bold text-[#37352f]">{capitalize(words.noun)} {title} {words.ended}</div>
           ) : (
             <div className="flex items-center gap-1">
               <span className="text-[15px] font-bold text-[#37352f]">Reporte por correo</span>
             </div>
           )}
           <div className="mt-0.5 text-[13px] text-[#787774] tabular-nums">
-            {variant === 'card' && date && `Semana ${title} · `}
+            {variant === 'card' && date && `${capitalize(words.noun)} ${title} · `}
             {week.entryCount > 0
               ? `${formatHM(week.totalSeconds)} · ${money(week.totalPay)} · ${week.entryCount} ${week.entryCount === 1 ? 'registro' : 'registros'}`
               : 'Sin horas registradas'}
@@ -407,16 +423,16 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
       {/* Semana (tarjeta sin semana fija) */}
       {variant === 'card' && !date && (
         <div className="mt-4 flex items-center justify-between gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-2 py-1.5">
-          <button type="button" onClick={() => changeWeek(-1)} aria-label="Semana anterior" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] transition-colors">
+          <button type="button" onClick={() => changeWeek(-1)} aria-label="Periodo anterior" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] transition-colors">
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[#37352f]">
-            Semana {title}
+            {capitalize(words.noun)} {title}
             {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
             {week.start === status.lastCompletedStart && <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">ÚLTIMA TERMINADA</span>}
             {week.start === status.currentStart && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">EN CURSO</span>}
           </div>
-          <button type="button" onClick={() => changeWeek(1)} disabled={week.start >= status.currentStart} aria-label="Semana siguiente" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] disabled:opacity-30 transition-colors">
+          <button type="button" onClick={() => changeWeek(1)} disabled={week.start >= status.currentStart} aria-label="Periodo siguiente" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] disabled:opacity-30 transition-colors">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -435,7 +451,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
       {week.finished && week.hasRunningEntry && (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          Quedó un turno sin detener en esta semana. Detenlo para que el reporte salga completo.
+          Quedó un turno sin detener en {words.current}. Detenlo para que el reporte salga completo.
         </div>
       )}
       {variant === 'banner' && autoSend && status.configured && !week.hasRunningEntry && (
@@ -447,7 +463,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
       {!week.finished && week.entryCount > 0 && (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          Esta semana aún no termina: el reporte saldrá con las horas registradas hasta ahora.
+          {capitalize(words.current)} aún no termina: el reporte saldrá con las horas registradas hasta ahora.
         </div>
       )}
 
@@ -499,7 +515,8 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
                 on={autoSend}
                 busy={autoSendBusy}
                 disabled={recipients.length === 0}
-                sendDay={sendDay}
+                sendWhen={sendWhen}
+                words={currentWords}
                 onChange={toggleAutoSend}
               />
               {autoSendError && <div className="mt-1 text-[12px] text-red-600">{autoSendError}</div>}

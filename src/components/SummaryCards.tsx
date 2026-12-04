@@ -5,6 +5,8 @@ import { formatDuration, formatCurrency, getMonthName, formatDateInFlorida } fro
 import { overtimeRulesOf, ruleFor, type Company } from '@/lib/companies'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
+import { isSingleWeek } from '@/lib/date-keys'
+import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { Calendar, Clock, DollarSign, TrendingUp, Pencil, Check, X, Flame } from 'lucide-react'
 
 interface DaySummary {
@@ -82,9 +84,13 @@ function WeekOvertime({ week, thresholdHours }: { readonly week: PayWeekSummary;
 export function SummaryCards({ company, today, currentWeek, monthSummary, runningHere = false, onSaveRate }: Readonly<SummaryCardsProps>) {
   const rule = ruleFor(company, today.date)
   const rateOvertime = overtimeRulesOf(rule)
-  // El overtime de la semana sigue la regla vigente al empezar la semana de pago
+  // El overtime de la semana sigue la regla vigente al empezar la semana de pago;
+  // en periodos más largos (quincena, mes) la barra no aplica: el cronómetro
+  // muestra el avance de la semana de trabajo
   const weekRule = ruleFor(company, currentWeek.start)
-  const weeklyOvertime = weekRule.payType === 'weekly_overtime' ? overtimeRulesOf(weekRule) : null
+  const weeklyOvertime = weekRule.payType === 'weekly_overtime' && isSingleWeek(currentWeek) ? overtimeRulesOf(weekRule) : null
+  const words = periodWords(payFrequencyOf(company, currentWeek.start))
+  const periodLabel = capitalize(words.noun)
 
   const [isEditingRate, setIsEditingRate] = useState(false)
   const [tempRate, setTempRate] = useState(String(rule.hourlyRate))
@@ -123,9 +129,9 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
         )}
       </div>
 
-      {/* Semana de pago */}
+      {/* Periodo de pago actual (semana, quincena o mes) */}
       <div className={cardClass}>
-        <CardTitle icon={<Calendar className="h-3.5 w-3.5 text-emerald-500" />} tint="bg-emerald-50" label="Semana">
+        <CardTitle icon={<Calendar className="h-3.5 w-3.5 text-emerald-500" />} tint="bg-emerald-50" label={periodLabel}>
           {currentWeek.weekNumber !== null && (
             <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[11px] rounded-md font-mono font-bold">
               {currentWeek.weekNumber}
@@ -201,7 +207,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
                 <X className="h-3 w-3" />
               </button>
             </div>
-            <p className="text-[10px] leading-snug text-[#9b9a97]">Aplica desde esta semana; las anteriores no cambian.</p>
+            <p className="text-[10px] leading-snug text-[#9b9a97]">{words.noun === 'semana' ? 'Aplica desde esta semana; las anteriores no cambian.' : `Aplica desde ${words.current}; lo anterior no cambia.`}</p>
             {rateError && <p className="text-[11px] text-red-600">{rateError}</p>}
           </div>
         ) : (

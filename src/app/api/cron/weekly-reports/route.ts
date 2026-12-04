@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { getUserCompanies } from '@/lib/company-store'
-import { addDaysToKey, getPayPeriod } from '@/lib/companies'
+import { addDaysToKey } from '@/lib/companies'
+import { payPeriodOf } from '@/lib/pay-schedule'
 import { getSinglePayPeriod } from '@/lib/pay-periods'
 import { lastCompletedWeekStart } from '@/lib/weekly-report-email'
 import { deliverWeeklyReport, MAX_SENDS_PER_DAY, sendsInLastDay, wasWeekSent } from '@/lib/report-delivery'
@@ -19,11 +20,11 @@ function isAuthorized(header: string | null, secret: string): boolean {
   return timingSafeEqual(digest(header ?? ''), digest(`Bearer ${secret}`))
 }
 
-// GET - Envío automático semanal (Vercel Cron, una vez al día por la mañana).
-// Para cada compañía con el envío automático activado manda el reporte de la
-// semana que acaba de terminar: el día en que empieza la semana nueva o, si ese
-// día no se pudo (p. ej. el turno seguía en curso), al día siguiente. Nunca
-// manda dos veces la misma semana ni semanas viejas.
+// GET - Envío automático de reportes (Vercel Cron, una vez al día por la mañana).
+// Para cada compañía con el envío automático activado manda el reporte del
+// periodo de pago (semana, quincena o mes) que acaba de terminar: el día en que
+// empieza el periodo nuevo o, si ese día no se pudo (p. ej. el turno seguía en
+// curso), al día siguiente. Nunca manda dos veces el mismo periodo ni viejos.
 //
 // Con la variable CRON_SECRET, Vercel manda "Authorization: Bearer <secreto>" y
 // solo esas llamadas se aceptan. Sin ella, repetir la llamada no hace daño: lo
@@ -52,9 +53,9 @@ export async function GET(request: NextRequest) {
     const companies = (await getUserCompanies(userId)).filter(c => c.autoSendReport && !c.archived && c.reportEmails.length > 0)
 
     for (const company of companies) {
-      const newWeekStart = getPayPeriod(today, company.weekStartsOn).start
+      const newWeekStart = payPeriodOf(company, today).start
       const weekStart = lastCompletedWeekStart(company, today)
-      // Solo el primer o segundo día de la semana nueva
+      // Solo el primer o segundo día del periodo nuevo (semana, quincena o mes)
       const onTime = today === newWeekStart || today === addDaysToKey(newWeekStart, 1)
       if (!onTime || await wasWeekSent(company.id, weekStart)) {
         totals.skipped += 1

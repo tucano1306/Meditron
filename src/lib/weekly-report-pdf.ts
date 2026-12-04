@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { overtimeRulesOf, tracksJobDetails, weekLabel, type Company } from './companies'
+import { capitalize, payFrequencyOf, periodWords } from './pay-schedule'
 import type { PayPeriodSummary, PeriodEntry } from './pay-periods'
 import type { ReportIdentity } from './report-identity'
 import {
@@ -189,7 +190,9 @@ export async function buildWeeklyReportPdf(
 
   // ── Encabezado ──
   page.drawText(clean(company.name.toUpperCase()), { x: MARGIN, y: y - 18, size: 20, font: fonts.bold, color: INK })
-  page.drawText(tracksJobDetails(company) ? 'Relación semanal de trabajos' : 'Relación semanal de horas', {
+  const frequency = payFrequencyOf(company, period.start)
+  const words = periodWords(frequency)
+  page.drawText(`Relación ${words.adjective} de ${tracksJobDetails(company) ? 'trabajos' : 'horas'}`, {
     x: MARGIN, y: y - 34, size: 11, font: fonts.regular, color: MUTED,
   })
   y -= 56
@@ -198,7 +201,9 @@ export async function buildWeeklyReportPdf(
   const info: [string, string, PDFFont][] = [
     ['Nombre', identity.label, fonts.bold],
     ['Periodo', `${formatKeyLong(period.start)} – ${formatKeyLong(period.end)}`, fonts.regular],
-    ['Semana', weekLabel(company.weekStartsOn), fonts.regular],
+    frequency === 'weekly'
+      ? ['Semana', weekLabel(company.weekStartsOn), fonts.regular]
+      : ['Pago', capitalize(words.adjective), fonts.regular],
   ]
   for (const [label, value, font] of info) {
     page.drawText(`${label}:`, { x: MARGIN, y, size: 10, font: fonts.bold, color: INK })
@@ -212,7 +217,7 @@ export async function buildWeeklyReportPdf(
   y -= ROW_HEIGHT
 
   if (period.entries.length === 0) {
-    page.drawText('No hay trabajos registrados en esta semana.', {
+    page.drawText(`No hay trabajos registrados en ${words.current}.`, {
       x: MARGIN + CELL_PADDING, y: y - 12.5, size: FONT_SIZE, font: fonts.regular, color: MUTED,
     })
     y -= ROW_HEIGHT

@@ -1,16 +1,16 @@
 // Correo del reporte semanal: asunto, cuerpo HTML (estilos en línea para que se
 // vea bien en Gmail/Outlook) y texto plano. El detalle completo va en el PDF.
 
-import { addDaysToKey, getPayPeriod, overtimeRulesOf, tracksJobDetails, type Company } from './companies'
+import { overtimeRulesOf, tracksJobDetails, type Company } from './companies'
 import type { PayPeriodSummary } from './pay-periods'
 import { breakLabel, dailyTotals, escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
 import { formatRange } from './display'
 import type { ReportIdentity } from './report-identity'
+import { payFrequencyOf, payPeriodOf, periodWords, previousPayPeriod } from './pay-schedule'
 
-/** Semana de pago terminada más reciente (la anterior a la que contiene `today`) */
+/** Periodo de pago terminado más reciente (el anterior al que contiene `today`) */
 export function lastCompletedWeekStart(company: Company, today: string): string {
-  const current = getPayPeriod(today, company.weekStartsOn)
-  return getPayPeriod(addDaysToKey(current.start, -1), company.weekStartsOn).start
+  return previousPayPeriod(company, payPeriodOf(company, today)).start
 }
 
 /** "4–10 oct 2026" */
@@ -30,7 +30,8 @@ const LINE = '#e9e9e7'
 export function buildWeeklyReportEmail(period: PayPeriodSummary, company: Company, sender: Sender) {
   const title = weekTitle(period)
   const kind = tracksJobDetails(company) ? 'trabajos' : 'horas'
-  const subject = `Reporte semanal de ${kind} · ${company.name} · ${title} · ${sender.label}`
+  const words = periodWords(payFrequencyOf(company, period.start))
+  const subject = `Reporte ${words.adjective} de ${kind} · ${company.name} · ${title} · ${sender.label}`
   const ot = overtimeRulesOf(period.rule)
   const days = dailyTotals(period)
   const workedDays = days.filter(d => d.seconds > 0).length
@@ -72,12 +73,12 @@ export function buildWeeklyReportEmail(period: PayPeriodSummary, company: Compan
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid ${LINE};">
   <tr><td style="height:6px;background:${escapeHtml(company.color)};"></td></tr>
   <tr><td style="padding:24px 28px 8px;">
-    <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">Reporte semanal de ${kind}</div>
+    <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">Reporte ${words.adjective} de ${kind}</div>
     <div style="font-size:24px;font-weight:700;margin-top:4px;">${escapeHtml(company.name)}</div>
     <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(periodLabel)}</div>
   </td></tr>
   <tr><td style="padding:12px 28px 0;font-size:14px;line-height:1.55;">
-    Hola, adjunto el reporte de ${kind} de <strong>${escapeHtml(sender.label)}</strong> de la semana del ${escapeHtml(formatKeyLong(period.start))} al ${escapeHtml(formatKeyLong(period.end))}.
+    Hola, adjunto el reporte de ${kind} de <strong>${escapeHtml(sender.label)}</strong> ${words.ofThe} ${escapeHtml(formatKeyLong(period.start))} al ${escapeHtml(formatKeyLong(period.end))}.
   </td></tr>
   <tr><td style="padding:20px 28px 4px;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-radius:10px;background:#f7f7f5;">
@@ -119,7 +120,7 @@ export function buildWeeklyReportEmail(period: PayPeriodSummary, company: Compan
 </body></html>`
 
   const text = [
-    `Reporte semanal de ${kind} — ${company.name}`,
+    `Reporte ${words.adjective} de ${kind} — ${company.name}`,
     periodLabel,
     '',
     `Hola, adjunto el reporte de ${kind} de ${sender.label}.`,

@@ -4,7 +4,6 @@ import {
   addDaysToKey,
   computeCompanyAmounts,
   dateKeyToUTC,
-  getPayPeriod,
   overtimeRulesOf,
   payScopeOf,
   ruleFor,
@@ -14,6 +13,7 @@ import {
   type PayRule,
 } from './companies'
 import type { WeekPayment } from './week-payments'
+import { payPeriodOf } from './pay-schedule'
 
 type CompletedEntry = AmountInput & {
   calculatedAmount: number | null
@@ -237,13 +237,29 @@ async function findPayments(company: Company, from?: string, to?: string): Promi
   return rows.map(serializePayment)
 }
 
+/**
+ * Pago del periodo. Si al cambiar la frecuencia quedaron varios pagos dentro de
+ * un mismo periodo (p. ej. semanas que ahora son un mes), se suman.
+ */
 function paymentFor(payments: WeekPayment[], start: string, end: string): WeekPayment | null {
-  return payments.find(p => p.weekStart >= start && p.weekStart <= end) ?? null
+  const inPeriod = payments.filter(p => p.weekStart >= start && p.weekStart <= end)
+  if (inPeriod.length <= 1) return inPeriod[0] ?? null
+  const primary = inPeriod.find(p => p.weekStart === start) ?? inPeriod[0]
+  const sum = (pick: (p: WeekPayment) => number | null) =>
+    inPeriod.every(p => pick(p) === null) ? null : Math.round(inPeriod.reduce((total, p) => total + (pick(p) ?? 0), 0) * 100) / 100
+  return {
+    ...primary,
+    amount: sum(p => p.amount) ?? 0,
+    netAmount: sum(p => p.netAmount),
+    hours: sum(p => p.hours),
+    paidOn: inPeriod.reduce((last, p) => (p.paidOn > last ? p.paidOn : last), primary.paidOn),
+  }
 }
 
 /**
- * Agrupa los trabajos de una compañía en sus semanas de pago, de la más
- * reciente a la más antigua. `from`/`to` (YYYY-MM-DD) limitan las semanas.
+ * Agrupa los trabajos de una compañía en sus periodos de pago (semana,
+ * quincena o mes), del más reciente al más antiguo. `from`/`to` (YYYY-MM-DD)
+ * limitan los periodos.
  */
 export async function getPayPeriods(
   userId: string,
@@ -251,8 +267,8 @@ export async function getPayPeriods(
   range: { from?: string; to?: string } = {}
 ): Promise<PayPeriodSummary[]> {
   const date: { gte?: Date; lte?: Date } = {}
-  if (range.from) date.gte = dateKeyToUTC(getPayPeriod(range.from, company.weekStartsOn).start)
-  if (range.to) date.lte = dateKeyToUTC(getPayPeriod(range.to, company.weekStartsOn).end)
+  if (range.from) date.gte = dateKeyToUTC(payPeriodOf(company, range.from).start)
+  if (range.to) date.lte = dateKeyToUTC(payPeriodOf(company, range.to).end)
 
   const [all, payments] = await Promise.all([
     prisma.timeEntry.findMany({
@@ -264,7 +280,7 @@ export async function getPayPeriods(
 
   const groups = new Map<string, DbEntry[]>()
   for (const entry of all) {
-    const { start } = getPayPeriod(toDateKey(entry.date), company.weekStartsOn)
+    const { start } = payPeriodOf(company, toDateKey(entry.date))
     const list = groups.get(start) ?? []
     list.push(entry)
     groups.set(start, list)
@@ -272,15 +288,15 @@ export async function getPayPeriods(
 
   return [...groups.entries()]
     .map(([start, entries]) => {
-      const end = getPayPeriod(start, company.weekStartsOn).end
+      const end = payPeriodOf(company, start).end
       return { ...summarizePeriod(company, start, end, entries), payment: paymentFor(payments, start, end) }
     })
     .sort((a, b) => b.start.localeCompare(a.start))
 }
 
-/** Semana de pago concreta (aunque no tenga trabajos). */
+/** Periodo de pago concreto (aunque no tenga trabajos). */
 export async function getSinglePayPeriod(userId: string, company: Company, dateKey: string): Promise<PayPeriodSummary> {
-  const { start, end } = getPayPeriod(dateKey, company.weekStartsOn)
+  const { start, end } = payPeriodOf(company, dateKey)
   const [period] = await getPayPeriods(userId, company, { from: start, to: end })
   if (period) return period
   // Sin horas pero quizá con el pago registrado

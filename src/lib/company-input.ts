@@ -1,6 +1,7 @@
 // Validación de los datos de compañías y reglas de pago que llegan a la API.
 
-import { COMPANY_COLORS, isPayType, type PayRule } from './companies'
+import { COMPANY_COLORS, isPayType, type Company, type PayRule } from './companies'
+import { parseScheduleInput, sameSchedules, weekStartFor, withSchedule, type PayScheduleVersion } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
@@ -132,4 +133,30 @@ export function parseCompanyInput(body: Record<string, unknown>, partial: boolea
 
 export function isDateKey(value: unknown): value is string {
   return typeof value === 'string' && DATE_KEY.test(value)
+}
+
+export interface ScheduleChange {
+  paySchedules: PayScheduleVersion[]
+  /** Día de inicio de las semanas que fija la frecuencia (null con mensual: lo elige el usuario) */
+  weekStartsOn: number | null
+  /** Desde aquí cambian los periodos */
+  from: string
+}
+
+/**
+ * Frecuencia de pago que manda la app (`paySchedule: { frequency, from }`)
+ * aplicada a las versiones que ya tiene la compañía. undefined = no cambia.
+ */
+export function parseScheduleChange(
+  body: Record<string, unknown>,
+  current: Pick<Company, 'paySchedules' | 'weekStartsOn'>,
+  today: string,
+): Result<ScheduleChange | undefined> {
+  if (body.paySchedule === undefined) return { ok: true, value: undefined }
+  const parsed = parseScheduleInput(body.paySchedule, today, false)
+  if (!parsed.ok) return parsed
+  const version = parsed.value as PayScheduleVersion
+  const paySchedules = withSchedule(current.paySchedules, current.weekStartsOn, version)
+  if (sameSchedules(paySchedules, current.paySchedules)) return { ok: true, value: undefined }
+  return { ok: true, value: { paySchedules, weekStartsOn: weekStartFor(version), from: version.from } }
 }

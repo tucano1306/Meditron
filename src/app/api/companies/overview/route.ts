@@ -4,13 +4,15 @@ import { validateSession } from '@/lib/auth-utils'
 import { getUserCompanies } from '@/lib/company-store'
 import { getSinglePayPeriod } from '@/lib/pay-periods'
 import { addDaysToKey, toDateKey } from '@/lib/companies'
+import { daysBetweenKeys } from '@/lib/date-keys'
+import { workWeekOf } from '@/lib/pay-schedule'
 import { getFloridaDateString } from '@/lib/utils'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// GET - Resumen de la pantalla de inicio: semana de pago actual de cada
-// compañía activa (horas por día y monto) y el turno en curso, si hay uno
+// GET - Resumen de la pantalla de inicio: periodo de pago actual de cada
+// compañía activa (monto y horas por día de esta semana) y el turno en curso
 export async function GET() {
   try {
     const authResult = await validateSession()
@@ -30,8 +32,10 @@ export async function GET() {
       prisma.timeEntry.findFirst({ where: { userId, endTime: null } }),
     ])
 
-    const overview = periods.map(period => {
-      const days = Array.from({ length: 7 }, (_, i) => ({ date: addDaysToKey(period.start, i), seconds: 0 }))
+    const overview = periods.map((period, index) => {
+      // Barras de la semana de trabajo actual (en quincenas y meses, solo esta semana)
+      const week = workWeekOf(companies[index], today)
+      const days = Array.from({ length: daysBetweenKeys(week.start, week.end) + 1 }, (_, i) => ({ date: addDaysToKey(week.start, i), seconds: 0 }))
       for (const entry of period.entries) {
         const day = days.find(d => d.date === toDateKey(entry.date))
         if (day) day.seconds += entry.duration ?? 0

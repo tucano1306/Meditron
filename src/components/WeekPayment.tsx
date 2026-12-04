@@ -7,6 +7,7 @@ import type { PayPeriodSummary } from '@/lib/pay-periods'
 import { formatKeyShort, hoursDecimal, money } from '@/lib/report-format'
 import { getFloridaDateString } from '@/lib/utils'
 import { weekPayStatus, type PaySummary, type WeekPayStatus } from '@/lib/week-payments'
+import { capitalize, payFrequencyOf, periodWords, type PeriodWords } from '@/lib/pay-schedule'
 import { OwedBanner, plural } from './OwedBanner'
 
 // Pago de cada semana de pago: si la empresa ya pagó, cuánto, y la diferencia
@@ -40,14 +41,16 @@ function signedHours(value: number): string {
 
 // ── Etiqueta de estado ────────────────────────────────────────────────────────
 
-export function PayStatusPill({ status }: { readonly status: WeekPayStatus }) {
+/** `words`: la frecuencia del periodo ("PAGADA" la semana o quincena, "PAGADO" el mes) */
+export function PayStatusPill({ status, words = periodWords('weekly') }: { readonly status: WeekPayStatus; readonly words?: PeriodWords }) {
   const base = 'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap'
+  const paid = words.paid.toUpperCase()
   switch (status.state) {
     case 'paid':
-      return <span className={`${base} border-emerald-300 bg-emerald-50 text-emerald-700`}><BadgeCheck className="h-2.5 w-2.5" />PAGADA</span>
+      return <span className={`${base} border-emerald-300 bg-emerald-50 text-emerald-700`}><BadgeCheck className="h-2.5 w-2.5" />{paid}</span>
     case 'short':
       // Pagada, con menos de lo que calcula la app: es un dato, no algo por cobrar
-      return <span className={`${base} border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)] text-[#787774]`}><BadgeCheck className="h-2.5 w-2.5" />PAGADA −{money(status.owed)}</span>
+      return <span className={`${base} border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)] text-[#787774]`}><BadgeCheck className="h-2.5 w-2.5" />{paid} −{money(status.owed)}</span>
     case 'over':
       return <span className={`${base} border-blue-300 bg-blue-50 text-blue-700`}><TrendingUp className="h-2.5 w-2.5" />+{money(status.difference)} DE MÁS</span>
     case 'owed':
@@ -175,6 +178,7 @@ const TONES = {
 export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
   const today = getFloridaDateString()
   const status = weekPayStatus(period, today)
+  const words = periodWords(payFrequencyOf(company, period.start))
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -218,7 +222,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
   if (status.state === 'in_progress') {
     return (
       <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] px-3 py-2.5 text-[12px] text-[#787774]">
-        <span>La semana termina el {formatKeyShort(period.end)}; después podrás marcarla como pagada.</span>
+        <span>{capitalize(words.the)} termina el {formatKeyShort(period.end)}; después podrás marcarl{words.noun === 'mes' ? 'o como pagado' : 'a como pagada'}.</span>
         <button type="button" onClick={() => setEditing(true)} className="flex-shrink-0 font-semibold text-[#37352f] underline underline-offset-2">Ya me pagaron</button>
       </div>
     )
@@ -233,7 +237,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
             <Banknote className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <div className="text-[14px] font-semibold text-amber-900">¿Ya te pagó {company.name} esta semana?</div>
+            <div className="text-[14px] font-semibold text-amber-900">¿Ya te pagó {company.name} {words.current}?</div>
             <div className="text-[12px] text-amber-800">Según la app te corresponden <span className="font-bold">{money(status.expected)}</span>.</div>
           </div>
         </div>
@@ -254,13 +258,14 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
   // Pagada: comparación con la app
   const payment = period.payment!
   const tone = TONES[status.state as 'paid' | 'short' | 'over']
-  let title = 'Pagada · coincide con la app'
+  const paidWord = capitalize(words.paid)
+  let title = `${paidWord} · coincide con la app`
   let message: string | null = null
   if (status.state === 'short') {
-    title = `Pagada de menos · −${money(status.owed)}`
+    title = `${paidWord} de menos · −${money(status.owed)}`
     message = `${company.name} pagó ${money(status.owed)} menos de lo que registraste. No se suma a lo que te deben; revisa el talonario si quieres reclamarlo.`
   } else if (status.state === 'over') {
-    title = `Pagada de más · ${money(status.difference)}`
+    title = `${paidWord} de más · ${money(status.difference)}`
     message = `${company.name} pagó ${money(status.difference)} más de lo que calcula la app. Revisa si falta registrar algún turno.`
   } else if (Math.abs(status.difference) >= 0.01) {
     message = `Diferencia de ${signedMoney(status.difference)} por redondeo del talonario.`
@@ -275,7 +280,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
             {title}
           </div>
           <div className="text-[12px] text-[#787774]">
-            Pagada el {formatKeyShort(payment.paidOn)}{payment.reference ? ` · # ${payment.reference}` : ''}
+            {paidWord} el {formatKeyShort(payment.paidOn)}{payment.reference ? ` · # ${payment.reference}` : ''}
           </div>
         </div>
         <button type="button" onClick={() => setEditing(true)} aria-label="Corregir el pago" className="flex-shrink-0 rounded-lg p-1.5 text-[#787774] hover:bg-white/70 hover:text-[#37352f]">
@@ -345,6 +350,7 @@ export function MarkOlderPaid({ company, owed, onChanged }: BulkProps) {
 
   const chosen = owed.filter(p => p.start <= through)
   const total = chosen.reduce((sum, p) => sum + p.totalPay, 0)
+  const words = periodWords(payFrequencyOf(company, getFloridaDateString()))
 
   const apply = async () => {
     setBusy(true)
@@ -358,7 +364,7 @@ export function MarkOlderPaid({ company, owed, onChanged }: BulkProps) {
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-2 rounded-xl border border-[rgba(55,53,47,0.12)] bg-white px-3 py-2.5 text-left text-[12px] text-[#787774] hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
-        <span>¿Ya te pagaron las semanas anteriores? <span className="font-semibold text-[#37352f]">Márcalas de una vez</span></span>
+        <span>¿Ya te pagaron {words.noun === 'mes' ? 'los meses anteriores' : `las ${words.plural} anteriores`}? <span className="font-semibold text-[#37352f]">Márcal{words.noun === 'mes' ? 'os' : 'as'} de una vez</span></span>
         <ChevronRight className="h-4 w-4 flex-shrink-0" />
       </button>
     )
@@ -366,9 +372,9 @@ export function MarkOlderPaid({ company, owed, onChanged }: BulkProps) {
 
   return (
     <div className="space-y-3 rounded-xl border border-[#37352f] bg-white p-3 animate-fade-in">
-      <div className="text-[13px] font-semibold text-[#37352f]">Marcar semanas como pagadas</div>
+      <div className="text-[13px] font-semibold text-[#37352f]">Marcar periodos como pagados</div>
       <label className="block text-[11px] text-[#787774]">
-        Todas las semanas por cobrar hasta la del
+        Todos los periodos por cobrar hasta el del
         <select value={through} onChange={e => setThrough(e.target.value)} className={inputClass} style={{ fontSize: '16px' }}>
           {owed.map(p => (
             <option key={p.start} value={p.start}>{formatKeyShort(p.start)} → {formatKeyShort(p.end)} · {money(p.totalPay)}</option>
@@ -376,7 +382,7 @@ export function MarkOlderPaid({ company, owed, onChanged }: BulkProps) {
         </select>
       </label>
       <p className="text-[12px] text-[#787774]">
-        Se marcan {chosen.length} {chosen.length === 1 ? 'semana' : 'semanas'} como pagadas por lo que calcula la app ({money(total)}). Si alguna tuvo otro monto, corrígela después.
+        Se marcan {chosen.length} {chosen.length === 1 ? 'periodo' : 'periodos'} como pagados por lo que calcula la app ({money(total)}). Si alguno tuvo otro monto, corrígelo después.
       </p>
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
       <div className="grid grid-cols-2 gap-2">
@@ -416,24 +422,24 @@ export function PaymentsBanner({ company, refreshTrigger = 0, onReview }: Banner
       color={company.color}
       name={company.name}
       amount={money(data.owedTotal)}
-      details={owedDetails(data)}
+      details={owedDetails(data, periodWords(payFrequencyOf(company, getFloridaDateString())))}
       onReview={onReview}
     />
   )
 }
 
 /**
- * Qué falta cobrar: trabajos (o semanas) sin ningún pago. Lo pagado de menos
+ * Qué falta cobrar: trabajos (o periodos) sin ningún pago. Lo pagado de menos
  * no se cuenta aquí.
  */
-export function owedDetails(data: PaySummary): string[] {
+export function owedDetails(data: PaySummary, words: PeriodWords): string[] {
   const parts: string[] = []
   if (data.byJob) {
     if (data.owedJobs > 0) parts.push(plural(data.owedJobs, 'trabajo sin cobrar', 'trabajos sin cobrar'))
   } else if (data.owedWeeks > 0) {
-    parts.push(plural(data.owedWeeks, 'semana sin cobrar', 'semanas sin cobrar'))
+    parts.push(plural(data.owedWeeks, `${words.noun} sin cobrar`, `${words.plural} sin cobrar`))
   }
-  // Con más de una semana pendiente ayuda saber desde cuándo
+  // Con más de un periodo pendiente ayuda saber desde cuándo
   if (data.oldestOwed && data.owedWeeks > 1) parts.push(`desde el ${formatKeyShort(data.oldestOwed)}`)
   return parts
 }

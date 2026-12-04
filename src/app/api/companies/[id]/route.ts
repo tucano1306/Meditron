@@ -2,16 +2,19 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompanies, getUserCompany } from '@/lib/company-store'
-import { parseCompanyInput } from '@/lib/company-input'
+import type { Prisma } from '@prisma/client'
+import { parseCompanyInput, parseScheduleChange } from '@/lib/company-input'
 import { recalculateAfterCompanyChange } from '@/lib/pay-periods'
 import { FIRST_RULE_DATE } from '@/lib/companies'
+import { getFloridaDateString } from '@/lib/utils'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 type Context = { params: Promise<{ id: string }> }
 
-// PATCH - Editar nombre, color, semana de pago, datos que registra o archivar
+// PATCH - Editar nombre, color, frecuencia de pago (paySchedule), datos que
+// registra o archivar
 export async function PATCH(request: NextRequest, context: Context) {
   try {
     const authResult = await validateSession()
@@ -22,8 +25,17 @@ export async function PATCH(request: NextRequest, context: Context) {
     const before = await getUserCompany(userId, id)
     if (!before) return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 404 })
 
-    const fields = parseCompanyInput(await request.json(), true)
+    const body = await request.json()
+    const fields = parseCompanyInput(body, true)
     if (!fields.ok) return NextResponse.json({ success: false, error: fields.error }, { status: 400 })
+    const schedule = parseScheduleChange(body, before, getFloridaDateString())
+    if (!schedule.ok) return NextResponse.json({ success: false, error: schedule.error }, { status: 400 })
+    const data: Prisma.CompanyUpdateInput = { ...fields.value }
+    if (schedule.value) {
+      data.paySchedules = schedule.value.paySchedules as unknown as Prisma.InputJsonValue
+      // Semanal y quincenal: las semanas empiezan el día de su fecha de inicio
+      if (schedule.value.weekStartsOn !== null) data.weekStartsOn = schedule.value.weekStartsOn
+    }
 
     if (fields.value.archived === true && !before.archived) {
       const companies = await getUserCompanies(userId)
@@ -36,11 +48,14 @@ export async function PATCH(request: NextRequest, context: Context) {
       }
     }
 
-    await prisma.company.update({ where: { id }, data: fields.value })
+    await prisma.company.update({ where: { id }, data })
     const after = await getUserCompany(userId, id)
     if (after && after.weekStartsOn !== before.weekStartsOn) {
-      // Cambian las semanas de pago: el overtime semanal se recalcula completo
+      // Cambian las semanas: el overtime semanal se recalcula completo
       await recalculateAfterCompanyChange(userId, before, after, FIRST_RULE_DATE)
+    } else if (after && schedule.value) {
+      // Cambian los periodos de pago desde esa fecha
+      await recalculateAfterCompanyChange(userId, before, after, schedule.value.from)
     }
 
     return NextResponse.json({ success: true, data: after })

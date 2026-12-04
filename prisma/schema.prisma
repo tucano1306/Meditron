@@ -44,6 +44,9 @@ model Company {
   color            String   @default("#37352f")
   /// Día en que empieza la semana de pago: 0 = domingo ... 6 = sábado
   weekStartsOn     Int      @default(1)
+  /// Frecuencia de pago por versiones: [{ from: 'YYYY-MM-DD', frequency: 'weekly' | 'biweekly' | 'monthly' }].
+  /// null = semanal empezando en weekStartsOn
+  paySchedules     Json?
   trackJobNumber   Boolean  @default(false)
   trackVehicle     Boolean  @default(false)
   trackServiceType Boolean  @default(false)
@@ -396,6 +399,9 @@ model PayCompany {
   paymentMethod String?
   /// Paga después: los trabajos quedan "por cobrar" hasta que paga
   paysLater     Boolean  @default(true)
+  /// Frecuencia de pago por versiones (como Company.paySchedules). null = sin
+  /// fecha fija: lo pendiente se debe desde el primer día
+  paySchedules  Json?
   /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
   trackTrip     Boolean  @default(false)
   /// Usa el cronómetro; apagado, cada trabajo se anota a mano (hora y pago)

@@ -4,6 +4,7 @@
 
 import type { PaymentMethod } from './payment-jobs'
 import type { FareSettings } from './fare-share'
+import type { PayScheduleVersion } from './pay-schedule'
 
 export type PayCompanyType = 'per_day' | 'per_job' | 'variable' | 'fare_share'
 
@@ -27,6 +28,8 @@ export interface PayCompany {
   paymentMethod: PaymentMethod | null
   /** Paga después: los trabajos quedan "por cobrar" hasta que paga */
   paysLater: boolean
+  /** Frecuencia de pago por versiones (vacío = sin fecha fija) */
+  paySchedules: PayScheduleVersion[]
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
   /** Usa el cronómetro; apagado, cada trabajo se anota a mano (hora y pago) */
@@ -34,13 +37,19 @@ export interface PayCompany {
   /** Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes; null en los demás tipos */
   fare: FareSettings | null
   archived: boolean
-  /** Lo que todavía le falta pagarte (pago + propinas) */
+  /**
+   * Lo que ya te debe (pago + propinas). Con frecuencia de pago, solo lo de
+   * periodos que ya terminaron; lo del periodo en curso va en `upcoming`.
+   */
   pending: number
   pendingCount: number
   /** Días distintos con algo por cobrar */
   pendingDays: number
   /** Día más antiguo por cobrar (YYYY-MM-DD) */
   pendingSince: string | null
+  /** Por cobrar del periodo de pago en curso (todavía no se debe) */
+  upcoming: number
+  upcomingCount: number
   /** Trabajos registrados con ella */
   jobCount: number
 }

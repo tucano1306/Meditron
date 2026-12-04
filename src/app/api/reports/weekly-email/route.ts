@@ -3,7 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompany } from '@/lib/company-store'
 import { parseEmailList, splitEmails } from '@/lib/company-input'
-import { dateKeyToUTC, getPayPeriod } from '@/lib/companies'
+import { dateKeyToUTC } from '@/lib/companies'
+import { payPeriodOf, type ScheduleOwner } from '@/lib/pay-schedule'
 import { getSinglePayPeriod } from '@/lib/pay-periods'
 import { lastCompletedWeekStart } from '@/lib/weekly-report-email'
 import { deliverWeeklyReport, MAX_SENDS_PER_DAY, sendsInLastDay } from '@/lib/report-delivery'
@@ -15,8 +16,8 @@ export const dynamic = 'force-dynamic'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 
-function weekStartFor(company: { weekStartsOn: number }, date: unknown, fallback: string): string {
-  return typeof date === 'string' && DATE_KEY.test(date) ? getPayPeriod(date, company.weekStartsOn).start : fallback
+function weekStartFor(company: ScheduleOwner, date: unknown, fallback: string): string {
+  return typeof date === 'string' && DATE_KEY.test(date) ? payPeriodOf(company, date).start : fallback
 }
 
 // GET - Estado del reporte de una semana (?companyId, ?date; por defecto la
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
         // Cómo aparece la persona en el reporte (se puede cambiar desde la tarjeta)
         profile: { name: user.name, businessName: user.businessName },
         lastCompletedStart: lastCompleted,
-        currentStart: getPayPeriod(today, company.weekStartsOn).start,
+        currentStart: payPeriodOf(company, today).start,
         week: {
           start: period.start,
           end: period.end,
