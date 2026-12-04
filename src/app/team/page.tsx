@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react'
 import { ArrowLeft, Building2, Hourglass, KeyRound, Loader2, ShieldCheck, UserX } from 'lucide-react'
 import { DAY_NAMES } from '@/lib/companies'
 import type { OrgMembership } from '@/lib/org-shared'
+import { useProfile } from '@/hooks/useProfile'
 import { AdminPanel } from '@/components/team/AdminPanel'
 import { EmployeeClock } from '@/components/team/EmployeeClock'
 import { OfficeFields } from '@/components/team/AdminSettings'
@@ -112,6 +113,7 @@ function CreateCard({ onCreated }: { readonly onCreated: (orgId: string) => void
 export default function TeamPage() {
   const router = useRouter()
   const { status } = useSession()
+  const profile = useProfile()
   const [version, setVersion] = useState(0)
   const [memberships, setMemberships] = useState<OrgMembership[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +183,8 @@ export default function TeamPage() {
               <p className="mt-1 text-[14px] text-[#787774]">Los empleados marcan desde su teléfono en la oficina; el administrador ve y aprueba las horas.</p>
             </div>
             <JoinCard initialCode={joinCode} onJoined={() => { try { localStorage.removeItem(PENDING_JOIN_KEY) } catch { /* sin almacenamiento */ } reload() }} />
-            <CreateCard onCreated={orgId => { choose(orgId); reload() }} />
+            {/* Solo el creador de la aplicación crea empresas (el servidor también lo revisa) */}
+            {profile?.isAppOwner && <CreateCard onCreated={orgId => { choose(orgId); reload() }} />}
           </>
         )}
 

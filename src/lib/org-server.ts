@@ -118,7 +118,8 @@ function deny(error: string, status: number): { ok: false; response: NextRespons
 
 /**
  * Sesión válida + membresía activa en la empresa. Con `admin`, además debe ser
- * administrador. Quien no pertenece a la empresa recibe 404 (no se revela que existe).
+ * administrador y el creador de la aplicación (el único que puede administrar).
+ * Quien no pertenece a la empresa recibe 404 (no se revela que existe).
  */
 export async function orgAccess(orgId: string, { admin = false }: { admin?: boolean } = {}): Promise<OrgAccess> {
   const auth = await validateSession()
@@ -130,7 +131,7 @@ export async function orgAccess(orgId: string, { admin = false }: { admin?: bool
   if (!member) return deny('Empresa no encontrada', 404)
   if (member.status === 'pending') return deny('Tu solicitud para unirte todavía no ha sido aprobada', 403)
   if (member.status !== 'active') return deny('Tu acceso a esta empresa está desactivado', 403)
-  if (admin && member.role !== 'admin') return deny('Solo un administrador puede hacer esto', 403)
+  if (admin && (member.role !== 'admin' || !auth.user.isAppOwner)) return deny('Solo el administrador puede hacer esto', 403)
   return { ok: true, user: auth.user, member, org: member.org }
 }
 

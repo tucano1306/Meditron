@@ -35,6 +35,11 @@ export async function PATCH(request: NextRequest, context: Context) {
     }
     if (body.role !== undefined) {
       if (!isRole(body.role)) return bad('Rol inválido')
+      // Solo el creador de la aplicación puede ser administrador
+      if (body.role === 'admin' && member.role !== 'admin') {
+        const target = await prisma.user.findUnique({ where: { id: member.userId }, select: { isAppOwner: true } })
+        if (!target?.isAppOwner) return bad('Solo el creador de la aplicación puede ser administrador', 403)
+      }
       data.role = body.role
     }
     if (body.hourlyRate !== undefined) {

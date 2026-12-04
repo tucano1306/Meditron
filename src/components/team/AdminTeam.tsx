@@ -85,16 +85,7 @@ function MemberRow({ orgId, member, onChanged }: { readonly orgId: string; reado
             ) : (
               <button type="button" onClick={() => patch({ status: 'active' }, `${member.name} reactivado`)} disabled={busy} className={`${smallButton} text-emerald-700 hover:bg-emerald-50`}>Reactivar</button>
             )}
-            {member.status === 'active' && (
-              <button
-                type="button"
-                onClick={() => patch({ role: member.role === 'admin' ? 'employee' : 'admin' }, member.role === 'admin' ? `${member.name} ya no es administrador` : `${member.name} ahora es administrador`)}
-                disabled={busy}
-                className={`${smallButton} text-[#787774] hover:bg-[rgba(55,53,47,0.06)]`}
-              >
-                {member.role === 'admin' ? 'Quitar admin' : 'Hacer admin'}
-              </button>
-            )}
+            {/* Sin "Hacer admin": solo el creador de la aplicación es administrador */}
           </>
         )}
       </div>

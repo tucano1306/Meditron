@@ -8,6 +8,8 @@ export interface ValidatedUser {
   name: string | null
   businessName: string | null
   hourlyRate: number
+  /** Creador de la aplicación: el único que crea empresas y es administrador */
+  isAppOwner: boolean
 }
 
 export type AuthResult = 
@@ -39,7 +41,8 @@ export async function validateSession(): Promise<AuthResult> {
       email: true,
       name: true,
       businessName: true,
-      hourlyRate: true
+      hourlyRate: true,
+      isAppOwner: true
     }
   })
 

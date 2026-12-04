@@ -26,13 +26,17 @@ export async function GET() {
       include: { org: { include: orgInclude } },
       orderBy: { createdAt: 'asc' },
     })
-    const data: OrgMembership[] = members.map(m => ({
-      memberId: m.id,
-      role: m.role === 'admin' ? 'admin' : 'employee',
-      status: m.status as OrgMembership['status'],
-      org: serializeOrg(m.org),
-      ...(m.role === 'admin' && m.status === 'active' ? { joinCode: m.org.joinCode } : {}),
-    }))
+    // Solo el creador de la aplicación administra (como lo revisa orgAccess)
+    const data: OrgMembership[] = members.map(m => {
+      const admin = m.role === 'admin' && auth.user.isAppOwner
+      return {
+        memberId: m.id,
+        role: admin ? 'admin' : 'employee',
+        status: m.status as OrgMembership['status'],
+        org: serializeOrg(m.org),
+        ...(admin && m.status === 'active' ? { joinCode: m.org.joinCode } : {}),
+      }
+    })
     return NextResponse.json({ success: true, data })
   } catch (error) {
     console.error('Error listing organizations:', error)
@@ -40,12 +44,14 @@ export async function GET() {
   }
 }
 
-// POST - Crea una empresa; quien la crea queda como administrador.
+// POST - Crea una empresa; quien la crea queda como administrador. Solo el
+// creador de la aplicación puede hacerlo: los demás se unen como empleados.
 // Body: name, weekStartsOn y la oficina (address y/o latitude + longitude, radiusMiles)
 export async function POST(request: NextRequest) {
   try {
     const auth = await validateSession()
     if (!auth.success) return auth.response
+    if (!auth.user.isAppOwner) return bad('Solo el creador de la aplicación puede crear empresas', 403)
     const body = await request.json()
 
     const name = optionalText(body.name, 'El nombre de la empresa', 80)

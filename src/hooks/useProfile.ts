@@ -13,6 +13,8 @@ export interface Profile {
   businessName: string | null
   /** null: cuenta de antes que todavía no eligió */
   workType: WorkType | null
+  /** Creador de la aplicación: el único que crea empresas y es administrador */
+  isAppOwner: boolean
 }
 
 interface ProfileState {

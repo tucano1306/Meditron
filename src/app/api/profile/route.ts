@@ -8,7 +8,8 @@ import { isWorkType } from '@/lib/work-profiles'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const profileSelect = { name: true, businessName: true, workType: true } satisfies Prisma.UserSelect
+// isAppOwner solo se lee: ninguna ruta lo cambia
+const profileSelect = { name: true, businessName: true, workType: true, isAppOwner: true } satisfies Prisma.UserSelect
 
 /** Lo que se devuelve: un tipo de trabajo que ya no existe se trata como ninguno */
 function serialize(user: Prisma.UserGetPayload<{ select: typeof profileSelect }>) {
