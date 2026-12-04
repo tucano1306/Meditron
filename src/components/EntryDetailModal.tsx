@@ -545,24 +545,14 @@ function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, 
   )
 }
 
-function SaveStatus({ error, saved }: { readonly error: string | null; readonly saved: boolean }) {
-  if (error) {
-    return (
-      <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
-        <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
-        {error}
-      </div>
-    )
-  }
-  if (saved) {
-    return (
-      <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-        <BadgeCheck className="h-3.5 w-3.5 flex-shrink-0" />
-        Cambios guardados correctamente
-      </div>
-    )
-  }
-  return null
+function SaveError({ error }: { readonly error: string | null }) {
+  if (!error) return null
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
+      <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
+      {error}
+    </div>
+  )
 }
 
 interface DetailActionsProps {
@@ -627,9 +617,11 @@ interface DetailTabProps {
   readonly startInEditMode?: boolean
   readonly onUpdate: () => void
   readonly onClose: () => void
+  /** Cambios guardados: se actualizan las listas y se cierra la ventana */
+  readonly onSaved: () => void
 }
 
-function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, onUpdate, onClose }: DetailTabProps) {
+function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, onUpdate, onClose, onSaved }: DetailTabProps) {
   // edit mode
   const [editing, setEditing] = useState(startInEditMode)
   const [jobNumber, setJobNumber] = useState(entry.jobNumber ?? '')
@@ -664,7 +656,6 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [justSaved, setJustSaved] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [noteSheetOpen, setNoteSheetOpen] = useState(false)
@@ -745,9 +736,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       })
       const data = await res.json()
       if (data.success) {
-        setEditing(false)
-        setJustSaved(true)
-        onUpdate()
+        onSaved()
       } else {
         setSaveError(data.error || 'No se pudo guardar. Intenta de nuevo.')
       }
@@ -787,7 +776,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} />
       )}
       <ObsSection entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote} />
-      <SaveStatus error={saveError} saved={justSaved} />
+      <SaveError error={saveError} />
       {!editing && (
         <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
       )}
@@ -798,7 +787,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         confirmDelete={confirmDelete}
         onSave={handleSave}
         onCancelEdit={() => { setAmountTouched(false); setSaveError(null); setSelectedCompanyId(null); setTrip(tripValuesOf(entry)); setEditing(false) }}
-        onEdit={() => { setAmountTouched(false); setSaveError(null); setJustSaved(false); setEditing(true) }}
+        onEdit={() => { setAmountTouched(false); setSaveError(null); setEditing(true) }}
         onDeleteRequest={() => setConfirmDelete(true)}
         onDeleteConfirm={handleDelete}
         onDeleteCancel={() => setConfirmDelete(false)}
@@ -1202,6 +1191,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
               startInEditMode={startInEditMode}
               onUpdate={handleUpdate}
               onClose={onClose}
+              onSaved={() => { onUpdate(); onClose() }}
             />
           )}
           {activeTab === 'corrections' && (
