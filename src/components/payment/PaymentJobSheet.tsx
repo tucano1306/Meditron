@@ -25,6 +25,7 @@ import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, without
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelCard } from '../fuel/JobFuelCard'
+import { TipBadge } from './TipBadge'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -261,11 +262,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
         {covered && (
           <p className="mt-3 text-[12px] text-[#787774]">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
         )}
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[#787774] tabular-nums">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#787774] tabular-nums">
           <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
-          {job.tip > 0
-            ? <span className="font-semibold text-[#0f7b6c]">+ {tipLabel} {formatCurrency(job.tip)}</span>
-            : <span>· Sin propina incluida</span>}
+          <TipBadge tip={job.tip} label={tipLabel} />
           <span>· {formatHM(job.duration)}</span>
         </div>
         {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}

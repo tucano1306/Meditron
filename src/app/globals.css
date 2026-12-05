@@ -403,3 +403,148 @@ html, body {
     animation: none;
   }
 }
+
+/* Propina del trabajo: festejo si hubo (la píldora rebota, el 🎉 se agita y
+   salen papelitos) o tristeza si no (la píldora suspira, la carita se cae y
+   le sale una lágrima). Una sola vez. */
+@keyframes tip-cheer {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.15) rotate(-3deg);
+  }
+  65% {
+    transform: scale(0.97) rotate(2deg);
+  }
+  85% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes tip-party {
+  0%,
+  30% {
+    transform: none;
+  }
+  45% {
+    transform: rotate(-22deg) scale(1.25);
+  }
+  60% {
+    transform: rotate(16deg) scale(1.25);
+  }
+  75% {
+    transform: rotate(-10deg) scale(1.1);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 6px)) rotate(var(--rot)) scale(1);
+  }
+}
+
+@keyframes tip-sigh {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  30% {
+    opacity: 1;
+    transform: none;
+  }
+  55% {
+    transform: scale(0.94) translateY(1px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes tip-sad {
+  0%,
+  25% {
+    transform: none;
+  }
+  45% {
+    transform: rotate(-14deg) translateY(1px);
+  }
+  65% {
+    transform: rotate(9deg) translateY(2px);
+  }
+  100% {
+    transform: rotate(-4deg) translateY(2px);
+  }
+}
+
+@keyframes tear-drop {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateY(0) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(1px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.8);
+  }
+}
+
+.animate-tip-cheer {
+  animation: tip-cheer 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-tip-party {
+  animation: tip-party 1s ease-in-out both;
+}
+
+.animate-confetti {
+  opacity: 0;
+  animation: confetti-burst 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) 0.15s both;
+}
+
+.animate-tip-sigh {
+  animation: tip-sigh 0.9s ease-out both;
+}
+
+.animate-tip-sad {
+  animation: tip-sad 1.4s ease-in-out both;
+}
+
+.animate-tear {
+  opacity: 0;
+  animation: tear-drop 1.6s ease-in 0.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tip-cheer,
+  .animate-tip-party,
+  .animate-tip-sigh,
+  .animate-tip-sad {
+    animation: none;
+  }
+
+  .animate-confetti,
+  .animate-tear {
+    display: none;
+  }
+}

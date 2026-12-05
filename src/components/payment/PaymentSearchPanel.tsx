@@ -170,13 +170,14 @@ const empty = <span className="text-[#c4c4c0]">—</span>
 interface ResultCardProps {
   readonly job: PaymentJob
   readonly query: string
+  /** Muestra todos los detalles debajo ("Ver todos los detalles") */
   readonly open: boolean
   readonly averageRate?: number
-  readonly onToggle: () => void
+  /** Abre el trabajo en su ventana (la misma de Trabajos y Cobros) */
   readonly onOpen: (job: PaymentJob) => void
 }
 
-function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultCardProps) {
+function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) {
   const earned = jobEarned(job)
   const refunded = jobExtras(job)
   const rate = ratePerHour(earned, job.duration)
@@ -187,7 +188,7 @@ function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultC
 
   return (
     <article className={`overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow ${open ? 'border-[rgba(55,53,47,0.18)] shadow-md' : 'border-[rgba(55,53,47,0.09)]'}`}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-[rgba(55,53,47,0.02)] touch-manipulation">
+      <button type="button" onClick={() => onOpen(job)} aria-haspopup="dialog" className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-[rgba(55,53,47,0.02)] touch-manipulation">
         {/* Fecha */}
         <div className="flex w-[46px] flex-shrink-0 flex-col items-center justify-center rounded-lg bg-[rgba(55,53,47,0.05)] py-1 leading-none">
           <span className="text-[10px] font-semibold uppercase text-[#787774]">{DAY_SHORT[date.getUTCDay()]}</span>
@@ -231,7 +232,7 @@ function ResultCard({ job, query, open, averageRate, onToggle, onOpen }: ResultC
           ) : (
             <RateBadge rate={rate} average={averageRate} />
           )}
-          <ChevronDown className={`h-4 w-4 text-[#9b9a97] transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden />
+          <ChevronRight className="h-4 w-4 text-[#9b9a97]" aria-hidden />
         </div>
       </button>
 
@@ -326,7 +327,6 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   }))
   // La compañía elegida no abre los filtros (ya se sabe cuál es)
   const [filtersOpen, setFiltersOpen] = useState(() => activeFilterCount({ ...state.search, companyIds: [] }) > 0)
-  const [opened, setOpened] = useState<Set<string>>(new Set())
   const [expandAll, setExpandAll] = useState(false)
   const [shown, setShown] = useState({ key: '', count: PAGE })
   const apply = (change: (prev: SearchState) => SearchState) => {
@@ -419,22 +419,6 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
     if (search.max === null) label = `Desde ${formatCurrency(search.min ?? 0)}`
     else if (search.min === null) label = `Hasta ${formatCurrency(search.max)}`
     active.push({ key: 'amount', label, remove: clearAmounts })
-  }
-
-  const isOpen = (id: string) => expandAll || opened.has(id)
-  const toggleOpen = (id: string) => {
-    if (expandAll) {
-      // Al cerrar uno con "ver todo" activo, quedan abiertos los demás
-      setExpandAll(false)
-      setOpened(new Set(visible.map(j => j.id).filter(j => j !== id)))
-      return
-    }
-    setOpened(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   }
 
   const exportParams = jobSearchParams(effective)
@@ -697,7 +681,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             </span>
             <button
               type="button"
-              onClick={() => { setExpandAll(v => !v); setOpened(new Set()) }}
+              onClick={() => setExpandAll(v => !v)}
               className="text-[12px] font-semibold text-[#2e75cc] hover:underline"
             >
               {expandAll ? 'Ocultar detalles' : 'Ver todos los detalles'}
@@ -710,9 +694,8 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                 key={job.id}
                 job={job}
                 query={search.q}
-                open={isOpen(job.id)}
+                open={expandAll}
                 averageRate={averageRate}
-                onToggle={() => toggleOpen(job.id)}
                 onOpen={onOpen}
               />
             ))}
