@@ -24,6 +24,7 @@ import { FareSection } from '../fare/FareSection'
 import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, withoutFareExtras, type ChargeDraft, type TripDetailKey } from '../fare/FareFields'
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
+import { JobFuelCard } from '../fuel/JobFuelCard'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -298,6 +299,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}
         </button>
       </div>
+
+      {/* Cuánto se llevó la gasolina (de tanque lleno a tanque lleno) */}
+      <JobFuelCard kind="payment" jobId={job.id} />
 
       {/* Datos */}
       <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)] px-4">

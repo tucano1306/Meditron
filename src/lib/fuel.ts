@@ -25,6 +25,8 @@ export interface FuelExpense {
   pricePerGallon: number | null
   total: number
   fuelType: string | null
+  /** Se llenó el tanque (false = recarga a medias) */
+  fullTank: boolean
   note: string | null
   hasReceipt: boolean
 }

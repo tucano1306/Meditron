@@ -1,0 +1,229 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, ChevronDown, ChevronRight, Fuel, Loader2 } from 'lucide-react'
+import { gallonsLabel, pricePerGallonLabel, type FuelPeriod } from '@/lib/fuel'
+import { basisLabel, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
+import { formatKeyShort } from '@/lib/report-format'
+import { formatHM } from '@/lib/display'
+import { formatCurrency } from '@/lib/utils'
+import { useFetchData } from '../payment/data'
+import { PAY_ACCENT } from '../payment/shared'
+import { formatTimeValue } from '../TimeField'
+
+// Gasolina por trabajo, de tanque lleno a tanque lleno: cuánto se llevó la
+// gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
+// el anterior hasta que se vuelve a llenar.
+
+interface TanksData {
+  cycles: TankCycle[]
+  hasFills: boolean
+  sources: VehicleSource[]
+}
+
+function fillLabel(fill: TankFill): string {
+  return `${formatKeyShort(fill.date)}${fill.time ? ` ${formatTimeValue(fill.time)}` : ''}`
+}
+
+function shareTone(share: number | null): string {
+  if (share === null) return 'text-[#9b9a97]'
+  return share > 30 ? 'text-red-600' : 'text-[#37352f]'
+}
+
+const SOURCE_GROUPS = [
+  { kind: 'payment', label: 'Por Pago' },
+  { kind: 'hourly', label: 'Por Hora' },
+] as const
+
+/** Qué compañías usan tu vehículo (sus trabajos cuentan en la gasolina) */
+function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSource[]; readonly onChanged: () => void }) {
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({})
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  if (sources.length === 0) return null
+
+  const toggle = async (source: VehicleSource, next: boolean) => {
+    const key = `${source.kind}:${source.id}`
+    setBusy(key)
+    setError(null)
+    setOverrides(prev => ({ ...prev, [key]: next }))
+    try {
+      const res = await fetch('/api/fuel/vehicle', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: source.kind, id: source.id, usesVehicle: next }),
+      })
+      const json = await res.json().catch(() => null) as { success?: boolean; error?: string } | null
+      if (!json?.success) throw new Error(json?.error || 'No se pudo guardar')
+      onChanged()
+    } catch (e) {
+      setOverrides(prev => ({ ...prev, [key]: !next }))
+      setError(e instanceof Error ? e.message : 'No se pudo guardar')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const chip = (source: VehicleSource) => {
+    const key = `${source.kind}:${source.id}`
+    const on = overrides[key] ?? source.usesVehicle
+    return (
+      <button
+        key={key}
+        type="button"
+        role="switch"
+        aria-checked={on}
+        disabled={busy !== null}
+        onClick={() => toggle(source, !on)}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#787774] hover:bg-[rgba(55,53,47,0.1)]'}`}
+      >
+        {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: source.color }} />}
+        {source.name}
+      </button>
+    )
+  }
+  // Con compañías en los dos modos, cada grupo lleva su nombre (puede haber nombres repetidos)
+  const groups = SOURCE_GROUPS
+    .map(group => ({ ...group, items: sources.filter(s => s.kind === group.kind) }))
+    .filter(group => group.items.length > 0)
+
+  return (
+    <div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">Trabajos con tu vehículo</div>
+      {groups.map(group => (
+        <div key={group.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {groups.length > 1 && <span className="w-[62px] flex-shrink-0 text-[11px] text-[#9b9a97]">{group.label}</span>}
+          {group.items.map(chip)}
+        </div>
+      ))}
+      {error && <p className="mt-1 text-[12px] text-red-600">{error}</p>}
+    </div>
+  )
+}
+
+function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced: boolean }) {
+  const { job } = fuel
+  const detail = [
+    formatKeyShort(job.date),
+    job.jobNumber ? job.companyName : null,
+    job.miles ? `${job.miles} mi` : formatHM(Math.round(job.hours * 3600)),
+  ].filter(Boolean).join(' · ')
+  return (
+    <div className="flex items-start gap-3 px-4 py-2.5">
+      <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.companyColor ?? '#9b9a97' }} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[14px] font-semibold text-[#37352f]">
+          {job.jobNumber ? <span className="font-mono">#{job.jobNumber}</span> : (job.companyName ?? 'Trabajo')}
+        </div>
+        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
+      </div>
+      {unpriced ? (
+        <span className="flex-shrink-0 text-[12px] text-[#9b9a97]">Por calcular</span>
+      ) : (
+        <div className="flex-shrink-0 text-right">
+          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{fuel.estimated ? '≈ ' : ''}{formatCurrency(fuel.cost)}</div>
+          <div className={`text-[11px] tabular-nums ${shareTone(fuel.share)}`}>
+            {fuel.share === null ? 'sin ganancia' : `${fuel.share}%`}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readonly open: boolean; readonly onToggle: () => void }) {
+  const current = cycle.to === null
+  const bases = [...new Set(cycle.jobs.map(f => f.basis))]
+  let summary: string
+  if (current && cycle.unpriced) summary = 'Se calcula cuando lo vuelvas a llenar'
+  else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `El tanque anterior salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
+  else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior`
+  else summary = [formatCurrency(cycle.cost), cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')
+
+  return (
+    <div>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
+        {open ? <ChevronDown className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" /> : <ChevronRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+            {current ? `Tanque actual · desde ${fillLabel(cycle.from)}` : `${fillLabel(cycle.from)} → ${fillLabel(cycle.to!)}`}
+            {current && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
+          </div>
+          <div className="truncate text-[12px] tabular-nums text-[#787774]">{summary}</div>
+          <div className="text-[12px] tabular-nums text-[#787774]">
+            {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(cycle.earned)}`}
+          </div>
+        </div>
+        {cycle.share !== null && (
+          <div className="flex-shrink-0 text-right">
+            <div className={`text-[17px] font-bold tabular-nums ${shareTone(cycle.share)}`}>{cycle.share}%</div>
+            <div className="text-[10px] text-[#9b9a97]">de lo ganado</div>
+          </div>
+        )}
+      </button>
+      {open && cycle.jobs.length > 0 && (
+        <div className="border-t border-[rgba(55,53,47,0.06)] bg-[rgba(55,53,47,0.015)]">
+          {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} />)}
+          {!cycle.unpriced && (
+            <p className="px-4 pb-2.5 text-[11px] text-[#9b9a97]">Repartido {bases.map(basisLabel).join(' y ')}.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface FuelTanksProps {
+  readonly period: FuelPeriod
+  /** Un día del periodo que se ve */
+  readonly date: string
+  /** Cambia cuando se guarda o borra un ticket */
+  readonly refresh: number
+}
+
+export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
+  const [changes, setChanges] = useState(0)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}`)
+  const cycles = data?.cycles ?? []
+  // El primero (el tanque actual o el más reciente) se ve abierto
+  const keyOf = (cycle: TankCycle) => String(cycle.from.at)
+  const shown = openKey ?? (cycles[0] ? keyOf(cycles[0]) : null)
+
+  let body: React.ReactNode
+  if (!data) {
+    body = loading ? <div className="m-3 h-16 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" /> : null
+  } else if (!data.hasFills) {
+    body = (
+      <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><Fuel className="h-5 w-5" /></span>
+        <p className="text-[13px] text-[#787774]">Cada vez que llenes el tanque, anótalo con «Llené el tanque». Desde el segundo llenado verás cuánto se llevó la gasolina de cada trabajo.</p>
+      </div>
+    )
+  } else if (cycles.length === 0) {
+    body = <p className="px-4 py-6 text-center text-[13px] text-[#787774]">Ningún tanque se terminó en estas fechas.</p>
+  } else {
+    body = (
+      <div className="divide-y divide-[rgba(55,53,47,0.08)]">
+        {cycles.map(cycle => (
+          <TankCard key={keyOf(cycle)} cycle={cycle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} />
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
+      <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
+        <div>
+          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+            <Fuel className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Gasolina por trabajo
+          </div>
+          <p className="mt-0.5 text-[12px] text-[#787774]">De tanque lleno a tanque lleno: lo que entra al llenar se reparte entre los trabajos que hiciste con ese tanque.</p>
+        </div>
+        {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
+      </div>
+      {body}
+    </section>
+  )
+}

@@ -3,13 +3,57 @@
 // ganancia) y turnos de Por Hora. Sirve para comparar con lo que gasta (p. ej.
 // la gasolina). Solo servidor.
 
+import type { JobFare, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { dateKeyToUTC, ruleFor, toDateKey } from './companies'
+import { dateKeyToUTC, ruleFor, toDateKey, type Company } from './companies'
 import { loadCompanies } from './company-store'
 import { fareRefundsOf } from './fare-store'
 import { jobEarned } from './payment-jobs'
 
 const cents = (value: number) => Math.round(value * 100) / 100
+
+/** Lo que se lee de un trabajo de Por Pago para saber lo ganado */
+export const paymentEarnedSelect = {
+  amount: true,
+  tip: true,
+  fare: { select: { charges: true, paidLines: true } },
+  company: { select: { farePlan: true } },
+} satisfies Prisma.PaymentEntrySelect
+
+interface PaymentEarnedRow {
+  amount: number | null
+  tip: number | null
+  fare: Pick<JobFare, 'charges' | 'paidLines'> | null
+  company: { farePlan: Prisma.JsonValue | null } | null
+}
+
+/** Lo ganado en un trabajo de Por Pago: pago + propina, sin lo que te devuelven */
+export function paymentJobEarned(job: PaymentEarnedRow): number {
+  const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company?.farePlan) } : null
+  return jobEarned({ amount: job.amount ?? 0, tip: job.tip ?? 0, fare })
+}
+
+interface ShiftEarnedRow {
+  date: Date
+  duration: number | null
+  calculatedAmount: number | null
+  companyId: string | null
+}
+
+/**
+ * Lo ganado en cada turno de Por Hora (en el mismo orden). Uno sin monto
+ * calculado se cuenta con la tarifa de su compañía ese día; sin compañía, 0.
+ */
+export async function shiftsEarned(userId: string, shifts: readonly ShiftEarnedRow[]): Promise<number[]> {
+  const needRates = shifts.some(s => s.calculatedAmount === null)
+  const companies = needRates ? new Map((await loadCompanies(userId)).map(c => [c.id, c])) : new Map<string, Company>()
+  return shifts.map(shift => {
+    if (shift.calculatedAmount !== null) return shift.calculatedAmount
+    const company = shift.companyId ? companies.get(shift.companyId) : undefined
+    if (!company || company.payRules.length === 0) return 0
+    return ((shift.duration ?? 0) / 3600) * ruleFor(company, toDateKey(shift.date)).hourlyRate
+  })
+}
 
 /** Lo ganado cada día (YYYY-MM-DD) entre `start` y `end`, inclusive; los días sin nada no están */
 export async function earnedByDay(userId: string, start: string, end: string): Promise<Map<string, number>> {
@@ -17,11 +61,7 @@ export async function earnedByDay(userId: string, start: string, end: string): P
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
       where: { userId, completed: true, date },
-      select: {
-        date: true, amount: true, tip: true,
-        fare: { select: { charges: true, paidLines: true } },
-        company: { select: { farePlan: true } },
-      },
+      select: { date: true, ...paymentEarnedSelect },
     }),
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date },
@@ -36,23 +76,9 @@ export async function earnedByDay(userId: string, start: string, end: string): P
     byDay.set(key, (byDay.get(key) ?? 0) + amount)
   }
 
-  for (const job of jobs) {
-    const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company?.farePlan) } : null
-    add(job.date, jobEarned({ amount: job.amount ?? 0, tip: job.tip ?? 0, fare }))
-  }
-
-  // Un turno sin monto calculado se cuenta con la tarifa de su compañía ese día
-  const needRates = shifts.some(s => s.calculatedAmount === null)
-  const companies = needRates ? new Map((await loadCompanies(userId)).map(c => [c.id, c])) : new Map()
-  for (const shift of shifts) {
-    if (shift.calculatedAmount !== null) {
-      add(shift.date, shift.calculatedAmount)
-      continue
-    }
-    const company = shift.companyId ? companies.get(shift.companyId) : undefined
-    if (!company || company.payRules.length === 0) continue
-    add(shift.date, ((shift.duration ?? 0) / 3600) * ruleFor(company, toDateKey(shift.date)).hourlyRate)
-  }
+  for (const job of jobs) add(job.date, paymentJobEarned(job))
+  const earned = await shiftsEarned(userId, shifts)
+  shifts.forEach((shift, i) => add(shift.date, earned[i]))
 
   for (const [key, value] of byDay) byDay.set(key, cents(value))
   return byDay

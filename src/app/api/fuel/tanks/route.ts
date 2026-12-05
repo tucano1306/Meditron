@@ -1,0 +1,45 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { validateSession } from '@/lib/auth-utils'
+import { getFloridaDateString } from '@/lib/utils'
+import { isDateKey } from '@/lib/input'
+import { fuelRange, isFuelPeriod } from '@/lib/fuel'
+import { fuelOfJob, tanksBetween, vehicleSources } from '@/lib/fuel-tank-store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const ID = /^[a-z0-9]{10,40}$/i
+
+// GET - Gasolina por trabajo, de tanque lleno a tanque lleno:
+//   ?period=day|week|month&date=YYYY-MM-DD → los tanques que se cerraron en ese
+//     periodo (y el actual si llega a hoy) y qué compañías usan el vehículo
+//   ?kind=payment|hourly&job=<id> → la gasolina de un trabajo
+export async function GET(request: NextRequest) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+    const userId = authResult.user.id
+    const params = new URL(request.url).searchParams
+
+    const job = params.get('job')
+    if (job !== null) {
+      const kind = params.get('kind')
+      if ((kind !== 'payment' && kind !== 'hourly') || !ID.test(job)) {
+        return NextResponse.json({ success: false, error: 'Trabajo inválido' }, { status: 400 })
+      }
+      return NextResponse.json({ success: true, data: await fuelOfJob(userId, kind, job) })
+    }
+
+    const today = getFloridaDateString()
+    const askedPeriod = params.get('period')
+    const askedDate = params.get('date')
+    const period = isFuelPeriod(askedPeriod) ? askedPeriod : 'month'
+    const date = isDateKey(askedDate) && askedDate <= today ? askedDate : today
+    const { start, end } = fuelRange(period, date)
+    const [tanks, sources] = await Promise.all([tanksBetween(userId, start, end), vehicleSources(userId)])
+    return NextResponse.json({ success: true, data: { ...tanks, sources, start, end } })
+  } catch (error) {
+    console.error('Error computing fuel per job:', error)
+    return NextResponse.json({ success: false, error: 'Error al calcular la gasolina por trabajo' }, { status: 500 })
+  }
+}

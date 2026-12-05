@@ -16,6 +16,7 @@ import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate } from './TripSection'
 import { SendJobsButton } from './SendJobsEmail'
+import { JobFuelCard } from './fuel/JobFuelCard'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -775,6 +776,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       ) : (
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} />
       )}
+      {!editing && entry.duration !== null && entry.companyId && <JobFuelCard kind="hourly" jobId={entry.id} />}
       <ObsSection entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote} />
       <SaveError error={saveError} />
       {!editing && (

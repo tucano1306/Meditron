@@ -16,7 +16,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 /** Columnas que se leen en las listas (nunca la foto) */
 export const fuelSelect = {
   id: true, date: true, time: true, station: true, gallons: true, pricePerGallon: true,
-  total: true, fuelType: true, note: true, receiptSize: true,
+  total: true, fuelType: true, fullTank: true, note: true, receiptSize: true,
 } satisfies Prisma.FuelExpenseSelect
 
 type FuelListRow = Pick<FuelRow, keyof typeof fuelSelect>
@@ -31,6 +31,7 @@ export function serializeFuel(row: FuelListRow): FuelExpense {
     pricePerGallon: row.pricePerGallon,
     total: row.total,
     fuelType: row.fuelType,
+    fullTank: row.fullTank,
     note: row.note,
     hasReceipt: row.receiptSize > 0,
   }
@@ -68,6 +69,10 @@ export function parseFuelInput(body: Record<string, unknown>, partial: boolean):
   if (body.time !== undefined) {
     if (body.time !== null && body.time !== '' && (typeof body.time !== 'string' || !TIME.test(body.time))) return { ok: false, error: 'Hora inválida' }
     data.time = body.time || null
+  }
+  if (body.fullTank !== undefined) {
+    if (typeof body.fullTank !== 'boolean') return { ok: false, error: 'Indica si llenaste el tanque' }
+    data.fullTank = body.fullTank
   }
   if (body.total !== undefined || !partial) {
     const total = numberIn(body.total, 'El total', 0.01, FUEL_LIMITS.total, 2, true)

@@ -67,6 +67,8 @@ model Company {
   breakMinutes     Int      @default(0)
   /// El break solo se descuenta en turnos de al menos estas horas (0 = en todos)
   breakAfterHours  Float    @default(6)
+  /// Los turnos se hacen con el vehículo del usuario: cuentan en la gasolina por trabajo
+  usesVehicle      Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -356,6 +358,9 @@ model FuelExpense {
   total          Float
   /// Regular, Plus, Premium, Diesel...
   fuelType       String?
+  /// Se llenó el tanque: lo que entró es lo que se gastó desde el llenado
+  /// anterior (así se reparte entre los trabajos de en medio). false = recarga a medias
+  fullTank       Boolean  @default(true)
   note           String?
   /// Foto del ticket (se sirve desde la app; nunca se cargan en las listas)
   receipt        Bytes?
@@ -408,6 +413,8 @@ model PayCompany {
   timerEnabled  Boolean  @default(true)
   /// Correos a los que se envían trabajos sueltos (la oficina), separados por coma
   jobEmails     String?
+  /// Los trabajos se hacen con el vehículo del usuario: cuentan en la gasolina por trabajo
+  usesVehicle   Boolean  @default(true)
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

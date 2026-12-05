@@ -8,7 +8,7 @@ import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
 import {
-  ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, sendImages, sendJson,
+  ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from '../fare/shared'
 import { compressImage } from '@/lib/image-client'
 
@@ -33,10 +33,17 @@ interface Draft {
   pricePerGallon: string
   total: string
   fuelType: string
+  /** Se llenó el tanque (así se reparte entre los trabajos desde el llenado anterior) */
+  fullTank: boolean
   note: string
 }
 
 const FUEL_TYPES = ['Regular', 'Plus', 'Premium', 'Diesel']
+
+const TANK_OPTIONS = [
+  { value: 'full', label: 'Llené el tanque' },
+  { value: 'partial', label: 'Solo una parte' },
+] as const
 
 const str = (value: number | string | null | undefined) => (value === null || value === undefined ? '' : String(value))
 
@@ -50,6 +57,7 @@ function draftOf(expense?: FuelExpense | null, reading?: FuelReading | null): Dr
     pricePerGallon: str(source?.pricePerGallon),
     total: str(source?.total),
     fuelType: source?.fuelType ?? '',
+    fullTank: expense?.fullTank ?? true,
     note: expense?.note ?? '',
   }
 }
@@ -63,6 +71,7 @@ function bodyOf(draft: Draft) {
     pricePerGallon: parseAmount(draft.pricePerGallon),
     total: parseAmount(draft.total),
     fuelType: draft.fuelType,
+    fullTank: draft.fullTank,
     note: draft.note,
   }
 }
@@ -222,6 +231,20 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
             </Notice>
           )}
 
+          <div className="space-y-1.5">
+            <Segmented
+              label="¿Llenaste el tanque?"
+              value={draft.fullTank ? 'full' : 'partial'}
+              options={TANK_OPTIONS}
+              onChange={value => set({ fullTank: value === 'full' })}
+            />
+            <p className="text-[12px] text-[#787774]">
+              {draft.fullTank
+                ? 'Lo que entró es lo que gastaste desde que lo llenaste antes: se reparte entre esos trabajos.'
+                : 'Se suma al próximo tanque lleno.'}
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <label className={labelClass}>
               Día
@@ -232,6 +255,9 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               <TimeField value={draft.time} onChange={time => set({ time })} title="¿A qué hora echaste gasolina?" accent={PAY_ACCENT} className={inputClass} />
             </div>
           </div>
+          {draft.fullTank && !draft.time && (
+            <p className="-mt-2 text-[12px] text-[#9b9a97]">Con la hora, la app sabe qué trabajos de ese día fueron antes y después de llenar.</p>
+          )}
 
           <label className={labelClass}>
             Estación <span className="font-normal text-[#9b9a97]">(opcional)</span>
