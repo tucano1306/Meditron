@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, DollarSign, Settings } from 'lucide-react'
 import { PAY_ACCENT } from './payment/shared'
+import { AppUpdateNotice } from './AppUpdateNotice'
 
 // Barra de arriba de la app: el logo (lleva al inicio), el interruptor entre
 // Por Hora y Por Pago, y el botón de Configuración.
@@ -214,6 +215,7 @@ export function AppTopBar({ mode, surface = 'canvas', title, onBack }: AppTopBar
           </Link>
         )}
       </div>
+      <AppUpdateNotice />
     </header>
   )
 }

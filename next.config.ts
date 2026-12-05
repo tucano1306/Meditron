@@ -33,10 +33,18 @@ const securityHeaders = [
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
 ];
 
+// Versión publicada (el commit en Vercel): la app que quedó abierta la compara
+// con la del servidor para avisar que hay una nueva
+const appVersion = process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || 'dev';
+
 const nextConfig: NextConfig = {
   // Optimizaciones de rendimiento
   compress: true,
   poweredByHeader: false,
+
+  env: {
+    NEXT_PUBLIC_APP_VERSION: appVersion,
+  },
 
   // Optimizar imports de paquetes grandes
   experimental: {

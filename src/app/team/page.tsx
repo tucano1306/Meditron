@@ -7,6 +7,7 @@ import { ArrowLeft, Building2, Hourglass, KeyRound, Loader2, ShieldCheck, UserX 
 import { DAY_NAMES } from '@/lib/companies'
 import type { OrgMembership } from '@/lib/org-shared'
 import { useProfile } from '@/hooks/useProfile'
+import { AppUpdateNotice } from '@/components/AppUpdateNotice'
 import { AdminPanel } from '@/components/team/AdminPanel'
 import { EmployeeClock } from '@/components/team/EmployeeClock'
 import { OfficeFields } from '@/components/team/AdminSettings'
@@ -170,6 +171,7 @@ export default function TeamPage() {
             </select>
           )}
         </div>
+        <AppUpdateNotice />
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 px-4 pb-16 pt-6">
