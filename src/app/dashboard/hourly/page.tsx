@@ -51,6 +51,8 @@ interface DashboardData {
     totalSeconds: number
     totalHours: number
     earnings: number
+    /** Propinas en cash del día (aparte del pago) */
+    tips: number
   }
   /** Semana de pago actual de la compañía (su día de inicio, con overtime) */
   currentWeek: {
@@ -60,6 +62,7 @@ interface DashboardData {
     totalSeconds: number
     overtimeSeconds: number
     earnings: number
+    tips: number
   }
   /** Mes calendario */
   monthSummary: {
@@ -67,6 +70,7 @@ interface DashboardData {
     month: number
     totalSeconds: number
     earnings: number
+    tips: number
   }
   hourlyRate: number
   companyId: string

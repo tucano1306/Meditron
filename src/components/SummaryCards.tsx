@@ -8,11 +8,14 @@ import { formatHM } from '@/lib/display'
 import { isSingleWeek } from '@/lib/date-keys'
 import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { Calendar, Clock, DollarSign, TrendingUp, Pencil, Check, X, Flame } from 'lucide-react'
+import { TipsToggle, useTipsSwitch } from './TipsToggle'
 
 interface DaySummary {
   date: string
   totalSeconds: number
   earnings: number
+  /** Propinas en cash (aparte de lo que paga la compañía) */
+  tips?: number
 }
 
 /** Semana de pago actual de la compañía */
@@ -24,6 +27,7 @@ interface PayWeekSummary {
   totalSeconds: number
   overtimeSeconds: number
   earnings: number
+  tips?: number
 }
 
 interface MonthSummaryData {
@@ -31,6 +35,21 @@ interface MonthSummaryData {
   month: number
   totalSeconds: number
   earnings: number
+  tips?: number
+}
+
+/** Lo ganado de un periodo con o sin las propinas, y la otra cifra para comparar */
+function EarningsWithTips({ earnings, tips = 0, withTips }: { readonly earnings: number; readonly tips?: number; readonly withTips: boolean }) {
+  return (
+    <>
+      <div className="text-[15px] font-semibold text-emerald-600 mt-1 tabular-nums">{formatCurrency(withTips ? earnings + tips : earnings)}</div>
+      {tips > 0 && (
+        <div className="mt-0.5 truncate text-[11px] tabular-nums text-[#787774]">
+          {withTips ? `incl. ${formatCurrency(tips)} propinas` : `Con propinas ${formatCurrency(earnings + tips)}`}
+        </div>
+      )}
+    </>
+  )
 }
 
 interface SummaryCardsProps {
@@ -92,6 +111,13 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
   const words = periodWords(payFrequencyOf(company, currentWeek.start))
   const periodLabel = capitalize(words.noun)
 
+  const weekTips = currentWeek.tips ?? 0
+  const monthTips = monthSummary.tips ?? 0
+  const { withTips, show: showTipsSwitch, noun } = useTipsSwitch((today.tips ?? 0) > 0 || weekTips > 0 || monthTips > 0)
+  // Se compara el periodo de pago; si no hubo propinas en él pero en el mes sí, el mes
+  const compareMonth = weekTips === 0 && monthTips > 0
+  const compared = compareMonth ? { earnings: monthSummary.earnings, tips: monthTips } : { earnings: currentWeek.earnings, tips: weekTips }
+
   const [isEditingRate, setIsEditingRate] = useState(false)
   const [tempRate, setTempRate] = useState(String(rule.hourlyRate))
   const [isSaving, setIsSaving] = useState(false)
@@ -111,12 +137,22 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
   }
 
   return (
+    <div className="space-y-3">
+    {showTipsSwitch && (
+      <TipsToggle
+        withTips={withTips}
+        noun={noun}
+        period={compareMonth ? getMonthName(monthSummary.month) : periodLabel}
+        withAmount={compared.earnings + compared.tips}
+        withoutAmount={compared.earnings}
+      />
+    )}
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {/* Hoy */}
       <div className={cardClass}>
         <CardTitle icon={<Clock className="h-3.5 w-3.5 text-blue-500" />} tint="bg-blue-50" label="Hoy" />
         <div className={valueClass}>{formatDuration(today.totalSeconds)}</div>
-        <div className="text-[15px] font-semibold text-emerald-600 mt-1 tabular-nums">{formatCurrency(today.earnings)}</div>
+        <EarningsWithTips earnings={today.earnings} tips={today.tips} withTips={withTips} />
         {runningHere ? (
           <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -139,7 +175,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
           )}
         </CardTitle>
         <div className={valueClass}>{(currentWeek.totalSeconds / 3600).toFixed(2)}h</div>
-        <div className="text-[15px] font-semibold text-emerald-600 mt-1 tabular-nums">{formatCurrency(currentWeek.earnings)}</div>
+        <EarningsWithTips earnings={currentWeek.earnings} tips={weekTips} withTips={withTips} />
         {weeklyOvertime && <WeekOvertime week={currentWeek} thresholdHours={weeklyOvertime.thresholdHours} />}
         <div className="text-[11px] text-[#787774] mt-1.5 hidden sm:block">
           {formatKeyShort(currentWeek.start)} → {formatKeyShort(currentWeek.end)}
@@ -150,7 +186,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
       <div className={cardClass}>
         <CardTitle icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(monthSummary.month)} />
         <div className={valueClass}>{(monthSummary.totalSeconds / 3600).toFixed(2)}h</div>
-        <div className="text-[15px] font-semibold text-emerald-600 mt-1 tabular-nums">{formatCurrency(monthSummary.earnings)}</div>
+        <EarningsWithTips earnings={monthSummary.earnings} tips={monthTips} withTips={withTips} />
         <div className="text-[11px] text-[#787774] mt-1.5 hidden sm:block">Total del mes</div>
       </div>
 
@@ -223,6 +259,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
           </>
         )}
       </div>
+    </div>
     </div>
   )
 }

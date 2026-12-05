@@ -17,6 +17,7 @@ import { useCompanies } from '@/hooks/useCompanies'
 import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate } from './TripSection'
 import { SendJobsButton } from './SendJobsEmail'
 import { JobFuelCard } from './fuel/JobFuelCard'
+import { EntryTipCard } from './EntryTipCard'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,8 @@ export interface ModalEntry {
   calculatedAmount?: number | null
   paidAmount?: number | null
   companyPaid?: number | null
+  /** Propina (aparte del pago de la compañía) */
+  tip?: number | null
   correctionPending?: boolean
   correctionNote?: string | null
   correctionResolved?: boolean
@@ -776,6 +779,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       ) : (
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} />
       )}
+      {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
       {!editing && entry.duration !== null && entry.companyId && <JobFuelCard kind="hourly" jobId={entry.id} />}
       <ObsSection entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote} />
       <SaveError error={saveError} />
@@ -1153,6 +1157,9 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
                 <span className="text-xs text-gray-500">{formatDuration(localEntry.duration)}</span>
               )}
               <span className="text-xs font-bold text-emerald-600">{formatCurrency(calc)}</span>
+              {(localEntry.tip ?? 0) > 0 && (
+                <span className="text-xs font-semibold text-emerald-700">🎉 +{formatCurrency(localEntry.tip ?? 0)} propina</span>
+              )}
             </div>
           </div>
           <button

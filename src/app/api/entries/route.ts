@@ -379,6 +379,20 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+    }
+    // Propina en cash: va aparte del pago por hora (no toca horas, overtime ni totales)
+    const tip = optionalMoney(body.tip, 'La propina')
+    if (!tip.ok) {
+      return NextResponse.json({ success: false, error: tip.error }, { status: 400 })
+    }
+    const tipData = tip.value === undefined ? {} : { tip: tip.value ?? 0 }
+    if (Object.keys(body).length === 1 && tip.value !== undefined) {
+      const updated = await prisma.timeEntry.update({ where: { id }, data: tipData })
+      return NextResponse.json({ success: true, data: updated })
+    }
+
     const { startTime, endTime } = body
     const texts = parseEntryTexts(body)
     if (!texts.ok) {
@@ -445,7 +459,8 @@ export async function PATCH(request: NextRequest) {
         data: {
           companyId: newCompany.id,
           ...buildJobUpdateData(jobNumber, vehicle, calculatedAmount, paidAmount, observation, serviceType),
-          ...tripData
+          ...tripData,
+          ...tipData
         }
       })
       // Actualizar totales de semana y mes para mantener consistencia
@@ -521,7 +536,8 @@ export async function PATCH(request: NextRequest) {
         lastResumeTime: null,
         companyId: newCompany.id,
         ...buildJobUpdateData(jobNumber, vehicle, resolvedCalculatedAmount, paidAmount, observation, serviceType),
-        ...tripData
+        ...tripData,
+        ...tipData
       }
     })
 

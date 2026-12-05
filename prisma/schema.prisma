@@ -144,6 +144,9 @@ model TimeEntry {
   /// Break sin pago ya descontado de `duration`, en segundos. En un turno en
   /// curso: null = según la compañía al terminar, 0 = no descontar
   breakSeconds           Int?
+  /// Propina en cash que le dieron (aparte del pago por hora: no la paga la
+  /// compañía, así que no entra en lo que te deben ni en los reportes)
+  tip                    Float     @default(0)
   /// Ruta del viaje (compañías con trackTrip): punto de recogida (A) y destino (B)
   tripFrom               String?
   tripTo                 String?

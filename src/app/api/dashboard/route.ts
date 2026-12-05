@@ -23,6 +23,11 @@ function sumSeconds(entries: DurationEntry[]): number {
   return entries.reduce((sum, e) => sum + (e.duration ?? 0), 0)
 }
 
+/** Propinas en cash (aparte de lo que paga la compañía) */
+function sumTips(entries: { tip: number }[]): number {
+  return Math.round(entries.reduce((sum, e) => sum + e.tip, 0) * 100) / 100
+}
+
 // GET - Dashboard de una compañía (?companyId=; por defecto la primera): hoy,
 // su semana de pago actual (con su día de inicio y overtime) y el mes calendario
 export async function GET(request: NextRequest) {
@@ -85,6 +90,10 @@ export async function GET(request: NextRequest) {
 
     // Semana de pago de la compañía (su día de inicio, con overtime si aplica)
     const payWeek = await getSinglePayPeriod(userId, company, todayKey)
+    const weekTips = await prisma.timeEntry.findMany({
+      where: { userId, companyId: company.id, tip: { gt: 0 }, date: { gte: dateKeyToUTC(payWeek.start), lte: dateKeyToUTC(payWeek.end) } },
+      select: { tip: true },
+    })
     const weekData = {
       start: payWeek.start,
       end: payWeek.end,
@@ -93,6 +102,7 @@ export async function GET(request: NextRequest) {
       totalSeconds: payWeek.totalSeconds,
       overtimeSeconds: payWeek.overtimeSeconds,
       earnings: payWeek.totalPay,
+      tips: sumTips(weekTips),
     }
 
     // Mes calendario: trabajos con fecha dentro del mes
@@ -100,9 +110,9 @@ export async function GET(request: NextRequest) {
     const monthEnd = addDaysToKey(`${month === 12 ? year + 1 : year}-${String(month === 12 ? 1 : month + 1).padStart(2, '0')}-01`, -1)
     const monthEntries = await prisma.timeEntry.findMany({
       where: { userId, companyId: company.id, duration: { not: null }, date: { gte: dateKeyToUTC(monthStart), lte: dateKeyToUTC(monthEnd) } },
-      select: { duration: true, calculatedAmount: true },
+      select: { duration: true, calculatedAmount: true, tip: true },
     })
-    const monthData = { year, month, totalSeconds: sumSeconds(monthEntries), earnings: sumEarnings(monthEntries, hourlyRate) }
+    const monthData = { year, month, totalSeconds: sumSeconds(monthEntries), earnings: sumEarnings(monthEntries, hourlyRate), tips: sumTips(monthEntries) }
 
     // Horas ya cerradas en el grupo de overtime actual (semana de pago o día),
     // para que el cronómetro calcule el overtime en vivo
@@ -159,7 +169,8 @@ export async function GET(request: NextRequest) {
           entries: todayEntries,
           totalSeconds: todayTotalSeconds,
           totalHours: todayHours,
-          earnings: todayEarnings
+          earnings: todayEarnings,
+          tips: sumTips(todayEntries)
         },
         currentWeek: weekData,
         monthSummary: monthData,

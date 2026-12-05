@@ -32,6 +32,8 @@ interface Entry {
   calculatedAmount?: number | null
   paidAmount?: number | null
   companyPaid?: number | null
+  /** Propina (aparte del pago de la compañía) */
+  tip?: number | null
   correctionPending?: boolean
   correctionNote?: string | null
   correctionResolved?: boolean
@@ -141,6 +143,11 @@ function EntryChips({ entry, showCompany }: { readonly entry: Entry; readonly sh
         </span>
       )}
       <TripBadge trip={entry} className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f]`} />
+      {(entry.tip ?? 0) > 0 && (
+        <span className={`${chip} bg-emerald-50 font-semibold text-emerald-700`}>
+          🎉 +{formatCurrency(entry.tip ?? 0)} propina
+        </span>
+      )}
     </div>
   )
 }
