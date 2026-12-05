@@ -66,6 +66,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     tripPhotoCount: row.tripPhotoCount,
     emailedAt: row.emailedAt?.toISOString() ?? null,
     emailedTo: row.emailedTo,
+    closedAt: row.closedAt?.toISOString() ?? null,
     fare: row.fare ? serializeFare(row.fare, row.company?.farePlan) : null,
   }
 }

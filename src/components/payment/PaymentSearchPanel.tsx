@@ -17,6 +17,7 @@ import {
 import type { PayCompany } from '@/lib/pay-companies'
 import { floridaDateKey, useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge } from './shared'
+import { JobStatusPill } from './JobStatus'
 import { TripBadge } from '../TripSection'
 
 // Pestaña "Buscar" del modo por pago: encuentra trabajos por texto, fechas,
@@ -203,6 +204,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
             {pending && <PendingPill small />}
           </div>
           <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
+            {job.closedAt === null && <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={false} small /></span>}
             {formatTime12(job.startTime)} → {formatTime12(job.endTime)} · {formatHM(job.duration)}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">

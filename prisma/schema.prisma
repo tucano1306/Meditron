@@ -283,6 +283,9 @@ model PaymentEntry {
   /// Último envío del trabajo por correo (p. ej. a la oficina para revisarlo) y a quién
   emailedAt       DateTime?
   emailedTo       String?
+  /// El chofer cerró el trabajo (terminado: ya anotó propina, tolls y demás).
+  /// Vacío = en curso
+  closedAt        DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

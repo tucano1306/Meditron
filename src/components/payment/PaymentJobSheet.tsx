@@ -26,6 +26,7 @@ import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelCard } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
+import { JobQuickCard } from './JobQuickCard'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -232,9 +233,11 @@ interface JobDetailProps {
   readonly fareCompany?: PayCompany
   /** Se guardó la tarifa del viaje */
   readonly onFareChanged: (message: string) => void
+  /** Se anotó la propina, tolls o demás, o se cerró / reabrió el trabajo */
+  readonly onQuickSaved: (job: PaymentJob, message: string) => void
 }
 
-function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
   const earned = jobEarned(job)
@@ -264,7 +267,8 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
         )}
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#787774] tabular-nums">
           <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
-          <TipBadge tip={job.tip} label={tipLabel} />
+          {/* Con la clave, festeja de nuevo cada vez que cambia la propina */}
+          <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
           <span>· {formatHM(job.duration)}</span>
         </div>
         {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
@@ -276,6 +280,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           </div>
         )}
       </div>
+
+      {/* En curso / terminado, y lo que se anota al terminar el viaje */}
+      <JobQuickCard job={job} tipLabel={tipLabel} extras={jobExtraValues(job)} onSaved={onQuickSaved} />
 
       {/* Cobro */}
       <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${pending ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
@@ -974,6 +981,10 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 onEmailed={() => refreshJob(mode.job.id, 'Enviado por correo')}
                 fareCompany={fareCompanyOf(mode.job)}
                 onFareChanged={message => refreshJob(mode.job.id, message)}
+                onQuickSaved={(job, message) => {
+                  setMode(m => (m.kind === 'view' && m.job.id === job.id ? { kind: 'view', job } : m))
+                  onChanged(message)
+                }}
                 onEdit={() => { setError(null); setMode({ kind: 'edit', job: mode.job }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)

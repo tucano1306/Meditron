@@ -10,6 +10,7 @@ import { PAYMENT_METHODS, ratePerHour, VEHICLES, type PaymentJob, type PaymentMe
 import { StartTimePicker } from './StartTimePicker'
 import { METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
+import { JobStatusPill } from './payment/JobStatus'
 import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmountField'
 import { paysFareShare, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
@@ -590,9 +591,12 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         {/* Tiempo */}
         {!timerOff && (
         <div className="py-3 text-center">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
-            {isRunning ? (client || company?.name || 'Trabajo en curso') : 'Trabajo por pago'}
-          </div>
+          {isRunning && <div className="mb-1.5 flex justify-center"><JobStatusPill closed={false} /></div>}
+          {(!isRunning || client || company?.name) && (
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
+              {isRunning ? (client || company?.name) : 'Trabajo por pago'}
+            </div>
+          )}
           <div className={`mt-1 font-mono text-[56px] font-bold leading-none tracking-tight tabular-nums transition-colors sm:text-[72px] ${isRunning ? 'text-[#37352f]' : 'text-[rgba(55,53,47,0.3)]'}`}>
             {formatDuration(elapsedSeconds)}
           </div>

@@ -52,6 +52,13 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
     const extras = parseJobExtras(body)
     if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
+    // Cerrar (terminado) o reabrir (en curso) el trabajo
+    if (body.closed !== undefined && typeof body.closed !== 'boolean') {
+      return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+    }
+    let closedAt: { closedAt: Date | null } | null = null
+    if (body.closed === true) closedAt = { closedAt: current.closedAt ?? new Date() }
+    else if (body.closed === false) closedAt = { closedAt: null }
 
     // Al editar todo el trabajo de una compañía de % del viaje: su tarifa y los
     // datos del viaje. Los tolls, parking y misceláneos escritos aparte mandan.
@@ -87,6 +94,7 @@ export async function PATCH(request: NextRequest, context: Context) {
           companyId,
           amountAuto,
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
+          ...closedAt,
         },
       })
       if (fare && fareDetails) await setFareDetails(tx, userId, updated, fare, fareDetails)

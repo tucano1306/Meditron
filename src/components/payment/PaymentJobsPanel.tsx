@@ -10,6 +10,7 @@ import { isCoveredByDayPay, jobEarned, jobTitle, methodLabel, ratePerHour, summa
 import { useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
+import { JobStatusPill } from './JobStatus'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
 
@@ -41,6 +42,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
           {job.paymentStatus === 'pending' && <PendingPill small />}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
+          {job.closedAt === null && <JobStatusPill closed={false} small />}
           {job.company && job.company.name !== title && (
             <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
           )}

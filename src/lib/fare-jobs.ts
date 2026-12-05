@@ -329,6 +329,8 @@ async function createFromPayroll(tx: Prisma.TransactionClient, userId: string, c
       ...(parsed.value as Prisma.PaymentEntryUncheckedCreateInput),
       ...payColumns(paid, seconds),
       paidAt: now,
+      // Viene del reporte de pago: ya está hecho y pagado
+      closedAt: now,
       companyId: company.row.id,
       amountAuto: false,
       userId,

@@ -21,6 +21,30 @@ const CONFETTI = [
   { dx: 20, dy: 20, rot: -170, color: '#10b981', delay: 30 },
 ] as const
 
+/**
+ * Papelitos que salen del centro de su contenedor (que debe ser `relative`).
+ * `spread` agranda el vuelo; `delay` espera a que rebote lo que festeja.
+ */
+export function ConfettiBurst({ spread = 1, delay = 150 }: { readonly spread?: number; readonly delay?: number }) {
+  return (
+    <span className="pointer-events-none absolute inset-0" aria-hidden>
+      {CONFETTI.map((piece, i) => (
+        <span
+          key={i}
+          className="animate-confetti absolute left-1/2 top-1/2 h-1.5 w-1 rounded-[1px]"
+          style={{
+            backgroundColor: piece.color,
+            '--dx': `${piece.dx * spread}px`,
+            '--dy': `${piece.dy * spread}px`,
+            '--rot': `${piece.rot}deg`,
+            animationDelay: `${delay + piece.delay}ms`,
+          } as CSSProperties}
+        />
+      ))}
+    </span>
+  )
+}
+
 export function TipBadge({ tip, label }: { readonly tip: number; readonly label: string }) {
   if (tip > 0) {
     return (
@@ -29,22 +53,7 @@ export function TipBadge({ tip, label }: { readonly tip: number; readonly label:
           <span className="animate-tip-party inline-block" aria-hidden>🎉</span>
           + {label} {formatCurrency(tip)}
         </span>
-        <span className="pointer-events-none absolute inset-0" aria-hidden>
-          {CONFETTI.map((piece, i) => (
-            <span
-              key={i}
-              className="animate-confetti absolute left-1/2 top-1/2 h-1.5 w-1 rounded-[1px]"
-              style={{
-                backgroundColor: piece.color,
-                '--dx': `${piece.dx}px`,
-                '--dy': `${piece.dy}px`,
-                '--rot': `${piece.rot}deg`,
-                // Salen cuando la píldora ya rebotó
-                animationDelay: `${150 + piece.delay}ms`,
-              } as CSSProperties}
-            />
-          ))}
-        </span>
+        <ConfettiBurst />
       </span>
     )
   }

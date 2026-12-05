@@ -116,6 +116,8 @@ export interface PaymentJob {
   /** Última vez que se envió por correo (p. ej. a la oficina) y a quién */
   emailedAt: string | null
   emailedTo: string | null
+  /** Cuándo el chofer cerró el trabajo (terminado); null = en curso */
+  closedAt: string | null
   /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
   fare: JobFareInfo | null
 }
