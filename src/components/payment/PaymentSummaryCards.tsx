@@ -1,24 +1,57 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CalendarDays, Check, Clock, Hourglass, TrendingUp } from 'lucide-react'
+import { Banknote, CalendarDays, Check, Clock, Hourglass, TrendingUp } from 'lucide-react'
 import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { ratePerHour, type JobTotals } from '@/lib/payment-jobs'
 import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
-import { setTipsView, useTipsView, type TipsView } from '@/hooks/useTipsView'
-import { Segmented } from '../fare/shared'
+import { setTipsView, useTipsView } from '@/hooks/useTipsView'
 import type { PaymentSummary } from './data'
 import { PAY_ACCENT } from './shared'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
-const TIPS_OPTIONS: readonly { value: TipsView; label: string }[] = [
-  { value: 'with', label: 'Con propinas' },
-  { value: 'without', label: 'Sin propinas' },
-]
+interface TipsToggleProps {
+  readonly withTips: boolean
+  /** "propinas cash" para choferes, "propinas" para los demás */
+  readonly noun: string
+  /** Periodo con el que se comparan las dos cifras */
+  readonly period: string
+  readonly totals: JobTotals
+}
+
+/** Interruptor para ver lo ganado con o sin propinas, con las dos cifras a la vista */
+function TipsToggle({ withTips, noun, period, totals }: TipsToggleProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={withTips}
+      onClick={() => setTipsView(withTips ? 'without' : 'with')}
+      className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left shadow-sm transition-colors duration-300 touch-manipulation ${withTips ? 'border-emerald-200 bg-emerald-50/60' : 'border-[rgba(55,53,47,0.12)] bg-white'}`}
+    >
+      <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors duration-300 ${withTips ? 'bg-emerald-500 text-white' : 'bg-[rgba(55,53,47,0.07)] text-[#787774]'}`}>
+        <Banknote className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-semibold text-[#37352f]">
+          {withTips ? `Con ${noun}` : `Sin ${noun}`}
+        </span>
+        <span className="block text-[12px] leading-snug tabular-nums text-[#787774]">
+          {period}: con <span className={withTips ? 'font-semibold text-emerald-700' : ''}>{formatCurrency(totals.earned)}</span>
+          {' · '}sin <span className={withTips ? '' : 'font-semibold text-[#37352f]'}>{formatCurrency(totals.amount)}</span>
+        </span>
+      </span>
+      {/* El interruptor: verde = se suman las propinas */}
+      <span aria-hidden className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors duration-300 ${withTips ? 'bg-emerald-500' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+        <span className={`absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] ${withTips ? 'translate-x-5' : ''}`} />
+      </span>
+    </button>
+  )
+}
 
 function Card({ icon, tint, label, children, onClick }: { readonly icon: ReactNode; readonly tint: string; readonly label: string; readonly children: ReactNode; readonly onClick?: () => void }) {
   const body = (
@@ -62,17 +95,21 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
 
   const maxDay = Math.max(1, ...weekDays.map(dayValue))
   const hasTips = today.tips > 0 || week.tips > 0 || month.tips > 0
+  const drives = !profile || offersDrivingTools(profile.workType)
   // Los choferes siempre lo ven; los demás, si tienen propinas (o lo dejaron en "sin")
-  const showSwitch = !profile || offersDrivingTools(profile.workType) || hasTips || !withTips
+  const showSwitch = drives || hasTips || !withTips
+  // Se compara la semana; si esta semana no hubo propinas pero el mes sí, el mes
+  const compareMonth = week.tips === 0 && month.tips > 0
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {showSwitch && (
-        <div className="flex justify-end">
-          <div className="w-full max-w-[260px]">
-            <Segmented label="Ver lo ganado" value={view} options={TIPS_OPTIONS} onChange={setTipsView} />
-          </div>
-        </div>
+        <TipsToggle
+          withTips={withTips}
+          noun={drives ? 'propinas cash' : 'propinas'}
+          period={compareMonth ? getMonthName(Number(month.start.slice(5, 7))) : 'Semana'}
+          totals={compareMonth ? month : week}
+        />
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
