@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
-import { Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut } from 'lucide-react'
+import dynamic from 'next/dynamic'
+import { Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
@@ -12,12 +13,15 @@ import { PAY_ACCENT } from '@/components/payment/shared'
 import { useFetchData } from '@/components/payment/data'
 import { resetCompanies, useCompanies } from '@/hooks/useCompanies'
 import { resetProfile, useProfile } from '@/hooks/useProfile'
-import { workProfileOf } from '@/lib/work-profiles'
+import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
 
 // Configuración: lo que no es del día a día (la empresa, las compañías y la
 // cuenta). Aquí van los ajustes nuevos que se agreguen a la app.
+
+// El código QR solo se carga al abrir la invitación
+const InviteDriverSheet = dynamic(() => import('@/components/InviteDriverSheet').then(m => m.InviteDriverSheet), { ssr: false })
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -95,7 +99,7 @@ export default function SettingsPage() {
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
-  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | null>(null)
+  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | null>(null)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
 
@@ -129,6 +133,8 @@ export default function SettingsPage() {
   const hourly = companies?.filter(c => !c.archived) ?? null
   const paying = payCompanies?.filter(c => !c.archived) ?? null
   const work = profile ? workProfileOf(profile.workType) : null
+  // Invitar choferes, como las demás opciones de manejo
+  const drives = !profile || offersDrivingTools(profile.workType)
   const WorkIcon = work ? WORK_ICONS[work.value] : WORK_ICONS.other
 
   return (
@@ -191,6 +197,18 @@ export default function SettingsPage() {
           />
         </Section>
 
+        {drives && (
+          <Section title="Invitar" delay={90}>
+            <Row
+              icon={<UserPlus className="h-5 w-5" />}
+              tint="#16a34a"
+              title="Invitar a un chofer"
+              description="Cada uno con su propia cuenta · nadie ve lo de otro"
+              onClick={() => setManager('invite')}
+            />
+          </Section>
+        )}
+
         <Section title="Cuenta" delay={120}>
           <Row
             icon={<LogOut className="h-5 w-5" />}
@@ -212,6 +230,7 @@ export default function SettingsPage() {
           onChanged={() => {}}
         />
       )}
+      {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
       {manager === 'work' && profile && (
         <WorkTypeSheet
           current={profile.workType}

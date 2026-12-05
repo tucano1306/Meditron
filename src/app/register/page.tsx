@@ -1,17 +1,26 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Clock, Mail, Lock, User, Eye, EyeOff, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { WorkTypePicker } from '@/components/WorkTypePicker'
-import type { WorkType } from '@/lib/work-profiles'
+import { INVITE_PARAM, invitedWorkType } from '@/lib/invite'
+import { workProfileOf, type WorkType } from '@/lib/work-profiles'
 
 /** Color del tipo de trabajo elegido (el verde de esta pantalla) */
 const REGISTER_ACCENT = '#10b981'
 const WORK_TYPE_ERROR = 'Elige a qué te dedicas'
+
+const noSubscribe = () => () => {}
+
+/** Tipo de trabajo de la invitación (?perfil=driver); en el servidor, ninguno */
+function useInvitedWorkType(): WorkType | null {
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => '')
+  return invitedWorkType(new URLSearchParams(search).get(INVITE_PARAM))
+}
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -25,7 +34,11 @@ export default function RegisterPage() {
   const [success, setSuccess] = useState(false)
   // Primero los datos de la cuenta y después a qué se dedica
   const [step, setStep] = useState<'account' | 'work'>('account')
-  const [workType, setWorkType] = useState<WorkType | null>(null)
+  // Si llegó con una invitación, su tipo de trabajo ya viene elegido (se puede cambiar)
+  const invited = useInvitedWorkType()
+  const [pickedWorkType, setWorkType] = useState<WorkType | null>(null)
+  const workType = pickedWorkType ?? invited
+  const invitedLabel = workProfileOf(invited)?.label.toLowerCase()
   const passwordInputRef = useRef<HTMLInputElement>(null)
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -127,7 +140,10 @@ export default function RegisterPage() {
           <CardHeader className="text-center pb-2">
             <CardTitle className="text-xl">{step === 'account' ? 'Crear Cuenta' : '¿A qué te dedicas?'}</CardTitle>
             <CardDescription>
-              {step === 'account' ? 'Completa tus datos para registrarte' : 'Así la app se adapta a tu trabajo. Lo puedes cambiar después.'}
+              {step === 'work' && 'Así la app se adapta a tu trabajo. Lo puedes cambiar después.'}
+              {step === 'account' && (invitedLabel
+                ? `Te invitaron a Meditron como ${invitedLabel}. Completa tus datos: tu cuenta y lo que anotes son solo tuyos.`
+                : 'Completa tus datos para registrarte')}
             </CardDescription>
           </CardHeader>
           <CardContent>
