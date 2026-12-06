@@ -10,6 +10,7 @@ import { formatCurrency } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
+import { SubsidyCompare } from './SubsidyCompare'
 
 // Gasolina por trabajo, de tanque lleno a tanque lleno: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
@@ -101,8 +102,13 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
   )
 }
 
+const percentText = (share: number | null) => (share === null ? 'sin ganancia' : `${share}%`)
+
 function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced: boolean }) {
   const { job } = fuel
+  const approx = fuel.estimated ? '≈ ' : ''
+  // Con lo que la compañía pagó para gasolina: se ve sin y con ese subsidio
+  const subsidized = fuel.fuelBack > 0 && !unpriced
   const detail = [
     formatKeyShort(job.date),
     job.jobNumber ? job.companyName : null,
@@ -115,11 +121,10 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <div className="truncate text-[14px] font-semibold text-[#37352f]">
           {job.jobNumber ? <span className="font-mono">#{job.jobNumber}</span> : (job.companyName ?? 'Trabajo')}
         </div>
-        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(fuel.earned)}</div>
-        {/* Lo que la compañía pagó para gasolina se resta del gasto */}
-        {fuel.fuelBack > 0 && (
-          <div className="truncate text-[11px] tabular-nums text-emerald-700">
-            {formatCurrency(fuel.cost)} − {formatCurrency(fuel.fuelBack)} que te pagan para gasolina
+        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
+        {subsidized && (
+          <div className="text-[11px] leading-snug tabular-nums text-[#787774]">
+            Sin subsidio <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · {percentText(fuel.grossShare)} · te pagan {formatCurrency(job.fuelBack)}
           </div>
         )}
       </div>
@@ -127,9 +132,10 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <span className="flex-shrink-0 text-[12px] text-[#9b9a97]">Por calcular</span>
       ) : (
         <div className="flex-shrink-0 text-right">
-          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{fuel.estimated ? '≈ ' : ''}{formatCurrency(fuel.net)}</div>
+          {subsidized && <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Con subsidio</div>}
+          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{approx}{formatCurrency(fuel.net)}</div>
           <div className={`text-[11px] tabular-nums ${shareTone(fuel.share)}`}>
-            {fuel.share === null ? 'sin ganancia' : `${fuel.share}%`}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}
+            {percentText(fuel.share)}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}
           </div>
         </div>
       )}
@@ -145,6 +151,10 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
   else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `El tanque anterior salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
   else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior`
   else summary = [formatCurrency(cycle.cost), cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')
+  // Todo lo ganado, con lo que pagaron para gasolina
+  const grossEarned = Math.round((cycle.earned + cycle.fuelBack) * 100) / 100
+  // Con lo que pagaron para gasolina: la gasolina sin y con ese subsidio, lado a lado
+  const subsidized = cycle.fuelBack > 0 && !cycle.unpriced
 
   return (
     <div>
@@ -157,15 +167,23 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           </div>
           <div className="truncate text-[12px] tabular-nums text-[#787774]">{summary}</div>
           <div className="text-[12px] tabular-nums text-[#787774]">
-            {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(cycle.earned)}`}
+            {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(grossEarned)}`}
           </div>
-          {cycle.fuelBack > 0 && (
-            <div className="text-[12px] tabular-nums text-emerald-700">
-              Gasto real {current ? '≈ ' : ''}{formatCurrency(cycle.net)}: te pagaron {formatCurrency(cycle.fuelBack)} para gasolina
+          {subsidized && (
+            <div className="mt-2">
+              <SubsidyCompare
+                cost={cycle.cost}
+                net={cycle.net}
+                back={cycle.fuelBack}
+                grossEarned={grossEarned}
+                grossShare={cycle.grossShare}
+                share={cycle.share}
+                estimated={current}
+              />
             </div>
           )}
         </div>
-        {cycle.share !== null && (
+        {!subsidized && cycle.share !== null && (
           <div className="flex-shrink-0 text-right">
             <div className={`text-[17px] font-bold tabular-nums ${shareTone(cycle.share)}`}>{cycle.share}%</div>
             <div className="text-[10px] text-[#9b9a97]">de lo ganado</div>

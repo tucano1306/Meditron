@@ -56,6 +56,13 @@ export interface FuelNet {
   earned: number
   /** % de lo ganado que se llevó la gasolina (null si no ganaste nada) */
   share: number | null
+  /** Sin subsidio: % de todo lo ganado que se llevó la gasolina entera (null si no ganaste nada) */
+  grossShare: number | null
+}
+
+/** % que es `part` de `whole`, con un decimal (null si `whole` no es positivo) */
+export function percentOf(part: number, whole: number): number | null {
+  return whole > 0 ? Math.round((part / whole) * 1000) / 10 : null
 }
 
 /**
@@ -67,7 +74,7 @@ export function fuelNetOf(cost: number, earned: number, fuelBack: number): FuelN
   const back = cents(Math.min(Math.max(0, fuelBack), Math.max(0, cost)))
   const net = cents(cost - back)
   const left = cents(earned - back)
-  return { fuelBack: back, net, earned: left, share: left > 0 ? Math.round((net / left) * 1000) / 10 : null }
+  return { fuelBack: back, net, earned: left, share: percentOf(net, left), grossShare: percentOf(cost, earned) }
 }
 
 export interface FuelSummary {
