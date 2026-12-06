@@ -12,7 +12,24 @@ export const FUEL_LIMITS = {
   note: 200,
   /** Tickets que se devuelven en un mes */
   perMonth: 400,
+  /** Galones que le caben al tanque del vehículo */
+  tankMin: 3,
+  tankMax: 300,
 } as const
+
+/** Hasta dónde puede quedar la aguja en una recarga a medias: de ⅛ a ⅞ del tanque */
+export const TANK_LEVELS = [1, 2, 3, 4, 5, 6, 7].map(eighths => eighths / 8)
+
+const LEVEL_GLYPHS = ['⅛', '¼', '⅜', '½', '⅝', '¾', '⅞']
+
+export function isTankLevel(value: unknown): value is number {
+  return typeof value === 'number' && TANK_LEVELS.includes(value)
+}
+
+/** "⅝" */
+export function tankLevelLabel(level: number): string {
+  return LEVEL_GLYPHS[Math.round(level * 8) - 1] ?? `${Math.round(level * 100)}%`
+}
 
 export interface FuelExpense {
   id: string
@@ -27,8 +44,18 @@ export interface FuelExpense {
   fuelType: string | null
   /** Se llenó el tanque (false = recarga a medias) */
   fullTank: boolean
+  /** Recarga a medias: hasta dónde quedó la aguja (fracción del tanque); null si no se sabe */
+  tankLevel: number | null
   note: string | null
   hasReceipt: boolean
+}
+
+/** El tanque del vehículo */
+export interface TankInfo {
+  /** Galones que le caben; null si no lo ha dicho */
+  gallons: number | null
+  /** Lo más que se le ha echado de una vez (para avisar si el tamaño no cuadra) */
+  largestFill: number | null
 }
 
 export interface FuelTotals {

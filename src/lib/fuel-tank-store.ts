@@ -4,12 +4,13 @@
 import { prisma } from './prisma'
 import { dateKeyToUTC, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
+import type { TankInfo } from './fuel'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
 import {
   buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
 } from './fuel-tanks'
 
-const ticketSelect = { id: true, date: true, time: true, total: true, gallons: true, pricePerGallon: true, fullTank: true, createdAt: true } as const
+const ticketSelect = { id: true, date: true, time: true, total: true, gallons: true, pricePerGallon: true, fullTank: true, tankLevel: true, createdAt: true } as const
 
 type TicketRow = {
   id: string
@@ -19,6 +20,7 @@ type TicketRow = {
   gallons: number | null
   pricePerGallon: number | null
   fullTank: boolean
+  tankLevel: number | null
   createdAt: Date
 }
 
@@ -37,6 +39,7 @@ function toTickets(rows: readonly TicketRow[]): TankTicket[] {
           total: row.total,
           gallons: ticketGallons(row.total, row.gallons, row.pricePerGallon),
           fullTank: row.fullTank,
+          level: row.fullTank ? null : row.tankLevel,
         },
       }
     })
@@ -66,6 +69,41 @@ async function fullFills(userId: string, day: string, direction: 'before' | 'fro
     take,
   })
   return toTickets(rows)
+}
+
+/** Día del primer ticket que anotó el usuario (null si no tiene) */
+async function firstTicketDay(userId: string): Promise<string | null> {
+  const row = await prisma.fuelExpense.findFirst({ where: { userId }, select: { date: true }, orderBy: { date: 'asc' } })
+  return row ? toDateKey(row.date) : null
+}
+
+/**
+ * Desde qué día leer los tickets para que los tanques salgan siempre igual: el
+ * penúltimo tanque lleno antes de `day` (su tanque da el precio por milla del
+ * siguiente) o, si no hay dos, el primer ticket.
+ */
+async function ticketsStart(userId: string, day: string): Promise<string | null> {
+  const anchors = await fullFills(userId, day, 'before', 2)
+  return anchors.length === 2 ? anchors[1].date : firstTicketDay(userId)
+}
+
+/** Galones que le caben al tanque del usuario (null si no lo ha dicho) */
+export async function tankCapacity(userId: string): Promise<number | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { fuelTankGallons: true } })
+  return user?.fuelTankGallons ?? null
+}
+
+/** El tamaño del tanque y lo más que se le ha echado de una vez */
+export async function tankInfo(userId: string): Promise<TankInfo> {
+  const [gallons, largest] = await Promise.all([
+    tankCapacity(userId),
+    prisma.fuelExpense.aggregate({ where: { userId }, _max: { gallons: true } }),
+  ])
+  return { gallons, largestFill: largest._max.gallons }
+}
+
+export async function setTankCapacity(userId: string, gallons: number | null): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { fuelTankGallons: gallons } })
 }
 
 /**
@@ -135,21 +173,21 @@ const later = (a: string, b: string) => (a > b ? a : b)
 export async function tanksBetween(userId: string, start: string, end: string): Promise<{ cycles: TankCycle[]; hasFills: boolean }> {
   const today = getFloridaDateString()
   const last = end < today ? end : today
-  // Los dos llenados de antes del periodo: el que abre su primer tanque y el
-  // anterior (su tanque da el precio por milla si el periodo no cierra ninguno)
-  const [previous, inPeriod] = await Promise.all([
-    fullFills(userId, start, 'before', 2),
-    prisma.fuelExpense.findFirst({ where: { userId, fullTank: true, date: dayRange(start, last) }, select: { date: true } }),
-  ])
-  const firstDay = previous[0]?.date ?? (inPeriod ? toDateKey(inPeriod.date) : null)
-  if (!firstDay) {
-    const any = await prisma.fuelExpense.count({ where: { userId, fullTank: true } })
-    return { cycles: [], hasFills: any > 0 }
+  const [firstDay, capacity] = await Promise.all([ticketsStart(userId, start), tankCapacity(userId)])
+  if (!firstDay) return { cycles: [], hasFills: false }
+
+  let cycles: TankCycle[] = []
+  let points = 0
+  if (firstDay <= last) {
+    const [tickets, jobs] = await Promise.all([ticketsBetween(userId, firstDay, last), vehicleJobsBetween(userId, firstDay, last)])
+    ;({ cycles, points } = buildTankCycles(tickets, jobs, last === today, capacity))
   }
-  const [tickets, jobs] = await Promise.all([ticketsBetween(userId, firstDay, last), vehicleJobsBetween(userId, firstDay, last)])
-  const { cycles } = buildTankCycles(tickets, jobs, last === today)
+  // Sin llenados en estas fechas: ¿anotó alguno alguna vez? (si no, se explica cómo empezar)
+  const hasFills = points > 0 || await prisma.fuelExpense.count({
+    where: { userId, OR: [{ fullTank: true }, ...(capacity === null ? [] : [{ tankLevel: { not: null } }])] },
+  }) > 0
   const shown = cycles.filter(cycle => (cycle.to === null ? true : cycle.to.date >= start && cycle.to.date <= end))
-  return { cycles: shown.reverse(), hasFills: true }
+  return { cycles: shown.reverse(), hasFills }
 }
 
 /**
@@ -169,14 +207,14 @@ export async function fuelOfJob(userId: string, kind: 'payment' | 'hourly', id: 
 
   const day = toDateKey(row.date)
   const today = getFloridaDateString()
-  const [before, after] = await Promise.all([fullFills(userId, day, 'before', 2), fullFills(userId, day, 'from', 3)])
-  const days = [...before, ...after].map(t => t.date)
-  if (days.length === 0) return { usesVehicle: true, fuel: null, cycle: null, jobs: 0 }
-  const first = days.reduce(earlier, day)
-  const lastDay = days.reduce(later, day)
+  const [from, after, capacity] = await Promise.all([ticketsStart(userId, day), fullFills(userId, day, 'from', 3), tankCapacity(userId)])
+  if (!from) return { usesVehicle: true, fuel: null, cycle: null, jobs: 0 }
+  const first = earlier(from, day)
+  // Hasta el tanque lleno que cierra el del trabajo (con lo de en medio); sin él, hasta hoy
+  const lastDay = after.length > 0 ? after.map(t => t.date).reduce(later, day) : today
   const until = lastDay < today ? lastDay : today
   const [tickets, jobs] = await Promise.all([ticketsBetween(userId, first, until), vehicleJobsBetween(userId, first, until)])
-  const { cycles, before: early } = buildTankCycles(tickets, jobs, true)
+  const { cycles, before: early } = buildTankCycles(tickets, jobs, true, capacity)
 
   const isThis = (fuel: JobFuel) => fuel.job.id === id && fuel.job.kind === kind
   for (const { jobs: fuels, ...cycle } of cycles) {

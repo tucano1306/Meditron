@@ -2,15 +2,18 @@
 
 import { useState } from 'react'
 import { Camera, Check, ExternalLink, Loader2, Trash2, TriangleAlert } from 'lucide-react'
-import { FUEL_LIMITS, fuelAddsUp, type FuelExpense } from '@/lib/fuel'
+import { FUEL_LIMITS, fuelAddsUp, type FuelExpense, type TankInfo } from '@/lib/fuel'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
+import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import {
   ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from '../fare/shared'
 import { compressImage } from '@/lib/image-client'
+import { levelFits, TankLevelField } from './TankLevelField'
+import { saveTankGallons, tankGallonsOf, TankOverflow } from './TankSize'
 
 // Un ticket de gasolina: escanearlo (la IA lee la fecha, galones, precio y
 // total), escribirlo a mano o corregirlo y borrarlo.
@@ -35,6 +38,8 @@ interface Draft {
   fuelType: string
   /** Se llenó el tanque (así se reparte entre los trabajos desde el llenado anterior) */
   fullTank: boolean
+  /** A medias: hasta dónde quedó la aguja (null si no se sabe) */
+  tankLevel: number | null
   note: string
 }
 
@@ -58,6 +63,7 @@ function draftOf(expense?: FuelExpense | null, reading?: FuelReading | null): Dr
     total: str(source?.total),
     fuelType: source?.fuelType ?? '',
     fullTank: expense?.fullTank ?? true,
+    tankLevel: expense?.tankLevel ?? null,
     note: expense?.note ?? '',
   }
 }
@@ -72,6 +78,7 @@ function bodyOf(draft: Draft) {
     total: parseAmount(draft.total),
     fuelType: draft.fuelType,
     fullTank: draft.fullTank,
+    tankLevel: draft.fullTank ? null : draft.tankLevel,
     note: draft.note,
   }
 }
@@ -98,7 +105,20 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   const gallons = parseAmount(draft.gallons)
   const price = parseAmount(draft.pricePerGallon)
   const addsUp = total !== null ? fuelAddsUp({ gallons, pricePerGallon: price, total }) : null
-  const canSave = total !== null && total > 0 && total <= FUEL_LIMITS.total && Boolean(draft.date) && busy === null
+
+  // El tamaño del tanque (para la aguja); si no está guardado, se escribe aquí y se guarda con el ticket
+  const tank = useFetchData<TankInfo>('/api/fuel/tank').data
+  const [capacityText, setCapacityText] = useState('')
+  const capacity = tank?.gallons ?? tankGallonsOf(capacityText)
+  // Galones que entraron: los del ticket o total ÷ precio
+  const bought = gallons !== null && gallons > 0 ? gallons : (total !== null && price !== null && price > 0 ? Math.round((total / price) * 1000) / 1000 : null)
+  const level = draft.fullTank ? null : draft.tankLevel
+  let levelProblem: string | null = null
+  if (level !== null && capacity === null) levelProblem = 'Escribe cuántos galones le caben al tanque.'
+  else if (level !== null && bought === null) levelProblem = 'Para usar la aguja, escribe los galones (o el precio por galón).'
+  else if (level !== null && !levelFits(level, capacity, bought)) levelProblem = 'La aguja no puede quedar más abajo de lo que echaste: revisa la aguja o los galones.'
+
+  const canSave = total !== null && total > 0 && total <= FUEL_LIMITS.total && Boolean(draft.date) && levelProblem === null && busy === null
 
   const read = async (files: File[]) => {
     const file = files[0]
@@ -134,6 +154,16 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
     if (!canSave) return
     setBusy('save')
     setError(null)
+    // El tamaño del tanque escrito aquí se guarda primero (lo usa la aguja)
+    const newCapacity = tank && tank.gallons === null ? tankGallonsOf(capacityText) : null
+    if (newCapacity !== null) {
+      const saved = await saveTankGallons(newCapacity)
+      if (!saved.ok) {
+        setBusy(null)
+        setError(saved.error)
+        return
+      }
+    }
     let result: { ok: true } | { ok: false; error: string }
     if (editing) {
       result = await sendJson<FuelExpense>(`/api/fuel/${editing.id}`, 'PATCH', bodyOf(draft))
@@ -230,6 +260,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               {gallons} gal × ${price} = {formatCurrency(gallons * price)}, no coincide con el total. Revisa el ticket.
             </Notice>
           )}
+          <TankOverflow capacity={tank?.gallons ?? null} gallons={bought} />
 
           <div className="space-y-1.5">
             <Segmented
@@ -238,11 +269,20 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               options={TANK_OPTIONS}
               onChange={value => set({ fullTank: value === 'full' })}
             />
-            <p className="text-[12px] text-[#787774]">
-              {draft.fullTank
-                ? 'Lo que entró es lo que gastaste desde que lo llenaste antes: se reparte entre esos trabajos.'
-                : 'Se suma al próximo tanque lleno.'}
-            </p>
+            {draft.fullTank ? (
+              <p className="text-[12px] text-[#787774]">Con el tanque lleno, la app sabe exacto lo que gastaste desde la vez anterior y lo reparte entre esos trabajos.</p>
+            ) : (
+              <TankLevelField
+                level={draft.tankLevel}
+                onChange={tankLevel => set({ tankLevel })}
+                capacity={capacity}
+                capacityText={capacityText}
+                onCapacityText={setCapacityText}
+                gallons={bought}
+                capacitySaved={tank === null || tank.gallons !== null}
+              />
+            )}
+            {levelProblem && <p className="text-[12px] font-medium text-red-600">{levelProblem}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

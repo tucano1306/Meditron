@@ -1,0 +1,39 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { validateSession } from '@/lib/auth-utils'
+import { FUEL_LIMITS } from '@/lib/fuel'
+import { setTankCapacity, tankInfo } from '@/lib/fuel-tank-store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+// GET - Galones que le caben al tanque del vehículo y lo más que se le ha echado de una vez
+export async function GET() {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+    return NextResponse.json({ success: true, data: await tankInfo(authResult.user.id) })
+  } catch (error) {
+    console.error('Error reading tank size:', error)
+    return NextResponse.json({ success: false, error: 'No se pudo leer el tanque' }, { status: 500 })
+  }
+}
+
+// PUT - Cambiar los galones que le caben al tanque: { gallons: number | null }
+export async function PUT(request: NextRequest) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null
+    const gallons = body?.gallons
+    if (gallons !== null && (typeof gallons !== 'number' || !Number.isFinite(gallons) || gallons < FUEL_LIMITS.tankMin || gallons > FUEL_LIMITS.tankMax)) {
+      return NextResponse.json({ success: false, error: `El tanque debe ser de ${FUEL_LIMITS.tankMin} a ${FUEL_LIMITS.tankMax} galones` }, { status: 400 })
+    }
+    const value = gallons === null ? null : Math.round(gallons * 10) / 10
+    await setTankCapacity(authResult.user.id, value)
+    return NextResponse.json({ success: true, data: await tankInfo(authResult.user.id) })
+  } catch (error) {
+    console.error('Error saving tank size:', error)
+    return NextResponse.json({ success: false, error: 'No se pudo guardar el tanque' }, { status: 500 })
+  }
+}

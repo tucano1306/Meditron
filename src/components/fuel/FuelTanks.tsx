@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Fuel, Loader2 } from 'lucide-react'
-import { gallonsLabel, pricePerGallonLabel, type FuelPeriod } from '@/lib/fuel'
+import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, type FuelPeriod, type TankInfo } from '@/lib/fuel'
 import { basisLabel, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
@@ -11,8 +11,9 @@ import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
 import { SubsidyCompare } from './SubsidyCompare'
+import { TankSize } from './TankSize'
 
-// Gasolina por trabajo, de tanque lleno a tanque lleno: cuánto se llevó la
+// Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
 // el anterior hasta que se vuelve a llenar.
 
@@ -20,10 +21,13 @@ interface TanksData {
   cycles: TankCycle[]
   hasFills: boolean
   sources: VehicleSource[]
+  tank: TankInfo
 }
 
+/** "jue 3 dic 9:14 PM", y "(aguja en ⅝)" si fue a medias */
 function fillLabel(fill: TankFill): string {
-  return `${formatKeyShort(fill.date)}${fill.time ? ` ${formatTimeValue(fill.time)}` : ''}`
+  const when = `${formatKeyShort(fill.date)}${fill.time ? ` ${formatTimeValue(fill.time)}` : ''}`
+  return fill.level === null ? when : `${when} (aguja en ${tankLevelLabel(fill.level)})`
 }
 
 function shareTone(share: number | null): string {
@@ -106,7 +110,7 @@ const percentText = (share: number | null) => (share === null ? 'sin ganancia' :
 
 function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced: boolean }) {
   const { job } = fuel
-  const approx = fuel.estimated ? '≈ ' : ''
+  const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''
   // Con lo que la compañía pagó para gasolina: se ve sin y con ese subsidio
   const subsidized = fuel.fuelBack > 0 && !unpriced
   const detail = [
@@ -147,10 +151,10 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
   const current = cycle.to === null
   const bases = [...new Set(cycle.jobs.map(f => f.basis))]
   let summary: string
-  if (current && cycle.unpriced) summary = 'Se calcula cuando lo vuelvas a llenar'
+  if (current && cycle.unpriced) summary = 'Se calcula cuando lo llenes o marques la aguja'
   else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `El tanque anterior salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
   else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior`
-  else summary = [formatCurrency(cycle.cost), cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')
+  else summary = [`${cycle.gauge ? '≈ ' : ''}${formatCurrency(cycle.cost)}`, cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')
   // Todo lo ganado, con lo que pagaron para gasolina
   const grossEarned = Math.round((cycle.earned + cycle.fuelBack) * 100) / 100
   // Con lo que pagaron para gasolina: la gasolina sin y con ese subsidio, lado a lado
@@ -164,13 +168,14 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
             {current ? `Tanque actual · desde ${fillLabel(cycle.from)}` : `${fillLabel(cycle.from)} → ${fillLabel(cycle.to!)}`}
             {current && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
+            {cycle.gauge && <span className="rounded-full bg-[rgba(55,53,47,0.08)] px-1.5 py-0.5 text-[10px] font-bold text-[#787774]">CON LA AGUJA</span>}
           </div>
           <div className="truncate text-[12px] tabular-nums text-[#787774]">{summary}</div>
           {/* Lo echado sin llenar el tanque: se suma al tanque cuando se vuelva a llenar */}
           {cycle.topUp && (
             <div className="text-[12px] leading-snug tabular-nums text-[#787774]">
               Echaste a medias <b className="font-semibold text-[#37352f]">{formatCurrency(cycle.topUp.total)}</b>
-              {cycle.topUp.gallons !== null && ` · ${gallonsLabel(cycle.topUp.gallons)}`}: se suma cuando lo vuelvas a llenar
+              {cycle.topUp.gallons !== null && ` · ${gallonsLabel(cycle.topUp.gallons)}`} sin marcar la aguja: se suma cuando lo llenes o la marques
             </div>
           )}
           <div className="text-[12px] tabular-nums text-[#787774]">
@@ -185,7 +190,7 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
                 grossEarned={grossEarned}
                 grossShare={cycle.grossShare}
                 share={cycle.share}
-                estimated={current}
+                estimated={current || cycle.gauge}
               />
             </div>
           )}
@@ -201,7 +206,10 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
         <div className="border-t border-[rgba(55,53,47,0.06)] bg-[rgba(55,53,47,0.015)]">
           {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} />)}
           {!cycle.unpriced && (
-            <p className="px-4 pb-2.5 text-[11px] text-[#9b9a97]">Repartido {bases.map(basisLabel).join(' y ')}.</p>
+            <p className="px-4 pb-2.5 text-[11px] text-[#9b9a97]">
+              Repartido {bases.map(basisLabel).join(' y ')}.
+              {cycle.gauge && ' Lo gastado se midió con la aguja: es aproximado y cuadra exacto al llenar el tanque.'}
+            </p>
           )}
         </div>
       )}
@@ -233,7 +241,7 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
     body = (
       <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
         <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><Fuel className="h-5 w-5" /></span>
-        <p className="text-[13px] text-[#787774]">Cada vez que llenes el tanque, anótalo con «Llené el tanque». Desde el segundo llenado verás cuánto se llevó la gasolina de cada trabajo.</p>
+        <p className="text-[13px] text-[#787774]">Cada vez que eches gasolina, anótala: «Llené el tanque», o hasta dónde quedó la aguja. Desde la segunda vez verás cuánto se llevó la gasolina de cada trabajo.</p>
       </div>
     )
   } else if (cycles.length === 0) {
@@ -255,8 +263,9 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
           <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
             <Fuel className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Gasolina por trabajo
           </div>
-          <p className="mt-0.5 text-[12px] text-[#787774]">De tanque lleno a tanque lleno: lo que entra al llenar se reparte entre los trabajos que hiciste con ese tanque.</p>
+          <p className="mt-0.5 text-[12px] text-[#787774]">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
         </div>
+        {data && <TankSize info={data.tank} onSaved={() => setChanges(c => c + 1)} />}
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
       </div>
       {body}

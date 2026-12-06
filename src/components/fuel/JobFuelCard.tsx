@@ -44,18 +44,18 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
         <Fuel className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
         <span>
           {cycle
-            ? 'La gasolina de este trabajo se calcula cuando vuelvas a llenar el tanque.'
-            : 'Anota en Gasolina cada vez que llenes el tanque y aquí verás cuánto se llevó la gasolina de este trabajo.'}
+            ? 'La gasolina de este trabajo se calcula cuando llenes el tanque o marques la aguja al echar.'
+            : 'Anota en Gasolina cada vez que eches gasolina y aquí verás cuánto se llevó la gasolina de este trabajo.'}
         </span>
       </div>
     )
   }
 
   let detail: string
-  if (fuel.estimated && cycle && cycle.to === null) detail = `Estimado con el precio del tanque anterior; queda exacto cuando vuelvas a llenar.`
-  else if (fuel.estimated) detail = 'Estimado: es de antes del primer tanque lleno que anotaste.'
-  else detail = `Tanque del ${day(cycle!.from)} al ${day(cycle!.to!)}: ${formatCurrency(cycle!.cost)} entre ${jobs} ${jobs === 1 ? 'trabajo' : 'trabajos'}, ${basisLabel(fuel.basis)}.`
-  const approx = fuel.estimated ? '≈ ' : ''
+  if (fuel.estimated && cycle && cycle.to === null) detail = `Estimado con el precio del tanque anterior; se calcula cuando llenes el tanque o marques la aguja.`
+  else if (fuel.estimated) detail = 'Estimado: es de antes del primer llenado que anotaste.'
+  else detail = `Tanque del ${day(cycle!.from)} al ${day(cycle!.to!)}: ${fuel.gauge ? '≈ ' : ''}${formatCurrency(cycle!.cost)} entre ${jobs} ${jobs === 1 ? 'trabajo' : 'trabajos'}, ${basisLabel(fuel.basis)}.${fuel.gauge ? ' Medido con la aguja: es aproximado.' : ''}`
+  const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''
   // Con lo que la compañía paga para gasolina: sin y con ese subsidio, lado a lado
   const subsidized = fuel.fuelBack > 0
 
@@ -82,7 +82,7 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
             grossShare={fuel.grossShare}
             share={fuel.share}
             payer={fuel.job.companyName}
-            estimated={fuel.estimated}
+            estimated={fuel.estimated || fuel.gauge}
             paid={fuel.job.fuelBack}
           />
         </div>
@@ -106,8 +106,8 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
 export function JobFuelLeft({ data, earned }: { readonly data: JobFuelResult | null; readonly earned: number }) {
   const fuel: JobFuel | null = data?.usesVehicle ? data.fuel : null
   if (!fuel) return null
-  const approx = fuel.estimated ? '≈ ' : ''
-  const left = Math.round((earned - fuel.cost) * 100) / 100
+  const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''
+  const left =Math.round((earned - fuel.cost) * 100) / 100
   const payer = fuel.job.companyName ?? 'La compañía'
 
   let back = ''

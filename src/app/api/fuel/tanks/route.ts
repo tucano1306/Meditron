@@ -3,7 +3,7 @@ import { validateSession } from '@/lib/auth-utils'
 import { getFloridaDateString } from '@/lib/utils'
 import { isDateKey } from '@/lib/input'
 import { fuelRange, isFuelPeriod } from '@/lib/fuel'
-import { fuelOfJob, tanksBetween, vehicleSources } from '@/lib/fuel-tank-store'
+import { fuelOfJob, tankInfo, tanksBetween, vehicleSources } from '@/lib/fuel-tank-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -36,8 +36,8 @@ export async function GET(request: NextRequest) {
     const period = isFuelPeriod(askedPeriod) ? askedPeriod : 'month'
     const date = isDateKey(askedDate) && askedDate <= today ? askedDate : today
     const { start, end } = fuelRange(period, date)
-    const [tanks, sources] = await Promise.all([tanksBetween(userId, start, end), vehicleSources(userId)])
-    return NextResponse.json({ success: true, data: { ...tanks, sources, start, end } })
+    const [tanks, sources, tank] = await Promise.all([tanksBetween(userId, start, end), vehicleSources(userId), tankInfo(userId)])
+    return NextResponse.json({ success: true, data: { ...tanks, sources, tank, start, end } })
   } catch (error) {
     console.error('Error computing fuel per job:', error)
     return NextResponse.json({ success: false, error: 'Error al calcular la gasolina por trabajo' }, { status: 500 })

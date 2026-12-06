@@ -17,6 +17,9 @@ model User {
   /// A qué se dedica (ver src/lib/work-profiles.ts); null en las cuentas de antes
   workType     String?
   hourlyRate   Float    @default(25)
+  /// Galones que le caben al tanque del vehículo (con la aguja de cada recarga a
+  /// medias se sabe cuánto se gastó aunque no se llene). null = no lo ha dicho
+  fuelTankGallons Float?
   /// Creador de la aplicación: el único que crea empresas (modo Empresa) y es
   /// administrador. No se cambia desde la app, solo en la base de datos
   isAppOwner   Boolean  @default(false)
@@ -367,6 +370,9 @@ model FuelExpense {
   /// Se llenó el tanque: lo que entró es lo que se gastó desde el llenado
   /// anterior (así se reparte entre los trabajos de en medio). false = recarga a medias
   fullTank       Boolean  @default(true)
+  /// Recarga a medias: hasta dónde quedó la aguja después de echar (fracción del
+  /// tanque en octavos, 0.125 a 0.875). null = lleno o no se sabe
+  tankLevel      Float?
   note           String?
   /// Foto del ticket (se sirve desde la app; nunca se cargan en las listas)
   receipt        Bytes?

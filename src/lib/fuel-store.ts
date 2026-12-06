@@ -7,7 +7,7 @@ import { dateKeyToUTC, getPayPeriod, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
 import { isDateKey } from './input'
 import { earnedBetween, earningsByDay } from './earnings-store'
-import { emptyTotals, FUEL_LIMITS, fuelRange, type FuelBalance, type FuelExpense, type FuelSummary, type FuelTotals } from './fuel'
+import { emptyTotals, FUEL_LIMITS, fuelRange, isTankLevel, type FuelBalance, type FuelExpense, type FuelSummary, type FuelTotals } from './fuel'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -16,7 +16,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 /** Columnas que se leen en las listas (nunca la foto) */
 export const fuelSelect = {
   id: true, date: true, time: true, station: true, gallons: true, pricePerGallon: true,
-  total: true, fuelType: true, fullTank: true, note: true, receiptSize: true,
+  total: true, fuelType: true, fullTank: true, tankLevel: true, note: true, receiptSize: true,
 } satisfies Prisma.FuelExpenseSelect
 
 type FuelListRow = Pick<FuelRow, keyof typeof fuelSelect>
@@ -32,6 +32,7 @@ export function serializeFuel(row: FuelListRow): FuelExpense {
     total: row.total,
     fuelType: row.fuelType,
     fullTank: row.fullTank,
+    tankLevel: row.fullTank ? null : row.tankLevel,
     note: row.note,
     hasReceipt: row.receiptSize > 0,
   }
@@ -73,6 +74,13 @@ export function parseFuelInput(body: Record<string, unknown>, partial: boolean):
   if (body.fullTank !== undefined) {
     if (typeof body.fullTank !== 'boolean') return { ok: false, error: 'Indica si llenaste el tanque' }
     data.fullTank = body.fullTank
+  }
+  // La aguja solo cuenta en una recarga a medias; al llenar el tanque se borra
+  if (body.fullTank === true) {
+    data.tankLevel = null
+  } else if (body.tankLevel !== undefined) {
+    if (body.tankLevel !== null && !isTankLevel(body.tankLevel)) return { ok: false, error: 'Revisa hasta dónde quedó la aguja' }
+    data.tankLevel = body.tankLevel
   }
   if (body.total !== undefined || !partial) {
     const total = numberIn(body.total, 'El total', 0.01, FUEL_LIMITS.total, 2, true)
