@@ -5,6 +5,7 @@ import { Camera, ImageIcon, ImagePlus, Loader2, PenLine, ScanText, X } from 'luc
 import { compressImage } from '@/lib/image-client'
 import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
 import { PAY_ACCENT } from '../payment/shared'
+import { CameraCapture, canUseInPageCamera } from './CameraCapture'
 
 // Piezas compartidas de las compañías de % del viaje y de la gasolina: elegir
 // fotos, mandarlas a leer, avisos y campos.
@@ -134,8 +135,8 @@ interface PhotoPickerProps {
   readonly icon?: ReactNode
   readonly disabled?: boolean
   /**
-   * Foto de algo en papel (un ticket): el botón grande abre la cámara del
-   * teléfono y debajo se puede elegir de la galería
+   * Foto de algo en papel (un ticket): el botón grande abre la cámara dentro
+   * de la app (o la del teléfono si no se puede) y debajo se puede elegir de la galería
    */
   readonly camera?: boolean
   /** Se eligieron fotos: la lista completa */
@@ -147,14 +148,25 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, c
   const inputRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [liveCamera, setLiveCamera] = useState(false)
   const room = max - files.length
+
+  const add = (chosen: File[]) => {
+    if (chosen.length === 0) return
+    setNote(chosen.length > room ? `Solo se usan ${max} a la vez` : null)
+    onChange([...files, ...chosen.slice(0, room)])
+  }
 
   const pick = (input: HTMLInputElement) => {
     const chosen = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/') || file.type === '')
     input.value = ''
-    if (chosen.length === 0) return
-    setNote(chosen.length > room ? `Solo se usan ${max} a la vez` : null)
-    onChange([...files, ...chosen.slice(0, room)])
+    add(chosen)
+  }
+
+  // La cámara se abre dentro de la app; la del teléfono solo si el navegador no puede
+  const openCamera = () => {
+    if (canUseInPageCamera()) setLiveCamera(true)
+    else cameraRef.current?.click()
   }
 
   return (
@@ -164,12 +176,26 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, c
         // capture: el teléfono abre la cámara directo (sin esto, Android abre la galería)
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => pick(e.currentTarget)} />
       )}
+      {liveCamera && (
+        <CameraCapture
+          hint="Que se vea todo y se lea bien"
+          onCapture={file => {
+            setLiveCamera(false)
+            add([file])
+          }}
+          onFallback={() => {
+            setLiveCamera(false)
+            cameraRef.current?.click()
+          }}
+          onClose={() => setLiveCamera(false)}
+        />
+      )}
       {room > 0 && camera && (
         <div className="space-y-2">
           <button
             type="button"
             disabled={disabled}
-            onClick={() => cameraRef.current?.click()}
+            onClick={openCamera}
             className="flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 touch-manipulation active:scale-[0.99]"
             style={{ backgroundColor: PAY_ACCENT }}
           >

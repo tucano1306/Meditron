@@ -221,7 +221,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
       {step === 'pick' && (
         <div className="space-y-4">
           <p className="text-[13px] text-[#787774]">Toma una foto del ticket. La app lee la fecha, los galones, el precio y el total.</p>
-          <PhotoPicker camera files={[]} max={1} title="Tomar foto del ticket" hint="Se abre la cámara del teléfono" icon={<Camera className="h-5 w-5" />} onChange={read} />
+          <PhotoPicker camera files={[]} max={1} title="Tomar foto del ticket" hint="Apunta al ticket y toca el botón" icon={<Camera className="h-5 w-5" />} onChange={read} />
           <button type="button" onClick={() => setStep('form')} className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.05)]">
             Escribirlo a mano
           </button>
