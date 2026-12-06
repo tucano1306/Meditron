@@ -6,11 +6,15 @@ import { applyPlan, driverShareLines, fareState, percentLabel, round2, splitDriv
 import { formatCurrency } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
+import { storedChoice } from '@/hooks/storedChoice'
 import { PAY_ACCENT } from '../payment/shared'
 import { FareImportSheet } from './FareImportSheet'
 
 // Tarifa y pago de un trabajo de una compañía de % del viaje, dentro del
 // detalle del trabajo: lo que tocaba, lo que pagaron y la diferencia.
+
+/** El detalle por línea se ve siempre; si el usuario lo oculta, queda oculto */
+const lineDetail = storedChoice<'shown' | 'hidden'>('meditron_fare_line_detail', ['shown', 'hidden'], 'shown')
 
 function Lines({ title, lines }: { readonly title: string; readonly lines: readonly { label: string; amount: number; extra?: string }[] }) {
   return (
@@ -42,7 +46,7 @@ interface FareSectionProps {
 
 export function FareSection({ job, company, onChanged }: FareSectionProps) {
   const [sheet, setSheet] = useState<'read' | 'manual' | null>(null)
-  const [open, setOpen] = useState(false)
+  const open = lineDetail.useChoice() === 'shown'
   if (!company?.fare) return null
   const fare = job.fare
   const hasCharges = Boolean(fare && fare.charges.length > 0)
@@ -153,12 +157,12 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
           </div>
         )}
 
-        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[12px] font-semibold text-[#787774] hover:text-[#37352f]">
-          {open ? 'Ocultar detalle' : 'Ver detalle por línea'}
+        <button type="button" onClick={() => lineDetail.set(open ? 'hidden' : 'shown')} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[12px] font-semibold text-[#787774] hover:text-[#37352f] touch-manipulation">
+          {open ? 'Ocultar detalle por línea' : 'Ver detalle por línea'}
           <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
         {open && (
-          <div className="space-y-3 animate-fade-in">
+          <div className="space-y-3">
             <Lines title="Tarifa del viaje" lines={fare!.charges} />
             {/* Cada % sale del Flat Rate; tolls, parking y misceláneos, de lo que pagaste */}
             <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: `${percentLabel(l.percent)} de ${formatCurrency(l.amount)}` }))} />
