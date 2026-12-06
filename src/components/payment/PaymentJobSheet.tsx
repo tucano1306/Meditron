@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
@@ -24,10 +24,11 @@ import { FareSection } from '../fare/FareSection'
 import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, withoutFareExtras, type ChargeDraft, type TripDetailKey } from '../fare/FareFields'
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
-import { JobFuelCard } from '../fuel/JobFuelCard'
+import { JobFuelLeft, JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
 import { JobQuickCard } from './JobQuickCard'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
+import { EditHint, TapToEdit } from '../TapToEdit'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -36,9 +37,12 @@ import {
 // Hoja de un trabajo por pago: ver su detalle, editarlo, duplicarlo o agregar
 // uno nuevo. En el teléfono sube desde abajo; en pantallas grandes es un panel.
 
+/** Parte del formulario que se abre al tocar una tarjeta del trabajo */
+export type EditFocus = 'company' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes'
+
 export type SheetMode =
   | { kind: 'view'; job: PaymentJob }
-  | { kind: 'edit'; job: PaymentJob }
+  | { kind: 'edit'; job: PaymentJob; focus?: EditFocus }
   | { kind: 'create'; prefill?: Partial<JobDraft> }
   /** Pasar a Por Hora (uno o varios); `back` = el trabajo que se estaba viendo */
   | { kind: 'move'; jobs: PaymentJob[]; back?: PaymentJob }
@@ -206,13 +210,22 @@ function useClientSuggestions(): string[] {
 
 // ── Detalle ───────────────────────────────────────────────────────────────────
 
-function DetailRow({ icon, label, value }: { readonly icon: React.ReactNode; readonly label: string; readonly value: React.ReactNode }) {
+interface DetailRowProps {
+  readonly icon: React.ReactNode
+  readonly label: string
+  readonly value: React.ReactNode
+  /** Tocar la fila abre su edición */
+  readonly onEdit?: () => void
+}
+
+function DetailRow({ icon, label, value, onEdit }: DetailRowProps) {
   return (
-    <div className="flex items-start gap-3 py-2.5">
+    <TapToEdit onEdit={onEdit} label={`Editar ${label.toLowerCase()}`} className="flex items-start gap-3 py-2.5">
       <span className="mt-0.5 text-[#9b9a97]">{icon}</span>
       <span className="w-28 flex-shrink-0 text-[13px] text-[#787774]">{label}</span>
       <span className="min-w-0 flex-1 text-[14px] text-[#37352f] break-words">{value}</span>
-    </div>
+      {onEdit && <EditHint className="mt-1" />}
+    </TapToEdit>
   )
 }
 
@@ -221,7 +234,8 @@ interface JobDetailProps {
   readonly busy: string | null
   /** La compañía del trabajo registra la ruta del viaje */
   readonly tracksTrip: boolean
-  readonly onEdit: () => void
+  /** Abre el formulario; con `focus`, en la parte que se tocó */
+  readonly onEdit: (focus?: EditFocus) => void
   readonly onDuplicate: () => void
   readonly onToggleStatus: () => void
   readonly onDelete: () => void
@@ -252,42 +266,55 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const refunds = jobRefunds(job)
   const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
+  // La gasolina del trabajo (una sola consulta para el total y la tarjeta); se
+  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina
+  const fuel = useJobFuel('payment', job.id, String(jobPay(job)))
 
   return (
     <div className="space-y-5">
-      {/* Total */}
+      {/* Total: al tocarlo se edita el pago */}
       <div className="rounded-xl bg-[rgba(55,53,47,0.04)] p-4">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{withoutTip ? 'Ganado sin propina' : 'Total ganado'}</div>
-            <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+        <TapToEdit onEdit={() => onEdit('pay')} label="Editar el pago" className="block rounded-lg">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
+                {withoutTip ? 'Ganado sin propina' : 'Total ganado'} <EditHint />
+              </div>
+              <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Por hora</div>
+              <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[#37352f]">{covered ? '—' : formatCurrency(rate)}</div>
+            </div>
           </div>
-          <div className="text-right">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Por hora</div>
-            <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[#37352f]">{covered ? '—' : formatCurrency(rate)}</div>
+          {covered && (
+            <p className="mt-3 text-[12px] text-[#787774]">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#787774] tabular-nums">
+            <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
+            {/* Con la clave, festeja de nuevo cada vez que cambia la propina */}
+            <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
+            <span>· {formatHM(job.duration)}</span>
           </div>
-        </div>
-        {covered && (
-          <p className="mt-3 text-[12px] text-[#787774]">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#787774] tabular-nums">
-          <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
-          {/* Con la clave, festeja de nuevo cada vez que cambia la propina */}
-          <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
-          <span>· {formatHM(job.duration)}</span>
-        </div>
+        </TapToEdit>
         {hasTip && (
           <div className="mt-3">
             <TipsToggle withTips={withTips} noun={noun} />
           </div>
         )}
+        {/* Lo ganado menos la gasolina (con lo que la compañía paga para ella) */}
+        {!covered && <JobFuelLeft data={fuel} earned={earned} />}
         {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
         {refunded.length > 0 && (
-          <div className="mt-2.5 border-t border-[rgba(55,53,47,0.08)] pt-2.5 text-[12px] text-[#787774] tabular-nums">
+          <TapToEdit
+            onEdit={() => onEdit('extras')}
+            label="Editar tolls, parking y misceláneos"
+            className="mt-2.5 block border-t border-[rgba(55,53,47,0.08)] pt-2.5 text-[12px] text-[#787774] tabular-nums"
+          >
             <span className="font-semibold text-[#37352f]">Te devuelven {formatCurrency(jobExtras(job))}</span>
             {' · '}{refunded.map(e => `${e.label} ${formatCurrency(refunds[e.key])}`).join(' · ')}
             <span className="block text-[11px] text-[#9b9a97]">No cuenta como ganancia ni en el pago por hora.</span>
-          </div>
+          </TapToEdit>
         )}
       </div>
 
@@ -317,14 +344,15 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
       </div>
 
       {/* Cuánto se llevó la gasolina (de tanque lleno a tanque lleno) */}
-      <JobFuelCard kind="payment" jobId={job.id} />
+      <JobFuelView data={fuel} />
 
-      {/* Datos */}
+      {/* Datos: cada fila abre su parte del formulario */}
       <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)] px-4">
         {job.company && (
           <DetailRow
             icon={<Building2 className="h-4 w-4" />}
             label="Compañía"
+            onEdit={() => onEdit('company')}
             value={(
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: job.company.color }} />
@@ -334,19 +362,20 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             )}
           />
         )}
-        <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} />
-        <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={`${formatTime12(job.startTime)} → ${formatTime12(job.endTime)}`} />
-        {job.client && <DetailRow icon={<User className="h-4 w-4" />} label={job.company ? 'Descripción' : 'Cliente'} value={job.client} />}
-        {job.jobNumber && <DetailRow icon={<Hash className="h-4 w-4" />} label="Trabajo #" value={<span className="font-mono font-semibold">{job.jobNumber}</span>} />}
-        {job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} />}
+        <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} onEdit={() => onEdit('when')} />
+        <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={`${formatTime12(job.startTime)} → ${formatTime12(job.endTime)}`} onEdit={() => onEdit('when')} />
+        {job.client && <DetailRow icon={<User className="h-4 w-4" />} label={job.company ? 'Descripción' : 'Cliente'} value={job.client} onEdit={() => onEdit('details')} />}
+        {job.jobNumber && <DetailRow icon={<Hash className="h-4 w-4" />} label="Trabajo #" value={<span className="font-mono font-semibold">{job.jobNumber}</span>} onEdit={() => onEdit('details')} />}
+        {job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} onEdit={() => onEdit('details')} />}
         {job.paymentMethod && (
           <DetailRow
             icon={<Wallet className="h-4 w-4" />}
             label="Método"
+            onEdit={() => onEdit('cobro')}
             value={<span className="inline-flex items-center gap-1.5">{METHOD_ICONS[job.paymentMethod]}{methodLabel(job.paymentMethod)}</span>}
           />
         )}
-        {job.notes && <DetailRow icon={<NotebookPen className="h-4 w-4" />} label="Notas" value={<span className="whitespace-pre-wrap">{job.notes}</span>} />}
+        {job.notes && <DetailRow icon={<NotebookPen className="h-4 w-4" />} label="Notas" value={<span className="whitespace-pre-wrap">{job.notes}</span>} onEdit={() => onEdit('notes')} />}
       </div>
 
       {/* Tarifa del viaje y lo que pagaron (compañías de % del viaje) */}
@@ -372,7 +401,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-2">
-          <button type="button" onClick={onEdit} className="flex flex-col items-center gap-1 rounded-xl bg-[#37352f] py-3 text-[13px] font-semibold text-white hover:bg-[#2f2d28] touch-manipulation">
+          <button type="button" onClick={() => onEdit()} className="flex flex-col items-center gap-1 rounded-xl bg-[#37352f] py-3 text-[13px] font-semibold text-white hover:bg-[#2f2d28] touch-manipulation">
             <Pencil className="h-4 w-4" /> Editar
           </button>
           <button type="button" onClick={onDuplicate} className="flex flex-col items-center gap-1 rounded-xl border border-[rgba(55,53,47,0.16)] py-3 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] touch-manipulation">
@@ -423,6 +452,27 @@ interface JobFormProps {
   readonly onTripChanged: (message: string) => void
   /** Tarifa del trabajo que se edita (compañías de % del viaje) */
   readonly fare?: JobFareInfo | null
+  /** Parte del formulario que se muestra (y su primer campo de texto) al abrirlo */
+  readonly focus?: EditFocus
+}
+
+/**
+ * Lleva a la vista la parte marcada con `data-edit` y pone el cursor en su
+ * primer monto (o, si no tiene, en su primer campo de texto)
+ */
+function useEditFocus(focus: EditFocus | undefined) {
+  const bodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const target = focus ? bodyRef.current?.querySelector<HTMLElement>(`[data-edit~="${focus}"]`) : null
+    if (!target) return
+    target.scrollIntoView({ block: 'center' })
+    // La fecha y las horas abren su selector: solo se llevan a la vista
+    if (focus === 'when') return
+    const field = target.querySelector<HTMLElement>('input[type="number"]')
+      ?? target.querySelector<HTMLElement>('input:not([type]), input[type="text"], textarea')
+    field?.focus({ preventScroll: true })
+  }, [focus])
+  return bodyRef
 }
 
 const extraValuesOf = (draft: Pick<JobDraft, JobExtraKey>): Record<JobExtraKey, number> => ({
@@ -472,8 +522,9 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   )
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null }: JobFormProps) {
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
+  const bodyRef = useEditFocus(focus)
   const clients = useClientSuggestions()
   const set = (patch: Partial<JobDraft>) => setDraft(d => ({ ...d, ...patch }))
   const setTrip = (update: TripValues | ((current: TripValues) => TripValues)) => {
@@ -567,10 +618,10 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={e => { e.preventDefault(); if (canSave) onSubmit(draft) }}
     >
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+      <div ref={bodyRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
       {/* Para quién */}
       {choices.length > 0 && (
-        <section>
+        <section data-edit="company">
           <div className={labelClass}>Compañía</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Compañía">
             {choices.map(c => {
@@ -601,7 +652,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       )}
 
       {/* Cuándo */}
-      <section className="space-y-3">
+      <section data-edit="when" className="space-y-3">
         <label className={labelClass}>
           Fecha
           <input type="date" value={draft.date} max={getFloridaDateString()} onChange={e => set({ date: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} required />
@@ -621,7 +672,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* % del viaje: la tarifa (el pago sale de ella) y quién manejó */}
       {fareEdit && fareSettings && (
-        <section className="space-y-3">
+        <section data-edit="pay" className="space-y-3">
           {fareSettings.role === 'owner' && fareSettings.hasDriver && (
             <div>
               <div className={labelClass}>¿Quién manejó este viaje?</div>
@@ -647,7 +698,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       )}
 
       {/* Cuánto */}
-      <section className="grid grid-cols-2 gap-3">
+      <section data-edit="pay" className="grid grid-cols-2 gap-3">
         {fareSettings ? (
           <div className={labelClass}>
             Pago
@@ -678,7 +729,9 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </label>
       </section>
 
-      <ExtrasFields draft={draft} onChange={set} />
+      <div data-edit="extras">
+        <ExtrasFields draft={draft} onChange={set} />
+      </div>
 
       {/* Vista previa en vivo: lo ganado es pago + propina */}
       <div>
@@ -704,7 +757,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       </div>
 
       {/* Cobro */}
-      <section className="space-y-2">
+      <section data-edit="cobro" className="space-y-2">
         <div className={labelClass}>¿Ya te pagaron?</div>
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="radiogroup">
           {([['paid', 'Sí, ya cobré'], ['pending', 'No, por cobrar']] as const).map(([value, label]) => (
@@ -739,7 +792,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       </section>
 
       {/* Detalles */}
-      <section className="space-y-3">
+      <section data-edit="details" className="space-y-3">
         <label className={labelClass}>
           {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
           <input type="text" list="payment-clients" value={draft.client} maxLength={80} onChange={e => set({ client: e.target.value })} placeholder="Ej: Hotel Marriott, boda Pérez…" className={inputClass} style={{ fontSize: '16px' }} />
@@ -766,7 +819,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             ))}
           </div>
         </div>
-        <label className={labelClass}>
+        <label data-edit="notes" className={labelClass}>
           Notas <span className="font-normal text-[#9b9a97]">(opcional)</span>
           <textarea value={draft.notes} maxLength={500} rows={2} onChange={e => set({ notes: e.target.value })} placeholder="Ej: pagan la propina aparte" className={`${inputClass} resize-none`} style={{ fontSize: '16px' }} />
         </label>
@@ -995,7 +1048,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                   setMode(m => (m.kind === 'view' && m.job.id === job.id ? { kind: 'view', job } : m))
                   onChanged(message)
                 }}
-                onEdit={() => { setError(null); setMode({ kind: 'edit', job: mode.job }) }}
+                onEdit={focus => { setError(null); setMode({ kind: 'edit', job: mode.job, focus }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)
                   setError(null)
@@ -1031,6 +1084,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             tripEntry={mode.job}
             onTripChanged={message => refreshJob(mode.job.id, message)}
             fare={mode.job.fare}
+            focus={mode.focus}
           />
         )}
         {mode.kind === 'create' && (

@@ -19,6 +19,21 @@ import { SendJobsButton } from './SendJobsEmail'
 import { JobFuelCard } from './fuel/JobFuelCard'
 import { EntryTipCard } from './EntryTipCard'
 import { useTipsSwitch } from './TipsToggle'
+import { EditHint, TapToEdit } from './TapToEdit'
+
+/** Tarjeta del detalle; en modo de ver, al tocarla se edita */
+const CARD = 'block overflow-hidden rounded-xl border border-gray-100 bg-gray-50'
+
+/** Encabezado de una tarjeta, con el lapicito si se puede tocar para editar */
+function CardHeader({ icon, title, editable }: { readonly icon: React.ReactNode; readonly title: string; readonly editable: boolean }) {
+  return (
+    <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
+      {icon}
+      <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">{title}</span>
+      {editable && <EditHint className="ml-auto" />}
+    </div>
+  )
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -134,16 +149,15 @@ interface TimeSectionProps {
   readonly onDateChange: (v: string) => void
   readonly onStartChange: (v: string) => void
   readonly onEndChange: (v: string) => void
+  /** Tocar la tarjeta (al verla) abre la edición */
+  readonly onEdit: () => void
 }
 
-function TimeSection({ entry, editing, editDate, editStart, editEnd, onDateChange, onStartChange, onEndChange }: TimeSectionProps) {
+function TimeSection({ entry, editing, editDate, editStart, editEnd, onDateChange, onStartChange, onEndChange, onEdit }: TimeSectionProps) {
   const ic = 'mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900'
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <Clock className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Tiempo</span>
-      </div>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar la fecha y las horas" className={CARD}>
+      <CardHeader icon={<Clock className="h-3.5 w-3.5 text-gray-400" />} title="Tiempo" editable={!editing} />
       {editing ? (
         <div className="p-3 space-y-2">
           <div>
@@ -209,7 +223,7 @@ function TimeSection({ entry, editing, editDate, editStart, editEnd, onDateChang
           )}
         </div>
       )}
-    </div>
+    </TapToEdit>
   )
 }
 
@@ -293,16 +307,15 @@ interface JobSectionProps {
   readonly onJobChange: (v: string) => void
   readonly onVehicleChange: (v: string) => void
   readonly onServiceChange: (v: string) => void
+  /** Tocar la tarjeta (al verla) abre la edición */
+  readonly onEdit: () => void
 }
 
-function JobSection({ entry, company, editing, jobNumber, vehicle, serviceType, onJobChange, onVehicleChange, onServiceChange }: JobSectionProps) {
+function JobSection({ entry, company, editing, jobNumber, vehicle, serviceType, onJobChange, onVehicleChange, onServiceChange, onEdit }: JobSectionProps) {
   const sc = 'mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900'
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <Briefcase className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Trabajo</span>
-      </div>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar los datos del trabajo" className={CARD}>
+      <CardHeader icon={<Briefcase className="h-3.5 w-3.5 text-gray-400" />} title="Trabajo" editable={!editing} />
       {editing ? (
         <div className="p-3 space-y-2">
           <div className="grid grid-cols-2 gap-2">
@@ -360,7 +373,7 @@ function JobSection({ entry, company, editing, jobNumber, vehicle, serviceType, 
           )}
         </div>
       )}
-    </div>
+    </TapToEdit>
   )
 }
 
@@ -373,19 +386,18 @@ interface AmountSectionProps {
   readonly paidAmount: string
   readonly onAmountChange: (v: string) => void
   readonly onPaidChange: (v: string) => void
+  /** Tocar la tarjeta (al verla) abre la edición */
+  readonly onEdit: () => void
 }
 
-function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmount, onAmountChange, onPaidChange }: AmountSectionProps) {
+function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmount, onAmountChange, onPaidChange, onEdit }: AmountSectionProps) {
   const companyPaid = entry.companyPaid ?? null
   const hasCompanyPaid = companyPaid !== null
   const diff = hasCompanyPaid ? companyPaid - calc : null
   const diffClass = getDiffColorClass(diff)
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <DollarSign className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Montos</span>
-      </div>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar los montos" className={CARD}>
+      <CardHeader icon={<DollarSign className="h-3.5 w-3.5 text-gray-400" />} title="Montos" editable={!editing} />
       {editing ? (
         <div className="p-3">
           <div className={`grid gap-3 ${showPaid ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -441,7 +453,7 @@ function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmoun
           </div>
         </div>
       )}
-    </div>
+    </TapToEdit>
   )
 }
 
@@ -509,15 +521,14 @@ interface ObsSectionProps {
   readonly onTrigger: () => void
   readonly onSheetValueChange: (v: string) => void
   readonly onCommit: () => void
+  /** Tocar la tarjeta (al verla) abre la edición con la nota */
+  readonly onEdit: () => void
 }
 
-function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, onTrigger, onSheetValueChange, onCommit }: ObsSectionProps) {
+function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, onTrigger, onSheetValueChange, onCommit, onEdit }: ObsSectionProps) {
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <FileText className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Nota</span>
-      </div>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar la nota" className={CARD}>
+      <CardHeader icon={<FileText className="h-3.5 w-3.5 text-gray-400" />} title="Nota" editable={!editing} />
       {editing ? (
         <div className="p-3">
           <button type="button" onClick={onTrigger} className="w-full min-h-[52px] px-3 py-2 text-left text-sm bg-white border border-gray-200 rounded-lg text-gray-700 touch-manipulation">
@@ -546,7 +557,7 @@ function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, 
           {entry.observation ? <p className="text-sm text-gray-700 whitespace-pre-wrap">{entry.observation}</p> : <p className="text-xs text-gray-400 italic">Sin nota</p>}
         </div>
       )}
-    </div>
+    </TapToEdit>
   )
 }
 
@@ -676,6 +687,18 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     if (noteSheetOpen && noteRef.current) noteRef.current.focus()
   }, [noteSheetOpen])
 
+  // Campo que recibe el cursor al abrir la edición tocando una tarjeta
+  const editFocusRef = useRef<string | null>(null)
+  useEffect(() => {
+    const id = editFocusRef.current
+    if (!editing || !id) return
+    editFocusRef.current = null
+    const field = document.getElementById(id)
+    field?.scrollIntoView({ block: 'center' })
+    // La fecha abre su selector: solo se lleva a la vista
+    if (field && !(field instanceof HTMLInputElement && field.type === 'date')) field.focus({ preventScroll: true })
+  }, [editing])
+
   // Recalcular el monto "Calculado" automáticamente cuando cambian las horas/fecha,
   // salvo que el usuario lo haya editado a mano. Esto mantiene el valor total,
   // el Historial de Semanas y el Resumen Semanal consistentes con las nuevas horas.
@@ -765,24 +788,39 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
 
   const openNote = () => { setNoteSheetValue(observation); setNoteSheetOpen(true) }
   const commitNote = () => { setObservation(noteSheetValue); setNoteSheetOpen(false) }
+  /** Abre la edición; con `fieldId`, con el cursor en ese campo */
+  const startEdit = (fieldId?: string) => {
+    setAmountTouched(false)
+    setSaveError(null)
+    editFocusRef.current = fieldId ?? null
+    setEditing(true)
+  }
 
   return (
     <div className="space-y-4">
       {editing && company && companies.length > 1 && <CompanySection companies={companies} company={company} onChange={handleCompanyChange} />}
-      <TimeSection entry={entry} editing={editing} editDate={editDate} editStart={editStart} editEnd={editEnd} onDateChange={setEditDate} onStartChange={setEditStart} onEndChange={setEditEnd} />
+      <TimeSection entry={entry} editing={editing} editDate={editDate} editStart={editStart} editEnd={editEnd} onDateChange={setEditDate} onStartChange={setEditStart} onEndChange={setEditEnd} onEdit={() => startEdit('edit-date')} />
       <BreakSection entry={entry} company={company ?? null} editing={editing} onUpdate={onUpdate} />
       {company && tracksJobDetails && (
-        <JobSection entry={entry} company={company} editing={editing} jobNumber={jobNumber} vehicle={vehicle} serviceType={serviceType} onJobChange={setJobNumber} onVehicleChange={setVehicle} onServiceChange={setServiceType} />
+        <JobSection
+          entry={entry} company={company} editing={editing} jobNumber={jobNumber} vehicle={vehicle} serviceType={serviceType}
+          onJobChange={setJobNumber} onVehicleChange={setVehicle} onServiceChange={setServiceType}
+          onEdit={() => startEdit(company.trackJobNumber ? 'edit-job' : undefined)}
+        />
       )}
       {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onRefresh={onUpdate} />}
       {company && hasOvertime ? (
         <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />
       ) : (
-        <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} />
+        <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
       )}
       {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
       {!editing && entry.duration !== null && entry.companyId && <JobFuelCard kind="hourly" jobId={entry.id} />}
-      <ObsSection entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote} />
+      <ObsSection
+        entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef}
+        onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote}
+        onEdit={() => { startEdit(); openNote() }}
+      />
       <SaveError error={saveError} />
       {!editing && (
         <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
@@ -794,7 +832,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         confirmDelete={confirmDelete}
         onSave={handleSave}
         onCancelEdit={() => { setAmountTouched(false); setSaveError(null); setSelectedCompanyId(null); setTrip(tripValuesOf(entry)); setEditing(false) }}
-        onEdit={() => { setAmountTouched(false); setSaveError(null); setEditing(true) }}
+        onEdit={() => startEdit()}
         onDeleteRequest={() => setConfirmDelete(true)}
         onDeleteConfirm={handleDelete}
         onDeleteCancel={() => setConfirmDelete(false)}

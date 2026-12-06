@@ -2,7 +2,7 @@
 
 import { Fuel } from 'lucide-react'
 import { gallonsLabel } from '@/lib/fuel'
-import { basisLabel, type JobFuelResult, type TankFill } from '@/lib/fuel-tanks'
+import { basisLabel, type JobFuel, type JobFuelResult, type TankFill } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
 import { offersDrivingTools } from '@/lib/work-profiles'
@@ -16,10 +16,24 @@ import { PAY_ACCENT } from '../payment/shared'
 
 const day = (fill: TankFill) => formatKeyShort(fill.date)
 
-export function JobFuelCard({ kind, jobId }: { readonly kind: 'payment' | 'hourly'; readonly jobId: string }) {
+/**
+ * La gasolina de un trabajo terminado. `version` cambia cuando cambia el pago
+ * del trabajo (p. ej. la tarifa), para volver a pedirla.
+ */
+export function useJobFuel(kind: 'payment' | 'hourly', jobId: string, version = ''): JobFuelResult | null {
   const profile = useProfile()
   const drives = !profile || offersDrivingTools(profile.workType)
-  const { data } = useFetchData<JobFuelResult>(drives ? `/api/fuel/tanks?kind=${kind}&job=${encodeURIComponent(jobId)}` : null)
+  const url = drives
+    ? `/api/fuel/tanks?kind=${kind}&job=${encodeURIComponent(jobId)}${version ? `&v=${encodeURIComponent(version)}` : ''}`
+    : null
+  return useFetchData<JobFuelResult>(url).data
+}
+
+export function JobFuelCard({ kind, jobId }: { readonly kind: 'payment' | 'hourly'; readonly jobId: string }) {
+  return <JobFuelView data={useJobFuel(kind, jobId)} />
+}
+
+export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
   if (!data?.usesVehicle) return null
 
   const { fuel, cycle, jobs } = data
@@ -64,6 +78,38 @@ export function JobFuelCard({ kind, jobId }: { readonly kind: 'payment' | 'hourl
         </div>
       )}
       <p className="mt-1 text-[11px] text-[#9b9a97]">{detail}</p>
+    </div>
+  )
+}
+
+/**
+ * Lo que queda de lo ganado (`earned`, como se ve arriba) después de la gasolina
+ * del trabajo. Lo que la compañía paga para gasolina ya viene en lo ganado, así
+ * que se resta la gasolina entera: es lo mismo que lo ganado sin ese pago menos
+ * el gasto real.
+ */
+export function JobFuelLeft({ data, earned }: { readonly data: JobFuelResult | null; readonly earned: number }) {
+  const fuel: JobFuel | null = data?.usesVehicle ? data.fuel : null
+  if (!fuel) return null
+  const approx = fuel.estimated ? '≈ ' : ''
+  const left = Math.round((earned - fuel.cost) * 100) / 100
+  const payer = fuel.job.companyName ?? 'La compañía'
+
+  let back = ''
+  if (fuel.job.fuelBack > fuel.fuelBack) back = ` ${payer} te paga toda esa gasolina en el pago (Fuel Surcharge y TMP Fuel).`
+  else if (fuel.fuelBack > 0) back = ` De esa gasolina, ${payer} te paga ${formatCurrency(fuel.fuelBack)} en el pago (Fuel Surcharge y TMP Fuel): te cuesta ${approx}${formatCurrency(fuel.net)}.`
+
+  return (
+    <div className="mt-3 border-t border-[rgba(55,53,47,0.08)] pt-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+          <Fuel className="h-3.5 w-3.5 self-center" style={{ color: PAY_ACCENT }} /> Te queda después de gasolina
+        </span>
+        <span className={`text-[18px] font-bold tabular-nums ${left < 0 ? 'text-red-600' : 'text-[#37352f]'}`}>{approx}{formatCurrency(left)}</span>
+      </div>
+      <p className="mt-0.5 text-[11px] text-[#787774] tabular-nums">
+        {formatCurrency(earned)} − {approx}{formatCurrency(fuel.cost)} de gasolina.{back}
+      </p>
     </div>
   )
 }
