@@ -97,7 +97,16 @@ export interface TankCycle {
   grossShare: number | null
   /** Tanque actual sin un tanque anterior con qué estimar: sus trabajos van sin monto */
   unpriced: boolean
+  /** Tanque actual: lo que echaste a medias desde el llenado (se suma al volver a llenar) */
+  topUp: TopUp | null
   jobs: JobFuel[]
+}
+
+export interface TopUp {
+  total: number
+  /** null si algún ticket no trae los galones */
+  gallons: number | null
+  count: number
 }
 
 /** Compañía cuyos trabajos se hacen (o no) con el vehículo del usuario */
@@ -238,9 +247,20 @@ function closedCycle(from: TankTicket, to: TankTicket, tickets: readonly TankTic
       share: totals.share,
       grossShare: totals.grossShare,
       unpriced: false,
+      topUp: null,
       jobs: fuels,
     },
     rates,
+  }
+}
+
+/** Total y galones de unas recargas a medias (null si no hay) */
+function topUpOf(tickets: readonly TankTicket[]): TopUp | null {
+  if (tickets.length === 0) return null
+  return {
+    total: cents(sum(tickets.map(t => t.total))),
+    gallons: tickets.every(t => t.gallons !== null) ? Math.round(sum(tickets.map(t => t.gallons!)) * 1000) / 1000 : null,
+    count: tickets.length,
   }
 }
 
@@ -308,6 +328,7 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
     const cost = cents(sum(fuels.map(f => f.cost)))
     const totals = cycleTotals(cost, fuels, openJobs)
     const gallons = fuels.length > 0 && fuels.every(f => f.gallons !== null) ? Math.round(sum(fuels.map(f => f.gallons!)) * 100) / 100 : null
+    const topUps = sortedTickets.filter(t => t.at > last.at)
     cycles.push({
       from: fillOf(last),
       to: null,
@@ -316,11 +337,12 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
       net: totals.net,
       gallons,
       pricePerGallon: latest?.cycle.pricePerGallon ?? null,
-      tickets: sortedTickets.filter(t => t.at > last.at).length,
+      tickets: topUps.length,
       earned: totals.earned,
       share: fuels.length > 0 ? totals.share : null,
       grossShare: fuels.length > 0 ? totals.grossShare : null,
       unpriced: !latest,
+      topUp: topUpOf(topUps),
       // Sin un tanque anterior no hay con qué estimar: se listan sin monto
       jobs: latest ? fuels : openJobs.map(job => ({ job, cost: 0, fuelBack: 0, net: 0, earned: job.earned, gallons: null, share: null, grossShare: null, basis: 'even' as const, estimated: true })),
     })

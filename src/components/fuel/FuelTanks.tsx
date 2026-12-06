@@ -166,6 +166,13 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
             {current && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
           </div>
           <div className="truncate text-[12px] tabular-nums text-[#787774]">{summary}</div>
+          {/* Lo echado sin llenar el tanque: se suma al tanque cuando se vuelva a llenar */}
+          {cycle.topUp && (
+            <div className="text-[12px] leading-snug tabular-nums text-[#787774]">
+              Echaste a medias <b className="font-semibold text-[#37352f]">{formatCurrency(cycle.topUp.total)}</b>
+              {cycle.topUp.gallons !== null && ` · ${gallonsLabel(cycle.topUp.gallons)}`}: se suma cuando lo vuelvas a llenar
+            </div>
+          )}
           <div className="text-[12px] tabular-nums text-[#787774]">
             {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(grossEarned)}`}
           </div>
