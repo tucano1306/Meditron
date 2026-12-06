@@ -1,21 +1,26 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Lock, RotateCcw } from 'lucide-react'
+import { Loader2, Lock, RotateCcw, Square } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { JOB_EXTRAS, type JobExtraKey, type PaymentJob } from '@/lib/payment-jobs'
 import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
+import { useNow } from '@/hooks/useNow'
 import { QuickMoneyTile, useQuickSave } from '../QuickMoneyTile'
 import { floridaDateKey } from './data'
 import { JobStatusPill } from './JobStatus'
 
 // Lo que el chofer anota al terminar el viaje: la propina en cash, tolls,
 // parking y misceláneos. Se tocan, se escriben y se guardan solos. Con
-// "Cerrar trabajo" queda terminado (y se puede reabrir).
+// "Cerrar trabajo" queda terminado (y se puede reabrir); si el trabajo sigue,
+// "Terminar trabajo" además pone la salida con la hora del teléfono.
 
 type QuickKey = 'tip' | JobExtraKey
+
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 3600_000
 
 async function patchJob(id: string, body: Record<string, unknown>): Promise<PaymentJob> {
   const res = await fetch(`/api/payment/jobs/${encodeURIComponent(id)}`, {
@@ -51,6 +56,28 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
     onSaved: (updated, key, value) => onSaved(updated, value > 0 ? `${labels[key]}: ${formatCurrency(value)} guardado` : `${labels[key]} quitado`),
     cheerKey: 'tip',
   })
+
+  // El trabajo sigue (la salida la propuso la app): «Terminar trabajo» la pone con la hora del teléfono
+  const now = useNow(10_000)
+  const sinceStart = now - new Date(job.startTime).getTime()
+  const finishable = !closed && job.endPending && sinceStart >= MINUTE_MS && sinceStart <= DAY_MS
+
+  const finishNow = () => {
+    const at = new Date().toISOString()
+    setClosing(true)
+    quick.setError(null)
+    // Después de lo que esté guardándose
+    quick.enqueue(async () => {
+      try {
+        const updated = await patchJob(job.id, { finishAt: at, closed: true })
+        onSaved(updated, `Trabajo terminado a las ${formatTime12(updated.endTime)}`)
+      } catch (err) {
+        quick.setError(err instanceof Error ? err.message : 'Error de conexión')
+      } finally {
+        setClosing(false)
+      }
+    })
+  }
 
   const setClosed = (next: boolean) => {
     setClosing(true)
@@ -117,6 +144,19 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
           {closing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
           Reabrir
         </button>
+      ) : finishable ? (
+        <div className="mt-3 space-y-1.5">
+          <button
+            type="button"
+            onClick={finishNow}
+            disabled={closing}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#191919] py-3 text-[14px] font-semibold text-white transition-colors hover:bg-black disabled:opacity-60 touch-manipulation"
+          >
+            {closing || quick.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
+            Terminar trabajo · {formatTime12(new Date(now))}
+          </button>
+          <p className="text-center text-[11px] text-[#787774]">Se guarda la hora del teléfono como salida. ¿Terminó antes? Cambia la hora en Horario.</p>
+        </div>
       ) : (
         <button
           type="button"

@@ -309,6 +309,9 @@ model PaymentEntry {
   /// El chofer cerró el trabajo (terminado: ya anotó propina, tolls y demás).
   /// Vacío = en curso
   closedAt        DateTime?
+  /// La salida todavía no había llegado al guardar el trabajo (la propuso la app):
+  /// «Terminar trabajo» la pone con la hora del teléfono
+  endPending      Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

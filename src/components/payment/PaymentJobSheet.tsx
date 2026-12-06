@@ -6,16 +6,16 @@ import {
   ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
 } from 'lucide-react'
 import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
-import { formatKeyLong, formatTime12 } from '@/lib/report-format'
+import { formatKeyLong } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import {
-  isCoveredByDayPay, JOB_EXTRAS, jobEarned, jobExtras, jobPay, jobRefunds, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobExtras, jobPay, jobRefunds, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
 import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
-import { METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
+import { jobHoursLabel, METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
 import { floridaDateKey } from './data'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
@@ -261,6 +261,8 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const withoutTip = hasTip && !withTips
   const earned = withoutTip ? jobPay(job) : jobEarned(job)
   const rate = ratePerHour(earned, job.duration)
+  // Sigue sin salida: las horas todavía no se saben
+  const running = isEndPending(job)
   const pending = job.paymentStatus === 'pending'
   const covered = isCoveredByDayPay(job)
   const refunds = jobRefunds(job)
@@ -286,7 +288,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             </div>
             <div className="text-right">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Por hora</div>
-              <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[#37352f]">{covered ? '—' : formatCurrency(rate)}</div>
+              <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[#37352f]">{covered || running ? '—' : formatCurrency(rate)}</div>
             </div>
           </div>
           {covered && (
@@ -296,7 +298,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
             {/* Con la clave, festeja de nuevo cada vez que cambia la propina */}
             <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
-            <span>· {formatHM(job.duration)}</span>
+            <span>· {running ? 'en curso' : formatHM(job.duration)}</span>
           </div>
         </TapToEdit>
         {hasTip && (
@@ -375,7 +377,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           />
         )}
         <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} onEdit={() => onEdit('when')} />
-        <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={`${formatTime12(job.startTime)} → ${formatTime12(job.endTime)}`} onEdit={() => onEdit('when')} />
+        <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={jobHoursLabel(job)} onEdit={() => onEdit('when')} />
         {job.client && <DetailRow icon={<User className="h-4 w-4" />} label={job.company ? 'Descripción' : 'Cliente'} value={job.client} onEdit={() => onEdit('details')} />}
         {job.jobNumber && <DetailRow icon={<Hash className="h-4 w-4" />} label="Trabajo #" value={<span className="font-mono font-semibold">{job.jobNumber}</span>} onEdit={() => onEdit('details')} />}
         {job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} onEdit={() => onEdit('details')} />}
@@ -1012,7 +1014,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   let subtitle = 'Un trabajo que hiciste sin el cronómetro'
   if (mode.kind === 'view') {
     title = jobTitle(mode.job)
-    subtitle = `${formatKeyLong(mode.job.date)} · ${formatTime12(mode.job.startTime)} → ${formatTime12(mode.job.endTime)}`
+    subtitle = `${formatKeyLong(mode.job.date)} · ${jobHoursLabel(mode.job)}`
   } else if (mode.kind === 'edit') {
     title = 'Editar trabajo'
     subtitle = jobTitle(mode.job)

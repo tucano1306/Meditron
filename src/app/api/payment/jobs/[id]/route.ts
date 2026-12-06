@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
+import { jobInclude, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
@@ -56,9 +56,21 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (body.closed !== undefined && typeof body.closed !== 'boolean') {
       return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
     }
-    let closedAt: { closedAt: Date | null } | null = null
-    if (body.closed === true) closedAt = { closedAt: current.closedAt ?? new Date() }
+    let closedAt: { closedAt: Date | null; endPending?: false } | null = null
+    // Al cerrarlo, la salida que tenga queda como la de verdad
+    if (body.closed === true) closedAt = { closedAt: current.closedAt ?? new Date(), endPending: false }
     else if (body.closed === false) closedAt = { closedAt: null }
+
+    // «Terminar trabajo»: la salida es la hora del teléfono
+    let finish: { endTime: Date; duration: number; endPending: false } | null = null
+    if (body.finishAt !== undefined) {
+      if (body.date !== undefined || body.start !== undefined || body.end !== undefined) {
+        return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+      }
+      const finished = parseFinishAt(body.finishAt, current.startTime)
+      if (!finished.ok) return NextResponse.json({ success: false, error: finished.error }, { status: 400 })
+      finish = { ...finished.value, endPending: false }
+    }
 
     // Al editar todo el trabajo de una compañía de % del viaje: su tarifa y los
     // datos del viaje. Los tolls, parking y misceláneos escritos aparte mandan.
@@ -90,7 +102,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       const updated = await tx.paymentEntry.update({
         where: { id },
         data: {
-          ...withDerivedFields(parsed.value, current),
+          ...withDerivedFields({ ...parsed.value, ...finish }, current),
           companyId,
           amountAuto,
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),

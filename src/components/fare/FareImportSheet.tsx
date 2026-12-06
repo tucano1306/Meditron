@@ -1,12 +1,13 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
+import { Check, Clock, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
 import {
   applyPlan, chargeShares, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, isBaseCharge, percentLabel, round2, splitDriverPay, type FareCharge,
 } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
-import { formatCurrency, getFloridaDateString } from '@/lib/utils'
+import { floridaShiftToUTC, formatCurrency, getFloridaDateString } from '@/lib/utils'
+import { useNow } from '@/hooks/useNow'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -72,18 +73,28 @@ function plusHour(time: string): string {
   return `${String((h + 1) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
+/** Minutos entre dos horas "HH:MM" del reloj (la vuelta más corta) */
+function minutesApart(a: string, b: string): number {
+  const minutes = (time: string) => {
+    const [h, m] = time.split(':').map(Number)
+    return h * 60 + m
+  }
+  const diff = Math.abs(minutes(a) - minutes(b))
+  return Math.min(diff, 1440 - diff)
+}
+
 /** "HH:MM" de un instante en Florida */
 function floridaTime(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
 }
 
-/** Sin hora: termina ahora y empezó una hora antes (sin pasar de medianoche). Se ve y se puede cambiar. */
+/**
+ * Sin hora: empieza ahora (la hora del teléfono) y la salida queda una hora
+ * después, hasta que se toque «Terminar trabajo». Se ve y se puede cambiar.
+ */
 function defaultTimes(): { start: string; end: string } {
-  const [h, m] = floridaTime(new Date().toISOString()).split(':').map(Number)
-  const end = Math.max(h * 60 + m - (m % 5), 5)
-  const start = Math.max(end - 60, 0)
-  const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-  return { start: hhmm(start), end: hhmm(end) }
+  const start = floridaTime(new Date().toISOString())
+  return { start, end: plusHour(start) }
 }
 
 function emptyDraft(): Draft {
@@ -303,6 +314,12 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
   const withDriver = fare?.role === 'owner' && fare.hasDriver
   const isNew = draft.existing === null
   const timesOk = !isNew || (draft.date && draft.start && draft.end)
+  // La hora del teléfono: el trabajo puede empezar ahora, y si la salida todavía no llega queda en curso
+  const now = useNow(10_000)
+  const today = getFloridaDateString()
+  const nowTime = floridaTime(new Date(now).toISOString())
+  const shift = isNew && draft.date && draft.start && draft.end ? floridaShiftToUTC(draft.date, draft.start, draft.end) : null
+  const endLater = shift !== null && shift.end.getTime() > now
   const canSave = Boolean(charges && charges.length > 0 && timesOk && !saving)
 
   const read = async (chosen: File[]) => {
@@ -465,7 +482,23 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
                     <TimeField value={draft.end} onChange={end => set({ end, timesGuessed: false })} title="¿A qué hora terminó?" accent={PAY_ACCENT} className={inputClass} />
                   </div>
                 </div>
-                {draft.timesGuessed && (
+                {draft.date === today && minutesApart(draft.start, nowTime) > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => set({ start: nowTime, end: draft.timesGuessed || !draft.end ? plusHour(nowTime) : draft.end, timesGuessed: false })}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.08)] touch-manipulation"
+                    style={{ color: PAY_ACCENT }}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    Empezó ahora · {formatTime12(new Date(now))}
+                  </button>
+                )}
+                {endLater ? (
+                  <p className="flex items-start gap-1.5 text-[12px] text-[#787774]">
+                    <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                    Queda en curso. Cuando termines, abre el trabajo y toca «Terminar trabajo»: la salida se pone con la hora del teléfono.
+                  </p>
+                ) : draft.timesGuessed && (
                   <p className="flex items-center gap-1.5 text-[12px] text-[#787774]">
                     <Info className="h-3.5 w-3.5 flex-shrink-0" />
                     Hora aproximada. Cámbiala si quieres; si no, se guarda así.

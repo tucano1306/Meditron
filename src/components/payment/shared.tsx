@@ -2,12 +2,18 @@
 
 import type { ReactNode } from 'react'
 import { Banknote, CreditCard, FileCheck, Landmark, Smartphone, Wallet, Zap } from 'lucide-react'
-import type { PaymentMethod } from '@/lib/payment-jobs'
+import { isEndPending, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { formatTime12 } from '@/lib/report-format'
 
 // Piezas visuales compartidas del modo "Por pago".
 
 /** Color de identidad del modo por pago */
 export const PAY_ACCENT = '#2e75cc'
+
+/** "8:10 AM → 10:50 AM"; si el trabajo sigue (sin salida todavía), "8:10 AM → en curso" */
+export function jobHoursLabel(job: Pick<PaymentJob, 'startTime' | 'endTime' | 'endPending' | 'closedAt'>): string {
+  return `${formatTime12(job.startTime)} → ${isEndPending(job) ? 'en curso' : formatTime12(job.endTime)}`
+}
 
 export const METHOD_ICONS: Record<PaymentMethod, ReactNode> = {
   cash: <Banknote className="h-3.5 w-3.5" />,

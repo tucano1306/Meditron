@@ -67,6 +67,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     emailedAt: row.emailedAt?.toISOString() ?? null,
     emailedTo: row.emailedTo,
     closedAt: row.closedAt?.toISOString() ?? null,
+    endPending: row.endPending,
     fare: row.fare ? serializeFare(row.fare, row.company?.farePlan) : null,
   }
 }
@@ -127,6 +128,8 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean, f
     data.startTime = times.start
     data.endTime = times.end
     data.duration = seconds
+    // La salida todavía no llega: el trabajo sigue y se termina con «Terminar trabajo»
+    data.endPending = times.end.getTime() > Date.now()
   }
 
   // Con `autoPay` el pago lo pone la compañía (paga por día): se calcula al guardar.
@@ -184,6 +187,26 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean, f
   Object.assign(data, trip.value)
 
   return { ok: true, value: data }
+}
+
+/** Margen para un reloj de teléfono un poco adelantado */
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
+/**
+ * «Terminar trabajo»: la salida es la hora del teléfono (ISO), al minuto. Debe
+ * ser al menos 1 minuto después de la entrada, sin pasar de 24 horas ni del
+ * reloj del servidor (con un margen).
+ */
+export function parseFinishAt(value: unknown, start: Date, now = Date.now()): Result<{ endTime: Date; duration: number }> {
+  if (typeof value !== 'string') return { ok: false, error: 'Hora de salida inválida' }
+  const at = new Date(value)
+  if (Number.isNaN(at.getTime())) return { ok: false, error: 'Hora de salida inválida' }
+  if (at.getTime() > now + CLOCK_SKEW_MS) return { ok: false, error: 'La hora del teléfono está adelantada. Revísala e intenta otra vez.' }
+  const endTime = new Date(Math.floor(at.getTime() / 60000) * 60000)
+  const duration = Math.round((endTime.getTime() - start.getTime()) / 1000)
+  if (duration < 60) return { ok: false, error: 'El trabajo todavía no lleva ni un minuto' }
+  if (duration > MAX_SHIFT_SECONDS) return { ok: false, error: 'Pasaron más de 24 horas desde que empezó: escribe la hora en que terminó' }
+  return { ok: true, value: { endTime, duration } }
 }
 
 /**

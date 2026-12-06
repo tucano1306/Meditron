@@ -118,8 +118,15 @@ export interface PaymentJob {
   emailedTo: string | null
   /** Cuándo el chofer cerró el trabajo (terminado); null = en curso */
   closedAt: string | null
+  /** La salida todavía no llegaba al guardarlo: se pone al tocar «Terminar trabajo» */
+  endPending: boolean
   /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
   fare: JobFareInfo | null
+}
+
+/** El trabajo sigue: la salida que tiene es la que propuso la app */
+export function isEndPending(job: Pick<PaymentJob, 'endPending' | 'closedAt'>): boolean {
+  return job.endPending && job.closedAt === null
 }
 
 export interface JobCompany {

@@ -4,10 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRightLeft, ChevronDown, ChevronRight, Download, Loader2, Pencil, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
-import { formatKeyLong, formatKeyShort, formatTime12 } from '@/lib/report-format'
+import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey, dateKeyToUTC } from '@/lib/companies'
 import {
-  isCoveredByDayPay, jobEarned, jobExtras, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, isEndPending, jobEarned, jobExtras, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type PaymentJob, type PaymentMethod,
 } from '@/lib/payment-jobs'
 import {
@@ -16,7 +16,7 @@ import {
 } from '@/lib/payment-search'
 import type { PayCompany } from '@/lib/pay-companies'
 import { floridaDateKey, useFetchData, type JobsResult } from './data'
-import { METHOD_ICONS, PendingPill, RateBadge } from './shared'
+import { jobHoursLabel, METHOD_ICONS, PendingPill, RateBadge } from './shared'
 import { JobStatusPill } from './JobStatus'
 import { TripBadge } from '../TripSection'
 
@@ -205,7 +205,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
           </div>
           <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
             {job.closedAt === null && <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={false} small /></span>}
-            {formatTime12(job.startTime)} → {formatTime12(job.endTime)} · {formatHM(job.duration)}
+            {jobHoursLabel(job)}{isEndPending(job) ? '' : ` · ${formatHM(job.duration)}`}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {job.company && job.company.name !== title && (
@@ -231,7 +231,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
           <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-[#0f7b6c]' : 'text-[#9b9a97]'}`}>{formatCurrency(earned)}</span>
           {earned === 0 ? (
             <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] font-semibold text-[#787774]">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
-          ) : (
+          ) : !isEndPending(job) && (
             <RateBadge rate={rate} average={averageRate} />
           )}
           <ChevronRight className="h-4 w-4 text-[#9b9a97]" aria-hidden />
@@ -243,8 +243,8 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
         <div className="border-t border-[rgba(55,53,47,0.08)] bg-[#fbfbfa] px-3 py-3 animate-card-in">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
             <Detail label="Fecha">{formatKeyLong(job.date)}</Detail>
-            <Detail label="Horario"><span className="tabular-nums">{formatTime12(job.startTime)} → {formatTime12(job.endTime)}</span></Detail>
-            <Detail label="Duración"><span className="tabular-nums">{formatHM(job.duration)}</span></Detail>
+            <Detail label="Horario"><span className="tabular-nums">{jobHoursLabel(job)}</span></Detail>
+            <Detail label="Duración"><span className="tabular-nums">{isEndPending(job) ? 'en curso' : formatHM(job.duration)}</span></Detail>
             <Detail label="Compañía">
               {job.company ? (
                 <span className="inline-flex items-center gap-1.5">

@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isCoveredByDayPay, jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, isEndPending, jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
 import { useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
@@ -32,8 +32,14 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
     >
       <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-[rgba(55,53,47,0.08)] pr-2 text-[11px] leading-tight tabular-nums text-[#787774]">
         <span className="font-semibold text-[#37352f]">{formatTime12(job.startTime)}</span>
-        <span>{formatTime12(job.endTime)}</span>
-        <span className="mt-1 text-[10px]">{formatHM(job.duration)}</span>
+        {isEndPending(job) ? (
+          <span>en curso</span>
+        ) : (
+          <>
+            <span>{formatTime12(job.endTime)}</span>
+            <span className="mt-1 text-[10px]">{formatHM(job.duration)}</span>
+          </>
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -65,7 +71,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
         {job.tip > 0 && <span className="text-[10px] text-[#787774] tabular-nums">incl. {formatCurrency(job.tip)} propina</span>}
         {earned === 0 ? (
           <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] font-semibold text-[#787774]">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
-        ) : (
+        ) : !isEndPending(job) && (
           <RateBadge rate={ratePerHour(earned, job.duration)} average={averageRate} />
         )}
       </div>
