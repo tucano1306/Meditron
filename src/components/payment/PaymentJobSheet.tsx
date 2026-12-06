@@ -12,7 +12,7 @@ import {
   isCoveredByDayPay, JOB_EXTRAS, jobEarned, jobExtras, jobPay, jobRefunds, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
-import { applyPlan, fareExtras, fareRefunds, round2, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
+import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
 import { METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
@@ -269,6 +269,8 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   // La gasolina del trabajo (una sola consulta para el total y la tarjeta); se
   // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina
   const fuel = useJobFuel('payment', job.id, String(jobPay(job)))
+  // % del viaje: el Flat Rate del trabajo (de él sale el pago)
+  const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
 
   return (
     <div className="space-y-5">
@@ -360,6 +362,16 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
                 {job.autoPay && <span className="text-[12px] text-[#787774]">· paga por día</span>}
               </span>
             )}
+          />
+        )}
+        {fareCompany && (
+          <DetailRow
+            icon={<Receipt className="h-4 w-4" />}
+            label="Flat Rate"
+            onEdit={() => onEdit('pay')}
+            value={flatLines.length > 0
+              ? <span className="font-semibold tabular-nums">{formatCurrency(sumAmounts(flatLines))}</span>
+              : <span className="text-[#9b9a97]">Toca para agregarlo</span>}
           />
         )}
         <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} onEdit={() => onEdit('when')} />
@@ -458,7 +470,7 @@ interface JobFormProps {
 
 /**
  * Lleva a la vista la parte marcada con `data-edit` y pone el cursor en su
- * primer monto (o, si no tiene, en su primer campo de texto)
+ * Flat Rate, su primer monto o, si no tiene, su primer campo de texto
  */
 function useEditFocus(focus: EditFocus | undefined) {
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -468,7 +480,8 @@ function useEditFocus(focus: EditFocus | undefined) {
     target.scrollIntoView({ block: 'center' })
     // La fecha y las horas abren su selector: solo se llevan a la vista
     if (focus === 'when') return
-    const field = target.querySelector<HTMLElement>('input[type="number"]')
+    const field = target.querySelector<HTMLElement>('input[data-base]')
+      ?? target.querySelector<HTMLElement>('input[type="number"]')
       ?? target.querySelector<HTMLElement>('input:not([type]), input[type="text"], textarea')
     field?.focus({ preventScroll: true })
   }, [focus])

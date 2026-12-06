@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
-import { FARE_LIMITS, fareExtraOf, round2, type FareCharge } from '@/lib/fare-share'
+import { FARE_LIMITS, fareExtraOf, isBaseCharge, round2, type FareCharge } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { inputClass, labelClass, parseAmount, Segmented } from './shared'
 
@@ -73,6 +73,8 @@ export function ChargeLinesInput({ lines, onChange, action }: {
               onChange={e => update(i, { amount: e.target.value })}
               placeholder="0.00"
               aria-label={`Monto de ${line.label || 'la línea'}`}
+              // El Flat Rate: recibe el cursor al tocar el pago del trabajo
+              data-base={isBaseCharge(line.label) ? '' : undefined}
               className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-2 pl-6 pr-2.5 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
               style={{ fontSize: '16px' }}
             />
