@@ -5,6 +5,8 @@ import { prisma } from './prisma'
 import { dateKeyToUTC, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
 import type { TankInfo } from './fuel'
+import { vehicleName } from './vehicle'
+import { getVehicle, saveTankGallons } from './vehicle-store'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
 import {
   buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
@@ -87,23 +89,22 @@ async function ticketsStart(userId: string, day: string): Promise<string | null>
   return anchors.length === 2 ? anchors[1].date : firstTicketDay(userId)
 }
 
-/** Galones que le caben al tanque del usuario (null si no lo ha dicho) */
+/** Galones que le caben al tanque del vehículo del usuario (null si no lo ha dicho) */
 export async function tankCapacity(userId: string): Promise<number | null> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { fuelTankGallons: true } })
-  return user?.fuelTankGallons ?? null
+  return (await getVehicle(userId))?.tankGallons ?? null
 }
 
-/** El tamaño del tanque y lo más que se le ha echado de una vez */
+/** El tamaño del tanque, el vehículo y lo más que se le ha echado de una vez */
 export async function tankInfo(userId: string): Promise<TankInfo> {
-  const [gallons, largest] = await Promise.all([
-    tankCapacity(userId),
+  const [vehicle, largest] = await Promise.all([
+    getVehicle(userId),
     prisma.fuelExpense.aggregate({ where: { userId }, _max: { gallons: true } }),
   ])
-  return { gallons, largestFill: largest._max.gallons }
+  return { gallons: vehicle?.tankGallons ?? null, largestFill: largest._max.gallons, vehicle: vehicleName(vehicle) }
 }
 
 export async function setTankCapacity(userId: string, gallons: number | null): Promise<void> {
-  await prisma.user.update({ where: { id: userId }, data: { fuelTankGallons: gallons } })
+  await saveTankGallons(userId, gallons)
 }
 
 /**

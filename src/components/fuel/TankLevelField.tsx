@@ -3,7 +3,7 @@
 import { gallonsLabel, TANK_LEVELS, tankLevelLabel } from '@/lib/fuel'
 import { PAY_ACCENT } from '../payment/shared'
 import { labelClass } from '../fare/shared'
-import { TankGallonsInput } from './TankSize'
+import { TankGallonsInput } from './TankGallons'
 
 // Recarga a medias: hasta dónde quedó la aguja después de echar, como en el
 // tablero (de E a F, en octavos). Con el tamaño del tanque, la app sabe cuánto

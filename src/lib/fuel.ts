@@ -56,6 +56,8 @@ export interface TankInfo {
   gallons: number | null
   /** Lo más que se le ha echado de una vez (para avisar si el tamaño no cuadra) */
   largestFill: number | null
+  /** "Chevrolet Suburban 2021" (null si no registró marca ni modelo) */
+  vehicle: string | null
 }
 
 export interface FuelTotals {

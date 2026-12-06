@@ -4,9 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, UserPlus } from 'lucide-react'
+import { Building2, Car, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
+import { VehicleSheet } from '@/components/VehicleSheet'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { PAY_ACCENT } from '@/components/payment/shared'
@@ -16,6 +17,8 @@ import { resetProfile, useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
+import { gallonsLabel } from '@/lib/fuel'
+import { vehicleName, type Vehicle } from '@/lib/vehicle'
 
 // Configuración: lo que no es del día a día (la empresa, las compañías y la
 // cuenta). Aquí van los ajustes nuevos que se agreguen a la app.
@@ -41,6 +44,13 @@ function orgStatus(memberships: OrgMembership[] | null): string {
   if (m.status === 'pending') return `${m.org.name} · esperando aprobación`
   if (m.status === 'inactive') return `${m.org.name} · inactivo`
   return m.role === 'admin' ? `Administras ${m.org.name}` : `Empleado en ${m.org.name}`
+}
+
+/** "Chevrolet Suburban 2021 · ABC1234 · 28 gal" */
+function vehicleStatus(vehicle: Vehicle | null | undefined): string {
+  if (vehicle === undefined) return 'Cargando…'
+  const parts = [vehicleName(vehicle), vehicle?.plate, vehicle?.tankGallons ? `tanque de ${gallonsLabel(vehicle.tankGallons)}` : null].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : 'Marca, modelo, chapa y galones del tanque'
 }
 
 function Section({ title, children, delay }: { readonly title: string; readonly children: ReactNode; readonly delay: number }) {
@@ -99,7 +109,8 @@ export default function SettingsPage() {
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
-  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | null>(null)
+  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | null>(null)
+  const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
 
@@ -136,6 +147,8 @@ export default function SettingsPage() {
   // Invitar choferes, como las demás opciones de manejo
   const drives = !profile || offersDrivingTools(profile.workType)
   const WorkIcon = work ? WORK_ICONS[work.value] : WORK_ICONS.other
+  const vehicleState = useFetchData<Vehicle | null>(authed && drives ? `/api/vehicle?r=${vehicleKey}` : null)
+  const vehicle = vehicleState.loading ? undefined : vehicleState.data
 
   return (
     <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
@@ -198,6 +211,18 @@ export default function SettingsPage() {
         </Section>
 
         {drives && (
+          <Section title="Vehículo" delay={75}>
+            <Row
+              icon={<Car className="h-5 w-5" />}
+              tint="#d9730d"
+              title="Tu vehículo"
+              description={vehicleStatus(vehicle)}
+              onClick={() => setManager('vehicle')}
+            />
+          </Section>
+        )}
+
+        {drives && (
           <Section title="Invitar" delay={90}>
             <Row
               icon={<UserPlus className="h-5 w-5" />}
@@ -231,6 +256,12 @@ export default function SettingsPage() {
         />
       )}
       {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
+      {manager === 'vehicle' && (
+        <VehicleSheet
+          onClose={() => setManager(null)}
+          onSaved={saved => { setManager(null); setVehicleKey(k => k + 1); notify(`Vehículo guardado: ${vehicleName(saved) ?? 'listo'}`) }}
+        />
+      )}
       {manager === 'work' && profile && (
         <WorkTypeSheet
           current={profile.workType}

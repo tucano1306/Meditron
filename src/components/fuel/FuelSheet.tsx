@@ -13,7 +13,7 @@ import {
 } from '../fare/shared'
 import { compressImage } from '@/lib/image-client'
 import { levelFits, TankLevelField } from './TankLevelField'
-import { saveTankGallons, tankGallonsOf, TankOverflow } from './TankSize'
+import { putTankGallons, tankGallonsOf, TankOverflow } from './TankGallons'
 
 // Un ticket de gasolina: escanearlo (la IA lee la fecha, galones, precio y
 // total), escribirlo a mano o corregirlo y borrarlo.
@@ -157,7 +157,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
     // El tamaño del tanque escrito aquí se guarda primero (lo usa la aguja)
     const newCapacity = tank && tank.gallons === null ? tankGallonsOf(capacityText) : null
     if (newCapacity !== null) {
-      const saved = await saveTankGallons(newCapacity)
+      const saved = await putTankGallons(newCapacity)
       if (!saved.ok) {
         setBusy(null)
         setError(saved.error)

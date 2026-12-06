@@ -11,7 +11,7 @@ import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
 import { SubsidyCompare } from './SubsidyCompare'
-import { TankSize } from './TankSize'
+import { VehicleRow } from './VehicleRow'
 
 // Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
@@ -265,7 +265,7 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
           </div>
           <p className="mt-0.5 text-[12px] text-[#787774]">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
         </div>
-        {data && <TankSize info={data.tank} onSaved={() => setChanges(c => c + 1)} />}
+        {data && <VehicleRow info={data.tank} onSaved={() => setChanges(c => c + 1)} />}
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
       </div>
       {body}

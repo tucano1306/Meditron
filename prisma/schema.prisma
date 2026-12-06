@@ -17,9 +17,6 @@ model User {
   /// A qué se dedica (ver src/lib/work-profiles.ts); null en las cuentas de antes
   workType     String?
   hourlyRate   Float    @default(25)
-  /// Galones que le caben al tanque del vehículo (con la aguja de cada recarga a
-  /// medias se sabe cuánto se gastó aunque no se llene). null = no lo ha dicho
-  fuelTankGallons Float?
   /// Creador de la aplicación: el único que crea empresas (modo Empresa) y es
   /// administrador. No se cambia desde la app, solo en la base de datos
   isAppOwner   Boolean  @default(false)
@@ -36,6 +33,26 @@ model User {
   tripPhotos     TripPhoto[]
   jobFares       JobFare[]
   fuelExpenses   FuelExpense[]
+  vehicle        Vehicle?
+}
+
+/// El vehículo con que trabaja el usuario (uno por cuenta). Con los galones que
+/// le caben al tanque, la aguja de cada recarga a medias dice cuánto se gastó.
+model Vehicle {
+  id          String   @id @default(cuid())
+  /// Marca: Chevrolet, Ford...
+  make        String?
+  model       String?
+  year        Int?
+  /// Chapa (placa / tag)
+  plate       String?
+  /// Galones que le caben al tanque
+  tankGallons Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Compañía (empleador) de un usuario. Cada persona configura las suyas: qué
