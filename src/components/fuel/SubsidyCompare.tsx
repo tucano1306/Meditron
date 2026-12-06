@@ -3,8 +3,12 @@
 import { formatCurrency } from '@/lib/utils'
 
 // La gasolina sin y con lo que la compañía paga para ella (Fuel Surcharge, TMP
-// Fuel), lado a lado, para comparar. Con subsidio ese pago se resta de la
-// gasolina y de lo ganado; sin subsidio cuenta como ganancia.
+// Fuel), lado a lado, para comparar. Con ellos ese pago se resta de la
+// gasolina y de lo ganado; sin ellos cuenta como ganancia.
+
+/** Nombres de las dos cifras (aquí, en cada tanque y en cada trabajo) */
+export const WITHOUT_FUEL_PAY = 'Sin Fuel Surcharge y TMP Fuel'
+export const WITH_FUEL_PAY = 'Con Fuel Surcharge y TMP Fuel'
 
 interface SubsidyCompareProps {
   /** Toda la gasolina */
@@ -35,7 +39,7 @@ function Tile({ label, amount, share, of, highlight }: {
 }) {
   return (
     <div className={`rounded-lg px-3 py-2 ${highlight ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'bg-[rgba(55,53,47,0.04)]'}`}>
-      <div className={`text-[10px] font-semibold uppercase tracking-wide ${highlight ? 'text-emerald-800' : 'text-[#787774]'}`}>{label}</div>
+      <div className={`text-[10px] font-semibold uppercase leading-tight tracking-wide ${highlight ? 'text-emerald-800' : 'text-[#787774]'}`}>{label}</div>
       <div className={`text-[16px] font-bold leading-tight tabular-nums ${highlight ? 'text-emerald-900' : 'text-[#37352f]'}`}>{amount}</div>
       <div className={`text-[11px] tabular-nums ${share !== null && share > 30 ? 'text-red-600' : 'text-[#787774]'}`}>
         {share === null ? 'sin ganancia' : `${share}% de ${formatCurrency(of)}`}
@@ -51,11 +55,11 @@ export function SubsidyCompare({ cost, net, back, grossEarned, grossShare, share
   return (
     <div>
       <div className="grid grid-cols-2 gap-2">
-        <Tile label="Sin subsidio" amount={`${approx}${formatCurrency(cost)}`} share={grossShare} of={grossEarned} />
-        <Tile label="Con subsidio" amount={`${approx}${formatCurrency(net)}`} share={share} of={Math.round((grossEarned - back) * 100) / 100} highlight />
+        <Tile label={WITHOUT_FUEL_PAY} amount={`${approx}${formatCurrency(cost)}`} share={grossShare} of={grossEarned} />
+        <Tile label={WITH_FUEL_PAY} amount={`${approx}${formatCurrency(net)}`} share={share} of={Math.round((grossEarned - back) * 100) / 100} highlight />
       </div>
       <p className="mt-1.5 text-[11px] tabular-nums text-[#787774]">
-        {who} {formatCurrency(paid)} para gasolina (Fuel Surcharge y TMP Fuel). Con subsidio se resta de la gasolina y de lo ganado.
+        {who} {formatCurrency(paid)} de Fuel Surcharge y TMP Fuel. Con ellos, ese pago se resta de la gasolina y de lo ganado.
         {coversAll && ' Cubre toda la gasolina; lo que sobra cuenta como ganancia.'}
       </p>
     </div>

@@ -20,12 +20,13 @@ function inRange(job: PaymentJob, from: string, to: string): boolean {
 
 /** Los N grupos que más ganaron (clientes, métodos...) */
 function topGroups(jobs: PaymentJob[], keyOf: (job: PaymentJob) => string | null, limit: number) {
-  const groups = new Map<string, { key: string; earned: number; count: number; seconds: number }>()
+  const groups = new Map<string, { key: string; earned: number; tips: number; count: number; seconds: number }>()
   for (const job of jobs) {
     const key = keyOf(job)
     if (!key) continue
-    const group = groups.get(key) ?? { key, earned: 0, count: 0, seconds: 0 }
+    const group = groups.get(key) ?? { key, earned: 0, tips: 0, count: 0, seconds: 0 }
     group.earned += jobEarned(job)
+    group.tips += job.tip
     group.count += 1
     group.seconds += job.duration
     groups.set(key, group)
@@ -38,14 +39,15 @@ function topGroups(jobs: PaymentJob[], keyOf: (job: PaymentJob) => string | null
 
 /** Lo ganado con cada compañía (los días cuentan para las que pagan por día) */
 function companyGroups(jobs: PaymentJob[]) {
-  const groups = new Map<string, { id: string; name: string; color: string; perDay: boolean; earned: number; count: number; seconds: number; pending: number; dates: Set<string> }>()
+  const groups = new Map<string, { id: string; name: string; color: string; perDay: boolean; earned: number; tips: number; count: number; seconds: number; pending: number; dates: Set<string> }>()
   for (const job of jobs) {
     if (!job.companyId || !job.company) continue
     const group = groups.get(job.companyId) ?? {
       id: job.companyId, name: job.company.name, color: job.company.color, perDay: job.company.payType === 'per_day',
-      earned: 0, count: 0, seconds: 0, pending: 0, dates: new Set<string>(),
+      earned: 0, tips: 0, count: 0, seconds: 0, pending: 0, dates: new Set<string>(),
     }
     group.earned += jobEarned(job)
+    group.tips += job.tip
     group.count += 1
     group.seconds += job.duration
     if (job.paymentStatus === 'pending') group.pending += jobTotal(job)

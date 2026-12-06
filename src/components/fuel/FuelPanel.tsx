@@ -58,32 +58,18 @@ function Tile({ label, balance, active, onClick }: {
   )
 }
 
-/** Gasolina, lo ganado y lo que queda en el periodo elegido */
+/** Lo gastado en gasolina en el periodo elegido y cuánto de lo ganado se llevó */
 function Balance({ totals }: { readonly totals: FuelBalance }) {
-  // Lo que pagan para gasolina se resta del gasto y sale de lo ganado: lo que queda no cambia
-  const left = Math.round((totals.earned - totals.total) * 100) / 100
-  const { fuelBack, net, earned, share } = fuelBalanceNet(totals)
+  const { fuelBack, net, share } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-2.5 text-center">
-        <div className="min-w-0 px-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
-          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(net)}</div>
-          <div className="truncate text-[11px] tabular-nums text-[#787774]">
-            {fuelBack > 0
-              ? `${formatCurrency(totals.total)} − ${formatCurrency(fuelBack)}`
-              : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
-          </div>
-        </div>
-        <div className="min-w-0 px-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Ganaste</div>
-          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(earned)}</div>
-          <div className="truncate text-[11px] text-[#787774]">{fuelBack > 0 ? 'sin lo de gasolina' : 'Por Pago y Por Hora'}</div>
-        </div>
-        <div className="min-w-0 px-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Te queda</div>
-          <div className={`mt-0.5 truncate text-[16px] font-bold tabular-nums ${left < 0 ? 'text-red-600' : 'text-[#0f7b6c]'}`}>{formatCurrency(left)}</div>
-          <div className="truncate text-[11px] text-[#787774]">después de gasolina</div>
+      <div className="rounded-xl bg-[rgba(55,53,47,0.04)] px-2 py-2.5 text-center">
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
+        <div className="mt-0.5 truncate text-[18px] font-bold tabular-nums text-[#37352f]">{formatCurrency(net)}</div>
+        <div className="truncate text-[11px] tabular-nums text-[#787774]">
+          {fuelBack > 0
+            ? `${formatCurrency(totals.total)} − ${formatCurrency(fuelBack)}`
+            : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
         </div>
       </div>
       {share !== null && (

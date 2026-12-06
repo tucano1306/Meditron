@@ -7,7 +7,9 @@ import type { JobTotals, PaymentJob } from '@/lib/payment-jobs'
 
 export interface GroupTotals {
   key: string
+  /** Pagos + propinas */
   earned: number
+  tips: number
   count: number
   seconds: number
   rate: number
@@ -19,7 +21,9 @@ export interface CompanyTotals {
   name: string
   color: string
   perDay: boolean
+  /** Pagos + propinas */
   earned: number
+  tips: number
   /** Registros */
   count: number
   /** Días distintos trabajados */

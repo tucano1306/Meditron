@@ -6,12 +6,31 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { jobEarned, jobPay, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
+import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+
+// Lo ganado con o sin propinas: lo elige el interruptor (el mismo de cada trabajo)
+
+/** Pagos + propinas, o solo los pagos */
+function shownEarned(totals: { readonly earned: number; readonly tips: number }, withTips: boolean): number {
+  return withTips ? totals.earned : Math.max(0, Math.round((totals.earned - totals.tips) * 100) / 100)
+}
+
+/** Lo ganado en un trabajo, con o sin su propina */
+function shownJob(job: PaymentJob, withTips: boolean): number {
+  return withTips ? jobEarned(job) : jobPay(job)
+}
+
+/** El trabajo mejor pagado por hora (de al menos 15 minutos) */
+function bestPaid(jobs: readonly PaymentJob[], withTips: boolean): PaymentJob | undefined {
+  const rate = (job: PaymentJob) => ratePerHour(shownJob(job, withTips), job.duration)
+  return jobs.filter(j => j.duration >= 15 * 60).sort((a, b) => rate(b) - rate(a))[0]
+}
 
 function Stat({ label, value, tone = 'text-[#37352f]' }: { readonly label: string; readonly value: string; readonly tone?: string }) {
   return (
@@ -24,17 +43,25 @@ function Stat({ label, value, tone = 'text-[#37352f]' }: { readonly label: strin
 
 // ── Semanas ───────────────────────────────────────────────────────────────────
 
-function WeekDetail({ scope, start, refreshKey, onOpen }: { readonly scope: string | null; readonly start: string; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
+function WeekDetail({ scope, start, refreshKey, withTips, onOpen }: {
+  readonly scope: string | null
+  readonly start: string
+  readonly refreshKey: number
+  readonly withTips: boolean
+  readonly onOpen: (job: PaymentJob) => void
+}) {
   const end = addDaysToKey(start, 6)
   const { data } = useFetchData<JobsResult>(`/api/payment/jobs?from=${start}&to=${end}&r=${refreshKey}${scopeParam(scope)}`)
   const jobs = data?.jobs ?? []
   const totals = summarizeJobs(jobs)
+  const earned = shownEarned(totals, withTips)
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDaysToKey(start, i)
-    return { date, ...summarizeJobs(jobs.filter(j => j.date === date)) }
+    const day = summarizeJobs(jobs.filter(j => j.date === date))
+    return { date, count: day.count, earned: shownEarned(day, withTips) }
   })
   const maxDay = Math.max(1, ...days.map(d => d.earned))
-  const best = [...jobs].filter(j => j.duration >= 15 * 60).sort((a, b) => ratePerHour(jobEarned(b), b.duration) - ratePerHour(jobEarned(a), a.duration))[0]
+  const best = bestPaid(jobs, withTips)
 
   return (
     <div key={start} className="mt-4 space-y-3 border-t border-[rgba(55,53,47,0.08)] pt-4 animate-fade-in">
@@ -43,9 +70,9 @@ function WeekDetail({ scope, start, refreshKey, onOpen }: { readonly scope: stri
         <span className="text-[12px] text-[#787774]">lunes a domingo</span>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Ganado" value={formatCurrency(totals.earned)} tone="text-[#0f7b6c]" />
+        <Stat label="Ganado" value={formatCurrency(earned)} tone="text-[#0f7b6c]" />
         <Stat label="Horas" value={formatHM(totals.seconds)} />
-        <Stat label="Por hora" value={totals.count ? formatCurrency(totals.rate) : '—'} />
+        <Stat label="Por hora" value={totals.count ? formatCurrency(ratePerHour(earned, totals.seconds)) : '—'} />
         <Stat label="Propinas" value={formatCurrency(totals.tips)} />
       </div>
       {/* Por día */}
@@ -69,19 +96,27 @@ function WeekDetail({ scope, start, refreshKey, onOpen }: { readonly scope: stri
             Mejor pagado: <span className="font-semibold">{jobTitle(best)}</span>
             <span className="text-[#787774]"> · {formatKeyShort(best.date)}</span>
           </span>
-          <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(ratePerHour(jobEarned(best), best.duration))}/h</span>
+          <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(ratePerHour(shownJob(best, withTips), best.duration))}/h</span>
         </button>
       )}
     </div>
   )
 }
 
-function WeeksChart({ scope, summary, refreshKey, onOpen }: { readonly scope: string | null; readonly summary: PaymentSummary; readonly refreshKey: number; readonly onOpen: (job: PaymentJob) => void }) {
+function WeeksChart({ scope, summary, refreshKey, withTips, tipsNoun, onOpen }: {
+  readonly scope: string | null
+  readonly summary: PaymentSummary
+  readonly refreshKey: number
+  readonly withTips: boolean
+  /** "propina cash" para choferes */
+  readonly tipsNoun: string
+  readonly onOpen: (job: PaymentJob) => void
+}) {
   const [selected, setSelected] = useState(summary.week.start)
-  const weeks = summary.weeks
-  const scale = Math.max(1, ...weeks.map(w => w.earned)) * 1.08
+  const weeks = summary.weeks.map(week => ({ ...week, shown: shownEarned(week, withTips) }))
+  const scale = Math.max(1, ...weeks.map(w => w.shown)) * 1.08
   const worked = weeks.filter(w => w.count > 0)
-  const average = worked.length ? worked.reduce((s, w) => s + w.earned, 0) / worked.length : 0
+  const average = worked.length ? worked.reduce((s, w) => s + w.shown, 0) / worked.length : 0
 
   return (
     <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
@@ -91,7 +126,7 @@ function WeeksChart({ scope, summary, refreshKey, onOpen }: { readonly scope: st
           <div className="text-[11px] text-[#787774]">Toca una semana para ver su detalle</div>
         </div>
         <div className="text-right">
-          <div className="text-[15px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(weeks.reduce((s, w) => s + w.earned, 0))}</div>
+          <div className="text-[15px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(weeks.reduce((s, w) => s + w.shown, 0))}</div>
           <div className="text-[11px] text-[#787774]">Promedio {formatCurrency(average)}/sem</div>
         </div>
       </div>
@@ -104,15 +139,15 @@ function WeeksChart({ scope, summary, refreshKey, onOpen }: { readonly scope: st
               type="button"
               role="option"
               aria-selected={isSelected}
-              aria-label={`Semana ${formatRange(week.start, week.end)}: ${formatCurrency(week.earned)}`}
+              aria-label={`Semana ${formatRange(week.start, week.end)}: ${formatCurrency(week.shown)}`}
               onClick={() => setSelected(week.start)}
               className="group flex flex-1 flex-col items-center gap-1 touch-manipulation"
             >
               <span className={`text-[10px] font-semibold tabular-nums transition-opacity ${isSelected ? 'opacity-100 text-[#37352f]' : 'opacity-0 text-[#787774] group-hover:opacity-100'}`}>
-                {week.earned > 0 ? `$${Math.round(week.earned)}` : '—'}
+                {week.shown > 0 ? `$${Math.round(week.shown)}` : '—'}
               </span>
               <div className={`flex h-28 w-full flex-col justify-end overflow-hidden rounded-lg transition-colors ${isSelected ? 'bg-[rgba(55,53,47,0.07)]' : 'bg-[rgba(55,53,47,0.03)] group-hover:bg-[rgba(55,53,47,0.06)]'}`}>
-                <div className="w-full transition-[height] duration-500" style={{ height: `${(week.tips / scale) * 100}%`, backgroundColor: `${PAY_ACCENT}66`, opacity: isSelected ? 1 : 0.6 }} />
+                <div className="w-full transition-[height] duration-500" style={{ height: `${((withTips ? week.tips : 0) / scale) * 100}%`, backgroundColor: `${PAY_ACCENT}66`, opacity: isSelected ? 1 : 0.6 }} />
                 <div className="w-full transition-[height] duration-500" style={{ height: `${(week.amount / scale) * 100}%`, backgroundColor: PAY_ACCENT, opacity: isSelected ? 1 : 0.5 }} />
               </div>
               <span className={`whitespace-nowrap text-[10px] ${isSelected ? 'font-bold text-[#37352f]' : 'text-[#9b9a97]'}`}>
@@ -124,22 +159,30 @@ function WeeksChart({ scope, summary, refreshKey, onOpen }: { readonly scope: st
       </div>
       <div className="mt-3 flex items-center gap-4 text-[11px] text-[#787774]">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: PAY_ACCENT }} />Pago</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: `${PAY_ACCENT}66` }} />Propina</span>
+        {withTips && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: `${PAY_ACCENT}66` }} />Propina</span>}
       </div>
-      <WeekDetail scope={scope} start={selected} refreshKey={refreshKey} onOpen={onOpen} />
+      <div className="mt-3">
+        <TipsToggle withTips={withTips} noun={tipsNoun} />
+      </div>
+      <WeekDetail scope={scope} start={selected} refreshKey={refreshKey} withTips={withTips} onOpen={onOpen} />
     </section>
   )
 }
 
 // ── Mes ───────────────────────────────────────────────────────────────────────
 
-function GroupBars({ title, icon, groups, label }: {
+function GroupBars({ title, icon, groups: all, label, withTips }: {
   readonly title: string
   readonly icon: React.ReactNode
   readonly groups: PaymentSummary['topClients']
   readonly label: (key: string) => React.ReactNode
+  readonly withTips: boolean
 }) {
-  if (groups.length === 0) return null
+  if (all.length === 0) return null
+  const groups = all.map(g => {
+    const earned = shownEarned(g, withTips)
+    return { ...g, earned, rate: ratePerHour(earned, g.seconds) }
+  }).sort((a, b) => b.earned - a.earned)
   const max = Math.max(1, ...groups.map(g => g.earned))
   return (
     <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
@@ -164,8 +207,12 @@ function GroupBars({ title, icon, groups, label }: {
 }
 
 /** Lo ganado con cada compañía en el mes: días o trabajos, $/h y lo que falta por cobrar */
-function CompanyBars({ title, companies }: { readonly title: string; readonly companies: CompanyTotals[] }) {
-  if (companies.length === 0) return null
+function CompanyBars({ title, companies: all, withTips }: { readonly title: string; readonly companies: CompanyTotals[]; readonly withTips: boolean }) {
+  if (all.length === 0) return null
+  const companies = all.map(c => {
+    const earned = shownEarned(c, withTips)
+    return { ...c, earned, rate: ratePerHour(earned, c.seconds) }
+  }).sort((a, b) => b.earned - a.earned)
   const max = Math.max(1, ...companies.map(c => c.earned))
   return (
     <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
@@ -236,18 +283,20 @@ interface PaymentInsightsPanelProps {
 export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: PaymentInsightsPanelProps) {
   const month = summary.month
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
+  const { withTips, noun } = useTipsSwitch()
+  const monthEarned = shownEarned(month, withTips)
 
   return (
     <div className="space-y-4">
-      <WeeksChart scope={scope} summary={summary} refreshKey={refreshKey} onOpen={onOpen} />
+      <WeeksChart scope={scope} summary={summary} refreshKey={refreshKey} withTips={withTips} tipsNoun={noun} onOpen={onOpen} />
 
       <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
         <div className="mb-3 text-[14px] font-semibold text-[#37352f]">{monthName} en números</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Stat label="Ganado" value={formatCurrency(month.earned)} tone="text-[#0f7b6c]" />
+          <Stat label="Ganado" value={formatCurrency(monthEarned)} tone="text-[#0f7b6c]" />
           <Stat label="Trabajos" value={String(month.count)} />
           <Stat label="Horas" value={formatHM(month.seconds)} />
-          <Stat label="Promedio por hora" value={month.count ? formatCurrency(month.rate) : '—'} />
+          <Stat label="Promedio por hora" value={month.count ? formatCurrency(ratePerHour(monthEarned, month.seconds)) : '—'} />
           <Stat label="Propinas" value={formatCurrency(month.tips)} />
           <Stat label="Por cobrar" value={formatCurrency(month.pending)} tone={month.pending > 0 ? 'text-amber-700' : 'text-[#37352f]'} />
         </div>
@@ -258,24 +307,26 @@ export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: Pay
               Mejor trabajo del mes: <span className="font-semibold">{jobTitle(summary.bestJob)}</span>
             </span>
             <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">
-              {formatCurrency(ratePerHour(jobEarned(summary.bestJob), summary.bestJob.duration))}/h
+              {formatCurrency(ratePerHour(shownJob(summary.bestJob, withTips), summary.bestJob.duration))}/h
             </span>
           </button>
         )}
       </section>
 
       {/* Comparar compañías solo cuando se ven todas */}
-      {!scope && <CompanyBars title={`Compañías de ${monthName.toLowerCase()}`} companies={summary.byCompany ?? []} />}
+      {!scope && <CompanyBars title={`Compañías de ${monthName.toLowerCase()}`} companies={summary.byCompany ?? []} withTips={withTips} />}
       <GroupBars
         title={`Clientes de ${monthName.toLowerCase()}`}
         icon={<Users className="h-4 w-4 text-[#787774]" />}
         groups={summary.topClients}
         label={key => key}
+        withTips={withTips}
       />
       <GroupBars
         title="Cómo te pagan"
         icon={<Wallet className="h-4 w-4 text-[#787774]" />}
         groups={summary.byMethod}
+        withTips={withTips}
         label={key => (
           <span className="inline-flex items-center gap-1.5">
             {METHOD_ICONS[key as PaymentMethod]}

@@ -10,7 +10,7 @@ import { formatCurrency } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
-import { SubsidyCompare } from './SubsidyCompare'
+import { SubsidyCompare, WITH_FUEL_PAY, WITHOUT_FUEL_PAY } from './SubsidyCompare'
 import { VehicleRow } from './VehicleRow'
 
 // Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
@@ -128,7 +128,7 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
         {subsidized && (
           <div className="text-[11px] leading-snug tabular-nums text-[#787774]">
-            Sin subsidio <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · {percentText(fuel.grossShare)} · te pagan {formatCurrency(job.fuelBack)}
+            {WITHOUT_FUEL_PAY} <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · {percentText(fuel.grossShare)} · te pagan {formatCurrency(job.fuelBack)}
           </div>
         )}
       </div>
@@ -136,7 +136,7 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <span className="flex-shrink-0 text-[12px] text-[#9b9a97]">Por calcular</span>
       ) : (
         <div className="flex-shrink-0 text-right">
-          {subsidized && <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Con subsidio</div>}
+          {subsidized && <div className="ml-auto max-w-[7.5rem] text-[10px] font-semibold uppercase leading-tight tracking-wide text-emerald-700">{WITH_FUEL_PAY}</div>}
           <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{approx}{formatCurrency(fuel.net)}</div>
           <div className={`text-[11px] tabular-nums ${shareTone(fuel.share)}`}>
             {percentText(fuel.share)}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}

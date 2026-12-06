@@ -12,12 +12,23 @@ import { PAY_ACCENT } from './shared'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
-function Card({ icon, tint, label, children, onClick }: { readonly icon: ReactNode; readonly tint: string; readonly label: string; readonly children: ReactNode; readonly onClick?: () => void }) {
+function Card({ icon, tint, label, note, children, onClick }: {
+  readonly icon: ReactNode
+  readonly tint: string
+  readonly label: string
+  /** Debajo del título: qué cuenta la cifra */
+  readonly note?: string
+  readonly children: ReactNode
+  readonly onClick?: () => void
+}) {
   const body = (
     <>
-      <div className="mb-2.5 flex items-center gap-1.5 text-[#787774]">
-        <span className={`rounded-lg p-1.5 ${tint}`}>{icon}</span>
-        <span className="truncate text-[12px] font-medium uppercase tracking-wide">{label}</span>
+      <div className="mb-2.5">
+        <div className="flex items-center gap-1.5 text-[#787774]">
+          <span className={`rounded-lg p-1.5 ${tint}`}>{icon}</span>
+          <span className="truncate text-[12px] font-medium uppercase tracking-wide">{label}</span>
+        </div>
+        {note && <div className="mt-1 text-[11px] leading-tight text-[#9b9a97]">{note}</div>}
       </div>
       {children}
     </>
@@ -79,7 +90,7 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
           {week.tips > 0 && <Sub>{tipsLine(week)}</Sub>}
         </Card>
 
-        <Card icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(Number(month.start.slice(5, 7)))}>
+        <Card icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(Number(month.start.slice(5, 7)))} note="Pagos sin gastos">
           <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(month))}</div>
           <Sub>{month.count} trabajos · {formatHM(month.seconds)}</Sub>
           <Sub>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>
@@ -89,6 +100,7 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
           icon={pending.count > 0 ? <Hourglass className="h-3.5 w-3.5 text-amber-600" /> : <Check className="h-3.5 w-3.5 text-emerald-600" />}
           tint={pending.count > 0 ? 'bg-amber-50' : 'bg-emerald-50'}
           label="Por cobrar"
+          note="Con gastos adicionales"
           onClick={onPendingClick}
         >
           <div className={`text-[22px] font-bold leading-tight tabular-nums sm:text-[26px] ${pending.count > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
