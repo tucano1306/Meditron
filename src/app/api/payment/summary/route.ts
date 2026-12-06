@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { companyWhere, parseCompanyIds } from '@/lib/payment-search'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, serializeJob } from '@/lib/payment-store'
+import { COUNTED_JOBS, jobInclude, serializeJob } from '@/lib/payment-store'
 import { addDaysToKey, getPayPeriod } from '@/lib/companies'
 import { jobEarned, jobTotal, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { getFloridaDateString } from '@/lib/utils'
@@ -75,14 +75,15 @@ export async function GET(request: NextRequest) {
     const chartStart = addDaysToKey(week.start, -7 * (CHART_WEEKS - 1))
     const from = chartStart < monthStart ? chartStart : monthStart
 
+    // Solo los trabajos cerrados: uno en curso no cuenta hasta que se cierre
     const [rows, pendingRows] = await Promise.all([
       prisma.paymentEntry.findMany({
-        where: { userId, completed: true, date: { gte: new Date(`${from}T00:00:00Z`) }, ...companies },
+        where: { userId, ...COUNTED_JOBS, date: { gte: new Date(`${from}T00:00:00Z`) }, ...companies },
         include: jobInclude,
         orderBy: { startTime: 'asc' },
       }),
       prisma.paymentEntry.findMany({
-        where: { userId, completed: true, paymentStatus: 'pending', ...companies },
+        where: { userId, ...COUNTED_JOBS, paymentStatus: 'pending', ...companies },
         include: jobInclude,
         orderBy: { date: 'asc' },
       }),

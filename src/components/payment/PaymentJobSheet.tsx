@@ -264,8 +264,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
   // La gasolina del trabajo (una sola consulta para el total y la tarjeta); se
-  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina
-  const fuel = useJobFuel('payment', job.id, String(jobPay(job)))
+  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina, o al
+  // cerrarlo (en curso no se calcula)
+  const fuel = useJobFuel('payment', job.id, `${jobPay(job)}${job.closedAt ? '' : '-open'}`)
   // % del viaje: el Flat Rate del trabajo (de él sale el pago)
   const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
 

@@ -129,6 +129,11 @@ export function isEndPending(job: Pick<PaymentJob, 'endPending' | 'closedAt'>): 
   return job.endPending && job.closedAt === null
 }
 
+/** Solo los trabajos cerrados entran en las cuentas (ganado, por cobrar, gastos, gasolina) */
+export function isJobCounted(job: Pick<PaymentJob, 'closedAt'>): boolean {
+  return job.closedAt !== null
+}
+
 export interface JobCompany {
   name: string
   color: string
@@ -181,8 +186,9 @@ export interface JobTotals {
   pendingCount: number
 }
 
+/** Lo que suman los trabajos cerrados (los en curso no cuentan hasta que se cierren) */
 export function summarizeJobs(jobs: PaymentJob[]): JobTotals {
-  const totals = jobs.reduce(
+  const totals = jobs.filter(isJobCounted).reduce(
     (acc, job) => {
       acc.count += 1
       acc.seconds += job.duration

@@ -8,6 +8,7 @@ import { parseScheduleInput, readSchedules, sameSchedules, scheduledPeriod, with
 import { COMPANY_COLORS } from './companies'
 import { invalid } from './input'
 import { isPaymentMethod } from './payment-jobs'
+import { COUNTED_JOBS } from './payment-store'
 import { isPayCompanyType, type PayCompany } from './pay-companies'
 import { fareColumns, fareSettingsOf, parseFareSettings } from './fare-store'
 
@@ -70,7 +71,8 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
     // Por día: así se sabe cuántos días faltan por cobrar y desde cuándo
     prisma.paymentEntry.groupBy({
       by: ['companyId', 'date'],
-      where: { userId, completed: true, companyId: { not: null }, paymentStatus: 'pending' },
+      // Solo los cerrados: uno en curso no se debe todavía
+      where: { userId, ...COUNTED_JOBS, companyId: { not: null }, paymentStatus: 'pending' },
       _count: { _all: true },
       _sum: { amount: true, tip: true, tolls: true, parking: true, misc: true },
     }),

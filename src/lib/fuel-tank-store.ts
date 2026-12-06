@@ -8,6 +8,7 @@ import type { TankInfo } from './fuel'
 import { vehicleName } from './vehicle'
 import { getVehicle, saveTankGallons } from './vehicle-store'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
+import { COUNTED_JOBS } from './payment-store'
 import {
   buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
 } from './fuel-tanks'
@@ -108,14 +109,15 @@ export async function setTankCapacity(userId: string, gallons: number | null): P
 }
 
 /**
- * Trabajos terminados hechos con el vehículo: los de Por Pago de compañías que
- * lo usan (o sin compañía) y los turnos de Por Hora de compañías que lo usan
+ * Trabajos terminados hechos con el vehículo: los de Por Pago cerrados de
+ * compañías que lo usan (o sin compañía) y los turnos de Por Hora de compañías
+ * que lo usan
  */
 async function vehicleJobsBetween(userId: string, start: string, end: string): Promise<TankJob[]> {
   const date = dayRange(start, end)
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
-      where: { userId, completed: true, date, OR: [{ companyId: null }, { company: { usesVehicle: true } }] },
+      where: { userId, ...COUNTED_JOBS, date, OR: [{ companyId: null }, { company: { usesVehicle: true } }] },
       select: {
         id: true, date: true, startTime: true, duration: true, jobNumber: true, client: true, tripMiles: true,
         ...paymentEarnedSelect,
@@ -193,13 +195,14 @@ export async function tanksBetween(userId: string, start: string, end: string): 
 
 /**
  * Gasolina de un trabajo terminado y el tanque en que se hizo. `usesVehicle`
- * false si no se hizo con el vehículo (o no está terminado); `fuel` null si
+ * false si no se hizo con el vehículo (o no está terminado, o en Por Pago no
+ * está cerrado); `fuel` null si
  * aún no hay con qué calcularla.
  */
 export async function fuelOfJob(userId: string, kind: 'payment' | 'hourly', id: string): Promise<JobFuelResult> {
   const select = { date: true, company: { select: { usesVehicle: true } } } as const
   const row = kind === 'payment'
-    ? await prisma.paymentEntry.findFirst({ where: { id, userId, completed: true }, select })
+    ? await prisma.paymentEntry.findFirst({ where: { id, userId, ...COUNTED_JOBS }, select })
     : await prisma.timeEntry.findFirst({ where: { id, userId, duration: { not: null } }, select })
   if (!row) return { usesVehicle: false }
   // Los trabajos de Por Pago sin compañía (clientes sueltos) se hacen con el vehículo

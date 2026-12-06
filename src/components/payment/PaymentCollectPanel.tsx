@@ -8,7 +8,7 @@ import { addDaysToKey } from '@/lib/companies'
 import type { DateRange } from '@/lib/date-keys'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { jobTotal, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
+import { isJobCounted, jobTotal, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
 import { countLabel } from '@/lib/pay-companies'
@@ -94,7 +94,8 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const jobs = data?.jobs ?? []
+  // Uno en curso no se debe todavía: aparece cuando se cierre
+  const jobs = (data?.jobs ?? []).filter(isJobCounted)
   const totals = summarizeJobs(jobs)
   const oldest = jobs.reduce<string | null>((min, j) => (!min || j.date < min ? j.date : min), null)
   const upcoming = jobs.filter(j => isOpen(j, today)).reduce((sum, j) => sum + jobTotal(j), 0)

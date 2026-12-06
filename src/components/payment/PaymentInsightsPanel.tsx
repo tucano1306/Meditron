@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { jobEarned, jobPay, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { isJobCounted, jobEarned, jobPay, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
@@ -26,10 +26,10 @@ function shownJob(job: PaymentJob, withTips: boolean): number {
   return withTips ? jobEarned(job) : jobPay(job)
 }
 
-/** El trabajo mejor pagado por hora (de al menos 15 minutos) */
+/** El trabajo cerrado mejor pagado por hora (de al menos 15 minutos) */
 function bestPaid(jobs: readonly PaymentJob[], withTips: boolean): PaymentJob | undefined {
   const rate = (job: PaymentJob) => ratePerHour(shownJob(job, withTips), job.duration)
-  return jobs.filter(j => j.duration >= 15 * 60).sort((a, b) => rate(b) - rate(a))[0]
+  return jobs.filter(j => isJobCounted(j) && j.duration >= 15 * 60).sort((a, b) => rate(b) - rate(a))[0]
 }
 
 function Stat({ label, value, tone = 'text-[#37352f]' }: { readonly label: string; readonly value: string; readonly tone?: string }) {

@@ -16,6 +16,9 @@ const MAX_SHIFT_SECONDS = 24 * 3600
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
+/** Trabajos que entran en las cuentas: terminados y cerrados (los en curso, hasta que se cierren, no) */
+export const COUNTED_JOBS = { completed: true, closedAt: { not: null } } satisfies Prisma.PaymentEntryWhereInput
+
 /** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
 export const jobInclude = {
   company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true } },

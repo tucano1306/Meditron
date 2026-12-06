@@ -5,16 +5,16 @@ import { prisma } from './prisma'
 import { dateKeyToUTC, getPayPeriod } from './companies'
 import { getFloridaDateString } from './utils'
 import { fuelRange } from './fuel'
-import { jobInclude, serializeJob } from './payment-store'
+import { COUNTED_JOBS, jobInclude, serializeJob } from './payment-store'
 import type { PaymentJob } from './payment-jobs'
 import { sumTripExpenses, tripExpenseTotal, type TripExpenseSummary, type TripExpenseTotals } from './trip-expenses'
 
-/** Trabajos terminados entre dos días (inclusive) con algún gasto del viaje, del más nuevo al más viejo */
+/** Trabajos cerrados entre dos días (inclusive) con algún gasto del viaje, del más nuevo al más viejo */
 async function jobsWithExpenses(userId: string, start: string, end: string): Promise<PaymentJob[]> {
   const rows = await prisma.paymentEntry.findMany({
     where: {
       userId,
-      completed: true,
+      ...COUNTED_JOBS,
       date: { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) },
       // Anotados aparte, o en la tarifa (compañías de % del viaje)
       OR: [{ tolls: { gt: 0 } }, { parking: { gt: 0 } }, { misc: { gt: 0 } }, { fare: { isNot: null } }],

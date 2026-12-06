@@ -1,6 +1,6 @@
 // Lo que ganó el usuario cada día, sumando sus dos modos: trabajos de Por Pago
-// (pago + propina; los tolls, parking y misceláneos se los devuelven, no son
-// ganancia) y turnos de Por Hora. Sirve para comparar con lo que gasta (p. ej.
+// cerrados (pago + propina; los tolls, parking y misceláneos se los devuelven,
+// no son ganancia) y turnos de Por Hora. Sirve para comparar con lo que gasta (p. ej.
 // la gasolina). Solo servidor.
 
 import type { JobFare, Prisma } from '@prisma/client'
@@ -9,6 +9,7 @@ import { dateKeyToUTC, ruleFor, toDateKey, type Company } from './companies'
 import { loadCompanies } from './company-store'
 import { fareFuelBackOf, fareRefundsOf } from './fare-store'
 import { jobEarned } from './payment-jobs'
+import { COUNTED_JOBS } from './payment-store'
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
@@ -69,7 +70,7 @@ export async function earningsByDay(userId: string, start: string, end: string):
   const date = { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) }
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
-      where: { userId, completed: true, date },
+      where: { userId, ...COUNTED_JOBS, date },
       select: { date: true, ...paymentEarnedSelect },
     }),
     prisma.timeEntry.findMany({
