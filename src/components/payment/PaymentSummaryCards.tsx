@@ -6,7 +6,7 @@ import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { ratePerHour, type JobTotals } from '@/lib/payment-jobs'
-import { TipsToggle, useTipsSwitch } from '../TipsToggle'
+import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
 import { PAY_ACCENT } from './shared'
 
@@ -41,8 +41,8 @@ interface PaymentSummaryCardsProps {
 
 export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryCardsProps) {
   const { today, week, month, pending, weekDays } = summary
-  const hasTips = today.tips > 0 || week.tips > 0 || month.tips > 0
-  const { withTips, show: showSwitch, noun } = useTipsSwitch(hasTips)
+  // Con o sin propinas lo elige el interruptor de cada trabajo
+  const { withTips } = useTipsSwitch()
 
   // Lo ganado con propinas (pago + propinas) o solo el pago
   const shown = (t: JobTotals) => (withTips ? t.earned : t.amount)
@@ -52,22 +52,8 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
   const tipsLine = (t: JobTotals) => (withTips ? `Propinas ${formatCurrency(t.tips)}` : `Con propinas ${formatCurrency(t.earned)}`)
 
   const maxDay = Math.max(1, ...weekDays.map(dayValue))
-  // Se compara la semana; si esta semana no hubo propinas pero el mes sí, el mes
-  const compareMonth = week.tips === 0 && month.tips > 0
-  const compared = compareMonth ? month : week
 
   return (
-    <div className="space-y-3">
-      {showSwitch && (
-        <TipsToggle
-          withTips={withTips}
-          noun={noun}
-          period={compareMonth ? getMonthName(Number(month.start.slice(5, 7))) : 'Semana'}
-          withAmount={compared.earned}
-          withoutAmount={compared.amount}
-        />
-      )}
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card icon={<Clock className="h-3.5 w-3.5 text-blue-500" />} tint="bg-blue-50" label="Hoy">
           <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(today))}</div>
@@ -112,6 +98,5 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
           {pending.oldestDate && <Sub>Desde {formatKeyShort(pending.oldestDate)}</Sub>}
         </Card>
       </div>
-    </div>
   )
 }

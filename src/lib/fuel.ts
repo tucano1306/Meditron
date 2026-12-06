@@ -40,6 +40,34 @@ export interface FuelTotals {
 /** La gasolina de un periodo frente a lo que ganaste en él (Por Pago y Por Hora) */
 export interface FuelBalance extends FuelTotals {
   earned: number
+  /** Lo que las compañías te pagaron para gasolina en esos días (Fuel Surcharge, TMP Fuel) */
+  fuelBack: number
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/** Gasolina frente a lo ganado, restando lo que te pagan para ella */
+export interface FuelNet {
+  /** Lo que te pagan para gasolina que se restó del gasto (no pasa de lo gastado) */
+  fuelBack: number
+  /** Gasto real: lo gastado menos eso */
+  net: number
+  /** Lo ganado sin eso (lo que sobre de lo que te pagan para gasolina sí cuenta) */
+  earned: number
+  /** % de lo ganado que se llevó la gasolina (null si no ganaste nada) */
+  share: number | null
+}
+
+/**
+ * Lo que la compañía paga para la gasolina (Fuel Surcharge, TMP Fuel) se resta
+ * del gasto en vez de contarse como ganancia, sin pasar de lo gastado. Lo que te
+ * queda (ganado − gastado) no cambia.
+ */
+export function fuelNetOf(cost: number, earned: number, fuelBack: number): FuelNet {
+  const back = cents(Math.min(Math.max(0, fuelBack), Math.max(0, cost)))
+  const net = cents(cost - back)
+  const left = cents(earned - back)
+  return { fuelBack: back, net, earned: left, share: left > 0 ? Math.round((net / left) * 1000) / 10 : null }
 }
 
 export interface FuelSummary {
@@ -80,9 +108,14 @@ export function shiftFuelPeriod(period: FuelPeriod, day: string, delta: number):
   return `${shiftMonth(monthOf(day), delta)}-01`
 }
 
+/** La gasolina de un periodo con lo que te pagan para ella ya restado */
+export function fuelBalanceNet(balance: Pick<FuelBalance, 'total' | 'earned' | 'fuelBack'>): FuelNet {
+  return fuelNetOf(balance.total, balance.earned, balance.fuelBack)
+}
+
 /** Qué % de lo ganado se fue en gasolina (null si no ganaste nada) */
-export function fuelShare(balance: Pick<FuelBalance, 'total' | 'earned'>): number | null {
-  return balance.earned > 0 ? Math.round((balance.total / balance.earned) * 1000) / 10 : null
+export function fuelShare(balance: Pick<FuelBalance, 'total' | 'earned' | 'fuelBack'>): number | null {
+  return fuelBalanceNet(balance).share
 }
 
 /** "2026-11" */

@@ -7,7 +7,7 @@ import type { JobFare, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { dateKeyToUTC, ruleFor, toDateKey, type Company } from './companies'
 import { loadCompanies } from './company-store'
-import { fareRefundsOf } from './fare-store'
+import { fareFuelBackOf, fareRefundsOf } from './fare-store'
 import { jobEarned } from './payment-jobs'
 
 const cents = (value: number) => Math.round(value * 100) / 100
@@ -33,6 +33,11 @@ export function paymentJobEarned(job: PaymentEarnedRow): number {
   return jobEarned({ amount: job.amount ?? 0, tip: job.tip ?? 0, fare })
 }
 
+/** Lo que la compañía paga para la gasolina dentro de un trabajo de Por Pago (Fuel Surcharge, TMP Fuel) */
+export function paymentJobFuelBack(job: PaymentEarnedRow): number {
+  return job.fare ? fareFuelBackOf(job.fare, job.company?.farePlan) : 0
+}
+
 interface ShiftEarnedRow {
   date: Date
   duration: number | null
@@ -55,8 +60,12 @@ export async function shiftsEarned(userId: string, shifts: readonly ShiftEarnedR
   })
 }
 
-/** Lo ganado cada día (YYYY-MM-DD) entre `start` y `end`, inclusive; los días sin nada no están */
-export async function earnedByDay(userId: string, start: string, end: string): Promise<Map<string, number>> {
+/**
+ * Lo ganado cada día (YYYY-MM-DD) entre `start` y `end`, inclusive, y lo que
+ * las compañías pagaron para gasolina esos días (va dentro de lo ganado); los
+ * días sin nada no están
+ */
+export async function earningsByDay(userId: string, start: string, end: string): Promise<{ earned: Map<string, number>; fuelBack: Map<string, number> }> {
   const date = { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) }
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
@@ -70,21 +79,27 @@ export async function earnedByDay(userId: string, start: string, end: string): P
   ])
 
   const byDay = new Map<string, number>()
-  const add = (day: Date, amount: number) => {
+  const fuelBack = new Map<string, number>()
+  const add = (map: Map<string, number>, day: Date, amount: number) => {
     if (amount <= 0) return
     const key = toDateKey(day)
-    byDay.set(key, (byDay.get(key) ?? 0) + amount)
+    map.set(key, (map.get(key) ?? 0) + amount)
   }
 
-  for (const job of jobs) add(job.date, paymentJobEarned(job))
+  for (const job of jobs) {
+    add(byDay, job.date, paymentJobEarned(job))
+    add(fuelBack, job.date, paymentJobFuelBack(job))
+  }
   const earned = await shiftsEarned(userId, shifts)
-  shifts.forEach((shift, i) => add(shift.date, earned[i]))
+  shifts.forEach((shift, i) => add(byDay, shift.date, earned[i]))
 
-  for (const [key, value] of byDay) byDay.set(key, cents(value))
-  return byDay
+  for (const map of [byDay, fuelBack]) {
+    for (const [key, value] of map) map.set(key, cents(value))
+  }
+  return { earned: byDay, fuelBack }
 }
 
-/** Lo ganado en los días de `byDay` que están entre `start` y `end`, inclusive */
+/** La suma de los días de `byDay` que están entre `start` y `end`, inclusive */
 export function earnedBetween(byDay: ReadonlyMap<string, number>, start: string, end: string): number {
   let total = 0
   for (const [key, value] of byDay) {

@@ -27,6 +27,7 @@ import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelCard } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
 import { JobQuickCard } from './JobQuickCard'
+import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -240,7 +241,11 @@ interface JobDetailProps {
 function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
-  const earned = jobEarned(job)
+  // Con propina el interruptor decide si se suma (sin ella: solo el pago)
+  const { withTips, noun } = useTipsSwitch()
+  const hasTip = job.tip > 0
+  const withoutTip = hasTip && !withTips
+  const earned = withoutTip ? jobPay(job) : jobEarned(job)
   const rate = ratePerHour(earned, job.duration)
   const pending = job.paymentStatus === 'pending'
   const covered = isCoveredByDayPay(job)
@@ -254,7 +259,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
       <div className="rounded-xl bg-[rgba(55,53,47,0.04)] p-4">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Total ganado</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{withoutTip ? 'Ganado sin propina' : 'Total ganado'}</div>
             <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
           </div>
           <div className="text-right">
@@ -271,6 +276,11 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
           <span>· {formatHM(job.duration)}</span>
         </div>
+        {hasTip && (
+          <div className="mt-3">
+            <TipsToggle withTips={withTips} noun={noun} />
+          </div>
+        )}
         {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
         {refunded.length > 0 && (
           <div className="mt-2.5 border-t border-[rgba(55,53,47,0.08)] pt-2.5 text-[12px] text-[#787774] tabular-nums">

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Fuel, PenLine, ScanLine } from 'lucide-react'
 import {
-  FUEL_PERIODS, fuelRange, fuelShare, gallonsLabel, monthLabel, pricePerGallonLabel, shiftFuelPeriod,
+  FUEL_PERIODS, fuelBalanceNet, fuelRange, fuelShare, gallonsLabel, monthLabel, pricePerGallonLabel, shiftFuelPeriod,
   type FuelBalance, type FuelExpense, type FuelPeriod, type FuelSummary,
 } from '@/lib/fuel'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
@@ -63,7 +63,7 @@ function Tile({ label, balance, active, onClick }: {
       style={active ? { backgroundColor: PAY_ACCENT } : undefined}
     >
       <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-[#9b9a97]'}`}>{label}</div>
-      <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-[#37352f]'}`}>{balance ? formatCurrency(balance.total) : '—'}</div>
+      <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-[#37352f]'}`}>{balance ? formatCurrency(fuelBalanceNet(balance).net) : '—'}</div>
       <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-[#787774]'}`}>{balance ? shareText(balance) : '…'}</div>
     </button>
   )
@@ -71,22 +71,25 @@ function Tile({ label, balance, active, onClick }: {
 
 /** Gasolina, lo ganado y lo que queda en el periodo elegido */
 function Balance({ totals }: { readonly totals: FuelBalance }) {
+  // Lo que pagan para gasolina se resta del gasto y sale de lo ganado: lo que queda no cambia
   const left = Math.round((totals.earned - totals.total) * 100) / 100
-  const share = fuelShare(totals)
+  const { fuelBack, net, earned, share } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-2.5 text-center">
         <div className="min-w-0 px-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Gasolina</div>
-          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(totals.total)}</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
+          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(net)}</div>
           <div className="truncate text-[11px] tabular-nums text-[#787774]">
-            {totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
+            {fuelBack > 0
+              ? `${formatCurrency(totals.total)} − ${formatCurrency(fuelBack)}`
+              : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
           </div>
         </div>
         <div className="min-w-0 px-1">
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Ganaste</div>
-          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(totals.earned)}</div>
-          <div className="truncate text-[11px] text-[#787774]">Por Pago y Por Hora</div>
+          <div className="mt-0.5 truncate text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(earned)}</div>
+          <div className="truncate text-[11px] text-[#787774]">{fuelBack > 0 ? 'sin lo de gasolina' : 'Por Pago y Por Hora'}</div>
         </div>
         <div className="min-w-0 px-1">
           <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Te queda</div>
@@ -101,6 +104,11 @@ function Balance({ totals }: { readonly totals: FuelBalance }) {
           </div>
           <p className="mt-1 text-[12px] text-[#787774]">La gasolina se llevó el <b className="text-[#37352f]">{share}%</b> de lo que ganaste.</p>
         </div>
+      )}
+      {fuelBack > 0 && (
+        <p className="text-[12px] text-[#787774]">
+          Las compañías te pagaron <b className="text-emerald-700">{formatCurrency(totals.fuelBack)}</b> para gasolina (Fuel Surcharge y TMP Fuel){totals.fuelBack > fuelBack ? `; ${formatCurrency(fuelBack)} cubren lo que gastaste y el resto cuenta como ganancia` : ': se resta de lo que gastaste'}.
+        </p>
       )}
       {share === null && totals.total > 0 && <p className="text-[12px] text-[#787774]">No hay trabajos anotados en estas fechas para comparar.</p>}
     </div>

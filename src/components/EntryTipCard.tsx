@@ -1,12 +1,11 @@
 'use client'
 
-import { offersDrivingTools } from '@/lib/work-profiles'
-import { useProfile } from '@/hooks/useProfile'
 import { QuickMoneyTile, useQuickSave } from './QuickMoneyTile'
+import { TipsToggle, useTipsSwitch } from './TipsToggle'
 
 // Propina de un turno de Por Hora: se toca, se escribe y se guarda sola.
 // Va aparte de lo que paga la compañía (no cambia horas, overtime, lo que te
-// deben ni los reportes); solo se suma al ver lo ganado "con propinas".
+// deben ni los reportes); solo se suma al ver lo ganado "con propina".
 
 async function patchTip(id: string, tip: number): Promise<void> {
   const res = await fetch(`/api/entries?id=${encodeURIComponent(id)}`, {
@@ -26,9 +25,8 @@ interface EntryTipCardProps {
 }
 
 export function EntryTipCard({ entryId, tip, onSaved }: EntryTipCardProps) {
-  const profile = useProfile()
-  const drives = !profile || offersDrivingTools(profile.workType)
-  const label = drives ? 'Propina en cash' : 'Propina'
+  const { withTips, noun } = useTipsSwitch()
+  const label = noun === 'propina cash' ? 'Propina en cash' : 'Propina'
 
   const quick = useQuickSave<'tip', void>({
     server: { tip },
@@ -38,7 +36,7 @@ export function EntryTipCard({ entryId, tip, onSaved }: EntryTipCardProps) {
   })
 
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
+    <div className="space-y-2 rounded-xl border border-gray-100 bg-gray-50 p-3">
       <QuickMoneyTile
         label={label}
         value={quick.valueOf('tip')}
@@ -48,8 +46,9 @@ export function EntryTipCard({ entryId, tip, onSaved }: EntryTipCardProps) {
         burst={quick.burstOf('tip')}
         onCommit={value => quick.save('tip', value)}
       />
-      <p className="mt-2 text-[11px] leading-snug text-gray-500">Aparte de lo que paga la compañía: no cambia lo que te deben ni los reportes.</p>
-      {quick.error && <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{quick.error}</p>}
+      {tip > 0 && <TipsToggle withTips={withTips} noun={noun} />}
+      <p className="text-[11px] leading-snug text-gray-500">Aparte de lo que paga la compañía: no cambia lo que te deben ni los reportes.</p>
+      {quick.error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{quick.error}</p>}
     </div>
   )
 }

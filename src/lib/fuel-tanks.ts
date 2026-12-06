@@ -6,7 +6,11 @@
 // (o la hora) en el tanque anterior, hasta que se vuelva a llenar.
 // Sin dependencias del servidor: lo usan la API y la app.
 
+// Lo que la compañía paga para la gasolina en cada viaje (Fuel Surcharge, TMP
+// Fuel) se resta del gasto del trabajo en vez de contarse como ganancia.
+
 import { floridaWallTimeToUTC } from './utils'
+import { fuelNetOf } from './fuel'
 
 /** Con qué se repartió la gasolina de un trabajo */
 export type FuelBasis = 'miles' | 'hours' | 'even'
@@ -38,15 +42,24 @@ export interface TankJob {
   companyColor: string | null
   /** Lo ganado (sin lo que te devuelven) */
   earned: number
+  /** Lo que la compañía pagó para la gasolina, dentro de lo ganado (Fuel Surcharge, TMP Fuel) */
+  fuelBack: number
   miles: number | null
   hours: number
 }
 
 export interface JobFuel {
   job: TankJob
+  /** Gasolina que se llevó el trabajo */
   cost: number
+  /** Lo que te pagaron para gasolina que se restó del gasto (no pasa del gasto) */
+  fuelBack: number
+  /** Gasto real: cost − fuelBack */
+  net: number
+  /** Lo ganado sin lo que se restó del gasto */
+  earned: number
   gallons: number | null
-  /** % de lo ganado en el trabajo (null si no ganó nada) */
+  /** % de lo ganado que se llevó la gasolina real (null si no ganó nada) */
   share: number | null
   basis: FuelBasis
   /** El tanque de este trabajo aún no se vuelve a llenar (o no se sabe cuándo se llenó antes) */
@@ -66,12 +79,17 @@ export interface TankCycle {
   to: TankFill | null
   /** Lo que costó la gasolina del tanque (en el actual: lo estimado de sus trabajos) */
   cost: number
+  /** Lo que te pagaron para gasolina en sus trabajos, restado del gasto */
+  fuelBack: number
+  /** Gasto real: cost − fuelBack */
+  net: number
   gallons: number | null
   pricePerGallon: number | null
   /** Tickets que cierran el tanque (el llenado y las recargas a medias de en medio) */
   tickets: number
+  /** Lo ganado en sus trabajos sin lo que se restó del gasto */
   earned: number
-  /** % de lo ganado que se llevó la gasolina */
+  /** % de lo ganado que se llevó la gasolina real */
   share: number | null
   /** Tanque actual sin un tanque anterior con qué estimar: sus trabajos van sin monto */
   unpriced: boolean
@@ -169,7 +187,16 @@ function fillOf(ticket: TankTicket): TankFill {
 }
 
 function jobFuel(job: TankJob, cost: number, gallons: number | null, basis: FuelBasis, estimated: boolean): JobFuel {
-  return { job, cost, gallons, share: percentOf(cost, job.earned), basis, estimated }
+  const { fuelBack, net, earned, share } = fuelNetOf(cost, job.earned, job.fuelBack)
+  return { job, cost, fuelBack, net, earned, gallons, share, basis, estimated }
+}
+
+/** Gasto real y lo ganado de los trabajos de un tanque (ya con lo que pagaron para gasolina restado) */
+function cycleTotals(cost: number, fuels: readonly JobFuel[], jobs: readonly TankJob[]) {
+  const fuelBack = cents(sum(fuels.map(f => f.fuelBack)))
+  const net = cents(cost - fuelBack)
+  const earned = cents(sum(jobs.map(job => job.earned)) - fuelBack)
+  return { fuelBack, net, earned, share: percentOf(net, earned) }
 }
 
 /** Tanque cerrado: su gasto repartido entre sus trabajos, y lo que costó la milla, la hora y el trabajo */
@@ -186,7 +213,7 @@ function closedCycle(from: TankTicket, to: TankTicket, tickets: readonly TankTic
     weights[i].basis,
     false,
   ))
-  const earned = cents(sum(jobs.map(job => job.earned)))
+  const totals = cycleTotals(cost, fuels, jobs)
 
   const rate = (units: number): Rate | null => (units > 0 ? { cost: cost / units, gallons: gallons === null ? null : gallons / units } : null)
   const inMiles = jobs.length > 0 && weights.some(w => w.basis === 'miles')
@@ -201,11 +228,13 @@ function closedCycle(from: TankTicket, to: TankTicket, tickets: readonly TankTic
       from: fillOf(from),
       to: fillOf(to),
       cost,
+      fuelBack: totals.fuelBack,
+      net: totals.net,
       gallons,
       pricePerGallon: gallons ? Math.round((cost / gallons) * 1000) / 1000 : null,
       tickets: tickets.length,
-      earned,
-      share: percentOf(cost, earned),
+      earned: totals.earned,
+      share: totals.share,
       unpriced: false,
       jobs: fuels,
     },
@@ -275,20 +304,22 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
     const openJobs = sortedJobs.filter(job => job.at >= last.at)
     const fuels = latest ? openJobs.map(job => estimate(job, latest.rates)).filter((fuel): fuel is JobFuel => fuel !== null) : []
     const cost = cents(sum(fuels.map(f => f.cost)))
-    const earned = cents(sum(openJobs.map(job => job.earned)))
+    const totals = cycleTotals(cost, fuels, openJobs)
     const gallons = fuels.length > 0 && fuels.every(f => f.gallons !== null) ? Math.round(sum(fuels.map(f => f.gallons!)) * 100) / 100 : null
     cycles.push({
       from: fillOf(last),
       to: null,
       cost,
+      fuelBack: totals.fuelBack,
+      net: totals.net,
       gallons,
       pricePerGallon: latest?.cycle.pricePerGallon ?? null,
       tickets: sortedTickets.filter(t => t.at > last.at).length,
-      earned,
-      share: fuels.length > 0 ? percentOf(cost, earned) : null,
+      earned: totals.earned,
+      share: fuels.length > 0 ? totals.share : null,
       unpriced: !latest,
       // Sin un tanque anterior no hay con qué estimar: se listan sin monto
-      jobs: latest ? fuels : openJobs.map(job => ({ job, cost: 0, gallons: null, share: null, basis: 'even' as const, estimated: true })),
+      jobs: latest ? fuels : openJobs.map(job => ({ job, cost: 0, fuelBack: 0, net: 0, earned: job.earned, gallons: null, share: null, basis: 'even' as const, estimated: true })),
     })
   }
 

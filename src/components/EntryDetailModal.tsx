@@ -18,6 +18,7 @@ import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate 
 import { SendJobsButton } from './SendJobsEmail'
 import { JobFuelCard } from './fuel/JobFuelCard'
 import { EntryTipCard } from './EntryTipCard'
+import { useTipsSwitch } from './TipsToggle'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -1110,6 +1111,8 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
   const isPending = !!(localEntry.correctionPending && !localEntry.correctionResolved)
   const isResolved = !!localEntry.correctionResolved
   const calc = localEntry.calculatedAmount ?? ((localEntry.duration ?? 0) / 3600) * hourlyRate
+  const tip = localEntry.tip ?? 0
+  const { withTips } = useTipsSwitch()
   const resolvedBadge = isResolved ? '✓' : undefined
   const corrBadge = isPending ? 'pendiente' : resolvedBadge
   const entryCompany = companyOfEntry(localEntry.companyId, companies)
@@ -1156,9 +1159,9 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
               {!!localEntry.duration && (
                 <span className="text-xs text-gray-500">{formatDuration(localEntry.duration)}</span>
               )}
-              <span className="text-xs font-bold text-emerald-600">{formatCurrency(calc)}</span>
-              {(localEntry.tip ?? 0) > 0 && (
-                <span className="text-xs font-semibold text-emerald-700">🎉 +{formatCurrency(localEntry.tip ?? 0)} propina</span>
+              <span className="text-xs font-bold text-emerald-600">{formatCurrency(withTips ? calc + tip : calc)}</span>
+              {tip > 0 && (
+                <span className="text-xs font-semibold text-emerald-700">{withTips ? `🎉 incl. ${formatCurrency(tip)} propina` : `+ ${formatCurrency(tip)} propina aparte`}</span>
               )}
             </div>
           </div>

@@ -4,7 +4,7 @@
 
 import type { JobFare, PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import {
-  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, FARE_ROLES, fareAmounts, fareRefunds, fareSettingsProblem, isFareRole, round2,
+  chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, FARE_ROLES, fareAmounts, fareFuelBack, fareRefunds, fareSettingsProblem, isFareRole, round2,
   type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine, type RolePlans,
 } from './fare-share'
 
@@ -222,6 +222,11 @@ export function fareColumns(settings: FareSettings | null): Prisma.PayCompanyUnc
  */
 export function fareRefundsOf(row: Pick<JobFare, 'charges' | 'paidLines'>, farePlan: Prisma.JsonValue | null | undefined): Record<FareExtraKey, number> {
   return fareRefunds(readFareCharges(row.charges), readPaidLines(row.paidLines), readPlan(farePlan) ?? [])
+}
+
+/** Lo que la compañía paga para la gasolina dentro del pago de un trabajo (Fuel Surcharge, TMP Fuel) */
+export function fareFuelBackOf(row: Pick<JobFare, 'charges' | 'paidLines'>, farePlan: Prisma.JsonValue | null | undefined): number {
+  return fareFuelBack(readFareCharges(row.charges), readPaidLines(row.paidLines), readPlan(farePlan) ?? [])
 }
 
 export function serializeFare(row: JobFare, farePlan: Prisma.JsonValue | null | undefined): JobFareInfo {

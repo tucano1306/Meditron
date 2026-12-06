@@ -115,13 +115,19 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <div className="truncate text-[14px] font-semibold text-[#37352f]">
           {job.jobNumber ? <span className="font-mono">#{job.jobNumber}</span> : (job.companyName ?? 'Trabajo')}
         </div>
-        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
+        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(fuel.earned)}</div>
+        {/* Lo que la compañía pagó para gasolina se resta del gasto */}
+        {fuel.fuelBack > 0 && (
+          <div className="truncate text-[11px] tabular-nums text-emerald-700">
+            {formatCurrency(fuel.cost)} − {formatCurrency(fuel.fuelBack)} que te pagan para gasolina
+          </div>
+        )}
       </div>
       {unpriced ? (
         <span className="flex-shrink-0 text-[12px] text-[#9b9a97]">Por calcular</span>
       ) : (
         <div className="flex-shrink-0 text-right">
-          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{fuel.estimated ? '≈ ' : ''}{formatCurrency(fuel.cost)}</div>
+          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{fuel.estimated ? '≈ ' : ''}{formatCurrency(fuel.net)}</div>
           <div className={`text-[11px] tabular-nums ${shareTone(fuel.share)}`}>
             {fuel.share === null ? 'sin ganancia' : `${fuel.share}%`}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}
           </div>
@@ -153,6 +159,11 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           <div className="text-[12px] tabular-nums text-[#787774]">
             {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(cycle.earned)}`}
           </div>
+          {cycle.fuelBack > 0 && (
+            <div className="text-[12px] tabular-nums text-emerald-700">
+              Gasto real {current ? '≈ ' : ''}{formatCurrency(cycle.net)}: te pagaron {formatCurrency(cycle.fuelBack)} para gasolina
+            </div>
+          )}
         </div>
         {cycle.share !== null && (
           <div className="flex-shrink-0 text-right">

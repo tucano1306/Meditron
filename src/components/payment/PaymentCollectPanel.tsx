@@ -1,17 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Check, CheckCircle2, Hourglass, Loader2 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Hourglass } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import type { DateRange } from '@/lib/date-keys'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { jobTotal, PAYMENT_METHODS, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { jobTotal, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
-import { METHOD_ICONS } from './shared'
 import { countLabel } from '@/lib/pay-companies'
 
 interface CollectGroup {
@@ -92,16 +91,11 @@ interface PaymentCollectPanelProps {
 export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
   const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?status=pending&r=${refreshKey}${scopeParam(scope)}`)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [method, setMethod] = useState<PaymentMethod | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const jobs = data?.jobs ?? []
-  // Lo que ya no está pendiente se quita de la selección
-  const chosen = jobs.filter(j => selected.has(j.id))
   const totals = summarizeJobs(jobs)
-  const chosenTotal = chosen.reduce((sum, j) => sum + jobTotal(j), 0)
   const oldest = jobs.reduce<string | null>((min, j) => (!min || j.date < min ? j.date : min), null)
   const upcoming = jobs.filter(j => isOpen(j, today)).reduce((sum, j) => sum + jobTotal(j), 0)
 
@@ -119,22 +113,11 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
     section.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [focus, data])
 
-  const toggle = (ids: string[], on: boolean) => {
-    setSelected(prev => {
-      const next = new Set(prev)
-      for (const id of ids) {
-        if (on) next.add(id)
-        else next.delete(id)
-      }
-      return next
-    })
-  }
-
-  const setStatus = async (ids: string[], status: 'paid' | 'pending', paymentMethod?: PaymentMethod | null) => {
+  const setStatus = async (ids: string[], status: 'paid' | 'pending') => {
     const res = await fetch('/api/payment/jobs/collect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, status, paymentMethod: paymentMethod ?? undefined }),
+      body: JSON.stringify({ ids, status }),
     })
     const json = await res.json()
     if (!json.success) throw new Error(json.error || 'No se pudo actualizar')
@@ -147,8 +130,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
     const ids = list.map(j => j.id)
     const total = list.reduce((sum, j) => sum + jobTotal(j), 0)
     try {
-      await setStatus(ids, 'paid', method)
-      setSelected(new Set())
+      await setStatus(ids, 'paid')
       onChanged(
         `${list.length === 1 ? 'Trabajo cobrado' : `${list.length} trabajos cobrados`} · ${formatCurrency(total)}`,
         () => setStatus(ids, 'pending'),
@@ -177,7 +159,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   }
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4">
       {/* Total por cobrar */}
       <section className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 shadow-sm">
         <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-amber-800">
@@ -193,19 +175,11 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
             {formatCurrency(upcoming)} son de periodos que aún no cierran
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => toggle(jobs.map(j => j.id), chosen.length !== jobs.length)}
-          className="mt-3 text-[13px] font-semibold text-amber-800 underline underline-offset-2"
-        >
-          {chosen.length === jobs.length ? 'Quitar selección' : 'Seleccionar todos'}
-        </button>
       </section>
 
       {/* Por compañía o cliente */}
       {groups.map(({ key, label, color, perDay, jobs: list }) => {
         const subtotal = list.reduce((sum, j) => sum + jobTotal(j), 0)
-        const allChosen = list.every(j => selected.has(j.id))
         const units = perDay ? new Set(list.map(j => j.date)).size : list.length
         const focused = key === focusKey
         return (
@@ -221,12 +195,11 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
               <span key={focus.nonce} aria-hidden className="pointer-events-none absolute -inset-2 -z-10 rounded-2xl bg-amber-100/60 ring-2 ring-amber-400 animate-focus-fade" />
             )}
             <div className="flex items-center justify-between gap-2 px-1">
-              <label className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#37352f] touch-manipulation">
-                <input type="checkbox" checked={allChosen} onChange={e => toggle(list.map(j => j.id), e.target.checked)} className="h-4 w-4 accent-amber-600" />
+              <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#37352f]">
                 {color && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
                 <span className="truncate">{label}</span>
                 <span className="flex-shrink-0 font-normal text-[#787774] tabular-nums">· {formatCurrency(subtotal)}{color ? ` · ${countLabel(units, perDay)}` : ''}</span>
-              </label>
+              </div>
               <button
                 type="button"
                 onClick={() => collect(list)}
@@ -248,20 +221,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
                       : <span className="normal-case tracking-normal">· cerrado</span>)}
                   </div>
                 )}
-                {periodJobs.map(job => (
-                  <div key={job.id} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(job.id)}
-                      onChange={e => toggle([job.id], e.target.checked)}
-                      aria-label="Seleccionar trabajo"
-                      className="h-5 w-5 flex-shrink-0 accent-amber-600"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <JobCard job={job} onOpen={onOpen} />
-                    </div>
-                  </div>
-                ))}
+                {periodJobs.map(job => <JobCard key={job.id} job={job} onOpen={onOpen} />)}
               </div>
             ))}
           </section>
@@ -269,37 +229,6 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
       })}
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
-
-      {/* Barra para cobrar lo elegido */}
-      {chosen.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[rgba(55,53,47,0.09)] bg-white/95 px-4 pb-safe pt-3 shadow-[0_-8px_24px_-12px_rgba(15,15,15,0.25)] backdrop-blur animate-slide-up">
-          <div className="mx-auto max-w-3xl space-y-2 pb-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              <span className="flex-shrink-0 text-[12px] text-[#787774]">Te pagaron con:</span>
-              {PAYMENT_METHODS.map(m => (
-                <button
-                  key={m.value}
-                  type="button"
-                  onClick={() => setMethod(method === m.value ? null : m.value)}
-                  className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors ${method === m.value ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f]'}`}
-                >
-                  {METHOD_ICONS[m.value]}
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => collect(chosen)}
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-[15px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 touch-manipulation active:scale-[0.99]"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-              Marcar {chosen.length} como cobrado · {formatCurrency(chosenTotal)}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

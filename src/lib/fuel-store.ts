@@ -6,7 +6,7 @@ import { prisma } from './prisma'
 import { dateKeyToUTC, getPayPeriod, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
 import { isDateKey } from './input'
-import { earnedBetween, earnedByDay } from './earnings-store'
+import { earnedBetween, earningsByDay } from './earnings-store'
 import { emptyTotals, FUEL_LIMITS, fuelRange, type FuelBalance, type FuelExpense, type FuelSummary, type FuelTotals } from './fuel'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -120,13 +120,18 @@ export async function fuelSummary(userId: string): Promise<FuelSummary> {
   const month = fuelRange('month', today)
   const from = week.start < month.start ? week.start : month.start
   const to = week.end > month.end ? week.end : month.end
-  const [rows, earned] = await Promise.all([
+  const [rows, earnings] = await Promise.all([
     prisma.fuelExpense.findMany({
       where: { userId, date: { gte: dateKeyToUTC(from), lte: dateKeyToUTC(to) } },
       select: { date: true, total: true, gallons: true },
     }),
-    earnedByDay(userId, from, to),
+    earningsByDay(userId, from, to),
   ])
+  const balance = (totals: FuelTotals, start: string, end: string): FuelBalance => ({
+    ...rounded(totals),
+    earned: earnedBetween(earnings.earned, start, end),
+    fuelBack: earnedBetween(earnings.fuelBack, start, end),
+  })
   const summary = { today: emptyTotals(), week: emptyTotals(), month: emptyTotals() }
   for (const row of rows) {
     const key = toDateKey(row.date)
@@ -135,25 +140,32 @@ export async function fuelSummary(userId: string): Promise<FuelSummary> {
     if (key >= month.start && key <= month.end) addTo(summary.month, row)
   }
   return {
-    today: { ...rounded(summary.today), earned: earnedBetween(earned, today, today) },
-    week: { ...rounded(summary.week), earned: earnedBetween(earned, week.start, week.end) },
-    month: { ...rounded(summary.month), earned: earnedBetween(earned, month.start, month.end) },
+    today: balance(summary.today, today, today),
+    week: balance(summary.week, week.start, week.end),
+    month: balance(summary.month, month.start, month.end),
     weekStart: week.start,
   }
 }
 
 /** Tickets entre dos días (inclusive), del más nuevo al más viejo, y lo ganado en esos días */
 export async function fuelBetween(userId: string, start: string, end: string): Promise<{ items: FuelExpense[]; totals: FuelBalance }> {
-  const [rows, earned] = await Promise.all([
+  const [rows, earnings] = await Promise.all([
     prisma.fuelExpense.findMany({
       where: { userId, date: { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) } },
       select: fuelSelect,
       orderBy: [{ date: 'desc' }, { time: 'desc' }, { createdAt: 'desc' }],
       take: FUEL_LIMITS.perMonth,
     }),
-    earnedByDay(userId, start, end),
+    earningsByDay(userId, start, end),
   ])
   const totals = emptyTotals()
   for (const row of rows) addTo(totals, row)
-  return { items: rows.map(serializeFuel), totals: { ...rounded(totals), earned: earnedBetween(earned, start, end) } }
+  return {
+    items: rows.map(serializeFuel),
+    totals: {
+      ...rounded(totals),
+      earned: earnedBetween(earnings.earned, start, end),
+      fuelBack: earnedBetween(earnings.fuelBack, start, end),
+    },
+  }
 }

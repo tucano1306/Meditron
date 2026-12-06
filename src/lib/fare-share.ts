@@ -244,6 +244,25 @@ export function fareRefunds(charges: readonly FareCharge[], paidLines: readonly 
   return totals
 }
 
+// ── Gasolina que la compañía paga en cada viaje ──────────────────────────────
+
+/** Línea de gasolina de la tarifa o del pago: "Fuel Surcharge", "TMP Fuel Surcharge", "TMP"... */
+export function isFuelCharge(label: string): boolean {
+  if (fareExtraOf(label) !== null || isBaseCharge(label)) return false
+  const key = chargeKey(label)
+  return key.includes('fuel') || key.startsWith('tmp')
+}
+
+/**
+ * Lo que la compañía te paga para la gasolina dentro de tu pago (Fuel Surcharge
+ * y TMP Fuel). Con el reporte de pago es lo pagado en esas líneas; si no, tus %
+ * de ellas. Se resta del gasto de gasolina.
+ */
+export function fareFuelBack(charges: readonly FareCharge[], paidLines: readonly PaidLine[] | null, plan: readonly PlanLine[]): number {
+  const lines = paidLines ?? applyPlan(charges, plan).lines.map(line => ({ label: line.label, amount: line.share }))
+  return round2(lines.reduce((total, line) => total + (isFuelCharge(line.label) ? line.amount : 0), 0))
+}
+
 /** El % de un toll, parking o misceláneo que te devuelven (100% si no está en tus porcentajes) */
 function extraPercent(label: string, plan: readonly PlanLine[]): number {
   const extra = fareExtraOf(label)

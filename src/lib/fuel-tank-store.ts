@@ -4,7 +4,7 @@
 import { prisma } from './prisma'
 import { dateKeyToUTC, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
-import { paymentEarnedSelect, paymentJobEarned, shiftsEarned } from './earnings-store'
+import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
 import {
   buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
 } from './fuel-tanks'
@@ -103,6 +103,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       companyName: job.company?.name ?? job.client ?? null,
       companyColor: job.company?.color ?? null,
       earned: paymentJobEarned(job),
+      fuelBack: paymentJobFuelBack(job),
       miles: job.tripMiles,
       hours: (job.duration ?? 0) / 3600,
     })),
@@ -116,6 +117,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       companyName: shift.company?.name ?? null,
       companyColor: shift.company?.color ?? null,
       earned: Math.round(shiftEarned[i] * 100) / 100,
+      fuelBack: 0,
       miles: shift.tripMiles,
       hours: (shift.duration ?? 0) / 3600,
     })),
