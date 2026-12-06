@@ -74,7 +74,7 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
       // Solo los cerrados: uno en curso no se debe todavía
       where: { userId, ...COUNTED_JOBS, companyId: { not: null }, paymentStatus: 'pending' },
       _count: { _all: true },
-      _sum: { amount: true, tip: true, tolls: true, parking: true, misc: true },
+      _sum: { amount: true, tolls: true, parking: true, misc: true },
     }),
     prisma.payCompany.findMany({ where: { userId, paySchedules: { not: Prisma.DbNull } }, select: { id: true, paySchedules: true } }),
   ])
@@ -92,7 +92,8 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
     const entry = group.companyId ? stats.get(group.companyId) : undefined
     if (!entry) continue
     const sum = group._sum
-    const amount = (sum.amount ?? 0) + (sum.tip ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0)
+    // Lo que te debe: pago + lo que te devuelven (la propina cash ya la tienes)
+    const amount = (sum.amount ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0)
     // Periodo que todavía no termina: aún no toca cobrarlo
     const period = scheduledPeriod(versionsOf.get(group.companyId ?? '') ?? [], group.date.toISOString().slice(0, 10))
     if (period && period.end >= today) {

@@ -152,6 +152,11 @@ export function jobTotal(job: JobMoney): number {
   return cents(job.amount + job.tip + sumExtras(job))
 }
 
+/** Lo que te debe la compañía por el trabajo: el pago + lo que te devuelven. La propina cash no: ya la tienes */
+export function jobOwed(job: JobMoney): number {
+  return cents(job.amount + sumExtras(job))
+}
+
 /** Lo ganado por hora (pago + propina) */
 export function ratePerHour(earned: number, seconds: number): number {
   return seconds > 0 ? earned / (seconds / 3600) : 0
@@ -181,7 +186,7 @@ export interface JobTotals {
   total: number
   /** Lo ganado por hora */
   rate: number
-  /** Lo que falta por cobrar (con lo que te devuelven) */
+  /** Lo que falta por cobrar: pagos + lo que te devuelven, sin las propinas cash */
   pending: number
   pendingCount: number
 }
@@ -196,7 +201,7 @@ export function summarizeJobs(jobs: PaymentJob[]): JobTotals {
       acc.tips += job.tip
       acc.extras += jobExtras(job)
       if (job.paymentStatus === 'pending') {
-        acc.pending += jobTotal(job)
+        acc.pending += jobOwed(job)
         acc.pendingCount += 1
       }
       return acc

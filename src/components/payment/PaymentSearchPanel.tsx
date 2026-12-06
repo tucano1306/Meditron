@@ -204,7 +204,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
             {pending && <PendingPill small />}
           </div>
           <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
-            {job.closedAt === null && <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={false} small /></span>}
+            <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={job.closedAt !== null} small /></span>
             {jobHoursLabel(job)}{isEndPending(job) ? '' : ` · ${formatHM(job.duration)}`}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -425,7 +425,8 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
 
   const exportParams = jobSearchParams(effective)
   const exportUrl = `/api/payment/export${exportParams.toString() ? `?${exportParams}` : ''}`
-  const paidTotal = totals ? totals.total - totals.pending : 0
+  // Lo que la compañía ya pagó (sin las propinas cash, como lo por cobrar)
+  const paidTotal = totals ? Math.max(0, Math.round((totals.total - totals.tips - totals.pending) * 100) / 100) : 0
   const average = totals && totals.count > 0 ? totals.earned / totals.count : 0
 
   return (

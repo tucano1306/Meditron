@@ -48,7 +48,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
           {job.paymentStatus === 'pending' && <PendingPill small />}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          {job.closedAt === null && <JobStatusPill closed={false} small />}
+          <JobStatusPill closed={job.closedAt !== null} small />
           {job.company && job.company.name !== title && (
             <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
           )}

@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 
-// Estado de un trabajo: en curso (verde, con un punto que late) o terminado
+// Estado de un trabajo: en curso (verde, con un punto que late) o completado
 // (negro) cuando el chofer lo cerró.
 
 export function JobStatusPill({ closed, small = false }: { readonly closed: boolean; readonly small?: boolean }) {
@@ -9,7 +9,7 @@ export function JobStatusPill({ closed, small = false }: { readonly closed: bool
     return (
       <span className={`inline-flex flex-shrink-0 items-center rounded-full bg-[#191919] font-semibold text-white ${size}`}>
         <Check className={small ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} aria-hidden />
-        Terminado
+        Completado
       </span>
     )
   }
