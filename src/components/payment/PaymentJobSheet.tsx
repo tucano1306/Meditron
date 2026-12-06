@@ -13,6 +13,7 @@ import {
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
 import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
+import { tripExpensesOf } from '@/lib/trip-expenses'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
 import { jobHoursLabel, METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
@@ -128,14 +129,8 @@ const moneyText = (value: number) => (value > 0 ? String(value) : '')
 /** Compañía que paga un % del viaje: el pago sale de la tarifa */
 const isFareShare = (company: Pick<PayCompany, 'payType'> | null | undefined) => company?.payType === 'fare_share'
 
-/** Los gastos del viaje de un trabajo (en las de % del viaje están en la tarifa) */
-function jobExtraValues(job: PaymentJob): Record<JobExtraKey, number> {
-  const inFare = isFareShare(job.company) ? fareExtras(job.fare?.charges ?? []) : { tolls: 0, parking: 0, misc: 0 }
-  return { tolls: round2(inFare.tolls + job.tolls), parking: round2(inFare.parking + job.parking), misc: round2(inFare.misc + job.misc) }
-}
-
 function draftFromJob(job: PaymentJob): JobDraft {
-  const extras = jobExtraValues(job)
+  const extras = tripExpensesOf(job)
   return {
     companyId: job.companyId ?? '',
     autoPay: job.autoPay,
@@ -323,7 +318,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
       </div>
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
-      <JobQuickCard job={job} tipLabel={tipLabel} extras={jobExtraValues(job)} onSaved={onQuickSaved} />
+      <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
 
       {/* Cobro */}
       <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${pending ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>

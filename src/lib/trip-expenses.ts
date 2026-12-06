@@ -1,0 +1,65 @@
+// Gastos del viaje que el chofer anota en cada trabajo de Por Pago: tolls,
+// parking y misceláneos. Cuánto se gastó en cada uno por día, semana o mes, y
+// cuánto de eso devuelven las compañías. Sirve en el servidor y en el teléfono.
+
+import { fareExtras } from './fare-share'
+import { JOB_EXTRAS, jobExtras, type JobExtraKey, type PaymentJob } from './payment-jobs'
+
+const cents = (value: number) => Math.round(value * 100) / 100
+
+/** Lo que hace falta de un trabajo para saber sus gastos del viaje */
+export type TripExpenseJob = Pick<PaymentJob, JobExtraKey | 'amount' | 'tip' | 'fare'> & {
+  readonly company: Pick<NonNullable<PaymentJob['company']>, 'payType'> | null
+}
+
+/**
+ * Lo que anotaste en el trabajo por cada gasto: lo escrito aparte y, en las
+ * compañías de % del viaje, las líneas de la tarifa (ahí se guardan).
+ */
+export function tripExpensesOf(job: TripExpenseJob): Record<JobExtraKey, number> {
+  const inFare = job.company?.payType === 'fare_share' ? fareExtras(job.fare?.charges ?? []) : { tolls: 0, parking: 0, misc: 0 }
+  return {
+    tolls: cents(inFare.tolls + job.tolls),
+    parking: cents(inFare.parking + job.parking),
+    misc: cents(inFare.misc + job.misc),
+  }
+}
+
+/** Lo que suman los gastos del viaje de un trabajo */
+export function tripExpenseTotal(job: TripExpenseJob): number {
+  const spent = tripExpensesOf(job)
+  return cents(spent.tolls + spent.parking + spent.misc)
+}
+
+export interface TripExpenseTotals extends Record<JobExtraKey, number> {
+  /** Tolls + parking + misceláneos */
+  total: number
+  /** Lo que las compañías te devuelven de eso */
+  refunded: number
+  /** Trabajos con algún gasto del viaje */
+  jobs: number
+}
+
+export const EMPTY_TRIP_EXPENSES: TripExpenseTotals = { tolls: 0, parking: 0, misc: 0, total: 0, refunded: 0, jobs: 0 }
+
+/** Los gastos del viaje de varios trabajos, por cada uno y en total */
+export function sumTripExpenses(jobs: readonly TripExpenseJob[]): TripExpenseTotals {
+  const totals = { ...EMPTY_TRIP_EXPENSES }
+  for (const job of jobs) {
+    const spent = tripExpensesOf(job)
+    const total = spent.tolls + spent.parking + spent.misc
+    if (total <= 0) continue
+    for (const { key } of JOB_EXTRAS) totals[key] = cents(totals[key] + spent[key])
+    totals.total = cents(totals.total + total)
+    totals.refunded = cents(totals.refunded + jobExtras(job))
+    totals.jobs += 1
+  }
+  return totals
+}
+
+/** Gastos del viaje de hoy, de la semana (lunes a domingo) y del mes en curso */
+export interface TripExpenseSummary {
+  today: TripExpenseTotals
+  week: TripExpenseTotals
+  month: TripExpenseTotals
+}

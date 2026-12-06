@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BarChart3, Briefcase, Check, Fuel, Hourglass, Plus, Search, Undo2 } from 'lucide-react'
+import { BarChart3, Briefcase, Check, Fuel, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
 import { PaymentTimer } from '@/components/PaymentTimer'
 import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
@@ -19,6 +19,7 @@ import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { FareActions } from '@/components/fare/FareActions'
 import { FareImportSheet } from '@/components/fare/FareImportSheet'
 import { FuelPanel } from '@/components/fuel/FuelPanel'
+import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { PAY_ACCENT } from '@/components/payment/shared'
 import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/lib/payment-jobs'
@@ -28,7 +29,7 @@ import { formatCurrency } from '@/lib/utils'
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools } from '@/lib/work-profiles'
 
-type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel'
+type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel' | 'expenses'
 
 /** Compañía elegida la última vez (se propone al iniciar el siguiente trabajo) */
 const COMPANY_KEY = 'meditron_pay_company'
@@ -258,6 +259,12 @@ export default function PaymentDashboardPage() {
                   <span>Gasolina</span>
                 </TabsTrigger>
               )}
+              {showFuel && (
+                <TabsTrigger value="expenses" className={tabTriggerClass}>
+                  <Receipt className="h-4 w-4" />
+                  <span>Gastos</span>
+                </TabsTrigger>
+              )}
             </TabsList>
 
             {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
@@ -297,6 +304,12 @@ export default function PaymentDashboardPage() {
             {showFuel && (
               <TabsContent value="fuel">
                 {tab === 'fuel' && <FuelPanel />}
+              </TabsContent>
+            )}
+            {/* Tolls, parking y misceláneos que anotas en los trabajos */}
+            {showFuel && (
+              <TabsContent value="expenses">
+                {tab === 'expenses' && <TripExpensesPanel refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
               </TabsContent>
             )}
           </Tabs>

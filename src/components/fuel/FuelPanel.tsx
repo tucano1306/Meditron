@@ -1,17 +1,17 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Fuel, PenLine, ScanLine } from 'lucide-react'
+import { Fuel, PenLine, ScanLine } from 'lucide-react'
 import {
-  FUEL_PERIODS, fuelBalanceNet, fuelRange, fuelShare, gallonsLabel, monthLabel, pricePerGallonLabel, shiftFuelPeriod, tankLevelLabel,
+  fuelBalanceNet, fuelRange, fuelShare, gallonsLabel, pricePerGallonLabel, tankLevelLabel,
   type FuelBalance, type FuelExpense, type FuelPeriod, type FuelSummary,
 } from '@/lib/fuel'
-import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
+import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
 import { PAY_ACCENT, relativeDayLabel } from '../payment/shared'
-import { Segmented } from '../fare/shared'
 import { formatTimeValue } from '../TimeField'
+import { PeriodPicker } from '../PeriodPicker'
 import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
 
@@ -28,17 +28,6 @@ interface FuelData {
   today: string
   items: FuelExpense[]
   totals: FuelBalance
-}
-
-/** "Hoy", "Esta semana", "diciembre 2026"... y debajo las fechas */
-function periodTitle(period: FuelPeriod, start: string, end: string, today: string): { title: string; detail: string } {
-  if (period === 'day') return { title: relativeDayLabel(start, today, formatKeyShort(start)), detail: formatKeyLong(start) }
-  if (period === 'week') {
-    const current = start <= today && today <= end
-    return { title: current ? 'Esta semana' : `Semana del ${formatKeyShort(start)}`, detail: `${formatKeyShort(start)} – ${formatKeyShort(end)}` }
-  }
-  const month = start.slice(0, 7)
-  return { title: monthLabel(month), detail: month === today.slice(0, 7) ? 'Este mes' : '' }
 }
 
 /** Lo gastado en gasolina frente a lo ganado */
@@ -133,7 +122,6 @@ export function FuelPanel() {
   const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}`)
   const range = fuelRange(period, anchor)
   const isCurrent = range.start <= today && today <= range.end
-  const heading = periodTitle(period, range.start, range.end, today)
   const days = data ? groupByDay(data.items) : []
 
   useEffect(() => {
@@ -182,29 +170,7 @@ export function FuelPanel() {
 
       <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
         <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
-          <Segmented label="Ver el gasto por" value={period} options={FUEL_PERIODS} onChange={next => setPeriod(next)} />
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setDay(shiftFuelPeriod(period, anchor, -1))} aria-label="Anterior" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.06)] touch-manipulation">
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            {/* Toca las fechas para ir a otro día */}
-            <label className="relative min-w-0 flex-1 cursor-pointer rounded-lg py-0.5 text-center hover:bg-[rgba(55,53,47,0.04)]">
-              <span className="block truncate text-[14px] font-semibold text-[#37352f] first-letter:uppercase">{heading.title}</span>
-              {heading.detail && <span className="block truncate text-[12px] tabular-nums text-[#787774]">{heading.detail}</span>}
-              <input
-                type="date"
-                value={anchor}
-                max={today}
-                onChange={e => { if (e.target.value) setDay(e.target.value > today ? today : e.target.value) }}
-                onClick={e => { try { e.currentTarget.showPicker() } catch { /* el navegador abre el suyo */ } }}
-                aria-label="Elegir fecha"
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <button type="button" onClick={() => setDay(shiftFuelPeriod(period, anchor, 1))} disabled={range.end >= today} aria-label="Siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-30 touch-manipulation">
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+          <PeriodPicker label="Ver el gasto por" period={period} anchor={anchor} today={today} onPeriodChange={setPeriod} onDayChange={setDay} />
           {data ? <Balance totals={data.totals} /> : <div className="h-20 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" />}
         </div>
 
