@@ -6,7 +6,7 @@
 import type { PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { floridaShiftToUTC } from './utils'
-import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from './payment-store'
+import { jobInclude, keepPendingEnd, parseJobInput, serializeJob, withDerivedFields } from './payment-store'
 import {
   fareAmounts, fareExtras, round2, sumAmounts, withFareExtras, type FareExtraKey, type FareSettings, type PaidLine, type PayrollTarget,
 } from './fare-share'
@@ -162,7 +162,7 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
     const paid = current.fare?.paidTotal ?? null
     const pay = payColumns(paid ?? fare.expectedPay, seconds)
     const row = await prisma.$transaction(async tx => {
-      await tx.paymentEntry.update({ where: { id: current.id }, data: { ...parsed.value, ...pay } })
+      await tx.paymentEntry.update({ where: { id: current.id }, data: { ...keepPendingEnd(parsed.value, current), ...pay } })
       await tx.jobFare.upsert({
         where: { entryId: current.id },
         create: { ...fare, entryId: current.id, userId },

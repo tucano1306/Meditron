@@ -137,6 +137,19 @@ export function fuelRange(period: FuelPeriod, day: string): { start: string; end
   return { start: `${month}-01`, end: addDaysToKey(`${shiftMonth(month, 1)}-01`, -1) }
 }
 
+/** Hoy, la semana (lunes a domingo) y el mes de ese día, y de cuándo a cuándo van entre los tres */
+export function currentPeriods(today: string) {
+  const week = fuelRange('week', today)
+  const month = fuelRange('month', today)
+  return {
+    today: { start: today, end: today },
+    week,
+    month,
+    from: week.start < month.start ? week.start : month.start,
+    to: week.end > month.end ? week.end : month.end,
+  }
+}
+
 /** Un día del periodo anterior (-1) o siguiente (+1) */
 export function shiftFuelPeriod(period: FuelPeriod, day: string, delta: number): string {
   if (period === 'day') return addDaysToKey(day, delta)

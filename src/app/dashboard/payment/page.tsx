@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BarChart3, Briefcase, Check, Fuel, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
+import { BarChart3, Briefcase, Check, Fuel, HandCoins, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
 import { PaymentTimer } from '@/components/PaymentTimer'
 import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
@@ -21,6 +21,7 @@ import { FareActions } from '@/components/fare/FareActions'
 import { FareImportSheet } from '@/components/fare/FareImportSheet'
 import { FuelPanel } from '@/components/fuel/FuelPanel'
 import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
+import { CashTipsPanel } from '@/components/payment/CashTipsPanel'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { PAY_ACCENT } from '@/components/payment/shared'
 import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/lib/payment-jobs'
@@ -30,7 +31,7 @@ import { formatCurrency } from '@/lib/utils'
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools } from '@/lib/work-profiles'
 
-type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel' | 'expenses'
+type Tab = 'jobs' | 'collect' | 'insights' | 'search' | 'fuel' | 'expenses' | 'tips'
 
 /** Compañía elegida la última vez (se propone al iniciar el siguiente trabajo) */
 const COMPANY_KEY = 'meditron_pay_company'
@@ -66,7 +67,7 @@ interface Toast {
   uploadFor?: PaymentJob
 }
 
-const tabTriggerClass = 'relative flex-1 flex flex-col items-center gap-1 py-3 px-1 text-[11px] font-medium text-[#787774] rounded-lg border-0 data-[state=active]:bg-[#37352f] data-[state=active]:text-white data-[state=active]:shadow-sm hover:bg-[rgba(55,53,47,0.06)] transition-all touch-manipulation min-h-[52px]'
+const tabTriggerClass = 'relative min-w-0 flex-1 flex flex-col items-center gap-1 py-3 px-0.5 text-[11px] max-[359px]:text-[10px] font-medium text-[#787774] rounded-lg border-0 data-[state=active]:bg-[#37352f] data-[state=active]:text-white data-[state=active]:shadow-sm hover:bg-[rgba(55,53,47,0.06)] transition-all touch-manipulation min-h-[52px]'
 
 export default function PaymentDashboardPage() {
   const router = useRouter()
@@ -268,6 +269,10 @@ export default function PaymentDashboardPage() {
                   <span>Gastos</span>
                 </TabsTrigger>
               )}
+              <TabsTrigger value="tips" className={tabTriggerClass}>
+                <HandCoins className="h-4 w-4" />
+                <span>Propinas</span>
+              </TabsTrigger>
             </TabsList>
 
             {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
@@ -315,6 +320,10 @@ export default function PaymentDashboardPage() {
                 {tab === 'expenses' && <TripExpensesPanel refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
               </TabsContent>
             )}
+            {/* Propinas en cash que da el pasajero aparte del pago */}
+            <TabsContent value="tips">
+              {tab === 'tips' && <CashTipsPanel refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
+            </TabsContent>
           </Tabs>
         </div>
       </main>

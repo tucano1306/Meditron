@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { validateSession } from '@/lib/auth-utils'
+import { getFloridaDateString } from '@/lib/utils'
+import { fuelRange, isFuelPeriod } from '@/lib/fuel'
+import { isDateKey } from '@/lib/input'
+import { tipSummary, tipsBetween } from '@/lib/cash-tips-store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+// GET - Propinas en cash que anotaste en tus trabajos: lo de hoy, la semana y
+// el mes, y los trabajos del periodo pedido
+// (?period=day|week|month&date=YYYY-MM-DD; por defecto el mes en curso)
+export async function GET(request: NextRequest) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+    const userId = authResult.user.id
+
+    const params = new URL(request.url).searchParams
+    const today = getFloridaDateString()
+    const askedPeriod = params.get('period')
+    const askedDate = params.get('date')
+    const period = isFuelPeriod(askedPeriod) ? askedPeriod : 'month'
+    const date = isDateKey(askedDate) && askedDate <= today ? askedDate : today
+    const { start, end } = fuelRange(period, date)
+
+    const [summary, list] = await Promise.all([tipSummary(userId), tipsBetween(userId, start, end)])
+    return NextResponse.json({ success: true, data: { summary, period, date, start, end, today, ...list } })
+  } catch (error) {
+    console.error('Error listing cash tips:', error)
+    return NextResponse.json({ success: false, error: 'Error al obtener las propinas' }, { status: 500 })
+  }
+}

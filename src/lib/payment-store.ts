@@ -192,6 +192,23 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean, f
   return { ok: true, value: data }
 }
 
+const minuteOf = (date: Date) => Math.floor(date.getTime() / 60000)
+
+/**
+ * Editar otra cosa del trabajo (notas, tarifa…) vuelve a mandar su horario. Si
+ * la entrada y la salida no cambiaron, la salida sigue pendiente como estaba:
+ * «Terminar trabajo» sigue a la mano aunque la hora propuesta ya haya pasado.
+ */
+export function keepPendingEnd(
+  data: Prisma.PaymentEntryUncheckedUpdateInput,
+  current: Pick<PaymentEntry, 'startTime' | 'endTime' | 'endPending'>
+): Prisma.PaymentEntryUncheckedUpdateInput {
+  const { startTime, endTime } = data
+  const unchanged = startTime instanceof Date && endTime instanceof Date && current.endTime !== null
+    && minuteOf(startTime) === minuteOf(current.startTime) && minuteOf(endTime) === minuteOf(current.endTime)
+  return unchanged ? { ...data, endPending: current.endPending } : data
+}
+
 /** Margen para un reloj de teléfono un poco adelantado */
 const CLOCK_SKEW_MS = 5 * 60 * 1000
 

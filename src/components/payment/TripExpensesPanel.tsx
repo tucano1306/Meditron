@@ -9,7 +9,8 @@ import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PeriodPicker } from '../PeriodPicker'
 import { useFetchData } from './data'
-import { PAY_ACCENT, relativeDayLabel } from './shared'
+import { jobsLabel, PeriodTile } from './PeriodTile'
+import { relativeDayLabel } from './shared'
 
 // Gastos del viaje: lo que anotaste en tolls, parking y misceláneos en cada
 // trabajo, por día, semana (lunes a domingo) o mes, y cuánto te devuelven.
@@ -31,8 +32,6 @@ const ICONS: Record<JobExtraKey, ReactNode> = {
   misc: <Receipt className="h-4 w-4" />,
 }
 
-const jobsLabel = (count: number) => (count === 1 ? '1 trabajo' : `${count} trabajos`)
-
 function Tile({ label, totals, active, onClick }: {
   readonly label: string
   readonly totals: TripExpenseTotals | undefined
@@ -40,17 +39,13 @@ function Tile({ label, totals, active, onClick }: {
   readonly onClick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <PeriodTile
+      label={label}
+      value={totals ? formatCurrency(totals.total) : '—'}
+      detail={totals ? (totals.jobs > 0 ? jobsLabel(totals.jobs) : 'Nada') : '…'}
+      active={active}
       onClick={onClick}
-      aria-pressed={active}
-      className={`rounded-xl px-3 py-2.5 text-left transition-colors touch-manipulation ${active ? 'text-white' : 'border border-[rgba(55,53,47,0.09)] bg-white hover:bg-[rgba(55,53,47,0.03)]'}`}
-      style={active ? { backgroundColor: PAY_ACCENT } : undefined}
-    >
-      <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-[#9b9a97]'}`}>{label}</div>
-      <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-[#37352f]'}`}>{totals ? formatCurrency(totals.total) : '—'}</div>
-      <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-[#787774]'}`}>{totals ? (totals.jobs > 0 ? jobsLabel(totals.jobs) : 'Nada') : '…'}</div>
-    </button>
+    />
   )
 }
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
+import { jobInclude, keepPendingEnd, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
@@ -102,7 +102,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       const updated = await tx.paymentEntry.update({
         where: { id },
         data: {
-          ...withDerivedFields({ ...parsed.value, ...finish }, current),
+          ...withDerivedFields({ ...keepPendingEnd(parsed.value, current), ...finish }, current),
           companyId,
           amountAuto,
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
