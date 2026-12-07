@@ -26,6 +26,7 @@ import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, without
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelLeft, JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
+import { TripMeterCard } from '../fuel/TripMeterCard'
 import { TipBadge } from './TipBadge'
 import { JobQuickCard } from './JobQuickCard'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
@@ -264,9 +265,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
   // La gasolina del trabajo (una sola consulta para el total y la tarjeta); se
-  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina, o al
-  // cerrarlo (en curso no se calcula)
-  const fuel = useJobFuel('payment', job.id, `${jobPay(job)}${job.closedAt ? '' : '-open'}`)
+  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina, al
+  // cerrarlo (en curso no se calcula) o al anotar el Trip del tablero
+  const fuel = useJobFuel('payment', job.id, `${jobPay(job)}${job.closedAt ? '' : '-open'}-${Object.values(job.meter).join('_')}`)
   // % del viaje: el Flat Rate del trabajo (de él sale el pago)
   const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
 
@@ -320,6 +321,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
+
+      {/* Trip del tablero (opcional): en cero al empezar, foto al terminar */}
+      <TripMeterCard job={job} onSaved={onQuickSaved} />
 
       {/* Cobro */}
       <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${pending ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>

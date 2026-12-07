@@ -312,6 +312,13 @@ model PaymentEntry {
   /// La salida todavía no había llegado al guardar el trabajo (la propuso la app):
   /// «Terminar trabajo» la pone con la hora del teléfono
   endPending      Boolean   @default(false)
+  /// Trip del tablero (opcional; la foto no se guarda): distancia (mi) y promedio
+  /// (mpg) al empezar y al terminar. Al empezar, 0 millas = lo puso en cero.
+  /// Sin las dos lecturas, la gasolina se reparte como siempre
+  meterStartMiles Float?
+  meterStartMpg   Float?
+  meterEndMiles   Float?
+  meterEndMpg     Float?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

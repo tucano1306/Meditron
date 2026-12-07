@@ -16,12 +16,16 @@
 
 // Lo que la compañía paga para la gasolina en cada viaje (Fuel Surcharge, TMP
 // Fuel) se resta del gasto del trabajo en vez de contarse como ganancia.
+//
+// Los trabajos medidos con el Trip del tablero (ver trip-meter.ts) se reparten
+// según los galones que marcó el carro; los demás, como siempre. Lo que costó
+// el tanque no cambia: lo dicen los tickets.
 
 import { floridaWallTimeToUTC } from './utils'
 import { fuelNetOf, percentOf } from './fuel'
 
 /** Con qué se repartió la gasolina de un trabajo */
-export type FuelBasis = 'miles' | 'hours' | 'even'
+export type FuelBasis = 'meter' | 'miles' | 'hours' | 'even'
 
 export interface TankTicket {
   id: string
@@ -56,6 +60,8 @@ export interface TankJob {
   fuelBack: number
   miles: number | null
   hours: number
+  /** Lo que marcó el Trip del tablero en el trabajo; null si no se midió (o no cuadra) */
+  meter: { miles: number; gallons: number } | null
 }
 
 export interface JobFuel {
@@ -154,6 +160,8 @@ interface Rate {
 }
 
 interface CycleRates {
+  /** Lo que costó el galón (para los trabajos medidos con el Trip) */
+  perGallon: Rate | null
   perMile: Rate | null
   perHour: Rate | null
   perJob: Rate | null
@@ -176,24 +184,45 @@ export function ticketGallons(total: number, gallons: number | null, pricePerGal
   return null
 }
 
-const hasMiles = (job: TankJob) => job.miles !== null && job.miles > 0
+/** Millas del trabajo: las que marcó el Trip o, si no, las de la ruta */
+const milesOf = (job: TankJob): number | null => job.meter?.miles ?? job.miles
+const hasMiles = (job: TankJob) => (milesOf(job) ?? 0) > 0
+
+type Weight = { weight: number; basis: FuelBasis }
 
 /**
  * Peso de cada trabajo en el reparto: millas si todos las tienen; si no, el
  * tiempo (convertido a "millas" con las millas por hora de los que sí las
  * tienen); y si falta el tiempo, partes iguales.
  */
-function weightsOf(jobs: readonly TankJob[]): { weight: number; basis: FuelBasis }[] {
-  if (jobs.every(hasMiles)) return jobs.map(job => ({ weight: job.miles!, basis: 'miles' as const }))
+function weightsOf(jobs: readonly TankJob[]): Weight[] {
+  if (jobs.every(hasMiles)) return jobs.map(job => ({ weight: milesOf(job)!, basis: 'miles' as const }))
   if (jobs.every(job => job.hours > 0)) {
     const both = jobs.filter(hasMiles)
     const bothHours = sum(both.map(job => job.hours))
-    const milesPerHour = both.length > 0 && bothHours > 0 ? sum(both.map(job => job.miles!)) / bothHours : null
+    const milesPerHour = both.length > 0 && bothHours > 0 ? sum(both.map(job => milesOf(job)!)) / bothHours : null
     return jobs.map(job => (hasMiles(job) && milesPerHour !== null
-      ? { weight: job.miles!, basis: 'miles' as const }
+      ? { weight: milesOf(job)!, basis: 'miles' as const }
       : { weight: milesPerHour === null ? job.hours : job.hours * milesPerHour, basis: 'hours' as const }))
   }
   return jobs.map(() => ({ weight: 1, basis: 'even' as const }))
+}
+
+/**
+ * Peso de cada trabajo en el reparto con el Trip del tablero: los medidos pesan
+ * los galones que marcó el carro; los demás, su peso de siempre convertido a
+ * galones con lo que gastaron los medidos de ese tanque por milla (u hora).
+ * Sin trabajos medidos queda el peso de siempre.
+ */
+function fuelWeights(jobs: readonly TankJob[], base: readonly Weight[]): Weight[] {
+  const metered = jobs.flatMap((job, i) => (job.meter ? [{ gallons: job.meter.gallons, base: base[i].weight }] : []))
+  if (metered.length === 0) return [...base]
+  const meteredBase = sum(metered.map(m => m.base))
+  if (metered.length < jobs.length && meteredBase <= 0) return [...base]
+  const gallonsPerUnit = meteredBase > 0 ? sum(metered.map(m => m.gallons)) / meteredBase : 0
+  return jobs.map((job, i) => (job.meter
+    ? { weight: job.meter.gallons, basis: 'meter' as const }
+    : { weight: base[i].weight * gallonsPerUnit, basis: base[i].basis }))
 }
 
 /** Reparte un monto en centavos según los pesos; lo que sobra del redondeo va al de más peso */
@@ -335,7 +364,8 @@ function cycleTotals(cost: number, fuels: readonly JobFuel[], jobs: readonly Tan
 /** Tanque cerrado: su gasto repartido entre sus trabajos, y lo que costó la milla, la hora y el trabajo */
 function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCycle; rates: CycleRates } {
   const { cost, gallons, gauge } = period
-  const weights = weightsOf(jobs)
+  const base = weightsOf(jobs)
+  const weights = fuelWeights(jobs, base)
   const costs = splitCents(cost, weights.map(w => w.weight))
   const totalWeight = sum(weights.map(w => w.weight))
   const fuels = jobs.map((job, i) => jobFuel(
@@ -348,10 +378,13 @@ function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCyc
   ))
   const totals = cycleTotals(cost, fuels, jobs)
 
+  // Para estimar otros trabajos: con el peso de siempre (en millas) y, para los
+  // medidos con el Trip, con lo que costó el galón
   const rate = (units: number): Rate | null => (units > 0 ? { cost: cost / units, gallons: gallons === null ? null : gallons / units } : null)
-  const inMiles = jobs.length > 0 && weights.some(w => w.basis === 'miles')
+  const inMiles = jobs.length > 0 && base.some(w => w.basis === 'miles')
   const rates: CycleRates = {
-    perMile: inMiles ? rate(totalWeight) : null,
+    perGallon: gallons !== null && gallons > 0 && cost > 0 ? { cost: cost / gallons, gallons: 1 } : null,
+    perMile: inMiles ? rate(sum(base.map(w => w.weight))) : null,
     perHour: jobs.length > 0 && jobs.every(job => job.hours > 0) ? rate(sum(jobs.map(job => job.hours))) : null,
     perJob: rate(jobs.length),
   }
@@ -393,8 +426,12 @@ function estimate(job: TankJob, rates: CycleRates): JobFuel | null {
   let units: number
   let rate: Rate
   let basis: FuelBasis
-  if (hasMiles(job) && rates.perMile) {
-    units = job.miles!
+  if (job.meter && rates.perGallon) {
+    units = job.meter.gallons
+    rate = rates.perGallon
+    basis = 'meter'
+  } else if (hasMiles(job) && rates.perMile) {
+    units = milesOf(job)!
     rate = rates.perMile
     basis = 'miles'
   } else if (job.hours > 0 && rates.perHour) {
@@ -476,6 +513,7 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
 
 /** "según las millas" */
 export function basisLabel(basis: FuelBasis): string {
+  if (basis === 'meter') return 'según el Trip del tablero'
   if (basis === 'miles') return 'según las millas'
   if (basis === 'hours') return 'según el tiempo'
   return 'en partes iguales'

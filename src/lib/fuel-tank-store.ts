@@ -9,6 +9,7 @@ import { vehicleName } from './vehicle'
 import { getVehicle, saveTankGallons } from './vehicle-store'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
 import { COUNTED_JOBS } from './payment-store'
+import { meteredTrip } from './trip-meter'
 import {
   buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
 } from './fuel-tanks'
@@ -120,6 +121,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       where: { userId, ...COUNTED_JOBS, date, OR: [{ companyId: null }, { company: { usesVehicle: true } }] },
       select: {
         id: true, date: true, startTime: true, duration: true, jobNumber: true, client: true, tripMiles: true,
+        meterStartMiles: true, meterStartMpg: true, meterEndMiles: true, meterEndMpg: true,
         ...paymentEarnedSelect,
         company: { select: { farePlan: true, name: true, color: true } },
       },
@@ -147,6 +149,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       fuelBack: paymentJobFuelBack(job),
       miles: job.tripMiles,
       hours: (job.duration ?? 0) / 3600,
+      meter: meteredTrip(job),
     })),
     ...shifts.map((shift, i) => ({
       id: shift.id,
@@ -161,6 +164,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       fuelBack: 0,
       miles: shift.tripMiles,
       hours: (shift.duration ?? 0) / 3600,
+      meter: null,
     })),
   ]
 }

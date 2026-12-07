@@ -6,6 +6,7 @@ import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
+import { parseMeterInput, type TripMeterValues } from '@/lib/trip-meter'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -55,6 +56,13 @@ export async function PATCH(request: NextRequest, context: Context) {
     // Cerrar (terminado) o reabrir (en curso) el trabajo
     if (body.closed !== undefined && typeof body.closed !== 'boolean') {
       return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
+    }
+    // Trip del tablero (opcional): las lecturas que vienen (null = borrarla)
+    let meter: Partial<TripMeterValues> = {}
+    if (body.meter !== undefined) {
+      const parsedMeter = parseMeterInput(body.meter)
+      if (!parsedMeter.ok) return NextResponse.json({ success: false, error: parsedMeter.error }, { status: 400 })
+      meter = parsedMeter.value
     }
     let closedAt: { closedAt: Date | null; endPending?: false } | null = null
     // Al cerrarlo, la salida que tenga queda como la de verdad
@@ -107,6 +115,7 @@ export async function PATCH(request: NextRequest, context: Context) {
           amountAuto,
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
           ...closedAt,
+          ...meter,
         },
       })
       if (fare && fareDetails) await setFareDetails(tx, userId, updated, fare, fareDetails)

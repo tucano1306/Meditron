@@ -22,7 +22,8 @@ type QuickKey = 'tip' | JobExtraKey
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 3600_000
 
-async function patchJob(id: string, body: Record<string, unknown>): Promise<PaymentJob> {
+/** Guarda solo los campos que vienen de un trabajo; devuelve cómo quedó */
+export async function patchJob(id: string, body: Record<string, unknown>): Promise<PaymentJob> {
   const res = await fetch(`/api/payment/jobs/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
