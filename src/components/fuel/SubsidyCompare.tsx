@@ -2,12 +2,13 @@
 
 import { formatCurrency } from '@/lib/utils'
 
-// La gasolina entera y lo que te costó a ti después de lo que la compañía paga
-// para ella (Fuel Surcharge, TMP Fuel), lado a lado, con la resta a la vista.
+// La gasolina sin y con lo que la compañía paga para ella (Fuel Surcharge, TMP
+// Fuel), lado a lado, con la resta a la vista. Con ellos ese pago se resta de
+// la gasolina y de lo ganado; sin ellos cuenta como ganancia.
 
-/** Nombres de las dos cifras (aquí, en cada tanque y en cada trabajo) */
-export const WITHOUT_FUEL_PAY = 'Gasolina'
-export const WITH_FUEL_PAY = 'Te costó a ti'
+/** Nombres de las dos cifras (aquí, en cada tanque y en cada trabajo); los eligió el usuario */
+export const WITHOUT_FUEL_PAY = 'Sin Fuel Surcharge y TMP Fuel'
+export const WITH_FUEL_PAY = 'Con Fuel Surcharge y TMP Fuel'
 
 interface SubsidyCompareProps {
   /** Toda la gasolina */
