@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react'
 import { Fuel, PenLine, ScanLine } from 'lucide-react'
 import {
-  fuelBalanceNet, fuelRange, gallonsLabel, pricePerGallonLabel, tankLevelLabel, tipsParam,
+  fuelBalanceNet, fuelRange, gallonsLabel, pricePerGallonLabel, tankLevelLabel,
   type FuelBalance, type FuelExpense, type FuelPeriod, type FuelSummary,
 } from '@/lib/fuel'
-import { useTipsView } from '@/hooks/useTipsView'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
@@ -17,10 +16,9 @@ import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
 import { DayMeterCard } from './DayMeterCard'
 
-// Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes, y los
-// tickets de cada periodo; abajo, frente a lo que ganas (Por Pago y Por Hora,
-// con o sin la propina cash según la vista de la app). Se escanea el ticket y
-// la app lo lee.
+// Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes (menos lo
+// que las compañías te pagan para ella), y los tickets de cada periodo. Se
+// escanea el ticket y la app lo lee.
 
 interface FuelData {
   summary: FuelSummary
@@ -60,9 +58,9 @@ function Tile({ label, balance, active, onClick }: {
   )
 }
 
-/** Lo gastado en gasolina en el periodo elegido y cuánto de lo ganado se llevó */
+/** Lo gastado en gasolina en el periodo elegido (menos lo que te pagan para ella) */
 function Balance({ totals }: { readonly totals: FuelBalance }) {
-  const { fuelBack, net, share } = fuelBalanceNet(totals)
+  const { fuelBack, net } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
       <div className="rounded-xl bg-[rgba(55,53,47,0.04)] px-2 py-2.5 text-center">
@@ -74,20 +72,11 @@ function Balance({ totals }: { readonly totals: FuelBalance }) {
             : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
         </div>
       </div>
-      {share !== null && (
-        <div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[rgba(55,53,47,0.08)]">
-            <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, share)}%`, backgroundColor: share > 30 ? '#dc2626' : PAY_ACCENT }} />
-          </div>
-          <p className="mt-1 text-[12px] text-[#787774]">La gasolina se llevó el <b className="text-[#37352f]">{share}%</b> de lo que ganaste.</p>
-        </div>
-      )}
       {fuelBack > 0 && (
         <p className="text-[12px] text-[#787774]">
           Las compañías te pagaron <b className="text-emerald-700">{formatCurrency(totals.fuelBack)}</b> para gasolina (Fuel Surcharge y TMP Fuel){totals.fuelBack > fuelBack ? `; ${formatCurrency(fuelBack)} cubren lo que gastaste y el resto cuenta como ganancia` : ': se resta de lo que gastaste'}.
         </p>
       )}
-      {share === null && totals.total > 0 && <p className="text-[12px] text-[#787774]">No hay trabajos anotados en estas fechas para comparar.</p>}
     </div>
   )
 }
@@ -107,9 +96,7 @@ export function FuelPanel() {
   const [sheet, setSheet] = useState<FuelSheetMode | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const anchor = day ?? today
-  // Lo ganado con que se compara sigue la vista "Con / Sin propina cash"
-  const withTips = useTipsView() === 'with'
-  const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}&${tipsParam(withTips)}`)
+  const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}`)
   const range = fuelRange(period, anchor)
   const isCurrent = range.start <= today && today <= range.end
   const days = data ? groupByDay(data.items) : []

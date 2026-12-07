@@ -24,7 +24,8 @@ import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
 import { CashTipsPanel } from '@/components/payment/CashTipsPanel'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { PAY_ACCENT } from '@/components/payment/shared'
-import { isCoveredByDayPay, jobEarned, ratePerHour, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
+import { useTipsView } from '@/hooks/useTipsView'
 import type { PayCompany } from '@/lib/pay-companies'
 import { NO_COMPANY } from '@/lib/payment-search'
 import { formatCurrency } from '@/lib/utils'
@@ -107,6 +108,9 @@ export default function PaymentDashboardPage() {
     status === 'authenticated' && scopeReady ? `/api/payment/summary?r=${refreshKey}${scopeParam(scope)}` : null,
     scopeKey,
   )
+  // El promedio por hora con que se compara cada trabajo, con o sin la propina cash (como el interruptor)
+  const withTips = useTipsView() === 'with'
+  const averageRate = summary ? viewTotals(summary.month, withTips).rate : undefined
 
   const changeCompany = useCallback((id: string | null) => {
     setSelectedCompany(id)
@@ -283,7 +287,7 @@ export default function PaymentDashboardPage() {
                     key={scopeKey}
                     scope={scope}
                     refreshKey={refreshKey}
-                    averageRate={summary?.month.rate}
+                    averageRate={averageRate}
                     onOpen={job => setSheet({ kind: 'view', job })}
                     onAdd={() => setSheet({ kind: 'create' })}
                     onAdvancedSearch={openSearch}
@@ -301,7 +305,7 @@ export default function PaymentDashboardPage() {
                     scope={scope}
                     refreshKey={refreshKey}
                     companies={companies}
-                    averageRate={summary?.month.rate}
+                    averageRate={averageRate}
                     initialQuery={searchSeed?.q}
                     onOpen={job => setSheet({ kind: 'view', job })}
                     onMove={jobs => setSheet({ kind: 'move', jobs })}

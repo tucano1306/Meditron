@@ -5,7 +5,7 @@ import { CalendarDays, Check, Clock, Hourglass, TrendingUp } from 'lucide-react'
 import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
-import { ratePerHour, type JobTotals } from '@/lib/payment-jobs'
+import { viewTotals, type JobTotals } from '@/lib/payment-jobs'
 import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
 import type { PeriodKind } from './PeriodSheet'
@@ -59,8 +59,8 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
   const { withTips } = useTipsSwitch()
 
   // Lo ganado con propinas (pago + propinas) o solo el pago
-  const shown = (t: JobTotals) => (withTips ? t.earned : t.amount)
-  const rateOf = (t: JobTotals) => (withTips ? t.rate : ratePerHour(t.amount, t.seconds))
+  const shown = (t: JobTotals) => viewTotals(t, withTips).earned
+  const rateOf = (t: JobTotals) => viewTotals(t, withTips).rate
   const dayValue = (d: { earned: number; tips: number }) => (withTips ? d.earned : Math.max(0, d.earned - d.tips))
   /** La otra cifra, para comparar */
   const tipsLine = (t: JobTotals) => (withTips ? `Propinas ${formatCurrency(t.tips)}` : `Con propinas ${formatCurrency(t.earned)}`)

@@ -6,7 +6,8 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isCoveredByDayPay, isEndPending, jobEarned, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
+import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData, type JobsResult } from './data'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
@@ -21,7 +22,9 @@ interface JobCardProps {
 }
 
 export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
-  const earned = jobEarned(job)
+  // Con o sin la propina cash, como diga el interruptor (el mismo de cada trabajo)
+  const withTips = useTipsView() === 'with'
+  const earned = viewEarned(job, withTips)
   const covered = isCoveredByDayPay(job)
   const title = jobTitle(job)
   return (
@@ -68,7 +71,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
       </div>
       <div className="flex flex-shrink-0 flex-col items-end justify-center gap-1">
         <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-[#0f7b6c]' : 'text-[#9b9a97]'}`}>{formatCurrency(earned)}</span>
-        {job.tip > 0 && <span className="text-[10px] text-[#787774] tabular-nums">incl. {formatCurrency(job.tip)} propina</span>}
+        {job.tip > 0 && <span className="text-[10px] text-[#787774] tabular-nums">{withTips ? `incl. ${formatCurrency(job.tip)} propina` : `+ ${formatCurrency(job.tip)} propina aparte`}</span>}
         {earned === 0 ? (
           <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] font-semibold text-[#787774]">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
         ) : !isEndPending(job) && (
@@ -110,8 +113,10 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   params.set('r', String(refreshKey))
   const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?${params}`)
 
+  const withTips = useTipsView() === 'with'
   const jobs = data?.jobs ?? []
   const totals = summarizeJobs(jobs)
+  const shown = viewTotals(totals, withTips)
   const byDay = new Map<string, PaymentJob[]>()
   for (const job of jobs) byDay.set(job.date, [...(byDay.get(job.date) ?? []), job])
   const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]))
@@ -130,7 +135,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
           <div className="text-center">
             <div className="text-[15px] font-bold text-[#37352f]">Resultados para “{query.trim()}”</div>
             <div className="text-[12px] text-[#787774] tabular-nums">
-              {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatCurrency(totals.earned)} · en todas las fechas
+              {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatCurrency(shown.earned)} · en todas las fechas
             </div>
           </div>
         ) : (
@@ -144,8 +149,8 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
                 {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
               </div>
               <div className="text-[12px] text-[#787774] tabular-nums">
-                {formatCurrency(totals.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
-                {totals.count > 0 && ` · ${formatCurrency(totals.rate)}/h`}
+                {formatCurrency(shown.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
+                {totals.count > 0 && ` · ${formatCurrency(shown.rate)}/h`}
               </div>
             </div>
             <button type="button" onClick={() => changeMonth(1)} disabled={isCurrentMonth} aria-label="Mes siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] disabled:opacity-30">
@@ -219,7 +224,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
                 <div className="flex items-baseline justify-between gap-2 px-1">
                   <span className="text-[13px] font-bold text-[#37352f]">{relativeDayLabel(date, today, formatKeyLong(date))}</span>
                   <span className="text-[12px] text-[#787774] tabular-nums">
-                    {formatCurrency(dayTotals.earned)} · {dayTotals.count} · {formatHM(dayTotals.seconds)}
+                    {formatCurrency(viewTotals(dayTotals, withTips).earned)} · {dayTotals.count} · {formatHM(dayTotals.seconds)}
                   </span>
                 </div>
                 {list.map(job => (

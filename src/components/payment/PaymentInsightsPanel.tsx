@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isJobCounted, jobEarned, jobPay, jobTitle, methodLabel, ratePerHour, summarizeJobs, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { isJobCounted, jobTitle, methodLabel, ratePerHour, summarizeJobs, viewEarned, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
@@ -21,14 +21,9 @@ function shownEarned(totals: { readonly earned: number; readonly tips: number },
   return withTips ? totals.earned : Math.max(0, Math.round((totals.earned - totals.tips) * 100) / 100)
 }
 
-/** Lo ganado en un trabajo, con o sin su propina */
-function shownJob(job: PaymentJob, withTips: boolean): number {
-  return withTips ? jobEarned(job) : jobPay(job)
-}
-
 /** El trabajo cerrado mejor pagado por hora (de al menos 15 minutos) */
 function bestPaid(jobs: readonly PaymentJob[], withTips: boolean): PaymentJob | undefined {
-  const rate = (job: PaymentJob) => ratePerHour(shownJob(job, withTips), job.duration)
+  const rate = (job: PaymentJob) => ratePerHour(viewEarned(job, withTips), job.duration)
   return jobs.filter(j => isJobCounted(j) && j.duration >= 15 * 60).sort((a, b) => rate(b) - rate(a))[0]
 }
 
@@ -96,7 +91,7 @@ function WeekDetail({ scope, start, refreshKey, withTips, onOpen }: {
             Mejor pagado: <span className="font-semibold">{jobTitle(best)}</span>
             <span className="text-[#787774]"> · {formatKeyShort(best.date)}</span>
           </span>
-          <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(ratePerHour(shownJob(best, withTips), best.duration))}/h</span>
+          <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(ratePerHour(viewEarned(best, withTips), best.duration))}/h</span>
         </button>
       )}
     </div>
@@ -307,7 +302,7 @@ export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: Pay
               Mejor trabajo del mes: <span className="font-semibold">{jobTitle(summary.bestJob)}</span>
             </span>
             <span className="text-[13px] font-bold tabular-nums text-[#0f7b6c]">
-              {formatCurrency(ratePerHour(shownJob(summary.bestJob, withTips), summary.bestJob.duration))}/h
+              {formatCurrency(ratePerHour(viewEarned(summary.bestJob, withTips), summary.bestJob.duration))}/h
             </span>
           </button>
         )}

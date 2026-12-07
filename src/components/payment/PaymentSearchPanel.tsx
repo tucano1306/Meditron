@@ -7,9 +7,10 @@ import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey, dateKeyToUTC } from '@/lib/companies'
 import {
-  isCoveredByDayPay, isEndPending, jobEarned, jobExtras, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, isEndPending, jobExtras, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES, viewEarned, viewTotals,
   type PaymentJob, type PaymentMethod,
 } from '@/lib/payment-jobs'
+import { useTipsView } from '@/hooks/useTipsView'
 import {
   activeFilterCount, EMPTY_SEARCH, JOB_SORTS, jobSearchParams, NO_COMPANY, parseJobSearch,
   type JobSearch, type JobSort,
@@ -179,7 +180,8 @@ interface ResultCardProps {
 }
 
 function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) {
-  const earned = jobEarned(job)
+  // Con o sin la propina cash, como diga el interruptor (la propina sale aparte en los detalles)
+  const earned = viewEarned(job, useTipsView() === 'with')
   const refunded = jobExtras(job)
   const rate = ratePerHour(earned, job.duration)
   const covered = isCoveredByDayPay(job)
@@ -361,6 +363,9 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
 
   const jobs = data?.jobs ?? []
   const totals = data?.totals
+  // Lo ganado con o sin la propina cash, como diga el interruptor (las propinas salen aparte)
+  const withTips = useTipsView() === 'with'
+  const earnedView = totals ? viewTotals(totals, withTips) : null
   const count = shown.key === query ? shown.count : PAGE
   const visible = jobs.slice(0, count)
   const filterCount = activeFilterCount(search)
@@ -427,7 +432,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   const exportUrl = `/api/payment/export${exportParams.toString() ? `?${exportParams}` : ''}`
   // Lo que la compañía ya pagó (sin las propinas cash, como lo por cobrar)
   const paidTotal = totals ? Math.max(0, Math.round((totals.total - totals.tips - totals.pending) * 100) / 100) : 0
-  const average = totals && totals.count > 0 ? totals.earned / totals.count : 0
+  const average = totals && earnedView && totals.count > 0 ? earnedView.earned / totals.count : 0
 
   return (
     <div className="space-y-4">
@@ -627,9 +632,9 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                     {plural(totals.count, 'trabajo encontrado', 'trabajos encontrados')}
                     {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
                   </div>
-                  <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(totals.earned)}</div>
+                  <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earnedView?.earned ?? totals.earned)}</div>
                   <div className="mt-1.5 text-[12px] tabular-nums text-[#787774]">
-                    {formatHM(totals.seconds)} · {formatCurrency(totals.rate)}/h · {formatCurrency(average)} por trabajo
+                    {formatHM(totals.seconds)} · {formatCurrency(earnedView?.rate ?? totals.rate)}/h · {formatCurrency(average)} por trabajo
                   </div>
                 </div>
                 <a

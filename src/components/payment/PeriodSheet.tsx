@@ -7,7 +7,7 @@ import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange } from '@/lib/display'
 import { formatKeyLong } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isJobCounted, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
+import { isJobCounted, ratePerHour, summarizeJobs, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { sumTripExpenses } from '@/lib/trip-expenses'
 import { useTipsSwitch } from '../TipsToggle'
 import { scopeParam, useFetchData, type JobsResult, type PaymentSummary } from './data'
@@ -142,7 +142,7 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
                         <span className="text-[12px] text-[#787774] tabular-nums">{formatCurrency(withTips ? day.earned : day.amount)} · {day.count}</span>
                       </div>
                     )}
-                    {list.map(job => <JobCard key={job.id} job={job} averageRate={summary.month.rate} onOpen={onOpen} />)}
+                    {list.map(job => <JobCard key={job.id} job={job} averageRate={viewTotals(summary.month, withTips).rate} onOpen={onOpen} />)}
                   </section>
                 )
               })}

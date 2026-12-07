@@ -162,6 +162,18 @@ export function ratePerHour(earned: number, seconds: number): number {
   return seconds > 0 ? earned / (seconds / 3600) : 0
 }
 
+/** Lo ganado en un trabajo como se ve en la app: con la propina cash o solo el pago (vista "Con / Sin propina") */
+export function viewEarned(job: JobMoney, withTips: boolean): number {
+  return withTips ? jobEarned(job) : jobPay(job)
+}
+
+/** Lo ganado de unos totales y lo ganado por hora, como se ve en la app (vista "Con / Sin propina") */
+export function viewTotals(totals: Pick<JobTotals, 'earned' | 'amount' | 'rate' | 'seconds'>, withTips: boolean): { earned: number; rate: number } {
+  return withTips
+    ? { earned: totals.earned, rate: totals.rate }
+    : { earned: totals.amount, rate: ratePerHour(totals.amount, totals.seconds) }
+}
+
 /** Nombre del trabajo para mostrar: cliente, compañía, número o "Trabajo" */
 export function jobTitle(job: Pick<PaymentJob, 'client' | 'jobNumber'> & { company?: Pick<JobCompany, 'name'> | null }): string {
   return job.client || job.company?.name || (job.jobNumber ? `Trabajo #${job.jobNumber}` : 'Trabajo')
