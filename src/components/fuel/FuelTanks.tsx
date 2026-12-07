@@ -223,16 +223,7 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           </div>
           {subsidized && (
             <div className="mt-2">
-              <SubsidyCompare
-                cost={cycle.cost}
-                net={cycle.net}
-                back={cycle.fuelBack}
-                grossEarned={grossEarned}
-                grossShare={cycle.grossShare}
-                share={cycle.share}
-                estimated={current || cycle.gauge}
-                paid={cycle.paid}
-              />
+              <SubsidyCompare cost={cycle.cost} net={cycle.net} estimated={current || cycle.gauge} />
             </div>
           )}
         </div>

@@ -74,17 +74,7 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
       </div>
       {subsidized ? (
         <div className="mt-2">
-          <SubsidyCompare
-            cost={fuel.cost}
-            net={fuel.net}
-            back={fuel.fuelBack}
-            grossEarned={fuel.job.earned}
-            grossShare={fuel.grossShare}
-            share={fuel.share}
-            payer={fuel.job.companyName}
-            estimated={fuel.estimated || fuel.gauge}
-            paid={fuel.job.fuelBack}
-          />
+          <SubsidyCompare cost={fuel.cost} net={fuel.net} estimated={fuel.estimated || fuel.gauge} />
         </div>
       ) : (
         <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
