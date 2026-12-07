@@ -21,12 +21,12 @@ export const COUNTED_JOBS = { completed: true, closedAt: { not: null } } satisfi
 
 /** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
 export const jobInclude = {
-  company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true, usesVehicle: true } },
+  company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true } },
   fare: true,
 } satisfies Prisma.PaymentEntryInclude
 
 type JobRow = PaymentEntry & {
-  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue; paySchedules?: Prisma.JsonValue; usesVehicle?: boolean } | null
+  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue; paySchedules?: Prisma.JsonValue } | null
   fare?: JobFare | null
 }
 
@@ -58,7 +58,6 @@ export function serializeJob(row: JobRow): PaymentJob {
           color: row.company.color,
           payType: isPayCompanyType(row.company.payType) ? row.company.payType : 'variable',
           paySchedules: readSchedules(row.company.paySchedules),
-          usesVehicle: row.company.usesVehicle ?? true,
         }
       : null,
     autoPay: row.amountAuto,
@@ -72,12 +71,6 @@ export function serializeJob(row: JobRow): PaymentJob {
     emailedTo: row.emailedTo,
     closedAt: row.closedAt?.toISOString() ?? null,
     endPending: row.endPending,
-    meter: {
-      meterStartMiles: row.meterStartMiles,
-      meterStartMpg: row.meterStartMpg,
-      meterEndMiles: row.meterEndMiles,
-      meterEndMpg: row.meterEndMpg,
-    },
     fare: row.fare ? serializeFare(row.fare, row.company?.farePlan) : null,
   }
 }

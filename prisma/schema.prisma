@@ -34,6 +34,28 @@ model User {
   jobFares       JobFare[]
   fuelExpenses   FuelExpense[]
   vehicle        Vehicle?
+  dayMeters      DayMeter[]
+}
+
+/// Trip del tablero de una jornada (opcional; la foto no se guarda): distancia
+/// (mi) y promedio (mpg) al empezar el día y al terminarlo. Al empezar, 0 millas
+/// = lo puso en cero. Lo que gastó el carro ese día se reparte entre los
+/// trabajos del día; sin las dos lecturas, la gasolina se reparte como siempre
+model DayMeter {
+  id         String   @id @default(cuid())
+  /// Día de la jornada (en Florida)
+  date       DateTime @db.Date
+  startMiles Float?
+  startMpg   Float?
+  endMiles   Float?
+  endMpg     Float?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
 }
 
 /// El vehículo con que trabaja el usuario (uno por cuenta). Con los galones que
@@ -312,9 +334,8 @@ model PaymentEntry {
   /// La salida todavía no había llegado al guardar el trabajo (la propuso la app):
   /// «Terminar trabajo» la pone con la hora del teléfono
   endPending      Boolean   @default(false)
-  /// Trip del tablero (opcional; la foto no se guarda): distancia (mi) y promedio
-  /// (mpg) al empezar y al terminar. Al empezar, 0 millas = lo puso en cero.
-  /// Sin las dos lecturas, la gasolina se reparte como siempre
+  /// Ya no se usan: el Trip del tablero se anota por jornada (DayMeter). Quedan
+  /// las lecturas que se guardaron por trabajo
   meterStartMiles Float?
   meterStartMpg   Float?
   meterEndMiles   Float?

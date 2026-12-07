@@ -4,7 +4,6 @@
 import type { JobFareInfo } from './fare-share'
 import type { PayCompanyType } from './pay-companies'
 import type { PayScheduleVersion } from './pay-schedule'
-import type { TripMeterValues } from './trip-meter'
 
 export type PaymentMethod = 'cash' | 'zelle' | 'card' | 'check' | 'transfer' | 'app' | 'other'
 export type PaymentStatus = 'paid' | 'pending'
@@ -121,8 +120,6 @@ export interface PaymentJob {
   closedAt: string | null
   /** La salida todavía no llegaba al guardarlo: se pone al tocar «Terminar trabajo» */
   endPending: boolean
-  /** Trip del tablero al empezar y al terminar (opcional; ver trip-meter) */
-  meter: TripMeterValues
   /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
   fare: JobFareInfo | null
 }
@@ -143,13 +140,6 @@ export interface JobCompany {
   payType: PayCompanyType
   /** Frecuencia de pago (vacío = sin fecha fija) */
   paySchedules?: PayScheduleVersion[]
-  /** Sus trabajos se hacen con el vehículo del usuario (cuentan en la gasolina) */
-  usesVehicle?: boolean
-}
-
-/** El trabajo se hizo con el vehículo del usuario (los sin compañía, sí) */
-export function jobUsesVehicle(job: Pick<PaymentJob, 'companyId' | 'company'>): boolean {
-  return job.companyId === null || job.company?.usesVehicle === true
 }
 
 /** Lo ganado: pago + propina. Los tolls, parking y misceláneos no: te los devuelven */

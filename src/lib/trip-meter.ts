@@ -1,35 +1,34 @@
-// Trip del tablero de un trabajo (opcional): la distancia y el promedio (mpg)
-// que marca el carro al empezar y al terminar. Con las dos lecturas se sabe
-// cuántas millas se manejaron y cuántos galones se gastaron en ese trabajo:
+// Trip del tablero de la jornada (opcional): la distancia y el promedio (mpg)
+// que marca el carro al empezar el día y al terminarlo. Con las dos lecturas se
+// sabe cuántas millas se manejaron y cuántos galones se gastaron ese día:
 //   - Trip en cero al empezar: millas = D, galones = D ÷ mpg
 //   - Sin ponerlo en cero: millas = D2 − D1, galones = D2 ÷ M2 − D1 ÷ M1
-// No cambia lo que costó la gasolina (eso lo dicen los tickets): solo reparte
-// mejor el tanque entre sus trabajos. Si falta una lectura, no cuadra o el
-// redondeo del tablero la hace imprecisa, el trabajo se reparte como siempre.
+// Esos galones se reparten entre los trabajos del día (ver fuel-tanks.ts). No
+// cambian lo que costó la gasolina (eso lo dicen los tickets): solo reparten
+// mejor el tanque. Si falta una lectura, no cuadra o el redondeo del tablero la
+// hace imprecisa, los trabajos de ese día se reparten como siempre.
 // Sin dependencias del servidor: lo usan la API y la app.
 
 import type { Result } from './input'
 
 /** Lo que puede marcar el Trip: distancia (mi) y promedio (mpg) */
 export const METER_LIMITS = { miles: 999_999.9, mpgMin: 1, mpgMax: 99.9 } as const
-/** Millas de un trabajo medido (como la ruta del viaje) */
-const JOB_MILES_MAX = 3000
-/** mpg posible de un trabajo: fuera de esto la lectura no cuadra */
-const JOB_MPG_MIN = 3
-const JOB_MPG_MAX = 100
-/** Lo más que puede fallar la cuenta por el redondeo del tablero (10 %, o 0.05 gal en trabajos muy cortos) */
+/** Millas posibles en una jornada */
+const DAY_MILES_MAX = 3000
+/** mpg posible de lo medido: fuera de esto la lectura no cuadra */
+const MPG_MIN = 3
+const MPG_MAX = 100
+/** Lo más que puede fallar la cuenta por el redondeo del tablero (10 %, o 0.05 gal si se manejó muy poco) */
 const MAX_ERROR_SHARE = 0.1
 const MAX_ERROR_GALLONS = 0.05
 
 /** Las cuatro lecturas como se guardan (al empezar, 0 millas = lo puso en cero) */
 export interface TripMeterValues {
-  meterStartMiles: number | null
-  meterStartMpg: number | null
-  meterEndMiles: number | null
-  meterEndMpg: number | null
+  startMiles: number | null
+  startMpg: number | null
+  endMiles: number | null
+  endMpg: number | null
 }
-
-export const EMPTY_METER: TripMeterValues = { meterStartMiles: null, meterStartMpg: null, meterEndMiles: null, meterEndMpg: null }
 
 /** Una lectura del Trip */
 export interface MeterReading {
@@ -46,10 +45,34 @@ export type TripMeasure =
   /** Solo al terminar: falta saber cómo empezó */
   | { status: 'end' }
   | { status: 'ok'; miles: number; gallons: number; mpg: number }
-  /** No cuadra (se puso en cero a medio trabajo, o un número mal escrito) */
+  /** No cuadra (se puso en cero a medio día, o un número mal escrito) */
   | { status: 'mismatch' }
   /** El Trip llevaba muchas millas: el redondeo del tablero da un error muy grande */
   | { status: 'imprecise' }
+
+/** Un trabajo de la jornada y su parte de los galones que marcó el Trip */
+export interface DayMeterJob {
+  id: string
+  kind: 'payment' | 'hourly'
+  name: string | null
+  color: string | null
+  jobNumber: string | null
+  /** ISO */
+  startTime: string
+  /** null si la jornada no tiene una medida que sirva */
+  gallons: number | null
+}
+
+/** Lo que devuelve la API del Trip de una jornada */
+export interface DayMeterSummary {
+  date: string
+  values: TripMeterValues
+  measure: TripMeasure
+  /** Trabajos terminados (y cerrados) del día hechos con el vehículo */
+  jobs: DayMeterJob[]
+}
+
+export const EMPTY_METER: TripMeterValues = { startMiles: null, startMpg: null, endMiles: null, endMpg: null }
 
 const round = (n: number, digits: number) => Number(n.toFixed(digits))
 
@@ -62,18 +85,18 @@ function errorOf(miles: number, mpg: number): number {
 }
 
 export function startReading(values: TripMeterValues): MeterReading | null {
-  const { meterStartMiles: miles, meterStartMpg: mpg } = values
+  const { startMiles: miles, startMpg: mpg } = values
   if (miles === null) return null
   if (miles === 0) return { miles: 0, mpg: null }
   return mpg === null ? null : { miles, mpg }
 }
 
 export function endReading(values: TripMeterValues): MeterReading | null {
-  const { meterEndMiles: miles, meterEndMpg: mpg } = values
+  const { endMiles: miles, endMpg: mpg } = values
   return miles === null || mpg === null ? null : { miles, mpg }
 }
 
-/** Millas y galones del trabajo según el Trip (solo si las lecturas cuadran) */
+/** Millas y galones según el Trip (solo si las lecturas cuadran) */
 export function measureTrip(values: TripMeterValues): TripMeasure {
   const start = startReading(values)
   const end = endReading(values)
@@ -84,19 +107,13 @@ export function measureTrip(values: TripMeterValues): TripMeasure {
   const miles = end.miles - start.miles
   const startGallons = start.mpg === null ? 0 : start.miles / start.mpg
   const gallons = end.miles / end.mpg! - startGallons
-  if (miles <= 0 || miles > JOB_MILES_MAX || gallons <= 0) return { status: 'mismatch' }
+  if (miles <= 0 || miles > DAY_MILES_MAX || gallons <= 0) return { status: 'mismatch' }
   const mpg = miles / gallons
-  if (mpg < JOB_MPG_MIN || mpg > JOB_MPG_MAX) return { status: 'mismatch' }
+  if (mpg < MPG_MIN || mpg > MPG_MAX) return { status: 'mismatch' }
 
   const error = errorOf(end.miles, end.mpg!) + (start.mpg === null ? 0 : errorOf(start.miles, start.mpg))
   if (error > Math.max(gallons * MAX_ERROR_SHARE, MAX_ERROR_GALLONS)) return { status: 'imprecise' }
   return { status: 'ok', miles: round(miles, 1), gallons: round(gallons, 3), mpg: round(mpg, 1) }
-}
-
-/** Millas y galones medidos, o null si el trabajo no tiene una medida que sirva */
-export function meteredTrip(values: TripMeterValues): { miles: number; gallons: number } | null {
-  const measure = measureTrip(values)
-  return measure.status === 'ok' ? { miles: measure.miles, gallons: measure.gallons } : null
 }
 
 function numberIn(value: unknown, min: number, max: number): number | null {
@@ -123,25 +140,20 @@ function parseReading(value: unknown, atStart: boolean): Result<MeterReading | n
   return { ok: true, value: { miles, mpg } }
 }
 
-/**
- * `meter` de un trabajo: { start?, end? }. Solo devuelve las lecturas que vienen
- * (null = borrarla).
- */
-export function parseMeterInput(value: unknown): Result<Partial<TripMeterValues>> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, error: 'Datos del Trip inválidos' }
-  const body = value as Record<string, unknown>
+/** { start?, end? }: solo devuelve las lecturas que vienen (null = borrarla) */
+export function parseMeterInput(body: Record<string, unknown>): Result<Partial<TripMeterValues>> {
   const data: Partial<TripMeterValues> = {}
   if (body.start !== undefined) {
     const start = parseReading(body.start, true)
     if (!start.ok) return start
-    data.meterStartMiles = start.value?.miles ?? null
-    data.meterStartMpg = start.value?.mpg ?? null
+    data.startMiles = start.value?.miles ?? null
+    data.startMpg = start.value?.mpg ?? null
   }
   if (body.end !== undefined) {
     const end = parseReading(body.end, false)
     if (!end.ok) return end
-    data.meterEndMiles = end.value?.miles ?? null
-    data.meterEndMpg = end.value?.mpg ?? null
+    data.endMiles = end.value?.miles ?? null
+    data.endMpg = end.value?.mpg ?? null
   }
   return { ok: true, value: data }
 }

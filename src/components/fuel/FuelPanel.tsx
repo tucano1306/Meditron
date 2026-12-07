@@ -14,6 +14,7 @@ import { formatTimeValue } from '../TimeField'
 import { PeriodPicker } from '../PeriodPicker'
 import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
+import { DayMeterCard } from './DayMeterCard'
 
 // Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes, frente a lo
 // que ganas (Por Pago y Por Hora), y los tickets de cada periodo. Se escanea
@@ -153,6 +154,9 @@ export function FuelPanel() {
         </button>
       </div>
       {toast && <p className="text-center text-[12px] font-semibold text-emerald-700 animate-fade-in" role="status">{toast}</p>}
+
+      {/* Trip del tablero de la jornada (opcional): reparte mejor la gasolina del día */}
+      <DayMeterCard today={today} onChanged={message => { setRefresh(r => r + 1); setToast(message) }} />
 
       <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
         <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">

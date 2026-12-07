@@ -9,9 +9,10 @@ import { vehicleName } from './vehicle'
 import { getVehicle, saveTankGallons } from './vehicle-store'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
 import { COUNTED_JOBS } from './payment-store'
-import { meteredTrip } from './trip-meter'
+import { dayGallonsBetween, getDayMeter } from './day-meter-store'
+import { measureTrip, type DayMeterSummary } from './trip-meter'
 import {
-  buildTankCycles, fillInstant, ticketGallons, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
+  buildTankCycles, fillInstant, ticketGallons, withDayMeters, type JobFuel, type JobFuelResult, type TankCycle, type TankJob, type TankTicket, type VehicleSource,
 } from './fuel-tanks'
 
 const ticketSelect = { id: true, date: true, time: true, total: true, gallons: true, pricePerGallon: true, fullTank: true, tankLevel: true, createdAt: true } as const
@@ -112,16 +113,16 @@ export async function setTankCapacity(userId: string, gallons: number | null): P
 /**
  * Trabajos terminados hechos con el vehículo: los de Por Pago cerrados de
  * compañías que lo usan (o sin compañía) y los turnos de Por Hora de compañías
- * que lo usan
+ * que lo usan. Con el Trip de la jornada, cada uno trae su parte de los galones
+ * que marcó el carro ese día.
  */
 async function vehicleJobsBetween(userId: string, start: string, end: string): Promise<TankJob[]> {
   const date = dayRange(start, end)
-  const [jobs, shifts] = await Promise.all([
+  const [jobs, shifts, dayGallons] = await Promise.all([
     prisma.paymentEntry.findMany({
       where: { userId, ...COUNTED_JOBS, date, OR: [{ companyId: null }, { company: { usesVehicle: true } }] },
       select: {
         id: true, date: true, startTime: true, duration: true, jobNumber: true, client: true, tripMiles: true,
-        meterStartMiles: true, meterStartMpg: true, meterEndMiles: true, meterEndMpg: true,
         ...paymentEarnedSelect,
         company: { select: { farePlan: true, name: true, color: true } },
       },
@@ -133,9 +134,10 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
         company: { select: { name: true, color: true } },
       },
     }),
+    dayGallonsBetween(userId, start, end),
   ])
   const shiftEarned = await shiftsEarned(userId, shifts)
-  return [
+  return withDayMeters([
     ...jobs.map(job => ({
       id: job.id,
       kind: 'payment' as const,
@@ -149,7 +151,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       fuelBack: paymentJobFuelBack(job),
       miles: job.tripMiles,
       hours: (job.duration ?? 0) / 3600,
-      meter: meteredTrip(job),
+      meterGallons: null,
     })),
     ...shifts.map((shift, i) => ({
       id: shift.id,
@@ -164,9 +166,30 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       fuelBack: 0,
       miles: shift.tripMiles,
       hours: (shift.duration ?? 0) / 3600,
-      meter: null,
+      meterGallons: null,
     })),
-  ]
+  ], dayGallons)
+}
+
+/** El Trip de una jornada: sus lecturas, lo que marcó y la parte de cada trabajo del día */
+export async function dayMeterSummary(userId: string, date: string): Promise<DayMeterSummary> {
+  const [values, jobs] = await Promise.all([getDayMeter(userId, date), vehicleJobsBetween(userId, date, date)])
+  return {
+    date,
+    values,
+    measure: measureTrip(values),
+    jobs: jobs
+      .sort((a, b) => a.at - b.at)
+      .map(job => ({
+        id: job.id,
+        kind: job.kind,
+        name: job.companyName,
+        color: job.companyColor,
+        jobNumber: job.jobNumber,
+        startTime: job.startTime,
+        gallons: job.meterGallons,
+      })),
+  }
 }
 
 const earlier = (a: string, b: string) => (a < b ? a : b)
