@@ -8,6 +8,7 @@ import { formatKeyShort } from '@/lib/report-format'
 import { ratePerHour, type JobTotals } from '@/lib/payment-jobs'
 import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
+import type { PeriodKind } from './PeriodSheet'
 import { PAY_ACCENT } from './shared'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
@@ -48,9 +49,11 @@ function Sub({ children }: { readonly children: ReactNode }) {
 interface PaymentSummaryCardsProps {
   readonly summary: PaymentSummary
   readonly onPendingClick: () => void
+  /** Abre lo que hay detrás de Hoy, Semana o el Mes */
+  readonly onPeriodClick: (kind: PeriodKind) => void
 }
 
-export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryCardsProps) {
+export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: PaymentSummaryCardsProps) {
   const { today, week, month, pending, weekDays } = summary
   // Con o sin propinas lo elige el interruptor de cada trabajo
   const { withTips } = useTipsSwitch()
@@ -66,14 +69,14 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
 
   return (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card icon={<Clock className="h-3.5 w-3.5 text-blue-500" />} tint="bg-blue-50" label="Hoy">
+        <Card icon={<Clock className="h-3.5 w-3.5 text-blue-500" />} tint="bg-blue-50" label="Hoy" note="Pagos sin gastos" onClick={() => onPeriodClick('today')}>
           <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(today))}</div>
           <Sub>{today.count} {today.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(today.seconds)}</Sub>
           {today.count > 0 && <Sub>{formatCurrency(rateOf(today))}/h</Sub>}
           {today.tips > 0 && <Sub>{tipsLine(today)}</Sub>}
         </Card>
 
-        <Card icon={<CalendarDays className="h-3.5 w-3.5 text-emerald-500" />} tint="bg-emerald-50" label="Semana">
+        <Card icon={<CalendarDays className="h-3.5 w-3.5 text-emerald-500" />} tint="bg-emerald-50" label="Semana" note="Pagos sin gastos" onClick={() => onPeriodClick('week')}>
           <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(week))}</div>
           {/* Lo ganado cada día de la semana (lunes a domingo) */}
           <div className="mt-2 flex h-7 items-end gap-1" aria-hidden>
@@ -90,7 +93,7 @@ export function PaymentSummaryCards({ summary, onPendingClick }: PaymentSummaryC
           {week.tips > 0 && <Sub>{tipsLine(week)}</Sub>}
         </Card>
 
-        <Card icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(Number(month.start.slice(5, 7)))} note="Pagos sin gastos">
+        <Card icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(Number(month.start.slice(5, 7)))} note="Pagos sin gastos" onClick={() => onPeriodClick('month')}>
           <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(month))}</div>
           <Sub>{month.count} trabajos · {formatHM(month.seconds)}</Sub>
           <Sub>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>

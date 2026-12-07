@@ -9,6 +9,7 @@ import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
+import { PeriodSheet, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import { PaymentCollectPanel, type CollectFocus } from '@/components/payment/PaymentCollectPanel'
 import { PayCompanyOwed } from '@/components/payment/PayCompanyOwed'
@@ -88,6 +89,8 @@ export default function PaymentDashboardPage() {
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
   const [fareUpload, setFareUpload] = useState<PaymentJob | null>(null)
+  // Tarjeta Hoy, Semana o Mes que se tocó: su detalle
+  const [period, setPeriod] = useState<PeriodKind | null>(null)
 
   const { data: companies, error: companiesError } = useFetchData<PayCompany[]>(status === 'authenticated' ? `/api/payment/companies?r=${companiesKey}-${refreshKey}` : null)
   // Siempre hay una compañía elegida: la guardada o, si no hay o ya no existe,
@@ -221,7 +224,7 @@ export default function PaymentDashboardPage() {
         )}
 
         {summary ? (
-          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} />
+          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} />
         ) : (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[0, 1, 2, 3].map(i => <div key={i} className="h-[120px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />)}
@@ -315,6 +318,19 @@ export default function PaymentDashboardPage() {
           </Tabs>
         </div>
       </main>
+
+      {/* Mientras se ve un trabajo se esconde; al cerrarlo se vuelve al detalle */}
+      {period && summary && !sheet && (
+        <PeriodSheet
+          key={`${period}:${scopeKey}`}
+          kind={period}
+          summary={summary}
+          scope={scope}
+          refreshKey={refreshKey}
+          onOpen={job => setSheet({ kind: 'view', job })}
+          onClose={() => setPeriod(null)}
+        />
+      )}
 
       {sheet && (
         <PaymentJobSheet
