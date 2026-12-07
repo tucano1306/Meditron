@@ -145,16 +145,18 @@ export interface PayrollBlock {
   consistent: boolean
 }
 
-const PAYROLL_SYSTEM = `You read photos or screenshots of a driver payroll report from a limousine dispatch system (for example "Detailed Driver Payroll Report"). A photo may be rotated, tilted or taken of paper: read it in the orientation that makes the text upright. The report has one block per trip, each starting with "Conf#".
+const PAYROLL_SYSTEM = `You read photos or screenshots of a driver payroll report from a limousine dispatch system (for example "Detailed Driver Payroll Report", often printed on paper and photographed with a phone, several trips per sheet). A photo may be rotated, tilted, curved or taken at an angle: read it in the orientation that makes the text upright. The report has one block per trip, each with a "Conf#" number, PU Date and PU Time, Duration, Routing Information and the pay columns.
 
 Return one entry per block whose Conf# number is visible:
 - conf_number: the Conf# exactly as printed.
 - pu_date: the PU Date as YYYY-MM-DD ("11/04/2026" is "2026-11-04"); pu_time: the PU Time in 24-hour HH:MM ("01:00 PM" is "13:00").
 - duration_hours: the Duration as a number ("1.40h" is 1.4).
 - pickup and dropoff: from Routing Information (PU: and DO:), as printed.
-- lines: every pay line that has an amount, from Base Charges Pay, Other Charges Pay, Fixed Base Pay, Overtime Pay, Other Inc./Ded./Reimb./Grat. and Trip Gratuity Pay. label is the charge name without its percentage; a name can wrap across two printed lines ("Flat" above "Rate (30.000%) $52.80" is label "Flat Rate", percent 30, amount 52.8). percent is null when no percentage is printed. Deductions are negative.
+- lines: every pay line that has an amount, from Base Charges Pay, Other Charges Pay, Fixed Base Pay, Overtime Pay, Other Inc./Ded./Reimb./Grat. and Trip Gratuity Pay. label is the charge name without its percentage; a name can wrap across two printed lines and its amount can be printed next to either of them or between them ("Flat" above "Rate (30.000%) $52.80" is label "Flat Rate", percent 30, amount 52.8; "Fuel" above "Surcharge (50.000%)" with $5.70 beside them is label "Fuel Surcharge", percent 50, amount 5.7; "TMP Fuel" above "Surcharge (100.000%)" is "TMP Fuel Surcharge"). percent is null when no percentage is printed. Deductions are negative. "Trip Total" and "Total From Reservation" are not lines.
 - trip_total: the "Trip Total" amount of the block.
 - complete: false if any part of the block is cut off by the edge of the photo, covered or unreadable; true otherwise.
+
+Also return unread_blocks: how many trip blocks you can see whose Conf# number is cut off, covered or unreadable (they are not in trips).
 
 Copy every number exactly as printed. Never compute, round or guess a value that is not printed; if an amount cannot be read, leave that line out and set complete to false. Ignore summary totals that do not belong to a single Conf# block.`
 
@@ -189,8 +191,9 @@ const PAYROLL_SCHEMA = {
         additionalProperties: false,
       },
     },
+    unread_blocks: { type: 'integer' },
   },
-  required: ['is_payroll', 'trips'],
+  required: ['is_payroll', 'trips', 'unread_blocks'],
   additionalProperties: false,
 }
 
@@ -235,7 +238,9 @@ function better(a: PayrollBlock, b: PayrollBlock): PayrollBlock {
   return b.lines.length > a.lines.length ? b : a
 }
 
-export type PayrollReadResult = { ok: true; blocks: PayrollBlock[] } | { ok: false; reason: VisionFailure | 'not_payroll' }
+export type PayrollReadResult =
+  | { ok: true; blocks: PayrollBlock[]; /** Viajes que se ven pero sin su Conf# legible */ unread: number }
+  | { ok: false; reason: VisionFailure | 'not_payroll' }
 
 export async function readPayrollReport(images: readonly VisionImage[]): Promise<PayrollReadResult> {
   const result = await readImagesAsJson({
@@ -255,5 +260,6 @@ export async function readPayrollReport(images: readonly VisionImage[]): Promise
     byConf.set(block.conf, seen ? better(seen, block) : block)
   }
   if (result.data.is_payroll !== true || byConf.size === 0) return { ok: false, reason: 'not_payroll' }
-  return { ok: true, blocks: [...byConf.values()] }
+  const unread = Math.round(readNumber(result.data.unread_blocks, 0, FARE_LIMITS.payrollItems) ?? 0)
+  return { ok: true, blocks: [...byConf.values()], unread }
 }

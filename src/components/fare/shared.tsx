@@ -139,12 +139,22 @@ interface PhotoPickerProps {
    * de la app (o la del teléfono si no se puede) y debajo se puede elegir de la galería
    */
   readonly camera?: boolean
+  /** Con la cámara: lo que dice arriba al tomar la foto */
+  readonly cameraHint?: string
+  /** Con la cámara: lado más largo de la foto (hojas con letra pequeña) */
+  readonly maxSide?: number
+  /** El botón cuando ya hay fotos ("Tomar otra" / "Agregar otra") */
+  readonly moreTitle?: string
   /** Se eligieron fotos: la lista completa */
   readonly onChange: (files: File[]) => void
 }
 
+const secondaryPickButton = 'flex w-full items-center justify-center gap-2 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white px-2 py-3 text-[14px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation'
+
 /** Botón grande para elegir fotos o capturas (cámara o galería) */
-export function PhotoPicker({ files, max, title, hint, icon, disabled = false, camera = false, onChange }: PhotoPickerProps) {
+export function PhotoPicker({
+  files, max, title, hint, icon, disabled = false, camera = false, cameraHint = 'Que se vea todo y se lea bien', maxSide, moreTitle, onChange,
+}: PhotoPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -178,7 +188,8 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, c
       )}
       {liveCamera && (
         <CameraCapture
-          hint="Que se vea todo y se lea bien"
+          hint={cameraHint}
+          maxSide={maxSide}
           onCapture={file => {
             setLiveCamera(false)
             add([file])
@@ -191,30 +202,33 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, c
         />
       )}
       {room > 0 && camera && (
-        <div className="space-y-2">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={openCamera}
-            className="flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 touch-manipulation active:scale-[0.99]"
-            style={{ backgroundColor: PAY_ACCENT }}
-          >
-            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-white/20">
-              {icon ?? <Camera className="h-5 w-5" />}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold">{files.length > 0 ? 'Tomar otra' : title}</span>
-              <span className="block text-[12px] text-white/80">{hint}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white py-3 text-[14px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation"
-          >
-            <ImageIcon className="h-4 w-4" />
-            Elegir de la galería
+        // Con fotos ya tomadas, tomar otra pasa a segundo plano (lo siguiente lo decide quien la usa)
+        <div className={files.length > 0 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
+          {files.length === 0 ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={openCamera}
+              className="flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 touch-manipulation active:scale-[0.99]"
+              style={{ backgroundColor: PAY_ACCENT }}
+            >
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-white/20">
+                {icon ?? <Camera className="h-5 w-5" />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold">{title}</span>
+                <span className="block text-[12px] text-white/80">{hint}</span>
+              </span>
+            </button>
+          ) : (
+            <button type="button" disabled={disabled} onClick={openCamera} className={secondaryPickButton}>
+              <Camera className="h-4 w-4 flex-shrink-0" />
+              <span className="truncate">{moreTitle ?? 'Tomar otra'}</span>
+            </button>
+          )}
+          <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()} className={secondaryPickButton}>
+            <ImageIcon className="h-4 w-4 flex-shrink-0" />
+            <span className="truncate">{files.length > 0 ? 'De la galería' : 'Elegir de la galería'}</span>
           </button>
         </div>
       )}
@@ -230,7 +244,7 @@ export function PhotoPicker({ files, max, title, hint, icon, disabled = false, c
             {icon ?? <ImagePlus className="h-5 w-5" />}
           </span>
           <span className="min-w-0">
-            <span className="block text-[15px] font-semibold text-[#37352f]">{files.length > 0 ? 'Agregar otra' : title}</span>
+            <span className="block text-[15px] font-semibold text-[#37352f]">{files.length > 0 ? (moreTitle ?? 'Agregar otra') : title}</span>
             <span className="block text-[12px] text-[#787774]">{hint}</span>
           </span>
         </button>

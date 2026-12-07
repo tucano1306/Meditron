@@ -40,8 +40,8 @@ function errorText(error: unknown): string {
 }
 
 /** El cuadro que se ve ahora, en JPEG reducido */
-function frameOf(video: HTMLVideoElement): Promise<Blob | null> {
-  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(video.videoWidth, video.videoHeight))
+function frameOf(video: HTMLVideoElement, maxSide: number): Promise<Blob | null> {
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
   canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
@@ -54,13 +54,17 @@ function frameOf(video: HTMLVideoElement): Promise<Blob | null> {
 interface CameraCaptureProps {
   /** Hint arriba, p. ej. "Que se vea todo el ticket" */
   readonly hint: string
+  /** Lado más largo de la foto; más para hojas con letra pequeña (p. ej. reportes) */
+  readonly maxSide?: number
   readonly onCapture: (file: File) => void
   /** Usar la cámara del teléfono en su lugar (se llama dentro del toque) */
   readonly onFallback: () => void
   readonly onClose: () => void
 }
 
-export function CameraCapture({ hint, onCapture, onFallback, onClose }: CameraCaptureProps) {
+export function CameraCapture({ hint, maxSide = MAX_IMAGE_SIDE, onCapture, onFallback, onClose }: CameraCaptureProps) {
+  // Hojas con letra pequeña: se pide a la cámara más resolución (si la tiene)
+  const sharp = maxSide > 1920
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
@@ -74,7 +78,7 @@ export function CameraCapture({ hint, onCapture, onFallback, onClose }: CameraCa
     navigator.mediaDevices
       .getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: sharp ? 2560 : 1920 }, height: { ideal: sharp ? 1440 : 1080 } },
       })
       .then(async stream => {
         if (cancelled) {
@@ -103,7 +107,7 @@ export function CameraCapture({ hint, onCapture, onFallback, onClose }: CameraCa
       streamRef.current?.getTracks().forEach(track => track.stop())
       streamRef.current = null
     }
-  }, [attempt])
+  }, [attempt, sharp])
 
   // Al volver de otra app el video puede quedar en pausa
   useEffect(() => {
@@ -123,7 +127,7 @@ export function CameraCapture({ hint, onCapture, onFallback, onClose }: CameraCa
     const video = videoRef.current
     if (!video || phase.kind !== 'live' || taking || !video.videoWidth) return
     setTaking(true)
-    const blob = await frameOf(video)
+    const blob = await frameOf(video, maxSide)
     setTaking(false)
     if (!blob) {
       setPhase({ kind: 'error', text: 'No se pudo tomar la foto. Prueba otra vez.' })

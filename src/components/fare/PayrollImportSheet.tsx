@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, Trash2 } from 'lucide-react'
+import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Trash2 } from 'lucide-react'
 import {
   applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
@@ -45,6 +45,9 @@ interface ItemDraft extends Omit<ReadItem, 'lines'> {
   lines: LineDraft[]
   selected: boolean
 }
+
+/** Los reportes en papel tienen letra pequeña: las fotos van con más resolución */
+const REPORT_PHOTO_SIDE = 2400
 
 let manualCount = 0
 const nextUid = () => `manual-${++manualCount}`
@@ -132,7 +135,8 @@ type Outcome = { conf: string; ok: true; job: PaymentJob; created: boolean } | {
 type Step =
   | { kind: 'pick' }
   | { kind: 'reading' }
-  | { kind: 'review'; planChanges: PlanChange[] }
+  /** unread: viajes que se ven en las fotos pero sin su Conf# legible */
+  | { kind: 'review'; planChanges: PlanChange[]; unread: number }
   | { kind: 'done'; outcomes: Outcome[]; planUpdated: boolean }
 
 function linesOf(drafts: readonly LineDraft[]): PaidLine[] | null {
@@ -384,7 +388,7 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
     setItems([])
     setLearn(false)
     setManual(true)
-    setStep({ kind: 'review', planChanges: [] })
+    setStep({ kind: 'review', planChanges: [], unread: 0 })
   }
 
   const chosen = items.filter(item => item.selected && applicable(item, target) && linesOf(item.lines) !== null)
@@ -397,14 +401,13 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
     ? round2(chosen.reduce((sum, item) => sum + (expectedOf(item.job, company, target) ?? 0), 0))
     : null
 
-  const read = async (picked: File[]) => {
-    setFiles(picked)
-    if (picked.length === 0) return
+  // Una foto por hoja; se leen todas juntas al tocar «Leer el reporte»
+  const read = async () => {
+    if (files.length === 0) return
     setStep({ kind: 'reading' })
     setError(null)
-    // Los reportes en papel tienen letra pequeña: se suben con más resolución
-    const result = await sendImages<{ items: ReadItem[]; planChanges: PlanChange[] }>(
-      '/api/fare/read-payroll', 'images', picked, { companyId: company.id, target }, 2400,
+    const result = await sendImages<{ items: ReadItem[]; unread: number; planChanges: PlanChange[] }>(
+      '/api/fare/read-payroll', 'images', files, { companyId: company.id, target }, REPORT_PHOTO_SIDE,
     )
     if (!result.ok) {
       setError(result.error)
@@ -414,7 +417,7 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
     setItems(result.data.items.map((item, i) => toDraft(item, target, i)))
     setLearn(false)
     setManual(false)
-    setStep({ kind: 'review', planChanges: result.data.planChanges })
+    setStep({ kind: 'review', planChanges: result.data.planChanges, unread: result.data.unread ?? 0 })
   }
 
   const apply = async () => {
@@ -490,18 +493,28 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
           {!withDriver && (
             <p className="text-[13px] text-[#787774]">
               {fare?.role === 'hired'
-                ? 'Sube las fotos o capturas del reporte de pago que te pasa el dueño del vehículo. La app busca cada trabajo por su número y compara lo que te pagaron con lo que te tocaba.'
-                : 'Sube las fotos o capturas del reporte de pago. La app busca cada trabajo por su número y compara lo que pagaron con lo que te tocaba.'}
+                ? 'Toma una foto de cada hoja del reporte de pago que te pasa el dueño del vehículo. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'
+                : 'Toma una foto de cada hoja del reporte de pago. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'}
             </p>
           )}
           <PhotoPicker
-            files={[]}
+            files={files}
             max={FARE_LIMITS.images}
-            title="Elegir fotos del reporte"
-            hint="Puedes elegir varias páginas juntas"
+            title={`Tomar foto del reporte de ${company.name}`}
+            hint="Una foto por hoja: si son varias, tómalas todas"
+            moreTitle="Otra hoja"
             icon={<FileScan className="h-5 w-5" />}
-            onChange={read}
+            camera
+            cameraHint="Toda la hoja, derecha y con buena luz"
+            maxSide={REPORT_PHOTO_SIDE}
+            onChange={picked => { setFiles(picked); setError(null) }}
           />
+          {files.length > 0 && (
+            <button type="button" onClick={read} className={`${primaryButton} w-full`} style={{ backgroundColor: PAY_ACCENT }}>
+              <ScanText className="h-4 w-4" />
+              Leer el reporte · {files.length} {files.length === 1 ? 'hoja' : 'hojas'}
+            </button>
+          )}
           {error && <ErrorBox text={error} />}
           <ManualEntryButton
             title="Escribirlo a mano"
@@ -529,6 +542,12 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
               </div>
             )}
           </div>
+
+          {step.unread > 0 && (
+            <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
+              {step.unread === 1 ? 'Un viaje de la foto no se leyó' : `${step.unread} viajes de la foto no se leyeron`}: no se ve su número (Conf#). Vuelve atrás y tómale otra foto a esa hoja completa.
+            </Notice>
+          )}
 
           {manual && (
             <ManualPicker

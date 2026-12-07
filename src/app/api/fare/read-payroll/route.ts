@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
       data: {
         target,
         items: result.blocks.map(block => ({ ...block, job: byNumber.get(block.conf) ?? null })),
+        unread: result.unread,
         planChanges: fits ? learned.changes : [],
       },
     })
