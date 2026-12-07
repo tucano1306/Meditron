@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Fuel, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Fuel, Loader2, TriangleAlert } from 'lucide-react'
 import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, type FuelPeriod, type TankInfo } from '@/lib/fuel'
-import { basisLabel, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
+import { basisLabel, type FillMismatch, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
@@ -147,17 +147,46 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
   )
 }
 
+/** "$60.00 + $15.00" */
+const sumText = (amounts: readonly number[]) => amounts.map(amount => formatCurrency(amount)).join(' + ')
+
+/** "lleno" o "aguja en ¾" */
+const levelText = (fill: TankFill) => (fill.level === null ? 'lleno' : `aguja en ${tankLevelLabel(fill.level)}`)
+
+/** De dónde sale la gasolina de un tanque cerrado */
+function closedSource(cycle: TankCycle): string {
+  const { levels, to } = cycle
+  if (cycle.gauge && levels && to) {
+    return `Con la aguja: había ${gallonsLabel(levels.before)} (${levelText(cycle.from)}), echaste ${gallonsLabel(levels.bought)} y quedaron ≈ ${gallonsLabel(levels.after)} (${levelText(to)}): se gastaron ≈ ${gallonsLabel(cycle.gallons ?? 0)}. Es aproximado; cuadra exacto cuando llenes el tanque.`
+  }
+  if (cycle.gauge) return 'Medido con la aguja: lo que había, más lo que echaste, menos lo que quedó. Es aproximado; cuadra exacto cuando llenes el tanque.'
+  return `Es lo que echaste después de llenarlo el ${formatKeyShort(cycle.from.date)}: ${sumText(cycle.bought)}. Los ${formatCurrency(cycle.opening)} de ese llenado reponían la gasolina gastada antes, por eso no cuentan aquí.`
+}
+
+/** Un "lleno" que no cuadra con la aguja de antes: se pide revisar ese ticket */
+function MismatchNotice({ mismatch, fill }: { readonly mismatch: FillMismatch; readonly fill: TankFill }) {
+  const approxGallons = (gallons: number) => gallonsLabel(Math.round(gallons * 10) / 10)
+  return (
+    <div className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-snug text-amber-900 ring-1 ring-amber-200">
+      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+      <span>
+        <b className="font-semibold">¿Llenaste el tanque el {fillLabel(fill)}?</b> Entraron {approxGallons(mismatch.gallons)}, pero con la aguja en {tankLevelLabel(mismatch.needle.level ?? 0)} el {formatKeyShort(mismatch.needle.date)} faltaban ≈ {approxGallons(mismatch.missing)} para llenarlo. Si no lo llenaste, toca ese ticket arriba y elige «Solo una parte»: este tanque saldrá bien.
+      </span>
+    </div>
+  )
+}
+
 function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readonly open: boolean; readonly onToggle: () => void }) {
   const current = cycle.to === null
   const bases = [...new Set(cycle.jobs.map(f => f.basis))]
   let summary: string
   if (current && cycle.unpriced) summary = 'Se calcula cuando lo llenes o marques la aguja'
   else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `El tanque anterior salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
-  else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior`
-  else summary = [`${cycle.gauge ? '≈ ' : ''}${formatCurrency(cycle.cost)}`, cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')
+  else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior. Sale exacto cuando lo vuelvas a llenar.`
+  else summary = `Gasolina gastada: ${[`${cycle.gauge ? '≈ ' : ''}${formatCurrency(cycle.cost)}`, cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')}`
   // Todo lo ganado, con lo que pagaron para gasolina
   const grossEarned = Math.round((cycle.earned + cycle.fuelBack) * 100) / 100
-  // Con lo que pagaron para gasolina: la gasolina sin y con ese subsidio, lado a lado
+  // Con lo que pagaron para gasolina: la gasolina entera y lo que te costó a ti, lado a lado
   const subsidized = cycle.fuelBack > 0 && !cycle.unpriced
 
   return (
@@ -170,7 +199,9 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
             {current && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
             {cycle.gauge && <span className="rounded-full bg-[rgba(55,53,47,0.08)] px-1.5 py-0.5 text-[10px] font-bold text-[#787774]">CON LA AGUJA</span>}
           </div>
-          <div className="truncate text-[12px] tabular-nums text-[#787774]">{summary}</div>
+          <div className={`text-[12px] leading-snug tabular-nums ${current ? 'text-[#787774]' : 'font-semibold text-[#37352f]'}`}>{summary}</div>
+          {!current && <p className="text-[12px] leading-snug tabular-nums text-[#787774]">{closedSource(cycle)}</p>}
+          {cycle.mismatch && cycle.to && <MismatchNotice mismatch={cycle.mismatch} fill={cycle.to} />}
           {/* Lo echado sin llenar el tanque: se suma al tanque cuando se vuelva a llenar */}
           {cycle.topUp && (
             <div className="text-[12px] leading-snug tabular-nums text-[#787774]">
@@ -191,6 +222,7 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
                 grossShare={cycle.grossShare}
                 share={cycle.share}
                 estimated={current || cycle.gauge}
+                paid={cycle.paid}
               />
             </div>
           )}
@@ -207,8 +239,7 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} />)}
           {!cycle.unpriced && (
             <p className="px-4 pb-2.5 text-[11px] text-[#9b9a97]">
-              Repartido {bases.map(basisLabel).join(' y ')}.
-              {cycle.gauge && ' Lo gastado se midió con la aguja: es aproximado y cuadra exacto al llenar el tanque.'}
+              La gasolina del tanque se repartió entre sus trabajos {bases.map(basisLabel).join(' y ')}.
             </p>
           )}
         </div>

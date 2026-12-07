@@ -105,6 +105,8 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   const gallons = parseAmount(draft.gallons)
   const price = parseAmount(draft.pricePerGallon)
   const addsUp = total !== null ? fuelAddsUp({ gallons, pricePerGallon: price, total }) : null
+  // Un total en dólares cerrados ($15, $60) casi siempre es un pago adelantado: la bomba corta antes de llenar
+  const roundTotal = total !== null && total > 0 && Number.isInteger(total)
 
   // El tamaño del tanque (para la aguja); si no está guardado, se escribe aquí y se guarda con el ticket
   const tank = useFetchData<TankInfo>('/api/fuel/tank').data
@@ -269,6 +271,11 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               options={TANK_OPTIONS}
               onChange={value => set({ fullTank: value === 'full' })}
             />
+            {draft.fullTank && roundTotal && (
+              <Notice tone="warn" icon={<TriangleAlert className="h-4 w-4" />}>
+                ¿Seguro que se llenó? Un total redondo ({formatCurrency(total ?? 0)}) suele ser un pago por adelantado que corta antes de llenar. Si no se llenó, elige «Solo una parte».
+              </Notice>
+            )}
             {draft.fullTank ? (
               <p className="text-[12px] text-[#787774]">Con el tanque lleno, la app sabe exacto lo que gastaste desde la vez anterior y lo reparte entre esos trabajos.</p>
             ) : (

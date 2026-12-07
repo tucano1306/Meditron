@@ -23,7 +23,7 @@
 // tanque no cambia: lo dicen los tickets.
 
 import { floridaWallTimeToUTC } from './utils'
-import { fuelNetOf, percentOf } from './fuel'
+import { fuelNetOf } from './fuel'
 
 /** Con qué se repartió la gasolina de un trabajo */
 export type FuelBasis = 'meter' | 'miles' | 'hours' | 'even'
@@ -95,6 +95,20 @@ export interface TankFill {
   level: number | null
 }
 
+/**
+ * Un "lleno" que no cuadra con la aguja anotada antes: entró menos de lo que
+ * faltaba para llenar según esa aguja (o el lleno fue a medias, o la aguja se
+ * marcó mal). Esa aguja no se usa.
+ */
+export interface FillMismatch {
+  /** La recarga a medias cuya aguja no cuadra */
+  needle: TankFill
+  /** Galones que faltaban para llenar según esa aguja */
+  missing: number
+  /** Galones que entraron hasta el "lleno" (con las recargas de en medio) */
+  gallons: number
+}
+
 export interface TankCycle {
   /** Llenado que abre el tanque */
   from: TankFill
@@ -102,7 +116,13 @@ export interface TankCycle {
   to: TankFill | null
   /** Lo que costó la gasolina del tanque (en el actual: lo estimado de sus trabajos) */
   cost: number
-  /** Lo que te pagaron para gasolina en sus trabajos, restado del gasto */
+  /** Lo pagado en los tickets que lo cierran (las recargas de en medio y el llenado; en el actual, lo echado desde que se abrió) */
+  bought: number[]
+  /** Lo pagado en el llenado que lo abre: repuso lo gastado antes, no cuenta en este tanque */
+  opening: number
+  /** Todo lo que la compañía pagó para gasolina en sus trabajos (puede pasar de la gasolina) */
+  paid: number
+  /** Lo que te pagaron para gasolina restado del gasto (no pasa de la gasolina del tanque) */
   fuelBack: number
   /** Gasto real: cost − fuelBack */
   net: number
@@ -120,9 +140,20 @@ export interface TankCycle {
   unpriced: boolean
   /** Algún extremo es una recarga a medias: lo gastado se midió con la aguja (aproximado) */
   gauge: boolean
+  /** Con la aguja: lo que había, lo que se echó y lo que quedó (galones) */
+  levels: TankLevels | null
   /** Tanque actual: lo que echaste a medias desde el llenado (se suma al volver a llenar) */
   topUp: TopUp | null
+  /** El llenado que lo cierra no cuadra con una aguja de antes */
+  mismatch: FillMismatch | null
   jobs: JobFuel[]
+}
+
+/** Galones gastados con la aguja: había + se echó − quedó */
+export interface TankLevels {
+  before: number
+  bought: number
+  after: number
 }
 
 export interface TopUp {
@@ -269,6 +300,8 @@ interface Point {
   full: boolean
   /** Galones en el tanque después de echar (null en un lleno sin el tamaño del tanque) */
   contents: number | null
+  /** Lleno que no cuadra con la aguja de antes */
+  mismatch?: FillMismatch
 }
 
 /** Un tramo entre dos llenados, con lo que costó la gasolina que se gastó en él */
@@ -280,6 +313,7 @@ interface Period {
   cost: number
   gallons: number | null
   gauge: boolean
+  levels: TankLevels | null
 }
 
 function pointOf(ticket: TankTicket, index: number, capacity: number | null): Point | null {
@@ -304,24 +338,36 @@ function closes(from: Point, to: Point, tickets: readonly TankTicket[]): boolean
   return used !== null && used >= 0
 }
 
+/** ¿Entró en el lleno menos de lo que faltaba según la aguja de antes? (imposible: algo se anotó mal) */
+function mismatchOf(needle: Point, fill: Point, between: readonly TankTicket[]): FillMismatch | null {
+  const gallons = gallonsOf(between)
+  if (needle.full || !fill.full || needle.contents === null || fill.contents === null || gallons === null) return null
+  const missing = gallons3(fill.contents - needle.contents)
+  return gallons < missing ? { needle: fillOf(needle), missing, gallons } : null
+}
+
 /**
  * Llenados que cierran tramos, en orden. Un tanque lleno siempre cierra. Una
  * recarga con la aguja cierra si cuadra con el llenado anterior; si no, solo se
- * suma (y si con ella no cuadra el siguiente lleno, se quita la aguja de antes).
+ * suma (y si con ella no cuadra el siguiente lleno, se quita la aguja de antes
+ * y el lleno queda marcado para revisarlo).
  */
 function tankPoints(tickets: readonly TankTicket[], capacity: number | null): Point[] {
   const points: Point[] = []
   tickets.forEach((ticket, index) => {
     const point = pointOf(ticket, index, capacity)
     if (!point) return
+    let mismatch: FillMismatch | null = null
     while (points.length > 0) {
       const last = points[points.length - 1]
-      if (closes(last, point, tickets.slice(last.index + 1, index + 1))) break
+      const between = tickets.slice(last.index + 1, index + 1)
+      if (closes(last, point, between)) break
       if (!point.full) return
       // Un lleno siempre cierra: la aguja de antes no cuadra, esa recarga solo se suma
+      mismatch ??= mismatchOf(last, point, between)
       points.pop()
     }
-    points.push(point)
+    points.push(mismatch ? { ...point, mismatch } : point)
   })
   return points
 }
@@ -340,11 +386,12 @@ function periodsOf(tickets: readonly TankTicket[], points: readonly Point[]): Pe
     const between = tickets.slice(from.index + 1, to.index + 1)
     const paid = cents(sum(between.map(t => t.total)))
     if (from.full && to.full) {
-      periods.push({ from, to, tickets: between, cost: paid, gallons: gallonsOf(between), gauge: false })
+      periods.push({ from, to, tickets: between, cost: paid, gallons: gallonsOf(between), gauge: false, levels: null })
     } else {
       const used = usedBetween(from, to, between) ?? 0
       const bought = gallonsOf(between) ?? 0
-      periods.push({ from, to, tickets: between, cost: bought > 0 ? cents((used * paid) / bought) : 0, gallons: used, gauge: true })
+      const levels = from.contents !== null && to.contents !== null ? { before: gallons3(from.contents), bought, after: gallons3(to.contents) } : null
+      periods.push({ from, to, tickets: between, cost: bought > 0 ? cents((used * paid) / bought) : 0, gallons: used, gauge: true, levels })
     }
   }
 
@@ -368,13 +415,15 @@ function jobFuel(job: TankJob, cost: number, gallons: number | null, basis: Fuel
   return { job, cost, fuelBack, net, earned, gallons, share, grossShare, basis, estimated, gauge }
 }
 
-/** Gasto real y lo ganado de los trabajos de un tanque (ya con lo que pagaron para gasolina restado) */
-function cycleTotals(cost: number, fuels: readonly JobFuel[], jobs: readonly TankJob[]) {
-  const fuelBack = cents(sum(fuels.map(f => f.fuelBack)))
-  const net = cents(cost - fuelBack)
+/**
+ * Gasto real y lo ganado en los trabajos de un tanque: todo lo que pagaron para
+ * gasolina en esos trabajos se resta de toda la gasolina del tanque (sin pasar
+ * de ella; lo que sobra queda como ganancia).
+ */
+function cycleTotals(cost: number, jobs: readonly TankJob[]) {
   const gross = cents(sum(jobs.map(job => job.earned)))
-  const earned = cents(gross - fuelBack)
-  return { fuelBack, net, earned, share: percentOf(net, earned), grossShare: percentOf(cost, gross) }
+  const paid = cents(sum(jobs.map(job => job.fuelBack)))
+  return { paid, ...fuelNetOf(cost, gross, paid) }
 }
 
 /** Tanque cerrado: su gasto repartido entre sus trabajos, y lo que costó la milla, la hora y el trabajo */
@@ -392,7 +441,7 @@ function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCyc
     false,
     gauge,
   ))
-  const totals = cycleTotals(cost, fuels, jobs)
+  const totals = cycleTotals(cost, jobs)
 
   // Para estimar otros trabajos: con el peso de siempre (en millas) y, para los
   // medidos con el Trip, con lo que costó el galón
@@ -410,6 +459,9 @@ function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCyc
       from: fillOf(period.from),
       to: fillOf(period.to),
       cost,
+      bought: period.tickets.map(t => t.total),
+      opening: period.from.ticket.total,
+      paid: totals.paid,
       fuelBack: totals.fuelBack,
       net: totals.net,
       gallons,
@@ -420,7 +472,9 @@ function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCyc
       grossShare: totals.grossShare,
       unpriced: false,
       gauge,
+      levels: period.levels,
       topUp: null,
+      mismatch: period.to.mismatch ?? null,
       jobs: fuels,
     },
     rates,
@@ -501,13 +555,16 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
     const openJobs = sortedJobs.filter(job => job.at >= last.at)
     const fuels = latest ? openJobs.map(job => estimate(job, latest.rates)).filter((fuel): fuel is JobFuel => fuel !== null) : []
     const cost = cents(sum(fuels.map(f => f.cost)))
-    const totals = cycleTotals(cost, fuels, openJobs)
+    const totals = cycleTotals(cost, openJobs)
     const gallons = fuels.length > 0 && fuels.every(f => f.gallons !== null) ? Math.round(sum(fuels.map(f => f.gallons!)) * 100) / 100 : null
     const topUps = sortedTickets.slice(lastPoint.index + 1)
     cycles.push({
       from: fillOf(lastPoint),
       to: null,
       cost,
+      bought: topUps.map(t => t.total),
+      opening: last.total,
+      paid: totals.paid,
       fuelBack: totals.fuelBack,
       net: totals.net,
       gallons,
@@ -518,7 +575,9 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
       grossShare: fuels.length > 0 ? totals.grossShare : null,
       unpriced: !latest,
       gauge: false,
+      levels: null,
       topUp: topUpOf(topUps),
+      mismatch: null,
       // Sin un tanque anterior no hay con qué estimar: se listan sin monto
       jobs: latest ? fuels : openJobs.map(job => ({ job, cost: 0, fuelBack: 0, net: 0, earned: job.earned, gallons: null, share: null, grossShare: null, basis: 'even' as const, estimated: true, gauge: false })),
     })

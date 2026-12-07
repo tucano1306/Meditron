@@ -187,7 +187,7 @@ export function FuelPanel() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-semibold text-[#37352f]">{item.station || 'Gasolina'}</span>
                       <span className="block truncate text-[12px] tabular-nums text-[#787774]">
-                        {[item.time ? formatTimeValue(item.time) : null, item.gallons !== null ? gallonsLabel(item.gallons) : null, item.pricePerGallon !== null ? pricePerGallonLabel(item.pricePerGallon) : null, item.fullTank ? null : `a medias${item.tankLevel !== null ? `, aguja en ${tankLevelLabel(item.tankLevel)}` : ''}`].filter(Boolean).join(' · ') || item.fuelType || 'Sin detalles'}
+                        {[item.fullTank ? 'Lleno' : `A medias${item.tankLevel !== null ? `, aguja en ${tankLevelLabel(item.tankLevel)}` : ''}`, item.time ? formatTimeValue(item.time) : null, item.gallons !== null ? gallonsLabel(item.gallons) : null, item.pricePerGallon !== null ? pricePerGallonLabel(item.pricePerGallon) : null].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-[#37352f]">{formatCurrency(item.total)}</span>
