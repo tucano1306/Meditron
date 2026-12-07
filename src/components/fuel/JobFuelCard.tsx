@@ -1,12 +1,13 @@
 'use client'
 
 import { Fuel } from 'lucide-react'
-import { gallonsLabel } from '@/lib/fuel'
+import { gallonsLabel, tipsParam } from '@/lib/fuel'
 import { basisLabel, type JobFuel, type JobFuelResult, type TankFill } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
 import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
+import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { SubsidyCompare } from './SubsidyCompare'
@@ -23,9 +24,11 @@ const day = (fill: TankFill) => formatKeyShort(fill.date)
  */
 export function useJobFuel(kind: 'payment' | 'hourly', jobId: string, version = ''): JobFuelResult | null {
   const profile = useProfile()
+  // Lo ganado sigue la vista "Con / Sin propina cash"
+  const withTips = useTipsView() === 'with'
   const drives = !profile || offersDrivingTools(profile.workType)
   const url = drives
-    ? `/api/fuel/tanks?kind=${kind}&job=${encodeURIComponent(jobId)}${version ? `&v=${encodeURIComponent(version)}` : ''}`
+    ? `/api/fuel/tanks?kind=${kind}&job=${encodeURIComponent(jobId)}&${tipsParam(withTips)}${version ? `&v=${encodeURIComponent(version)}` : ''}`
     : null
   return useFetchData<JobFuelResult>(url).data
 }

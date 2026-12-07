@@ -9,9 +9,9 @@ import { getFloridaDateString } from './utils'
 import type { TankInfo } from './fuel'
 import { vehicleAt, vehicleName, wallInstant, wallOf, type VehicleUseSpan } from './vehicle'
 import { saveTankGallons, vehicleFleet } from './vehicle-store'
-import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned } from './earnings-store'
+import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned, shiftTip } from './earnings-store'
 import { COUNTED_JOBS } from './payment-store'
-import { dayGallonsBetween, getDayMeter } from './day-meter-store'
+import { dayGallonsBetween, getDayMeter, previousEndReading } from './day-meter-store'
 import { measureTrip, type DayMeterSummary } from './trip-meter'
 import {
   buildTankCycles, fillInstant, ticketGallons, withDayMeters,
@@ -177,9 +177,9 @@ export async function setTankCapacity(userId: string, vehicleId: string | null, 
  * Trabajos terminados hechos con el vehículo: los de Por Pago cerrados de
  * compañías que lo usan (o sin compañía) y los turnos de Por Hora de compañías
  * que lo usan. Con el Trip de la jornada, cada uno trae su parte de los galones
- * que marcó el carro ese día.
+ * que marcó el carro ese día. Lo ganado lleva la propina cash solo con `withTips`.
  */
-async function vehicleJobsBetween(userId: string, start: string, end: string): Promise<TankJob[]> {
+async function vehicleJobsBetween(userId: string, start: string, end: string, withTips = true): Promise<TankJob[]> {
   const date = dayRange(start, end)
   const [jobs, shifts, dayGallons] = await Promise.all([
     prisma.paymentEntry.findMany({
@@ -193,7 +193,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date, company: { usesVehicle: true } },
       select: {
-        id: true, date: true, startTime: true, duration: true, jobNumber: true, calculatedAmount: true, companyId: true, tripMiles: true,
+        id: true, date: true, startTime: true, duration: true, jobNumber: true, calculatedAmount: true, companyId: true, tripMiles: true, tip: true,
         company: { select: { name: true, color: true } },
       },
     }),
@@ -210,7 +210,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       jobNumber: job.jobNumber,
       companyName: job.company?.name ?? job.client ?? null,
       companyColor: job.company?.color ?? null,
-      earned: paymentJobEarned(job),
+      earned: paymentJobEarned(job, withTips),
       fuelBack: paymentJobFuelBack(job),
       miles: job.tripMiles,
       hours: (job.duration ?? 0) / 3600,
@@ -225,7 +225,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
       jobNumber: shift.jobNumber,
       companyName: shift.company?.name ?? null,
       companyColor: shift.company?.color ?? null,
-      earned: Math.round(shiftEarned[i] * 100) / 100,
+      earned: Math.round((shiftEarned[i] + shiftTip(shift, withTips)) * 100) / 100,
       fuelBack: 0,
       miles: shift.tripMiles,
       hours: (shift.duration ?? 0) / 3600,
@@ -236,10 +236,11 @@ async function vehicleJobsBetween(userId: string, start: string, end: string): P
 
 /** El Trip de una jornada: sus lecturas, lo que marcó y la parte de cada trabajo del día */
 export async function dayMeterSummary(userId: string, date: string): Promise<DayMeterSummary> {
-  const [values, jobs] = await Promise.all([getDayMeter(userId, date), vehicleJobsBetween(userId, date, date)])
+  const [values, previous, jobs] = await Promise.all([getDayMeter(userId, date), previousEndReading(userId, date), vehicleJobsBetween(userId, date, date)])
   return {
     date,
     values,
+    previous,
     measure: measureTrip(values),
     jobs: jobs
       .sort((a, b) => a.at - b.at)
@@ -273,7 +274,7 @@ export interface TanksResult {
  * Los tickets se leen hasta hoy: un "lleno" de después puede quitar una aguja
  * que no cuadra, y el tanque sale igual en todas las fechas.
  */
-export async function tanksBetween(userId: string, start: string, end: string): Promise<TanksResult> {
+export async function tanksBetween(userId: string, start: string, end: string, withTips = true): Promise<TanksResult> {
   const today = getFloridaDateString()
   const last = end < today ? end : today
   const fleet = await fleetOf(userId)
@@ -289,7 +290,7 @@ export async function tanksBetween(userId: string, start: string, end: string): 
   const firstDay = starts.reduce(earlier)
   if (firstDay > last) return { cycles: [], hasFills, currentHasFills }
 
-  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, firstDay, last))
+  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, firstDay, last, withTips))
   const inRange = (day: string) => day >= start && day <= end
   const cycles = keys.flatMap(key => buildTankCycles(tickets.get(key)!, jobs.get(key) ?? [], true, capacityOf(fleet, key)).cycles
     .map(cycle => withVehicle(cycle, key, fleet))
@@ -305,10 +306,10 @@ export async function tanksBetween(userId: string, start: string, end: string): 
 /**
  * Gasolina de un trabajo terminado y el tanque en que se hizo. `usesVehicle`
  * false si no se hizo con el vehículo (o no está terminado, o en Por Pago no
- * está cerrado); `fuel` null si
- * aún no hay con qué calcularla.
+ * está cerrado); `fuel` null si aún no hay con qué calcularla. Lo ganado lleva
+ * la propina cash solo con `withTips`.
  */
-export async function fuelOfJob(userId: string, kind: 'payment' | 'hourly', id: string): Promise<JobFuelResult> {
+export async function fuelOfJob(userId: string, kind: 'payment' | 'hourly', id: string, withTips = true): Promise<JobFuelResult> {
   const select = { date: true, startTime: true, company: { select: { usesVehicle: true } } } as const
   const row = kind === 'payment'
     ? await prisma.paymentEntry.findFirst({ where: { id, userId, ...COUNTED_JOBS }, select })
@@ -330,7 +331,7 @@ export async function fuelOfJob(userId: string, kind: 'payment' | 'hourly', id: 
   // Los trabajos hasta el tanque lleno que cierra el del trabajo; sin él, hasta hoy
   const closing = tickets.find(t => t.fullTank && t.at > at)
   const until = closing && closing.date < today ? closing.date : today
-  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, earlier(from, day), until)).get(key) ?? []
+  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, earlier(from, day), until, withTips)).get(key) ?? []
   const { cycles, before: early } = buildTankCycles(tickets, jobs, true, capacityOf(fleet, key))
 
   const isThis = (fuel: JobFuel) => fuel.job.id === id && fuel.job.kind === kind

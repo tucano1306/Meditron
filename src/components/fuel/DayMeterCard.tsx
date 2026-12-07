@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Camera, ChevronLeft, ChevronRight, Gauge, ImageIcon, Loader2, PenLine, RotateCcw, X } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, CornerDownRight, Gauge, ImageIcon, Loader2, PenLine, RotateCcw, X } from 'lucide-react'
 import { gallonsLabel } from '@/lib/fuel'
 import { addDaysToKey } from '@/lib/date-keys'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
@@ -13,10 +13,10 @@ import { parseAmount, sendImages, sendJson } from '../fare/shared'
 import { PAY_ACCENT, relativeDayLabel } from '../payment/shared'
 
 // Trip del tablero de la jornada (opcional): el chofer lo pone en cero al
-// empezar el día y le toma foto al terminarlo; la IA lee la distancia y el
-// promedio, el chofer los revisa y se guardan (la foto no). Lo que gastó el
-// carro ese día se reparte entre los trabajos del día. Sin las dos lecturas,
-// la gasolina se reparte como siempre.
+// empezar el día (o sigue como quedó el día anterior) y le toma foto al
+// terminarlo; la IA lee la distancia y el promedio, el chofer los revisa y se
+// guardan (la foto no). Lo que gastó el carro ese día se reparte entre los
+// trabajos del día. Sin las dos lecturas, la gasolina se reparte como siempre.
 
 type Slot = 'start' | 'end'
 
@@ -30,11 +30,16 @@ function readingLabel(reading: MeterReading): string {
   return reading.mpg === null ? 'En cero' : `${milesLabel(reading.miles)} · ${reading.mpg} mpg`
 }
 
-function measureNote(measure: TripMeasure, jobs: number): string {
+/** `canContinue`: hay cómo quedó el Trip el día anterior para seguir desde ahí */
+function measureNote(measure: TripMeasure, jobs: number, canContinue: boolean): string {
   switch (measure.status) {
-    case 'none': return 'Pon el Trip en cero al empezar el día y tómale foto al terminar: lo que gastó el carro se reparte entre los trabajos del día. Si no lo haces, se calcula como siempre.'
+    case 'none': return canContinue
+      ? 'Al empezar el día pon el Trip en cero o, si no lo pones, toca «Sigue como quedó»; al terminar, tómale foto: lo que gastó el carro se reparte entre los trabajos del día. Si no lo haces, se calcula como siempre.'
+      : 'Pon el Trip en cero al empezar el día y tómale foto al terminar: lo que gastó el carro se reparte entre los trabajos del día. Si no lo haces, se calcula como siempre.'
     case 'start': return 'Al terminar el día, tómale foto al Trip.'
-    case 'end': return '¿Cómo estaba el Trip al empezar el día? Si lo pusiste en cero, toca «En cero». Mientras, se calcula como siempre.'
+    case 'end': return canContinue
+      ? '¿Cómo estaba el Trip al empezar el día? Si lo pusiste en cero, toca «En cero»; si no, «Sigue como quedó». Mientras, se calcula como siempre.'
+      : '¿Cómo estaba el Trip al empezar el día? Si lo pusiste en cero, toca «En cero». Mientras, se calcula como siempre.'
     case 'ok': return jobs > 0
       ? 'Se reparte entre los trabajos del día según sus millas (o su tiempo). Lo que costó lo dicen tus tickets.'
       : 'Todavía no hay trabajos cerrados este día con el vehículo: se reparte cuando los cierres.'
@@ -159,6 +164,10 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
     ? [{ slot: 'start', value: startReading(shown.values) }, { slot: 'end', value: endReading(shown.values) }]
     : []
   const warn = measure?.status === 'mismatch' || measure?.status === 'imprecise'
+  // Si no se puso en cero, el día empieza como quedó el Trip la jornada anterior
+  const previous = shown?.previous ?? null
+  const canContinue = previous !== null && rows[0]?.value === null
+  const previousDay = !previous ? '' : previous.date !== addDaysToKey(date, -1) ? `el ${formatKeyShort(previous.date)}` : date === today ? 'ayer' : 'el día anterior'
 
   return (
     <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white px-4 py-3">
@@ -225,6 +234,21 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                   )}
                 </div>
 
+                {slot === 'start' && canContinue && previous && draft?.slot !== slot && reading !== slot && (
+                  <button
+                    type="button"
+                    onClick={() => save('start', previous.reading)}
+                    disabled={busy !== null}
+                    className="mt-1 flex w-full items-center gap-1.5 rounded-lg bg-[rgba(55,53,47,0.04)] px-2.5 py-1.5 text-left text-[12px] text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] disabled:opacity-50 touch-manipulation"
+                  >
+                    <CornerDownRight className="h-3.5 w-3.5 flex-shrink-0 text-[#787774]" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-semibold">Sigue como quedó {previousDay}</span>
+                      <span className="tabular-nums text-[#787774]"> · {readingLabel(previous.reading)}</span>
+                    </span>
+                  </button>
+                )}
+
                 {draft?.slot === slot && reading === null && (
                   <div className="mt-1.5 space-y-2">
                     <div className="grid grid-cols-2 gap-2">
@@ -283,7 +307,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
           )}
 
           {error && <p role="alert" className="mt-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#dc2626]">{error}</p>}
-          {measure && <p className={`mt-1.5 text-[11px] ${warn ? 'text-amber-700' : 'text-[#9b9a97]'}`}>{measureNote(measure, shown.jobs.length)}</p>}
+          {measure && <p className={`mt-1.5 text-[11px] ${warn ? 'text-amber-700' : 'text-[#9b9a97]'}`}>{measureNote(measure, shown.jobs.length, canContinue)}</p>}
         </>
       )}
     </section>

@@ -6,7 +6,7 @@ import { countHits, recordHit } from '@/lib/rate-limit'
 import { getFloridaDateString } from '@/lib/utils'
 import { formOf, imagesFromForm } from '@/lib/image-upload'
 import { fuelBetween, fuelSelect, fuelSummary, parseFuelInput, serializeFuel, ticketVehicleId } from '@/lib/fuel-store'
-import { fuelRange, isFuelPeriod, MONTH_KEY, monthOf } from '@/lib/fuel'
+import { fuelRange, isFuelPeriod, MONTH_KEY, monthOf, withTipsFrom } from '@/lib/fuel'
 import { isDateKey } from '@/lib/input'
 import { MAX_TRIP_PHOTO_BYTES_PER_USER } from '@/lib/trip-photos'
 
@@ -18,7 +18,7 @@ const MAX_PER_DAY = 60
 
 // GET - Gasto y lo ganado hoy, en la semana y en el mes, y los tickets del
 // periodo pedido: ?period=day|week|month&date=YYYY-MM-DD (por defecto el mes en
-// curso). ?month=YYYY-MM sigue funcionando.
+// curso). ?month=YYYY-MM sigue funcionando. ?tips=without: lo ganado sin la propina cash.
 export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -34,8 +34,9 @@ export async function GET(request: NextRequest) {
     let date = isDateKey(askedDate) && askedDate <= today ? askedDate : today
     if (!askedDate && askedMonth && MONTH_KEY.test(askedMonth) && askedMonth <= monthOf(today)) date = `${askedMonth}-01`
     const { start, end } = fuelRange(period, date)
+    const withTips = withTipsFrom(params)
 
-    const [summary, list] = await Promise.all([fuelSummary(userId), fuelBetween(userId, start, end)])
+    const [summary, list] = await Promise.all([fuelSummary(userId, withTips), fuelBetween(userId, start, end, withTips)])
     return NextResponse.json({
       success: true,
       data: { summary, period, date, start, end, today, month: monthOf(date), currentMonth: monthOf(today), ...list },

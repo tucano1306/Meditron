@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import { Fuel, PenLine, ScanLine } from 'lucide-react'
 import {
-  fuelBalanceNet, fuelRange, fuelShare, gallonsLabel, pricePerGallonLabel, tankLevelLabel,
+  fuelBalanceNet, fuelRange, gallonsLabel, pricePerGallonLabel, tankLevelLabel, tipsParam,
   type FuelBalance, type FuelExpense, type FuelPeriod, type FuelSummary,
 } from '@/lib/fuel'
+import { useTipsView } from '@/hooks/useTipsView'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
@@ -16,9 +17,10 @@ import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
 import { DayMeterCard } from './DayMeterCard'
 
-// Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes, frente a lo
-// que ganas (Por Pago y Por Hora), y los tickets de cada periodo. Se escanea
-// el ticket y la app lo lee.
+// Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes, y los
+// tickets de cada periodo; abajo, frente a lo que ganas (Por Pago y Por Hora,
+// con o sin la propina cash según la vista de la app). Se escanea el ticket y
+// la app lo lee.
 
 interface FuelData {
   summary: FuelSummary
@@ -31,11 +33,10 @@ interface FuelData {
   totals: FuelBalance
 }
 
-/** Lo gastado en gasolina frente a lo ganado */
-function shareText(balance: FuelBalance): string {
-  const share = fuelShare(balance)
-  if (share !== null) return `${share}% de lo ganado`
-  return balance.total > 0 ? 'Sin ganancias anotadas' : 'Nada'
+/** Lo que se echó en el periodo: los galones (o los tickets, si no traen galones) */
+function boughtText(balance: FuelBalance): string {
+  if (balance.count === 0) return 'Sin tickets'
+  return balance.gallons > 0 ? gallonsLabel(balance.gallons) : `${balance.count} ${balance.count === 1 ? 'ticket' : 'tickets'}`
 }
 
 function Tile({ label, balance, active, onClick }: {
@@ -54,7 +55,7 @@ function Tile({ label, balance, active, onClick }: {
     >
       <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-[#9b9a97]'}`}>{label}</div>
       <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-[#37352f]'}`}>{balance ? formatCurrency(fuelBalanceNet(balance).net) : '—'}</div>
-      <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-[#787774]'}`}>{balance ? shareText(balance) : '…'}</div>
+      <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-[#787774]'}`}>{balance ? boughtText(balance) : '…'}</div>
     </button>
   )
 }
@@ -106,7 +107,9 @@ export function FuelPanel() {
   const [sheet, setSheet] = useState<FuelSheetMode | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const anchor = day ?? today
-  const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}`)
+  // Lo ganado con que se compara sigue la vista "Con / Sin propina cash"
+  const withTips = useTipsView() === 'with'
+  const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}&${tipsParam(withTips)}`)
   const range = fuelRange(period, anchor)
   const isCurrent = range.start <= today && today <= range.end
   const days = data ? groupByDay(data.items) : []

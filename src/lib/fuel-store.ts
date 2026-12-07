@@ -145,7 +145,7 @@ function rounded(totals: FuelTotals): FuelTotals {
 }
 
 /** Gasto de hoy, de la semana (lunes a domingo) y del mes en curso, y lo ganado en cada uno */
-export async function fuelSummary(userId: string): Promise<FuelSummary> {
+export async function fuelSummary(userId: string, withTips = true): Promise<FuelSummary> {
   const today = getFloridaDateString()
   const week = getPayPeriod(today, 1)
   const month = fuelRange('month', today)
@@ -156,9 +156,9 @@ export async function fuelSummary(userId: string): Promise<FuelSummary> {
       where: { userId, date: { gte: dateKeyToUTC(from), lte: dateKeyToUTC(to) } },
       select: { date: true, total: true, gallons: true },
     }),
-    earningsByDay(userId, from, to),
+    earningsByDay(userId, from, to, withTips),
   ])
-  const balance = (totals: FuelTotals, start: string, end: string): FuelBalance => ({
+  const balance =(totals: FuelTotals, start: string, end: string): FuelBalance => ({
     ...rounded(totals),
     earned: earnedBetween(earnings.earned, start, end),
     fuelBack: earnedBetween(earnings.fuelBack, start, end),
@@ -179,7 +179,7 @@ export async function fuelSummary(userId: string): Promise<FuelSummary> {
 }
 
 /** Tickets entre dos días (inclusive), del más nuevo al más viejo, y lo ganado en esos días */
-export async function fuelBetween(userId: string, start: string, end: string): Promise<{ items: FuelExpense[]; totals: FuelBalance }> {
+export async function fuelBetween(userId: string, start: string, end: string, withTips = true): Promise<{ items: FuelExpense[]; totals: FuelBalance }> {
   const [rows, earnings] = await Promise.all([
     prisma.fuelExpense.findMany({
       where: { userId, date: { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) } },
@@ -187,7 +187,7 @@ export async function fuelBetween(userId: string, start: string, end: string): P
       orderBy: [{ date: 'desc' }, { time: 'desc' }, { createdAt: 'desc' }],
       take: FUEL_LIMITS.perMonth,
     }),
-    earningsByDay(userId, start, end),
+    earningsByDay(userId, start, end, withTips),
   ])
   const totals = emptyTotals()
   for (const row of rows) addTo(totals, row)

@@ -2,12 +2,13 @@
 
 import { useState } from 'react'
 import { Car, Check, ChevronDown, ChevronRight, Fuel, Loader2, TriangleAlert } from 'lucide-react'
-import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, type FuelPeriod, type TankInfo } from '@/lib/fuel'
+import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, tipsParam, type FuelPeriod, type TankInfo } from '@/lib/fuel'
 import { basisLabel, type FillMismatch, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
 import { sinceLabel } from '@/lib/vehicle'
 import { formatHM } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
+import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
 import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
@@ -282,7 +283,9 @@ interface FuelTanksProps {
 export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
   const [changes, setChanges] = useState(0)
   const [openKey, setOpenKey] = useState<string | null>(null)
-  const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}`)
+  // Lo ganado sigue la vista "Con / Sin propina cash"
+  const withTips = useTipsView() === 'with'
+  const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}&${tipsParam(withTips)}`)
   const cycles = data?.cycles ?? []
   // El primero (el tanque actual o el más reciente) se ve abierto
   const keyOf = (cycle: TankCycle) => `${cycle.vehicle?.id ?? ''}:${cycle.from.at}`

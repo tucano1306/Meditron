@@ -166,9 +166,17 @@ export function fuelBalanceNet(balance: Pick<FuelBalance, 'total' | 'earned' | '
   return fuelNetOf(balance.total, balance.earned, balance.fuelBack)
 }
 
-/** Qué % de lo ganado se fue en gasolina (null si no ganaste nada) */
-export function fuelShare(balance: Pick<FuelBalance, 'total' | 'earned' | 'fuelBack'>): number | null {
-  return fuelBalanceNet(balance).share
+/**
+ * Lo ganado que se compara con la gasolina sigue la vista "Con / Sin propina
+ * cash" de la app: `tips=with|without` en la URL. Sin el parámetro cuenta la
+ * propina, como antes.
+ */
+export function tipsParam(withTips: boolean): string {
+  return `tips=${withTips ? 'with' : 'without'}`
+}
+
+export function withTipsFrom(params: URLSearchParams): boolean {
+  return params.get('tips') !== 'without'
 }
 
 /** "2026-11" */

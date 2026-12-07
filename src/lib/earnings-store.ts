@@ -1,7 +1,7 @@
 // Lo que ganó el usuario cada día, sumando sus dos modos: trabajos de Por Pago
-// cerrados (pago + propina; los tolls, parking y misceláneos se los devuelven,
-// no son ganancia) y turnos de Por Hora. Sirve para comparar con lo que gasta (p. ej.
-// la gasolina). Solo servidor.
+// cerrados (pago + propina si se cuenta; los tolls, parking y misceláneos se los
+// devuelven, no son ganancia) y turnos de Por Hora. Sirve para comparar con lo
+// que gasta (p. ej. la gasolina). Solo servidor.
 
 import type { JobFare, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
@@ -28,10 +28,10 @@ interface PaymentEarnedRow {
   company: { farePlan: Prisma.JsonValue | null } | null
 }
 
-/** Lo ganado en un trabajo de Por Pago: pago + propina, sin lo que te devuelven */
-export function paymentJobEarned(job: PaymentEarnedRow): number {
+/** Lo ganado en un trabajo de Por Pago: pago (+ propina si se cuenta), sin lo que te devuelven */
+export function paymentJobEarned(job: PaymentEarnedRow, withTips = true): number {
   const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company?.farePlan) } : null
-  return jobEarned({ amount: job.amount ?? 0, tip: job.tip ?? 0, fare })
+  return jobEarned({ amount: job.amount ?? 0, tip: withTips ? job.tip ?? 0 : 0, fare })
 }
 
 /** Lo que la compañía paga para la gasolina dentro de un trabajo de Por Pago (Fuel Surcharge, TMP Fuel) */
@@ -44,6 +44,11 @@ interface ShiftEarnedRow {
   duration: number | null
   calculatedAmount: number | null
   companyId: string | null
+}
+
+/** La propina cash de un turno de Por Hora, si se cuenta */
+export function shiftTip(shift: { tip: number | null }, withTips: boolean): number {
+  return withTips ? shift.tip ?? 0 : 0
 }
 
 /**
@@ -64,9 +69,10 @@ export async function shiftsEarned(userId: string, shifts: readonly ShiftEarnedR
 /**
  * Lo ganado cada día (YYYY-MM-DD) entre `start` y `end`, inclusive, y lo que
  * las compañías pagaron para gasolina esos días (va dentro de lo ganado); los
- * días sin nada no están
+ * días sin nada no están. La propina cash solo cuenta con `withTips` (la vista
+ * "Con propina" de la app).
  */
-export async function earningsByDay(userId: string, start: string, end: string): Promise<{ earned: Map<string, number>; fuelBack: Map<string, number> }> {
+export async function earningsByDay(userId: string, start: string, end: string, withTips = true): Promise<{ earned: Map<string, number>; fuelBack: Map<string, number> }> {
   const date = { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) }
   const [jobs, shifts] = await Promise.all([
     prisma.paymentEntry.findMany({
@@ -75,7 +81,7 @@ export async function earningsByDay(userId: string, start: string, end: string):
     }),
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date },
-      select: { date: true, duration: true, calculatedAmount: true, companyId: true },
+      select: { date: true, duration: true, calculatedAmount: true, companyId: true, tip: true },
     }),
   ])
 
@@ -88,11 +94,11 @@ export async function earningsByDay(userId: string, start: string, end: string):
   }
 
   for (const job of jobs) {
-    add(byDay, job.date, paymentJobEarned(job))
+    add(byDay, job.date, paymentJobEarned(job, withTips))
     add(fuelBack, job.date, paymentJobFuelBack(job))
   }
   const earned = await shiftsEarned(userId, shifts)
-  shifts.forEach((shift, i) => add(byDay, shift.date, earned[i]))
+  shifts.forEach((shift, i) => add(byDay, shift.date, earned[i] + shiftTip(shift, withTips)))
 
   for (const map of [byDay, fuelBack]) {
     for (const [key, value] of map) map.set(key, cents(value))

@@ -2,7 +2,8 @@
 // que marca el carro al empezar el día y al terminarlo. Con las dos lecturas se
 // sabe cuántas millas se manejaron y cuántos galones se gastaron ese día:
 //   - Trip en cero al empezar: millas = D, galones = D ÷ mpg
-//   - Sin ponerlo en cero: millas = D2 − D1, galones = D2 ÷ M2 − D1 ÷ M1
+//   - Sin ponerlo en cero (sigue como quedó el día anterior, o se le toma foto
+//     al empezar): millas = D2 − D1, galones = D2 ÷ M2 − D1 ÷ M1
 // Esos galones se reparten entre los trabajos del día (ver fuel-tanks.ts). No
 // cambian lo que costó la gasolina (eso lo dicen los tickets): solo reparten
 // mejor el tanque. Si falta una lectura, no cuadra o el redondeo del tablero la
@@ -63,10 +64,19 @@ export interface DayMeterJob {
   gallons: number | null
 }
 
+/** Cómo quedó el Trip al terminar una jornada anterior */
+export interface PreviousReading {
+  /** YYYY-MM-DD */
+  date: string
+  reading: MeterReading
+}
+
 /** Lo que devuelve la API del Trip de una jornada */
 export interface DayMeterSummary {
   date: string
   values: TripMeterValues
+  /** Cómo quedó el Trip la última jornada anterior que lo anotó (si no se puso en cero, se sigue de ahí) */
+  previous: PreviousReading | null
   measure: TripMeasure
   /** Trabajos terminados (y cerrados) del día hechos con el vehículo */
   jobs: DayMeterJob[]
