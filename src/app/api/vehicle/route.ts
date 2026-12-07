@@ -6,7 +6,9 @@ import { getVehicle, saveVehicle } from '@/lib/vehicle-store'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// GET - El vehículo del usuario (null si no lo ha registrado)
+// El vehículo en uso (la lista de vehículos está en /api/vehicles)
+
+// GET - El vehículo en uso (null si no ha registrado ninguno)
 export async function GET() {
   try {
     const authResult = await validateSession()
@@ -18,7 +20,7 @@ export async function GET() {
   }
 }
 
-// PUT - Registrar o cambiar el vehículo: { make, model, year?, plate?, tankGallons }
+// PUT - Corregir el vehículo en uso (o registrar el primero): { make, model, year?, plate?, tankGallons }
 export async function PUT(request: NextRequest) {
   try {
     const authResult = await validateSession()

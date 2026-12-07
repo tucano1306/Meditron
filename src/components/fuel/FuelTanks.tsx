@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Fuel, Loader2, TriangleAlert } from 'lucide-react'
+import { Car, Check, ChevronDown, ChevronRight, Fuel, Loader2, TriangleAlert } from 'lucide-react'
 import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, type FuelPeriod, type TankInfo } from '@/lib/fuel'
 import { basisLabel, type FillMismatch, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
 import { formatKeyShort } from '@/lib/report-format'
+import { sinceLabel } from '@/lib/vehicle'
 import { formatHM } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
@@ -20,6 +21,8 @@ import { VehicleRow } from './VehicleRow'
 interface TanksData {
   cycles: TankCycle[]
   hasFills: boolean
+  /** Ya anotó algún llenado del vehículo que usa */
+  currentHasFills: boolean
   sources: VehicleSource[]
   tank: TankInfo
 }
@@ -185,11 +188,26 @@ function MismatchNotice({ mismatch, fill }: { readonly mismatch: FillMismatch; r
   )
 }
 
-function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readonly open: boolean; readonly onToggle: () => void }) {
-  const current = cycle.to === null
+interface TankCardProps {
+  readonly cycle: TankCycle
+  readonly open: boolean
+  readonly onToggle: () => void
+  /** Tiene varios vehículos: cada tanque dice de cuál es */
+  readonly showVehicle: boolean
+}
+
+function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
+  // El último tanque de un vehículo que ya no usa: no es el actual, pero aún no se vuelve a llenar
+  const ended = cycle.to === null && cycle.endedAt !== null
+  const current = cycle.to === null && !ended
   const bases = [...new Set(cycle.jobs.map(f => f.basis))]
+  let title: string
+  if (ended) title = `${fillLabel(cycle.from)} → lo dejaste de usar el ${sinceLabel(cycle.endedAt!)}`
+  else if (current) title = `Tanque actual · desde ${fillLabel(cycle.from)}`
+  else title = `${fillLabel(cycle.from)} → ${fillLabel(cycle.to!)}`
   let summary: string
-  if (current && cycle.unpriced) summary = 'Se calcula cuando lo llenes o marques la aguja'
+  if (ended) summary = `≈ ${formatCurrency(cycle.cost)}${cycle.pricePerGallon !== null ? `, a ${pricePerGallonLabel(cycle.pricePerGallon)}` : ''}. Los galones se calculan con el tanque anterior; salen exactos si lo vuelves a usar y lo llenas.`
+  else if (current && cycle.unpriced) summary = 'Se calcula cuando lo llenes o marques la aguja'
   else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `La gasolina del tanque te salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
   else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora${cycle.pricePerGallon !== null ? `, a ${pricePerGallonLabel(cycle.pricePerGallon)}` : ''}. Los galones se calculan con el tanque anterior; salen exactos cuando lo vuelvas a llenar.`
   else summary = `Gasolina gastada: ${[`${cycle.gauge ? '≈ ' : ''}${formatCurrency(cycle.cost)}`, cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')}`
@@ -203,13 +221,18 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
         {open ? <ChevronDown className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" /> : <ChevronRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" />}
         <div className="min-w-0 flex-1">
+          {showVehicle && cycle.vehicle && (
+            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+              <Car className="h-3 w-3" /> {cycle.vehicle.name ?? 'Vehículo sin nombre'}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
-            {current ? `Tanque actual · desde ${fillLabel(cycle.from)}` : `${fillLabel(cycle.from)} → ${fillLabel(cycle.to!)}`}
-            {current && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
+            {title}
+            {cycle.to === null && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
             {cycle.gauge && <span className="rounded-full bg-[rgba(55,53,47,0.08)] px-1.5 py-0.5 text-[10px] font-bold text-[#787774]">CON LA AGUJA</span>}
           </div>
-          <div className={`text-[12px] leading-snug tabular-nums ${current ? 'text-[#787774]' : 'font-semibold text-[#37352f]'}`}>{summary}</div>
-          {!current && <p className="text-[12px] leading-snug tabular-nums text-[#787774]">{closedSource(cycle)}</p>}
+          <div className={`text-[12px] leading-snug tabular-nums ${cycle.to === null ? 'text-[#787774]' : 'font-semibold text-[#37352f]'}`}>{summary}</div>
+          {cycle.to !== null && <p className="text-[12px] leading-snug tabular-nums text-[#787774]">{closedSource(cycle)}</p>}
           {cycle.mismatch && cycle.to && <MismatchNotice mismatch={cycle.mismatch} fill={cycle.to} />}
           {/* Lo echado sin llenar el tanque: se suma al tanque cuando se vuelva a llenar */}
           {cycle.topUp && (
@@ -223,7 +246,7 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
           </div>
           {subsidized && (
             <div className="mt-2">
-              <SubsidyCompare cost={cycle.cost} net={cycle.net} estimated={current || cycle.gauge} />
+              <SubsidyCompare cost={cycle.cost} net={cycle.net} estimated={cycle.to === null || cycle.gauge} />
             </div>
           )}
         </div>
@@ -262,8 +285,11 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
   const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}`)
   const cycles = data?.cycles ?? []
   // El primero (el tanque actual o el más reciente) se ve abierto
-  const keyOf = (cycle: TankCycle) => String(cycle.from.at)
+  const keyOf = (cycle: TankCycle) => `${cycle.vehicle?.id ?? ''}:${cycle.from.at}`
   const shown = openKey ?? (cycles[0] ? keyOf(cycles[0]) : null)
+  const showVehicle = (data?.tank.vehicles ?? 0) > 1 || new Set(cycles.map(c => c.vehicle?.id ?? null)).size > 1
+  // El vehículo en uso aún no tiene llenados (p. ej. uno nuevo): sus trabajos esperan el primero
+  const waitingFirstFill = data !== null && data.hasFills && !data.currentHasFills && data.tank.vehicles > 1
 
   let body: React.ReactNode
   if (!data) {
@@ -281,7 +307,7 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
     body = (
       <div className="divide-y divide-[rgba(55,53,47,0.08)]">
         {cycles.map(cycle => (
-          <TankCard key={keyOf(cycle)} cycle={cycle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} />
+          <TankCard key={keyOf(cycle)} cycle={cycle} showVehicle={showVehicle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} />
         ))}
       </div>
     )
@@ -297,6 +323,9 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
           <p className="mt-0.5 text-[12px] text-[#787774]">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
         </div>
         {data && <VehicleRow info={data.tank} onSaved={() => setChanges(c => c + 1)} />}
+        {waitingFirstFill && data && (
+          <p className="text-[12px] text-[#787774]">Anota cada vez que le eches gasolina al {data.tank.vehicle ?? 'vehículo que usas'}: desde la segunda vez verás la gasolina de sus trabajos.</p>
+        )}
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
       </div>
       {body}

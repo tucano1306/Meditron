@@ -48,9 +48,11 @@ export interface FuelExpense {
   tankLevel: number | null
   note: string | null
   hasReceipt: boolean
+  /** Vehículo al que se le echó (null si no tiene vehículos registrados) */
+  vehicleId: string | null
 }
 
-/** El tanque del vehículo */
+/** El tanque del vehículo en uso */
 export interface TankInfo {
   /** Galones que le caben; null si no lo ha dicho */
   gallons: number | null
@@ -58,6 +60,8 @@ export interface TankInfo {
   largestFill: number | null
   /** "Chevrolet Suburban 2021" (null si no registró marca ni modelo) */
   vehicle: string | null
+  /** Vehículos que tiene en la lista (sin los que ya no usa) */
+  vehicles: number
 }
 
 export interface FuelTotals {

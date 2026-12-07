@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { Car, ChevronRight } from 'lucide-react'
 import { gallonsLabel, type TankInfo } from '@/lib/fuel'
 import { PAY_ACCENT } from '../payment/shared'
-import { VehicleSheet } from '../VehicleSheet'
+import { VehiclesSheet } from '../VehiclesSheet'
 import { TankOverflow } from './TankGallons'
 
-// El vehículo en Gasolina por trabajo: se pide registrarlo si falta el tanque, y
-// se toca para cambiarlo.
+// El vehículo en uso en Gasolina por trabajo: se pide registrarlo si falta el
+// tanque, y se toca para ver los vehículos, corregirlo o cambiar de vehículo.
 
 export function VehicleRow({ info, onSaved }: { readonly info: TankInfo; readonly onSaved: () => void }) {
   const [open, setOpen] = useState(false)
@@ -22,6 +22,7 @@ export function VehicleRow({ info, onSaved }: { readonly info: TankInfo; readonl
           <span className="min-w-0 flex-1 truncate">
             <b className="font-semibold text-[#37352f]">{info.vehicle ?? 'Tu vehículo'}</b> · le caben {gallonsLabel(info.gallons!)}
             {!info.vehicle && ' · agrega marca y modelo'}
+            {info.vehicles > 1 && ' · cambiar'}
           </span>
           <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
         </button>
@@ -34,12 +35,12 @@ export function VehicleRow({ info, onSaved }: { readonly info: TankInfo; readonl
             Marca, modelo y cuántos galones le caben al tanque. Con eso, cuando no lo llenes, la aguja dice cuánto gastaste.
           </p>
           <button type="button" onClick={() => setOpen(true)} className="w-full rounded-lg py-2 text-[13px] font-semibold text-white touch-manipulation" style={{ backgroundColor: PAY_ACCENT }}>
-            Registrar vehículo
+            {info.vehicles > 0 ? 'Completar vehículo' : 'Registrar vehículo'}
           </button>
         </div>
       )}
       <TankOverflow capacity={info.gallons} gallons={info.largestFill} />
-      {open && <VehicleSheet onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved() }} />}
+      {open && <VehiclesSheet onClose={() => setOpen(false)} onChanged={onSaved} />}
     </div>
   )
 }

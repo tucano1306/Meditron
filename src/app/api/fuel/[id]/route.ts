@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { fuelSelect, parseFuelInput, serializeFuel } from '@/lib/fuel-store'
+import { ownsVehicle } from '@/lib/vehicle-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,8 +19,13 @@ export async function PATCH(request: NextRequest, context: Context) {
 
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
-    const parsed = parseFuelInput(body as Record<string, unknown>, true)
+    const input = body as Record<string, unknown>
+    const parsed = parseFuelInput(input, true)
     if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    // Cambiar de vehículo: solo a uno suyo
+    if (typeof input.vehicleId === 'string' && !await ownsVehicle(userId, input.vehicleId)) {
+      return NextResponse.json({ success: false, error: 'Ese vehículo no es tuyo' }, { status: 400 })
+    }
 
     const updated = await prisma.fuelExpense.updateMany({ where: { id, userId }, data: parsed.value })
     if (updated.count === 0) return NextResponse.json({ success: false, error: 'Ticket no encontrado' }, { status: 404 })

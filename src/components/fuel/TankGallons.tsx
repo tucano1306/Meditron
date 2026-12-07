@@ -13,9 +13,9 @@ export function tankGallonsOf(text: string): number | null {
   return n !== null && n >= FUEL_LIMITS.tankMin && n <= FUEL_LIMITS.tankMax ? Math.round(n * 10) / 10 : null
 }
 
-/** Guarda solo los galones del tanque del vehículo */
-export async function putTankGallons(gallons: number | null): Promise<{ ok: true; info: TankInfo } | { ok: false; error: string }> {
-  const result = await sendJson<TankInfo>('/api/fuel/tank', 'PUT', { gallons })
+/** Guarda solo los galones del tanque de ese vehículo (sin él: el que está en uso, o uno nuevo si no tiene) */
+export async function putTankGallons(gallons: number | null, vehicleId: string | null): Promise<{ ok: true; info: TankInfo } | { ok: false; error: string }> {
+  const result = await sendJson<TankInfo>('/api/fuel/tank', 'PUT', { gallons, vehicleId })
   return result.ok ? { ok: true, info: result.data } : { ok: false, error: result.error }
 }
 

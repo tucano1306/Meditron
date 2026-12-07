@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { Camera, Check, ExternalLink, Loader2, Trash2, TriangleAlert } from 'lucide-react'
-import { FUEL_LIMITS, fuelAddsUp, type FuelExpense, type TankInfo } from '@/lib/fuel'
+import { FUEL_LIMITS, fuelAddsUp, type FuelExpense } from '@/lib/fuel'
+import { fillInstant } from '@/lib/fuel-tanks'
+import { vehicleAt, vehicleName, type VehicleList } from '@/lib/vehicle'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
@@ -108,10 +110,16 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   // Un total en dólares cerrados ($15, $60) casi siempre es un pago adelantado: la bomba corta antes de llenar
   const roundTotal = total !== null && total > 0 && Number.isInteger(total)
 
-  // El tamaño del tanque (para la aguja); si no está guardado, se escribe aquí y se guarda con el ticket
-  const tank = useFetchData<TankInfo>('/api/fuel/tank').data
+  // El vehículo al que se le echó: el que eligió o, si no, el que estaba en uso a esa hora
+  const fleet = useFetchData<VehicleList>('/api/vehicles').data
+  const [pickedVehicle, setPickedVehicle] = useState<string | null>(editing?.vehicleId ?? null)
+  const vehicleId = pickedVehicle ?? (fleet ? vehicleAt(fleet.uses, fillInstant(draft.date, draft.time || null)) : null)
+  const vehicle = fleet?.vehicles.find(v => v.id === vehicleId) ?? null
+  const vehicleChoices = fleet?.vehicles.filter(v => !v.archived || v.id === vehicleId) ?? []
+  // El tamaño de su tanque (para la aguja); si no está guardado, se escribe aquí y se guarda con el ticket
+  const capacitySaved = !fleet || (vehicle !== null && vehicle.tankGallons !== null)
   const [capacityText, setCapacityText] = useState('')
-  const capacity = tank?.gallons ?? tankGallonsOf(capacityText)
+  const capacity = vehicle?.tankGallons ?? tankGallonsOf(capacityText)
   // Galones que entraron: los del ticket o total ÷ precio
   const bought = gallons !== null && gallons > 0 ? gallons : (total !== null && price !== null && price > 0 ? Math.round((total / price) * 1000) / 1000 : null)
   const level = draft.fullTank ? null : draft.tankLevel
@@ -156,23 +164,25 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
     if (!canSave) return
     setBusy('save')
     setError(null)
-    // El tamaño del tanque escrito aquí se guarda primero (lo usa la aguja)
-    const newCapacity = tank && tank.gallons === null ? tankGallonsOf(capacityText) : null
+    // El tamaño del tanque escrito aquí se guarda primero (lo usa la aguja); sin vehículos, registra el primero
+    const newCapacity = !capacitySaved ? tankGallonsOf(capacityText) : null
     if (newCapacity !== null) {
-      const saved = await putTankGallons(newCapacity)
+      const saved = await putTankGallons(newCapacity, vehicle?.id ?? null)
       if (!saved.ok) {
         setBusy(null)
         setError(saved.error)
         return
       }
     }
+    // Sin vehículo elegido (no tiene ninguno), el servidor pone el que esté en uso a esa hora
+    const body = { ...bodyOf(draft), ...(vehicle ? { vehicleId: vehicle.id } : {}) }
     let result: { ok: true } | { ok: false; error: string }
     if (editing) {
-      result = await sendJson<FuelExpense>(`/api/fuel/${editing.id}`, 'PATCH', bodyOf(draft))
+      result = await sendJson<FuelExpense>(`/api/fuel/${editing.id}`, 'PATCH', body)
     } else {
       try {
         const form = new FormData()
-        form.append('data', JSON.stringify(bodyOf(draft)))
+        form.append('data', JSON.stringify(body))
         if (receipt) form.append('receipt', receipt, 'ticket.jpg')
         const res = await fetch('/api/fuel', { method: 'POST', body: form })
         const json = await res.json().catch(() => null) as { success?: boolean; error?: string } | null
@@ -262,7 +272,24 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               {gallons} gal × ${price} = {formatCurrency(gallons * price)}, no coincide con el total. Revisa el ticket.
             </Notice>
           )}
-          <TankOverflow capacity={tank?.gallons ?? null} gallons={bought} />
+          <TankOverflow capacity={vehicle?.tankGallons ?? null} gallons={bought} />
+
+          {/* Con varios vehículos: a cuál se le echó (cada uno lleva sus tanques) */}
+          {vehicleChoices.length > 1 && (
+            <div>
+              <div className={labelClass}>Vehículo</div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Vehículo">
+                {vehicleChoices.map(choice => {
+                  const active = choice.id === vehicleId
+                  return (
+                    <button key={choice.id} type="button" role="radio" aria-checked={active} onClick={() => setPickedVehicle(choice.id)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}>
+                      {vehicleName(choice) ?? 'Sin nombre'}{choice.plate ? ` · ${choice.plate}` : ''}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Segmented
@@ -286,7 +313,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
                 capacityText={capacityText}
                 onCapacityText={setCapacityText}
                 gallons={bought}
-                capacitySaved={tank === null || tank.gallons !== null}
+                capacitySaved={capacitySaved}
               />
             )}
             {levelProblem && <p className="text-[12px] font-medium text-red-600">{levelProblem}</p>}

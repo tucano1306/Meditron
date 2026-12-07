@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic'
 import { Building2, Car, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
-import { VehicleSheet } from '@/components/VehicleSheet'
+import { VehiclesSheet } from '@/components/VehiclesSheet'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { PAY_ACCENT } from '@/components/payment/shared'
@@ -18,7 +18,7 @@ import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
 import { gallonsLabel } from '@/lib/fuel'
-import { vehicleName, type Vehicle } from '@/lib/vehicle'
+import { vehicleName, type VehicleList } from '@/lib/vehicle'
 
 // Configuración: lo que no es del día a día (la empresa, las compañías y la
 // cuenta). Aquí van los ajustes nuevos que se agreguen a la app.
@@ -46,11 +46,14 @@ function orgStatus(memberships: OrgMembership[] | null): string {
   return m.role === 'admin' ? `Administras ${m.org.name}` : `Empleado en ${m.org.name}`
 }
 
-/** "Chevrolet Suburban 2021 · ABC1234 · 28 gal" */
-function vehicleStatus(vehicle: Vehicle | null | undefined): string {
-  if (vehicle === undefined) return 'Cargando…'
+/** "Chevrolet Suburban 2021 · ABC1234 · 28 gal", y cuántos tiene si son varios */
+function vehicleStatus(list: VehicleList | null | undefined): string {
+  if (list === undefined) return 'Cargando…'
+  const vehicle = list?.vehicles.find(v => v.id === list.currentId) ?? null
+  const count = list?.vehicles.filter(v => !v.archived).length ?? 0
   const parts = [vehicleName(vehicle), vehicle?.plate, vehicle?.tankGallons ? `tanque de ${gallonsLabel(vehicle.tankGallons)}` : null].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : 'Marca, modelo, chapa y galones del tanque'
+  if (parts.length === 0) return 'Marca, modelo, chapa y galones del tanque'
+  return count > 1 ? `En uso: ${parts.join(' · ')} · ${count} vehículos` : parts.join(' · ')
 }
 
 function Section({ title, children, delay }: { readonly title: string; readonly children: ReactNode; readonly delay: number }) {
@@ -147,8 +150,9 @@ export default function SettingsPage() {
   // Invitar choferes, como las demás opciones de manejo
   const drives = !profile || offersDrivingTools(profile.workType)
   const WorkIcon = work ? WORK_ICONS[work.value] : WORK_ICONS.other
-  const vehicleState = useFetchData<Vehicle | null>(authed && drives ? `/api/vehicle?r=${vehicleKey}` : null)
-  const vehicle = vehicleState.loading ? undefined : vehicleState.data
+  const vehicleState = useFetchData<VehicleList>(authed && drives ? `/api/vehicles?r=${vehicleKey}` : null)
+  const vehicles = vehicleState.loading ? undefined : vehicleState.data
+  const vehicleCount = vehicles?.vehicles.filter(v => !v.archived).length ?? 0
 
   return (
     <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
@@ -215,8 +219,8 @@ export default function SettingsPage() {
             <Row
               icon={<Car className="h-5 w-5" />}
               tint="#d9730d"
-              title="Tu vehículo"
-              description={vehicleStatus(vehicle)}
+              title={vehicleCount > 1 ? 'Tus vehículos' : 'Tu vehículo'}
+              description={vehicleStatus(vehicles)}
               onClick={() => setManager('vehicle')}
             />
           </Section>
@@ -257,9 +261,9 @@ export default function SettingsPage() {
       )}
       {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
       {manager === 'vehicle' && (
-        <VehicleSheet
+        <VehiclesSheet
           onClose={() => setManager(null)}
-          onSaved={saved => { setManager(null); setVehicleKey(k => k + 1); notify(`Vehículo guardado: ${vehicleName(saved) ?? 'listo'}`) }}
+          onChanged={text => { setVehicleKey(k => k + 1); notify(text) }}
         />
       )}
       {manager === 'work' && profile && (

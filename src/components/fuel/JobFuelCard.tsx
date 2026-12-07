@@ -52,7 +52,8 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
   }
 
   let detail: string
-  if (fuel.estimated && cycle && cycle.to === null) detail = 'Estimado con lo que gastó el tanque anterior; se calcula cuando llenes el tanque o marques la aguja.'
+  if (fuel.estimated && cycle && cycle.to === null && cycle.endedAt !== null) detail = `Estimado con lo que gastó el tanque anterior${cycle.vehicle?.name ? ` del ${cycle.vehicle.name}` : ''}: no se volvió a llenar antes de cambiar de vehículo.`
+  else if (fuel.estimated && cycle && cycle.to === null) detail = 'Estimado con lo que gastó el tanque anterior; se calcula cuando llenes el tanque o marques la aguja.'
   else if (fuel.estimated) detail = 'Estimado: es de antes del primer llenado que anotaste.'
   else detail = `Tanque del ${day(cycle!.from)} al ${day(cycle!.to!)}: ${fuel.gauge ? '≈ ' : ''}${formatCurrency(cycle!.cost)} entre ${jobs} ${jobs === 1 ? 'trabajo' : 'trabajos'}, ${basisLabel(fuel.basis)}.${fuel.gauge ? ' Medido con la aguja: es aproximado.' : ''}`
   const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''

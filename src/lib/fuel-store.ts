@@ -8,6 +8,9 @@ import { getFloridaDateString } from './utils'
 import { isDateKey } from './input'
 import { earnedBetween, earningsByDay } from './earnings-store'
 import { emptyTotals, FUEL_LIMITS, fuelRange, isTankLevel, type FuelBalance, type FuelExpense, type FuelSummary, type FuelTotals } from './fuel'
+import { fillInstant } from './fuel-tanks'
+import { vehicleAt } from './vehicle'
+import { ownsVehicle, vehicleFleet } from './vehicle-store'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -16,7 +19,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 /** Columnas que se leen en las listas (nunca la foto) */
 export const fuelSelect = {
   id: true, date: true, time: true, station: true, gallons: true, pricePerGallon: true,
-  total: true, fuelType: true, fullTank: true, tankLevel: true, note: true, receiptSize: true,
+  total: true, fuelType: true, fullTank: true, tankLevel: true, note: true, receiptSize: true, vehicleId: true,
 } satisfies Prisma.FuelExpenseSelect
 
 type FuelListRow = Pick<FuelRow, keyof typeof fuelSelect>
@@ -35,8 +38,11 @@ export function serializeFuel(row: FuelListRow): FuelExpense {
     tankLevel: row.fullTank ? null : row.tankLevel,
     note: row.note,
     hasReceipt: row.receiptSize > 0,
+    vehicleId: row.vehicleId,
   }
 }
+
+const ID = /^[a-z0-9]{10,40}$/i
 
 function numberIn(value: unknown, label: string, min: number, max: number, digits: number, required: boolean): Result<number | null> {
   if (value === undefined || value === null || value === '') {
@@ -108,7 +114,24 @@ export function parseFuelInput(body: Record<string, unknown>, partial: boolean):
     if (!value.ok) return value
     data[key] = value.value
   }
+  // El vehículo (que sea del usuario se revisa en la ruta)
+  if (body.vehicleId !== undefined && body.vehicleId !== null) {
+    if (typeof body.vehicleId !== 'string' || !ID.test(body.vehicleId)) return { ok: false, error: 'Revisa el vehículo' }
+    data.vehicleId = body.vehicleId
+  }
   return { ok: true, value: data }
+}
+
+/**
+ * El vehículo de un ticket: el que eligió (si es suyo) o, si no eligió, el que
+ * estaba en uso cuando echó la gasolina. null si no tiene vehículos.
+ */
+export async function ticketVehicleId(userId: string, chosen: unknown, date: string, time: string | null): Promise<Result<string | null>> {
+  if (typeof chosen === 'string') {
+    return await ownsVehicle(userId, chosen) ? { ok: true, value: chosen } : { ok: false, error: 'Ese vehículo no es tuyo' }
+  }
+  const { uses } = await vehicleFleet(userId)
+  return { ok: true, value: vehicleAt(uses, fillInstant(date, time)) }
 }
 
 function addTo(totals: FuelTotals, row: { total: number; gallons: number | null }) {

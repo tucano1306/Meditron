@@ -5,7 +5,7 @@ import { validateSession } from '@/lib/auth-utils'
 import { countHits, recordHit } from '@/lib/rate-limit'
 import { getFloridaDateString } from '@/lib/utils'
 import { formOf, imagesFromForm } from '@/lib/image-upload'
-import { fuelBetween, fuelSelect, fuelSummary, parseFuelInput, serializeFuel } from '@/lib/fuel-store'
+import { fuelBetween, fuelSelect, fuelSummary, parseFuelInput, serializeFuel, ticketVehicleId } from '@/lib/fuel-store'
 import { fuelRange, isFuelPeriod, MONTH_KEY, monthOf } from '@/lib/fuel'
 import { isDateKey } from '@/lib/input'
 import { MAX_TRIP_PHOTO_BYTES_PER_USER } from '@/lib/trip-photos'
@@ -63,8 +63,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
-    const parsed = parseFuelInput(body as Record<string, unknown>, false)
+    const input = body as Record<string, unknown>
+    const parsed = parseFuelInput(input, false)
     if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
+    // El vehículo elegido o, si no eligió, el que estaba en uso a esa hora
+    const vehicle = await ticketVehicleId(userId, input.vehicleId, input.date as string, typeof input.time === 'string' && input.time ? input.time : null)
+    if (!vehicle.ok) return NextResponse.json({ success: false, error: vehicle.error }, { status: 400 })
+    parsed.value.vehicleId = vehicle.value
 
     let receipt: { receipt: Buffer; receiptMime: string; receiptSize: number } | null = null
     if (form.getAll('receipt').length > 0) {

@@ -149,7 +149,17 @@ export interface TankCycle {
   topUp: TopUp | null
   /** El llenado que lo cierra no cuadra con una aguja de antes */
   mismatch: FillMismatch | null
+  /** El vehículo del tanque (null si el usuario no tiene vehículos registrados) */
+  vehicle: TankVehicle | null
+  /** Último tanque de un vehículo que ya no está en uso: cuándo se dejó de usar (ms) */
+  endedAt: number | null
   jobs: JobFuel[]
+}
+
+export interface TankVehicle {
+  id: string
+  /** "Chevrolet Suburban 2021" (null si no tiene marca ni modelo) */
+  name: string | null
 }
 
 /** Galones gastados con la aguja: había + se echó − quedó */
@@ -541,6 +551,8 @@ function closedCycle(period: Period, jobs: readonly TankJob[]): { cycle: TankCyc
       levels: period.levels,
       topUp: null,
       mismatch: period.to.mismatch ?? null,
+      vehicle: null,
+      endedAt: null,
       jobs: fuels,
     },
     rates,
@@ -654,6 +666,8 @@ export function buildTankCycles(tickets: readonly TankTicket[], jobs: readonly T
       levels: null,
       topUp: topUpOf(topUps),
       mismatch: null,
+      vehicle: null,
+      endedAt: null,
       // Sin un tanque anterior no hay con qué estimar: se listan sin monto
       jobs: latest ? fuels : openJobs.map(job => ({ job, cost: 0, fuelBack: 0, net: 0, earned: job.earned, gallons: null, share: null, grossShare: null, basis: 'even' as const, estimated: true, gauge: false })),
     })
