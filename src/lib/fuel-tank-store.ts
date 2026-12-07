@@ -210,8 +210,10 @@ export async function tanksBetween(userId: string, start: string, end: string): 
   let cycles: TankCycle[] = []
   let points = 0
   if (firstDay <= last) {
-    // Los tickets desde el primero (lo que costó la gasolina del tanque); los trabajos, desde el tanque que hace falta
-    const [tickets, jobs] = await Promise.all([ticketsBetween(userId, firstTicket, last), vehicleJobsBetween(userId, firstDay, last)])
+    // Los tickets desde el primero (lo que costó la gasolina del tanque) hasta hoy (un "lleno" de
+    // después puede quitar una aguja que no cuadra: el tanque sale igual que en las fechas de hoy);
+    // los trabajos, desde el tanque que hace falta
+    const [tickets, jobs] = await Promise.all([ticketsBetween(userId, firstTicket, today), vehicleJobsBetween(userId, firstDay, last)])
     ;({ cycles, points } = buildTankCycles(tickets, jobs, last === today, capacity))
   }
   // Sin llenados en estas fechas: ¿anotó alguno alguna vez? (si no, se explica cómo empezar)

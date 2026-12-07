@@ -224,21 +224,30 @@ const hasMiles = (job: TankJob) => job.miles !== null && job.miles > 0
 type Weight = { weight: number; basis: FuelBasis }
 
 /**
- * Peso de cada trabajo en el reparto: millas si todos las tienen; si no, el
- * tiempo (convertido a "millas" con las millas por hora de los que sí las
- * tienen); y si falta el tiempo, partes iguales.
+ * Peso de cada trabajo en el reparto: sus millas; sin millas, su tiempo
+ * (convertido a "millas" con las millas por hora de los que tienen las dos
+ * cosas, o en horas si ninguno tiene millas). Uno sin millas ni tiempo pesa lo
+ * que el promedio de los demás; si ninguno tiene nada, partes iguales.
  */
 function weightsOf(jobs: readonly TankJob[]): Weight[] {
   if (jobs.every(hasMiles)) return jobs.map(job => ({ weight: job.miles!, basis: 'miles' as const }))
-  if (jobs.every(job => job.hours > 0)) {
-    const both = jobs.filter(hasMiles)
-    const bothHours = sum(both.map(job => job.hours))
-    const milesPerHour = both.length > 0 && bothHours > 0 ? sum(both.map(job => job.miles!)) / bothHours : null
-    return jobs.map(job => (hasMiles(job) && milesPerHour !== null
-      ? { weight: job.miles!, basis: 'miles' as const }
-      : { weight: milesPerHour === null ? job.hours : job.hours * milesPerHour, basis: 'hours' as const }))
+  const both = jobs.filter(job => hasMiles(job) && job.hours > 0)
+  const bothHours = sum(both.map(job => job.hours))
+  const milesPerHour = bothHours > 0 ? sum(both.map(job => job.miles!)) / bothHours : null
+  const anyMiles = jobs.some(hasMiles)
+  // Con millas y tiempo mezclados sin forma de convertir uno en otro, no se puede comparar: partes iguales
+  if (anyMiles && milesPerHour === null && jobs.some(job => !hasMiles(job) && job.hours > 0)) {
+    return jobs.map(() => ({ weight: 1, basis: 'even' as const }))
   }
-  return jobs.map(() => ({ weight: 1, basis: 'even' as const }))
+  const known = jobs.map((job): Weight | null => {
+    if (hasMiles(job)) return { weight: job.miles!, basis: 'miles' }
+    if (job.hours <= 0) return null
+    return { weight: milesPerHour === null ? job.hours : job.hours * milesPerHour, basis: 'hours' }
+  })
+  const weighed = known.filter((w): w is Weight => w !== null)
+  if (weighed.length === 0) return jobs.map(() => ({ weight: 1, basis: 'even' as const }))
+  const average = sum(weighed.map(w => w.weight)) / weighed.length
+  return known.map(w => w ?? { weight: average, basis: 'even' as const })
 }
 
 /**
