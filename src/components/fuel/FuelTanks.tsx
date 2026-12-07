@@ -147,20 +147,29 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
   )
 }
 
-/** "$60.00 + $15.00" */
-const sumText = (amounts: readonly number[]) => amounts.map(amount => formatCurrency(amount)).join(' + ')
-
 /** "lleno" o "aguja en ¾" */
 const levelText = (fill: TankFill) => (fill.level === null ? 'lleno' : `aguja en ${tankLevelLabel(fill.level)}`)
 
-/** De dónde sale la gasolina de un tanque cerrado */
+/** De qué gasolina salió la de un tanque cerrado (la del llenado que lo abrió) y, con la aguja, la cuenta */
 function closedSource(cycle: TankCycle): string {
-  const { levels, to } = cycle
-  if (cycle.gauge && levels && to) {
-    return `Con la aguja: había ${gallonsLabel(levels.before)} (${levelText(cycle.from)}), echaste ${gallonsLabel(levels.bought)} y quedaron ≈ ${gallonsLabel(levels.after)} (${levelText(to)}): se gastaron ≈ ${gallonsLabel(cycle.gallons ?? 0)}. Es aproximado; cuadra exacto cuando llenes el tanque.`
+  const { levels, to, opening, gallons, fromLater } = cycle
+  const day = formatKeyShort(cycle.from.date)
+  const price = cycle.pricePerGallon !== null ? `, a ${pricePerGallonLabel(cycle.pricePerGallon)}` : ''
+  const later = fromLater > 0 ? ` y ${gallonsLabel(fromLater)} de lo que echaste después` : ''
+  let origin: string
+  if (cycle.from.level === null) {
+    const ticket = `${formatCurrency(opening.total)}${opening.gallons !== null ? ` · ${gallonsLabel(opening.gallons)}` : ''}`
+    // Se gastó más de lo que entró ese día: también la que ya tenía el tanque
+    const leftover = gallons !== null && opening.gallons !== null && gallons - fromLater > opening.gallons ? ' y la que ya tenía el tanque' : ''
+    origin = `Gastaste la gasolina que echaste el ${day} (${ticket})${leftover}${later}${price}: con ella hiciste estos trabajos.`
+  } else {
+    origin = `Gastaste la gasolina que había en el tanque desde el ${day}${later}${price}.`
   }
-  if (cycle.gauge) return 'Medido con la aguja: lo que había, más lo que echaste, menos lo que quedó. Es aproximado; cuadra exacto cuando llenes el tanque.'
-  return `Es lo que echaste después de llenarlo el ${formatKeyShort(cycle.from.date)}: ${sumText(cycle.bought)}. Los ${formatCurrency(cycle.opening)} de ese llenado reponían la gasolina gastada antes, por eso no cuentan aquí.`
+  if (!cycle.gauge) return origin
+  const measure = levels && to
+    ? `Con la aguja: había ${gallonsLabel(levels.before)} (${levelText(cycle.from)}), después echaste ${gallonsLabel(levels.bought)} y quedaron ≈ ${gallonsLabel(levels.after)} (${levelText(to)}): se gastaron ≈ ${gallonsLabel(gallons ?? 0)}.`
+    : 'Medido con la aguja: lo que había, más lo que echaste, menos lo que quedó.'
+  return `${origin} ${measure} Es aproximado; cuadra exacto cuando llenes el tanque.`
 }
 
 /** Un "lleno" que no cuadra con la aguja de antes: se pide revisar ese ticket */
@@ -181,8 +190,8 @@ function TankCard({ cycle, open, onToggle }: { readonly cycle: TankCycle; readon
   const bases = [...new Set(cycle.jobs.map(f => f.basis))]
   let summary: string
   if (current && cycle.unpriced) summary = 'Se calcula cuando lo llenes o marques la aguja'
-  else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `El tanque anterior salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
-  else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora, con el precio del tanque anterior. Sale exacto cuando lo vuelvas a llenar.`
+  else if (current && cycle.jobs.length === 0) summary = cycle.pricePerGallon !== null ? `La gasolina del tanque te salió a ${pricePerGallonLabel(cycle.pricePerGallon)}` : 'Aún sin gasto'
+  else if (current) summary = `≈ ${formatCurrency(cycle.cost)} hasta ahora${cycle.pricePerGallon !== null ? `, a ${pricePerGallonLabel(cycle.pricePerGallon)}` : ''}. Los galones se calculan con el tanque anterior; salen exactos cuando lo vuelvas a llenar.`
   else summary = `Gasolina gastada: ${[`${cycle.gauge ? '≈ ' : ''}${formatCurrency(cycle.cost)}`, cycle.gallons !== null ? gallonsLabel(cycle.gallons) : null, cycle.pricePerGallon !== null ? pricePerGallonLabel(cycle.pricePerGallon) : null].filter(Boolean).join(' · ')}`
   // Todo lo ganado, con lo que pagaron para gasolina
   const grossEarned = Math.round((cycle.earned + cycle.fuelBack) * 100) / 100
