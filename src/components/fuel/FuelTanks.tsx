@@ -34,11 +34,6 @@ function fillLabel(fill: TankFill): string {
   return fill.level === null ? when : `${when} (aguja en ${tankLevelLabel(fill.level)})`
 }
 
-function shareTone(share: number | null): string {
-  if (share === null) return 'text-[#9b9a97]'
-  return share > 30 ? 'text-red-600' : 'text-[#37352f]'
-}
-
 const SOURCE_GROUPS = [
   { kind: 'payment', label: 'Por Pago' },
   { kind: 'hourly', label: 'Por Hora' },
@@ -110,8 +105,6 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
   )
 }
 
-const percentText = (share: number | null) => (share === null ? 'sin ganancia' : `${share}%`)
-
 function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced: boolean }) {
   const { job } = fuel
   const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''
@@ -132,7 +125,7 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
         {subsidized && (
           <div className="text-[11px] leading-snug tabular-nums text-[#787774]">
-            {WITHOUT_FUEL_PAY} <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · {percentText(fuel.grossShare)} · te pagan {formatCurrency(job.fuelBack)}
+            {WITHOUT_FUEL_PAY} <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · te pagan {formatCurrency(job.fuelBack)}
           </div>
         )}
       </div>
@@ -142,9 +135,7 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
         <div className="flex-shrink-0 text-right">
           {subsidized && <div className="ml-auto max-w-[7.5rem] text-[10px] font-semibold uppercase leading-tight tracking-wide text-emerald-700">{WITH_FUEL_PAY}</div>}
           <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{approx}{formatCurrency(fuel.net)}</div>
-          <div className={`text-[11px] tabular-nums ${shareTone(fuel.share)}`}>
-            {percentText(fuel.share)}{fuel.gallons !== null ? ` · ${gallonsLabel(fuel.gallons)}` : ''}
-          </div>
+          {fuel.gallons !== null && <div className="text-[11px] tabular-nums text-[#787774]">{gallonsLabel(fuel.gallons)}</div>}
         </div>
       )}
     </div>
@@ -251,12 +242,6 @@ function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
             </div>
           )}
         </div>
-        {!subsidized && cycle.share !== null && (
-          <div className="flex-shrink-0 text-right">
-            <div className={`text-[17px] font-bold tabular-nums ${shareTone(cycle.share)}`}>{cycle.share}%</div>
-            <div className="text-[10px] text-[#9b9a97]">de lo ganado</div>
-          </div>
-        )}
       </button>
       {open && cycle.jobs.length > 0 && (
         <div className="border-t border-[rgba(55,53,47,0.06)] bg-[rgba(55,53,47,0.015)]">
