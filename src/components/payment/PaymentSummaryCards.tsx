@@ -1,14 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { CalendarDays, Check, ChevronRight, Clock, Hourglass, TrendingUp } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CalendarDays, Check, ChevronRight, Clock, Hourglass, TrendingUp, X } from 'lucide-react'
 import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
-import { viewTotals, type JobTotals } from '@/lib/payment-jobs'
+import { ratePerHour, viewTotals, type JobTotals } from '@/lib/payment-jobs'
 import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
 import type { PeriodKind } from './PeriodSheet'
+import { relativeDayLabel } from './shared'
 
 // Arriba de Por Pago: el mes en grande sobre el degradado de marca, la semana
 // con sus barras por día, y Hoy y Por cobrar en tarjetas. Cada una abre su detalle.
@@ -66,6 +67,11 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
   /** La otra cifra, para comparar */
   const tipsLine = (t: JobTotals) => (withTips ? `Propinas ${formatCurrency(t.tips)}` : `Con propinas ${formatCurrency(t.earned)}`)
 
+  // Día de la semana elegido en las barras (null = toda la semana)
+  const [dayKey, setDayKey] = useState<string | null>(null)
+  const selected = weekDays.find(day => day.date === dayKey) ?? null
+  const openWeek = () => onPeriodClick(selected ? { day: selected.date } : 'week')
+
   const maxDay = Math.max(1, ...weekDays.map(dayValue))
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
 
@@ -84,42 +90,65 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
           <Sub light>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onPeriodClick('week')}
-          className="mt-4 block w-full rounded-2xl bg-white/[0.12] p-3 text-left ring-1 ring-white/20 transition-colors hover:bg-white/[0.18] touch-manipulation"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                <CalendarDays className="h-3.5 w-3.5 flex-shrink-0" /> <span className="truncate">Esta semana</span>
-              </div>
-              <div className="mt-0.5 text-[22px] font-bold leading-tight tabular-nums">{formatCurrency(shown(week))}</div>
-            </div>
-            <div className="flex-shrink-0 text-right">
-              <Sub light>{week.count} trabajos · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
-              {week.tips > 0 && <Sub light>{tipsLine(week)}</Sub>}
-            </div>
+        <div className="mt-4 rounded-2xl bg-white/[0.12] p-3 ring-1 ring-white/20">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" onClick={openWeek} className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/75 touch-manipulation">
+              <CalendarDays className="h-3.5 w-3.5 flex-shrink-0" /> <span className="truncate">{selected ? relativeDayLabel(selected.date, today.date, formatKeyShort(selected.date)) : 'Esta semana'}</span>
+            </button>
+            {selected && (
+              <button
+                type="button"
+                onClick={() => setDayKey(null)}
+                className="flex flex-shrink-0 items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white transition-colors hover:bg-white/30 touch-manipulation"
+              >
+                <X className="h-3 w-3" /> Semana
+              </button>
+            )}
           </div>
-          {/* Lo ganado cada día de la semana (lunes a domingo) */}
-          <div className="mt-3 flex items-end gap-1.5" aria-hidden>
+          <button type="button" onClick={openWeek} className="flex w-full items-end justify-between gap-2 text-left touch-manipulation">
+            <div className="min-w-0 text-[22px] font-bold leading-tight tabular-nums">{formatCurrency(selected ? dayValue(selected) : shown(week))}</div>
+            {selected ? (
+              <div className="flex-shrink-0 text-right">
+                <Sub light>{selected.count} {selected.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(selected.seconds)}</Sub>
+                {selected.tips > 0 && <Sub light>{withTips ? `Propinas ${formatCurrency(selected.tips)}` : `Con propinas ${formatCurrency(selected.earned)}`}</Sub>}
+                {selected.tips === 0 && selected.count > 0 && <Sub light>{formatCurrency(ratePerHour(dayValue(selected), selected.seconds))}/h</Sub>}
+              </div>
+            ) : (
+              <div className="flex-shrink-0 text-right">
+                <Sub light>{week.count} trabajos · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
+                {week.tips > 0 && <Sub light>{tipsLine(week)}</Sub>}
+              </div>
+            )}
+          </button>
+          {/* Lo ganado cada día de la semana (lunes a domingo); al tocar uno se ve ese día */}
+          <div className="mt-3 flex items-end gap-1.5">
             {weekDays.map((day, i) => {
               const isToday = day.date === today.date
+              const isSelected = day.date === selected?.date
               const value = dayValue(day)
+              let fill = isToday ? 'bg-white' : 'bg-white/55'
+              if (selected) fill = isSelected ? 'bg-white' : 'bg-white/35'
               return (
-                <div key={day.date} className="flex flex-1 flex-col items-center gap-1" title={`${formatKeyShort(day.date)}: ${formatCurrency(value)}`}>
-                  <div className="flex h-12 w-full items-end overflow-hidden rounded-md bg-white/[0.14]">
+                <button
+                  key={day.date}
+                  type="button"
+                  onClick={() => setDayKey(isSelected ? null : day.date)}
+                  aria-pressed={isSelected}
+                  aria-label={`${formatKeyShort(day.date)}: ${formatCurrency(value)}`}
+                  className="flex flex-1 flex-col items-center gap-1 touch-manipulation"
+                >
+                  <div className={`flex h-12 w-full items-end overflow-hidden rounded-md bg-white/[0.14] ${isSelected ? 'ring-2 ring-white' : ''}`}>
                     <div
-                      className={`w-full rounded-md transition-[height] duration-700 ${isToday ? 'bg-white' : 'bg-white/55'}`}
+                      className={`w-full rounded-md transition-[height] duration-700 ${fill}`}
                       style={{ height: `${value > 0 ? Math.max(6, (value / maxDay) * 100) : 0}%` }}
                     />
                   </div>
-                  <span className={`text-[10px] leading-none ${isToday ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
-                </div>
+                  <span className={`text-[10px] leading-none ${isToday || isSelected ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
+                </button>
               )
             })}
           </div>
-        </button>
+        </div>
       </section>
 
       <div className="grid grid-cols-2 gap-3">

@@ -9,7 +9,7 @@ import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
-import { PeriodSheet, type PeriodKind } from '@/components/payment/PeriodSheet'
+import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import { PaymentCollectPanel, type CollectFocus } from '@/components/payment/PaymentCollectPanel'
 import { PayCompanyOwed } from '@/components/payment/PayCompanyOwed'
@@ -319,7 +319,7 @@ export default function PaymentDashboardPage() {
       {/* Mientras se ve un trabajo se esconde; al cerrarlo se vuelve al detalle */}
       {period && summary && !sheet && (
         <PeriodSheet
-          key={`${period}:${scopeKey}`}
+          key={`${periodKey(period)}:${scopeKey}`}
           kind={period}
           summary={summary}
           scope={scope}

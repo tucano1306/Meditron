@@ -5,7 +5,7 @@ import { Briefcase, Loader2 } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange } from '@/lib/display'
-import { formatKeyLong } from '@/lib/report-format'
+import { dayName, formatKeyLong } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { isJobCounted, ratePerHour, summarizeJobs, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { sumTripExpenses } from '@/lib/trip-expenses'
@@ -18,7 +18,13 @@ import { JobCard } from './PaymentJobsPanel'
 // (pagos, propinas y, aparte, los gastos del viaje que no son ganancia) y los
 // trabajos de ese período.
 
-export type PeriodKind = 'today' | 'week' | 'month'
+/** Hoy, la semana, el mes o un día de la semana (al tocar su barra) */
+export type PeriodKind = 'today' | 'week' | 'month' | { readonly day: string }
+
+/** Clave estable de un período (para el key de React) */
+export function periodKey(kind: PeriodKind): string {
+  return typeof kind === 'string' ? kind : `day:${kind.day}`
+}
 
 interface Period {
   readonly start: string
@@ -29,9 +35,13 @@ interface Period {
 }
 
 function periodOf(kind: PeriodKind, summary: PaymentSummary): Period {
-  if (kind === 'today') {
-    const day = summary.today.date
-    return { start: day, end: day, title: 'Hoy', subtitle: formatKeyLong(day), empty: 'No hay trabajos hoy' }
+  const today = summary.today.date
+  if (kind === 'today' || (typeof kind === 'object' && kind.day === today)) {
+    return { start: today, end: today, title: 'Hoy', subtitle: formatKeyLong(today), empty: 'No hay trabajos hoy' }
+  }
+  if (typeof kind === 'object') {
+    const { day } = kind
+    return { start: day, end: day, title: relativeDayLabel(day, today, dayName(day)), subtitle: formatKeyLong(day), empty: 'No hay trabajos ese día' }
   }
   if (kind === 'week') {
     const { start, end } = summary.week
@@ -136,7 +146,7 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
                 const day = summarizeJobs(list)
                 return (
                   <section key={date} className="space-y-2">
-                    {kind !== 'today' && (
+                    {period.start !== period.end && (
                       <div className="flex items-baseline justify-between gap-2 px-1">
                         <span className="text-[13px] font-bold text-ink">{relativeDayLabel(date, summary.today.date, formatKeyLong(date))}</span>
                         <span className="text-[12px] text-ink-2 tabular-nums">{formatCurrency(withTips ? day.earned : day.amount)} · {day.count}</span>
