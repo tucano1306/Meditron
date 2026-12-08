@@ -8,12 +8,16 @@ import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
-import { useFetchData, type JobsResult } from './data'
+import { useJobPages } from '@/hooks/useJobPages'
+import { LoadMore } from '@/components/ui/LoadMore'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
+
+/** Trabajos por página en la lista del mes */
+const PAGE_SIZE = 30
 
 interface JobCardProps {
   readonly job: PaymentJob
@@ -111,11 +115,13 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   if (status !== 'all') params.set('status', status)
   if (scope) params.set('companyId', scope)
   params.set('r', String(refreshKey))
-  const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?${params}`)
+  // Por páginas: primero lo más reciente (hoy) y el resto al bajar
+  const pages = useJobPages(`/api/payment/jobs?${params}`, PAGE_SIZE)
+  const { jobs, loading } = pages
 
   const withTips = useTipsView() === 'with'
-  const jobs = data?.jobs ?? []
-  const totals = summarizeJobs(jobs)
+  // Los totales son del mes (o la búsqueda) entero, aunque falten páginas
+  const totals = pages.totals ?? summarizeJobs(jobs)
   const shown = viewTotals(totals, withTips)
   const byDay = new Map<string, PaymentJob[]>()
   for (const job of jobs) byDay.set(job.date, [...(byDay.get(job.date) ?? []), job])
@@ -218,7 +224,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
       ) : (
         <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {days.map(([date, list]) => {
-            const dayTotals = summarizeJobs(list)
+            const dayTotals = pages.days[date] ?? summarizeJobs(list)
             return (
               <section key={date} className="space-y-2">
                 <div className="flex items-baseline justify-between gap-2 px-1">
@@ -233,7 +239,14 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
               </section>
             )
           })}
-          {data?.truncated && <p className="text-center text-[12px] text-[#9b9a97]">Se muestran los 500 más recientes.</p>}
+          <LoadMore
+            hasMore={pages.hasMore}
+            loading={pages.loadingMore}
+            failed={pages.moreFailed}
+            count={jobs.length}
+            onLoadMore={pages.loadMore}
+            label="Ver trabajos anteriores"
+          />
         </div>
       )}
     </div>

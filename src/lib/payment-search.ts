@@ -5,7 +5,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { isDateKey } from './input'
-import { isPaymentMethod, jobEarned, ratePerHour, type PaymentJob, type PaymentMethod } from './payment-jobs'
+import { isPaymentMethod, jobEarned, ratePerHour, type JobMoney, type PaymentJob, type PaymentMethod } from './payment-jobs'
 
 export type JobSort = 'recent' | 'oldest' | 'amount' | 'rate' | 'duration'
 
@@ -161,17 +161,20 @@ export function jobSearchWhere(userId: string, search: JobSearch): Prisma.Paymen
   return { userId, completed: true, AND: and }
 }
 
-/** Orden en la base de datos (el de $/h se hace después) */
+/** Orden en la base de datos (el de $/h se hace después). El id desempata: el orden nunca cambia entre páginas */
 export function jobSearchOrder(search: JobSearch): Prisma.PaymentEntryOrderByWithRelationInput[] {
   switch (search.sort) {
-    case 'oldest': return [{ startTime: 'asc' }]
-    case 'duration': return [{ duration: 'desc' }, { startTime: 'desc' }]
-    default: return [{ startTime: 'desc' }]
+    case 'oldest': return [{ startTime: 'asc' }, { id: 'asc' }]
+    case 'duration': return [{ duration: 'desc' }, { startTime: 'desc' }, { id: 'desc' }]
+    default: return [{ startTime: 'desc' }, { id: 'desc' }]
   }
 }
 
+/** Lo que hace falta de un trabajo para filtrarlo por monto y ordenarlo */
+type RefinableJob = JobMoney & Pick<PaymentJob, 'startTime' | 'duration'>
+
 /** Filtro por monto total y orden final de los trabajos ya traídos */
-export function refineJobs(jobs: PaymentJob[], search: JobSearch): PaymentJob[] {
+export function refineJobs<T extends RefinableJob>(jobs: readonly T[], search: JobSearch): T[] {
   const filtered = jobs.filter(job => {
     const earned = jobEarned(job)
     if (search.min !== null && earned < search.min) return false
@@ -182,8 +185,13 @@ export function refineJobs(jobs: PaymentJob[], search: JobSearch): PaymentJob[] 
     return filtered.sort((a, b) => jobEarned(b) - jobEarned(a) || b.startTime.localeCompare(a.startTime))
   }
   if (search.sort === 'rate') {
-    const rate = (job: PaymentJob) => ratePerHour(jobEarned(job), job.duration)
+    const rate = (job: T) => ratePerHour(jobEarned(job), job.duration)
     return filtered.sort((a, b) => rate(b) - rate(a) || b.startTime.localeCompare(a.startTime))
   }
   return filtered
+}
+
+/** El orden se puede hacer en la base de datos (por fecha y sin filtro de monto): se pagina por cursor */
+export function isDateOrdered(search: JobSearch): boolean {
+  return (search.sort === 'recent' || search.sort === 'oldest') && search.min === null && search.max === null
 }

@@ -16,7 +16,10 @@ import {
   type JobSearch, type JobSort,
 } from '@/lib/payment-search'
 import type { PayCompany } from '@/lib/pay-companies'
-import { floridaDateKey, useFetchData, type JobsResult } from './data'
+import { MAX_MOVE } from '@/lib/move-to-hourly'
+import { useJobPages } from '@/hooks/useJobPages'
+import { LoadMore } from '@/components/ui/LoadMore'
+import { floridaDateKey } from './data'
 import { jobHoursLabel, METHOD_ICONS, PendingPill, RateBadge } from './shared'
 import { JobStatusPill } from './JobStatus'
 import { TripBadge } from '../TripSection'
@@ -38,7 +41,7 @@ const PERIODS: { value: Period; label: string }[] = [
 
 const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-/** Resultados que se muestran de una vez */
+/** Resultados por página (llegan más al bajar) */
 const PAGE = 25
 const STORAGE_KEY = 'meditron_pay_search'
 const TYPE_DELAY = 300
@@ -332,7 +335,8 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   // La compañía elegida no abre los filtros (ya se sabe cuál es)
   const [filtersOpen, setFiltersOpen] = useState(() => activeFilterCount({ ...state.search, companyIds: [] }) > 0)
   const [expandAll, setExpandAll] = useState(false)
-  const [shown, setShown] = useState({ key: '', count: PAGE })
+  // Cargando lo que falta para pasarlo a Por Hora (de la búsqueda `key`)
+  const [moveLoad, setMoveLoad] = useState<{ key: string; status: 'loading' | 'failed' } | null>(null)
   const apply = (change: (prev: SearchState) => SearchState) => {
     setState(prev => {
       const next = change(prev)
@@ -359,15 +363,30 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   const range = periodRange(period, today, { from: search.from, to: search.to })
   const effective: JobSearch = { ...search, ...range }
   const query = jobSearchParams(effective).toString()
-  const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?${query}${query ? '&' : ''}r=${refreshKey}`)
-
-  const jobs = data?.jobs ?? []
-  const totals = data?.totals
+  // Por páginas: los primeros resultados enseguida y más al bajar
+  const pages = useJobPages(`/api/payment/jobs?${query}${query ? '&' : ''}r=${refreshKey}`, PAGE)
+  const { jobs, loading } = pages
+  const totals = pages.totals
+  const found = pages.found ?? jobs.length
   // Lo ganado con o sin la propina cash, como diga el interruptor (las propinas salen aparte)
   const withTips = useTipsView() === 'with'
   const earnedView = totals ? viewTotals(totals, withTips) : null
-  const count = shown.key === query ? shown.count : PAGE
-  const visible = jobs.slice(0, count)
+  const moveCount = Math.min(found, MAX_MOVE)
+  const moving = moveLoad?.key === query ? moveLoad.status : 'idle'
+
+  // Pasar a Por Hora todo lo encontrado: primero se carga lo que falta de la lista
+  const startMove = async () => {
+    if (!onMove || moving === 'loading') return
+    const key = query
+    setMoveLoad({ key, status: 'loading' })
+    try {
+      const all = pages.hasMore ? await pages.loadAll(MAX_MOVE) : jobs.slice(0, MAX_MOVE)
+      setMoveLoad(null)
+      onMove(all)
+    } catch {
+      setMoveLoad({ key, status: 'failed' })
+    }
+  }
   const filterCount = activeFilterCount(search)
   const companyList = companies ?? []
   const companyName = (id: string) => (id === NO_COMPANY ? 'Sin compañía' : companyList.find(c => c.id === id)?.name ?? 'Compañía')
@@ -604,7 +623,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
       </section>
 
       {/* Lo encontrado */}
-      {!data && loading ? (
+      {!pages.loaded ? (
         <div className="space-y-2">
           <div className="h-[132px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />
           {[0, 1, 2].map(i => <div key={i} className="h-[84px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />)}
@@ -666,17 +685,20 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
           {onMove && jobs.some(j => j.jobNumber) && (
             <button
               type="button"
-              onClick={() => onMove(jobs)}
-              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] bg-white px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation"
+              onClick={startMove}
+              disabled={moving === 'loading'}
+              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] bg-white px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] disabled:opacity-60 touch-manipulation"
             >
               <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
-                <ArrowRightLeft className="h-4 w-4" />
+                {moving === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-semibold text-[#37352f]">
-                  {jobs.length === 1 ? 'Pasar este trabajo a Por Hora' : `Pasar estos ${jobs.length} trabajos a Por Hora`}
+                  {moveCount === 1 ? 'Pasar este trabajo a Por Hora' : `Pasar estos ${moveCount} trabajos a Por Hora`}
                 </span>
-                <span className="block text-[12px] text-[#787774]">¿Son de una compañía por hora? Muévelos todos juntos.</span>
+                <span className={`block text-[12px] ${moving === 'failed' ? 'text-[#e03e3e]' : 'text-[#787774]'}`}>
+                  {moving === 'failed' ? 'No se pudieron cargar todos. Intenta de nuevo.' : '¿Son de una compañía por hora? Muévelos todos juntos.'}
+                </span>
               </span>
               <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
             </button>
@@ -684,7 +706,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
 
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-[12px] text-[#787774]">
-              {jobs.length < (totals?.count ?? 0) ? `Mostrando ${visible.length} de ${totals?.count}` : `${visible.length} de ${jobs.length}`}
+              {jobs.length < found ? `Mostrando ${jobs.length} de ${found}` : `${found} de ${found}`}
               {' · '}{JOB_SORTS.find(s => s.value === search.sort)?.label.toLowerCase()}
             </span>
             <button
@@ -697,7 +719,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
           </div>
 
           <div className={`space-y-2 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            {visible.map(job => (
+            {jobs.map(job => (
               <ResultCard
                 key={job.id}
                 job={job}
@@ -709,16 +731,15 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             ))}
           </div>
 
-          {jobs.length > visible.length && (
-            <button
-              type="button"
-              onClick={() => setShown({ key: query, count: count + PAGE })}
-              className="w-full rounded-xl border border-[rgba(55,53,47,0.16)] bg-white py-2.5 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] touch-manipulation"
-            >
-              Mostrar {Math.min(PAGE, jobs.length - visible.length)} más · quedan {jobs.length - visible.length}
-            </button>
-          )}
-          {data?.truncated && (
+          <LoadMore
+            hasMore={pages.hasMore}
+            loading={pages.loadingMore}
+            failed={pages.moreFailed}
+            count={jobs.length}
+            onLoadMore={pages.loadMore}
+            label={`Ver más · quedan ${Math.max(0, found - jobs.length)}`}
+          />
+          {pages.truncated && (
             <p className="text-center text-[12px] text-[#9b9a97]">
               Hay más resultados de los que caben en la lista. Acota con fechas o filtros, o descárgalos todos en el CSV.
             </p>

@@ -4,10 +4,10 @@
 import type { JobFare, PaymentEntry, Prisma } from '@prisma/client'
 import { floridaShiftToUTC } from './utils'
 import { toDateKey } from './companies'
-import { isPaymentMethod, JOB_EXTRAS, type JobExtraKey, type PaymentJob } from './payment-jobs'
+import { isPaymentMethod, JOB_EXTRAS, type CountableJob, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
-import { serializeFare } from './fare-store'
+import { fareRefundsOf, serializeFare } from './fare-store'
 import { readSchedules } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -30,6 +30,57 @@ type JobRow = PaymentEntry & {
   fare?: JobFare | null
 }
 
+/** Segundos del trabajo: los guardados o, si faltan, de la entrada a la salida */
+function durationOf(row: Pick<PaymentEntry, 'startTime' | 'endTime' | 'duration'>): number {
+  const end = row.endTime ?? row.startTime
+  return row.duration ?? Math.max(0, Math.round((end.getTime() - row.startTime.getTime()) / 1000))
+}
+
+const statusOf = (value: string): PaymentJob['paymentStatus'] => (value === 'pending' ? 'pending' : 'paid')
+
+/** Solo las cifras de un trabajo: para sumar y ordenar muchos sin traerlos enteros */
+export const jobSumSelect = {
+  id: true,
+  date: true,
+  startTime: true,
+  endTime: true,
+  duration: true,
+  amount: true,
+  tip: true,
+  tolls: true,
+  parking: true,
+  misc: true,
+  paymentStatus: true,
+  closedAt: true,
+  fare: { select: { charges: true, paidLines: true } },
+  company: { select: { farePlan: true } },
+} satisfies Prisma.PaymentEntrySelect
+
+/** Las cifras de un trabajo, con las mismas reglas que el trabajo entero (serializeJob) */
+export interface JobSum extends CountableJob {
+  id: string
+  /** YYYY-MM-DD (día en Florida) */
+  date: string
+  startTime: string
+}
+
+export function jobSumOf(row: Prisma.PaymentEntryGetPayload<{ select: typeof jobSumSelect }>): JobSum {
+  return {
+    id: row.id,
+    date: toDateKey(row.date),
+    startTime: row.startTime.toISOString(),
+    duration: durationOf(row),
+    amount: row.amount ?? 0,
+    tip: row.tip ?? 0,
+    tolls: row.tolls,
+    parking: row.parking,
+    misc: row.misc,
+    paymentStatus: statusOf(row.paymentStatus),
+    closedAt: row.closedAt?.toISOString() ?? null,
+    fare: row.fare ? { refunds: fareRefundsOf(row.fare, row.company?.farePlan) } : null,
+  }
+}
+
 export function serializeJob(row: JobRow): PaymentJob {
   const start = row.startTime
   const end = row.endTime ?? row.startTime
@@ -38,7 +89,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     date: toDateKey(row.date),
     startTime: start.toISOString(),
     endTime: end.toISOString(),
-    duration: row.duration ?? Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000)),
+    duration: durationOf(row),
     amount: row.amount ?? 0,
     tip: row.tip ?? 0,
     tolls: row.tolls,
@@ -49,7 +100,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     vehicle: row.vehicle,
     notes: row.notes,
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
-    paymentStatus: row.paymentStatus === 'pending' ? 'pending' : 'paid',
+    paymentStatus: statusOf(row.paymentStatus),
     paidAt: row.paidAt?.toISOString() ?? null,
     companyId: row.companyId,
     company: row.company

@@ -203,8 +203,11 @@ export interface JobTotals {
   pendingCount: number
 }
 
+/** Lo que hace falta de un trabajo para sumarlo (el trabajo entero o solo sus cifras) */
+export type CountableJob = JobMoney & Pick<PaymentJob, 'closedAt' | 'duration' | 'paymentStatus'>
+
 /** Lo que suman los trabajos cerrados (los en curso no cuentan hasta que se cierren) */
-export function summarizeJobs(jobs: PaymentJob[]): JobTotals {
+export function summarizeJobs(jobs: readonly CountableJob[]): JobTotals {
   const totals = jobs.filter(isJobCounted).reduce(
     (acc, job) => {
       acc.count += 1

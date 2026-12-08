@@ -378,6 +378,8 @@ model PaymentEntry {
   @@index([date])
   @@index([userId])
   @@index([userId, paymentStatus])
+  /// Listas por páginas: lo más reciente primero
+  @@index([userId, startTime])
   @@index([companyId, date])
   @@index([companyId, jobNumber])
 }

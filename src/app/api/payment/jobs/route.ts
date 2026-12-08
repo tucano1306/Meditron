@@ -8,6 +8,8 @@ import { fareSettingsOf } from '@/lib/fare-store'
 import { setFareExtras } from '@/lib/fare-jobs'
 import { summarizeJobs } from '@/lib/payment-jobs'
 import { jobSearchOrder, jobSearchWhere, parseJobSearch, refineJobs } from '@/lib/payment-search'
+import { parsePageRequest } from '@/lib/job-page'
+import { jobPage } from '@/lib/job-page-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,14 +21,19 @@ const MAX_SCAN = 5000
 
 // GET - Trabajos terminados con los filtros de la búsqueda (ver payment-search):
 // texto, fechas, cobro, compañías, método, vehículo, propina, monto y orden.
-// Los totales son de todo lo encontrado aunque la lista se corte.
+// Los totales son de todo lo encontrado aunque la lista se corte. Con ?limit= va
+// por páginas (?cursor= pide la siguiente, ver job-page); sin él, todo de una vez.
 export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
 
-    const search = parseJobSearch(new URL(request.url).searchParams)
+    const params = new URL(request.url).searchParams
+    const search = parseJobSearch(params)
+    const page = parsePageRequest(params)
+    if (page) return NextResponse.json({ success: true, data: await jobPage(userId, search, page) })
+
     const rows = await prisma.paymentEntry.findMany({
       where: jobSearchWhere(userId, search),
       include: jobInclude,
