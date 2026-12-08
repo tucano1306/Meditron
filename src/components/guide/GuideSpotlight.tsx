@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Pointer, X } from 'lucide-react'
 import type { GuideRoute } from '@/lib/guide'
@@ -15,6 +15,8 @@ import type { GuideRoute } from '@/lib/guide'
 const GIVE_UP_MS = 12_000
 /** Después de tocar un elemento (o de cerrarse la hoja que abrió), cuánto espera a que aparezca el siguiente */
 const NEXT_TARGET_MS = 2_500
+/** Un toque: de apretar a soltar */
+const PRESS_MS = 1_500
 /** Tiempo en que la pantalla puede seguir acomodándose después de llegar */
 const SETTLE_MS = 4_000
 /** Entre un desplazamiento y otro (el suave tarda un poco) */
@@ -47,13 +49,12 @@ function findTarget(id: string): HTMLElement | null {
 /** Hojas y pantallas encima (la cámara, el visor de fotos) */
 const OPEN_SHEETS = 'dialog[open], [role="dialog"]'
 
-/** Una hoja abierta que no lo contiene lo tapa: se espera a que se cierre */
-function coveredByDialog(el: HTMLElement): boolean {
-  for (const dialog of document.querySelectorAll(OPEN_SHEETS)) {
-    if (!dialog.contains(el)) return true
-  }
-  return false
+/** Las hojas abiertas que no lo contienen: lo tapan hasta que se cierren */
+function sheetsCovering(el: HTMLElement): Element[] {
+  return [...document.querySelectorAll(OPEN_SHEETS)].filter(sheet => !sheet.contains(el))
 }
+
+const CLOSE_SHEET_TEXT = 'Cierra esta ventana para seguir con tu misión.'
 
 function sameBox(a: Box, b: Box): boolean {
   return Math.abs(a.top - b.top) < 0.5 && Math.abs(a.left - b.left) < 0.5
@@ -67,6 +68,8 @@ interface GuideSpotlightProps {
 
 export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
   const [shown, setShown] = useState<Shown | null>(null)
+  // Lo que sigue quedó detrás de una hoja que ya estaba abierta al empezar
+  const [blocked, setBlocked] = useState(false)
   const doneRef = useRef(onDone)
   useEffect(() => {
     doneRef.current = onDone
@@ -77,12 +80,23 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
     let frame = 0
     let lastSeen = Date.now()
     let clicked: { index: number; at: number } | null = null
+    let pressed: { index: number; at: number } | null = null
     let scrolledTo = -1
     let settleUntil = 0
     let lastScroll = 0
     let current: { index: number; el: HTMLElement } | null = null
     let previous: Shown | null = null
+    let wasBlocked = false
     let finished = false
+    // Las hojas abiertas al empezar (p. ej. donde se acaba de guardar algo) no
+    // son parte de la misión: se pide cerrarlas. Las que abre después, se esperan.
+    const startSheets = new Set(document.querySelectorAll(OPEN_SHEETS))
+
+    const markBlocked = (next: boolean) => {
+      if (next === wasBlocked) return
+      wasBlocked = next
+      setBlocked(next)
+    }
 
     const finish = () => {
       if (finished) return
@@ -90,11 +104,23 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
       doneRef.current()
     }
 
+    const onCurrent = (event: Event): number | null =>
+      current && event.target instanceof Node && current.el.contains(event.target) ? current.index : null
+
+    // Algunas pestañas cambian al apretar y la pantalla se mueve antes de
+    // soltar: cuenta lo que se apretó, aunque el dedo se suelte en otra parte
+    const onPress = (event: PointerEvent) => {
+      const index = onCurrent(event)
+      pressed = index === null ? null : { index, at: Date.now() }
+    }
+
     // En captura: se entera aunque el botón detenga el evento
     const onClick = (event: MouseEvent) => {
-      if (!current || !(event.target instanceof Node) || !current.el.contains(event.target)) return
-      if (current.index === last) finish()
-      else clicked = { index: current.index, at: Date.now() }
+      const index = onCurrent(event) ?? (pressed && Date.now() - pressed.at < PRESS_MS ? pressed.index : null)
+      pressed = null
+      if (index === null) return
+      if (index === last) finish()
+      else clicked = { index, at: Date.now() }
     }
 
     const show = (next: Shown | null) => {
@@ -122,7 +148,15 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
         else if (now - clicked.at > NEXT_TARGET_MS) return finish()
         found = null
       }
-      if (found && coveredByDialog(found.el)) found = null
+      let blockedNow = false
+      if (found) {
+        const covering = sheetsCovering(found.el)
+        if (covering.length > 0) {
+          blockedNow = covering.some(sheet => startSheets.has(sheet))
+          found = null
+        }
+      }
+      markBlocked(blockedNow)
 
       current = found
       if (!found) {
@@ -152,16 +186,26 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
       })
     }
 
+    document.addEventListener('pointerdown', onPress, true)
     document.addEventListener('click', onClick, true)
     frame = requestAnimationFrame(tick)
     return () => {
       finished = true
       cancelAnimationFrame(frame)
+      document.removeEventListener('pointerdown', onPress, true)
       document.removeEventListener('click', onClick, true)
     }
   }, [route])
 
-  if (!shown) return null
+  if (!shown) {
+    if (!blocked) return null
+    return createPortal(
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-[10020] flex justify-center p-3">
+        <GuideBubble text={CLOSE_SHEET_TEXT} onClose={onDone} className="w-full max-w-[300px]" />
+      </div>,
+      document.body,
+    )
+  }
   const { box, viewport } = shown
   const target = route.targets[shown.index]
   const hole = { top: box.top - PAD, left: box.left - PAD, width: box.width + PAD * 2, height: box.height + PAD * 2 }
@@ -185,25 +229,44 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
       >
         <Pointer className="h-9 w-9 fill-white text-ink drop-shadow-lg animate-guide-tap" strokeWidth={1.75} />
       </div>
-      <div
+      <GuideBubble
         key={shown.index}
-        role="status"
-        className="pointer-events-auto absolute flex items-start gap-2 rounded-2xl bg-white py-3 pl-4 pr-2 shadow-2xl animate-guide-pop"
+        text={target.text}
+        onClose={onDone}
+        className="absolute"
         style={below
           ? { left, width, top: box.top + box.height + BUBBLE_GAP }
           : { left, width, bottom: viewport.height - box.top + BUBBLE_GAP }}
-      >
-        <span className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">{target.text}</span>
-        <button
-          type="button"
-          onClick={onDone}
-          aria-label="Cerrar la guía"
-          className="flex-shrink-0 rounded-lg p-1 text-ink-3 transition-colors hover:bg-ink/[0.06] hover:text-ink touch-manipulation"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+      />
     </div>,
     document.body,
+  )
+}
+
+interface GuideBubbleProps {
+  readonly text: string
+  readonly onClose: () => void
+  readonly className?: string
+  readonly style?: CSSProperties
+}
+
+/** El globito con lo que hay que hacer; la X cierra la guía */
+function GuideBubble({ text, onClose, className = '', style }: GuideBubbleProps) {
+  return (
+    <div
+      role="status"
+      className={`pointer-events-auto flex items-start gap-2 rounded-2xl bg-white py-3 pl-4 pr-2 shadow-2xl animate-guide-pop ${className}`}
+      style={style}
+    >
+      <span className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink">{text}</span>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Cerrar la guía"
+        className="flex-shrink-0 rounded-lg p-1 text-ink-3 transition-colors hover:bg-ink/[0.06] hover:text-ink touch-manipulation"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
   )
 }

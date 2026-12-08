@@ -644,7 +644,7 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
               <p className="text-[13px] text-ink-2">
                 Cada compañía tiene su frecuencia de pago (semanal, quincenal o mensual), su tarifa (con overtime si aplica) y los datos que registras en cada trabajo.
               </p>
-              <div className="rounded-xl border border-ink/[0.09] divide-y divide-ink/[0.09] overflow-hidden">
+              <div data-guide="company-edit" className="rounded-xl border border-ink/[0.09] divide-y divide-ink/[0.09] overflow-hidden">
                 {companies.map(company => (
                   <CompanyRow key={company.id} company={company} onOpen={() => setView({ mode: 'edit', id: company.id })} />
                 ))}

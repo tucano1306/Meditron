@@ -222,6 +222,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
     <div className={`rounded-xl overflow-hidden transition-all duration-200 ${expanded ? 'bg-white shadow-md ring-2 ring-brand' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
       <button
         type="button"
+        data-guide="week-open"
         onClick={onToggle}
         className="w-full flex items-center justify-between gap-2 p-3 sm:p-4 text-left hover:bg-ink/[0.04] transition-colors touch-manipulation"
       >

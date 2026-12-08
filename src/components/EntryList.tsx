@@ -264,6 +264,7 @@ function EntryCard({ entry, hourlyRate, showDate, showCompany, showCompanyPaid, 
         <button
           type="button"
           onClick={() => onOpen(entry, true)}
+          data-guide={showCompanyPaid ? 'entry-edit' : undefined}
           className="flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-lg bg-brand px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors touch-manipulation hover:bg-brand-dark active:scale-95"
         >
           <Pencil className="h-3 w-3" />

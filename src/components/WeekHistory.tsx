@@ -401,6 +401,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
             <div key={week.id} className={`rounded-xl overflow-hidden transition-all duration-200 ${expandedWeek === week.id ? 'bg-white shadow-md ring-2 ring-emerald-400' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
               <Button
                 variant="ghost"
+                data-guide="week-open"
                 className={`w-full justify-between p-3 sm:p-4 h-auto transition-all touch-manipulation active:scale-[0.98] ${expandedWeek === week.id ? 'bg-emerald-50 hover:bg-emerald-50' : 'hover:bg-gray-100'}`}
                 onClick={() => setExpandedWeek(expandedWeek === week.id ? null : week.id)}
               >

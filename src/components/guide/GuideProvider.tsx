@@ -96,16 +96,20 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
   const firstName = (session?.user?.name ?? '').trim().split(/\s+/)[0] ?? ''
   const profile = useProfile()
   const workType = profile?.workType ?? null
-  const steps = useMemo(() => (profile ? guideStepsFor(profile.workType) : null), [profile])
+  // Tiene guía si ya dijo a qué se dedica
+  const hasGuide = profile !== null && guideStepsFor(workType) !== null
   const pathname = usePathname()
   const router = useRouter()
-  const enabled = userId !== null && steps !== null && !NO_GUIDE_PAGES.has(pathname)
+  const enabled = userId !== null && hasGuide && !NO_GUIDE_PAGES.has(pathname)
 
   // Lo del servidor y lo guardado, siempre de la cuenta que está adentro
   const [progressState, setProgressState] = useState<{ userId: string; progress: GuideProgress } | null>(null)
   const [storeState, setStoreState] = useState<{ userId: string; store: GuideStore } | null>(null)
   const progress = progressState && progressState.userId === userId ? progressState.progress : null
   const store = storeState && storeState.userId === userId ? storeState.store : null
+  // Sus niveles: el de cobrar, solo si la app lleva lo que le pagan
+  const tracksPay = progress?.tracksPay ?? true
+  const steps = useMemo(() => (profile ? guideStepsFor(profile.workType, tracksPay) : null), [profile, tracksPay])
 
   const [welcome, setWelcome] = useState(false)
   const [levelUp, setLevelUp] = useState<GuideStep | null>(null)
@@ -115,14 +119,16 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
-    if (!userId || !steps) return
+    if (!userId || !hasGuide) return
     lastFetch.current = Date.now()
     try {
       const res = await fetch('/api/guide', { cache: 'no-store' })
       const json = await res.json()
       if (!json.success) return
       const data = json.data as GuideProgress
-      const review = reviewGuide(readStore(userId), steps, data)
+      const stepsNow = guideStepsFor(workType, data.tracksPay)
+      if (!stepsNow) return
+      const review = reviewGuide(readStore(userId), stepsNow, data)
       writeStore(userId, review.store)
       setStoreState({ userId, store: review.store })
       setProgressState({ userId, progress: data })
@@ -132,7 +138,7 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
         setLevelUp(review.completed)
       }
     } catch { /* sin conexión: se revisa en el próximo cambio */ }
-  }, [userId, steps])
+  }, [userId, hasGuide, workType])
 
   /** Pide el progreso pronto, sin repetir pedidos seguidos */
   const schedule = useCallback(() => {
@@ -199,7 +205,9 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
     setWelcome(false)
     setLevelUp(null)
     setSpot(prev => ({ route, nonce: (prev?.nonce ?? 0) + 1 }))
-    if (pathname !== route.href) router.push(route.href)
+    // Si algo de lo que hay que tocar ya está en esta pantalla, se queda aquí
+    const here = route.targets.some(target => document.querySelector(`[data-guide="${target.id}"]`) !== null)
+    if (!here && pathname !== route.href) router.push(route.href)
   }, [pathname, router])
 
   /** Señala la tarjeta de la misión de la pantalla en que está (o la del inicio) */

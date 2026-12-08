@@ -592,7 +592,7 @@ function DetailActions({ editing, saving, deleting, confirmDelete, onSave, onCan
           {/* Sin quitarle el foco al campo antes del toque: al salir de la recogida
               o el destino aparece "Calculando…" y el botón se movería bajo el dedo.
               Guardar ya calcula la ruta si cambió. */}
-          <button type="button" onMouseDown={e => e.preventDefault()} onClick={onSave} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 disabled:opacity-50 transition-all">
+          <button type="button" data-guide="entry-save" onMouseDown={e => e.preventDefault()} onClick={onSave} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 disabled:opacity-50 transition-all">
             <Save className="h-4 w-4" />
             {saving ? 'Guardando...' : 'Guardar cambios'}
           </button>

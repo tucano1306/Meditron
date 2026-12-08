@@ -152,7 +152,7 @@ function PaymentForm({ company, period, onDone }: FormProps) {
         <button type="button" onClick={() => onDone(false)} className="rounded-xl bg-ink/[0.06] py-2.5 text-[14px] font-semibold text-ink hover:bg-ink/[0.12] touch-manipulation">
           Cancelar
         </button>
-        <button type="button" onClick={handleSave} disabled={saving || !Number.isFinite(parsed) || !paidOn} className="rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-50 touch-manipulation">
+        <button type="button" data-guide="week-pay-save" onClick={handleSave} disabled={saving || !Number.isFinite(parsed) || !paidOn} className="rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-50 touch-manipulation">
           {saving ? 'Guardando...' : 'Guardar pago'}
         </button>
       </div>
@@ -223,7 +223,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-[12px] text-ink-2">
         <span>{capitalize(words.the)} termina el {formatKeyShort(period.end)}; después podrás marcarl{words.noun === 'mes' ? 'o como pagado' : 'a como pagada'}.</span>
-        <button type="button" onClick={() => setEditing(true)} className="flex-shrink-0 font-semibold text-ink underline underline-offset-2">Ya me pagaron</button>
+        <button type="button" data-guide="week-paid" onClick={() => setEditing(true)} className="flex-shrink-0 font-semibold text-ink underline underline-offset-2">Ya me pagaron</button>
       </div>
     )
   }
@@ -242,7 +242,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={payExact} disabled={busy} className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-2 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50 touch-manipulation">
+          <button type="button" data-guide="week-paid" onClick={payExact} disabled={busy} className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-2 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50 touch-manipulation">
             <Check className="h-4 w-4 flex-shrink-0" />
             {busy ? 'Guardando...' : `Sí, ${money(status.expected)}`}
           </button>

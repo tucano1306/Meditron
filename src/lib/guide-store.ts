@@ -4,6 +4,9 @@
 
 import { prisma } from './prisma'
 import { COUNTED_JOBS } from './payment-store'
+import { loadCompanies } from './company-store'
+import { usesJobsView, type Company } from './companies'
+import { getFloridaDateString } from './utils'
 import { STARTER_COMPANY_NAME } from './work-profiles'
 import type { GuideProgress } from './guide'
 
@@ -31,12 +34,21 @@ function companyConfigured(companies: CompanyRow[], payCompanies: boolean): bool
 
 const found = (row: { id: string } | null) => row !== null
 
+/**
+ * Se anota lo que paga la compañía por hora: por periodo (vista de semanas de
+ * pago) o en cada trabajo (vista de trabajos con «Lo que pagó la empresa»)
+ */
+function hourlyTracksPay(company: Company, today: string): boolean {
+  return !company.archived && (company.trackCompanyPaid || !usesJobsView(company, today))
+}
+
 export async function getGuideProgress(userId: string): Promise<GuideProgress> {
-  const [companies, payCompany, vehicle, tickets, payJob, shift, paidJob, weekPayment, paidShift, payTimer, shiftTimer, openPayJob] = await Promise.all([
+  const [companies, hourly, payCompany, vehicle, tickets, payJob, shift, paidJob, weekPayment, paidShift, payTimer, shiftTimer, openPayJob] = await Promise.all([
     prisma.company.findMany({
       where: { userId, archived: false },
       select: { name: true, createdAt: true, updatedAt: true, payRules: { select: { createdAt: true, updatedAt: true } } },
     }),
+    loadCompanies(userId),
     prisma.payCompany.findFirst({ where: { userId, archived: false }, select: { id: true } }).then(found),
     prisma.vehicle.findFirst({ where: { userId, archived: false }, select: { id: true } }).then(found),
     prisma.fuelExpense.findMany({ where: { userId }, select: { id: true }, take: 2 }),
@@ -55,9 +67,11 @@ export async function getGuideProgress(userId: string): Promise<GuideProgress> {
   if (payTimer || shiftTimer) openJob = 'running'
   else if (openPayJob) openJob = 'open'
 
+  const today = getFloridaDateString()
   return {
     payCompanies: payCompany,
     openJob,
+    tracksPay: payCompany || hourly.some(company => hourlyTracksPay(company, today)),
     done: {
       company: companyConfigured(companies, payCompany),
       vehicle,

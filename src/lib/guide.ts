@@ -19,6 +19,11 @@ export interface GuideProgress {
   /** Tiene compañías de Por Pago: sus trabajos y cobros se hacen allá */
   payCompanies: boolean
   openJob: GuideOpenJob
+  /**
+   * La app lleva lo que le pagan: Por Pago siempre; por hora, si alguna
+   * compañía lo anota (por periodo o en cada trabajo). Si no, no hay nivel de cobro.
+   */
+  tracksPay: boolean
 }
 
 export interface GuideStep {
@@ -97,10 +102,12 @@ const DRIVING_ORDER: readonly GuideStepId[] = ['company', 'vehicle', 'fuel', 'jo
 const BASIC_ORDER: readonly GuideStepId[] = ['company', 'job', 'paid']
 
 /** Los niveles de su oficio; null si todavía no dijo a qué se dedica */
-export function guideStepsFor(workType: WorkType | null): GuideStep[] | null {
+export function guideStepsFor(workType: WorkType | null, tracksPay = true): GuideStep[] | null {
   const work = workProfileOf(workType)
   if (!work) return null
-  return (work.driving ? DRIVING_ORDER : BASIC_ORDER).map(id => STEPS[id])
+  return (work.driving ? DRIVING_ORDER : BASIC_ORDER)
+    .filter(id => tracksPay || id !== 'paid')
+    .map(id => STEPS[id])
 }
 
 /** El primer nivel sin hacer (null: completó el camino) */
@@ -172,7 +179,13 @@ export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpe
     case 'company':
       return mode === 'payment'
         ? { href: '/dashboard/payment', targets: [{ id: 'pay-company-add', text: 'Toca aquí y crea la compañía que te paga.' }] }
-        : { href: '/mode-select', targets: [{ id: 'hourly-companies', text: 'Toca Configurar y pon el nombre y la tarifa de tu compañía.' }] }
+        : {
+            href: '/mode-select',
+            targets: [
+              { id: 'hourly-companies', text: 'Toca Configurar.' },
+              { id: 'company-edit', text: 'Toca tu compañía: ponle su nombre y tu tarifa por hora.' },
+            ],
+          }
     case 'vehicle':
       return { href: '/settings', targets: [{ id: 'vehicle', text: 'Toca aquí y registra tu carro.' }] }
     case 'fuel':
@@ -195,7 +208,14 @@ export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpe
             href: '/mode-select',
             targets: [
               { id: 'hourly-company', text: 'Toca tu compañía.' },
-              { id: 'hourly-tab-weeks', text: 'Aquí anotas lo que te pagó la empresa.' },
+              { id: 'hourly-tab-weeks', text: 'Toca aquí: ves lo que te toca cobrar.' },
+              { id: 'week-open', text: 'Toca el periodo que te pagaron.' },
+              // Compañías que anotan el pago en cada trabajo
+              { id: 'entry-edit', text: 'Toca Editar en el trabajo que te pagaron.' },
+              { id: 'entry-save', text: 'Pon en Pagado lo que te pagó la empresa y guarda.' },
+              // Compañías que anotan el pago por periodo
+              { id: 'week-paid', text: 'Cuando te paguen, toca aquí.' },
+              { id: 'week-pay-save', text: 'Pon cuánto te pagaron y guarda.' },
             ],
           }
   }
