@@ -25,7 +25,7 @@ import { FareSection } from '../fare/FareSection'
 import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, withoutFareExtras, type ChargeDraft, type TripDetailKey } from '../fare/FareFields'
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
-import { JobFuelLeft, JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
+import { JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
 import { JobQuickCard } from './JobQuickCard'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
@@ -263,10 +263,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const refunds = jobRefunds(job)
   const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
-  // La gasolina del trabajo (una sola consulta para el total y la tarjeta); se
-  // vuelve a pedir si cambia el pago, que trae lo que pagan para gasolina, o al
-  // cerrarlo (en curso no se calcula)
-  const fuel = useJobFuel('payment', job.id, `${jobPay(job)}${job.closedAt ? '' : '-open'}`)
+  // La gasolina del trabajo y lo que queda; se vuelve a pedir si cambia el pago
+  // (trae lo que pagan para gasolina) o la propina, o al cerrarlo (en curso no se calcula)
+  const fuel = useJobFuel('payment', job.id, `${jobPay(job)}-${job.tip}${job.closedAt ? '' : '-open'}`)
   // % del viaje: el Flat Rate del trabajo (de él sale el pago)
   const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
 
@@ -302,8 +301,6 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             <TipsToggle withTips={withTips} noun={noun} />
           </div>
         )}
-        {/* Lo ganado menos la gasolina (con lo que la compañía paga para ella) */}
-        {!covered && <JobFuelLeft data={fuel} earned={earned} />}
         {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
         {refunded.length > 0 && (
           <TapToEdit
@@ -317,6 +314,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           </TapToEdit>
         )}
       </div>
+
+      {/* El pago, la gasolina (con lo que la compañía paga para ella) y lo que queda */}
+      <JobFuelView data={fuel} showLeft={!covered} />
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
@@ -342,9 +342,6 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}
         </button>
       </div>
-
-      {/* Cuánto se llevó la gasolina (de tanque lleno a tanque lleno) */}
-      <JobFuelView data={fuel} />
 
       {/* Datos: cada fila abre su parte del formulario */}
       <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">

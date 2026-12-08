@@ -60,6 +60,8 @@ export interface TankJob {
   companyColor: string | null
   /** Lo ganado (sin lo que te devuelven) */
   earned: number
+  /** La propina cash que va dentro de `earned` (0 en la vista sin propina): el pago es earned − tip */
+  tip: number
   /** Lo que la compañía pagó para la gasolina, dentro de lo ganado (Fuel Surcharge, TMP Fuel) */
   fuelBack: number
   miles: number | null

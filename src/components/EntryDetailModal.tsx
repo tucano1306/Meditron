@@ -815,7 +815,9 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
       )}
       {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
-      {!editing && entry.duration !== null && entry.companyId && <JobFuelCard kind="hourly" jobId={entry.id} />}
+      {!editing && entry.duration !== null && entry.companyId && (
+        <JobFuelCard kind="hourly" jobId={entry.id} version={`${entry.calculatedAmount ?? ''}-${entry.tip ?? 0}-${entry.duration}`} />
+      )}
       <ObsSection
         entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef}
         onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote}
