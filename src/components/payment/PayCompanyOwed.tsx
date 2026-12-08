@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { OwedBanner, plural } from '@/components/OwedBanner'
 import { formatKeyShort } from '@/lib/report-format'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
+import { frequencyAt, periodWords } from '@/lib/pay-schedule'
 import type { PayCompany } from '@/lib/pay-companies'
 
 /** Avisos visibles antes de "ver más" */
@@ -16,6 +17,12 @@ export function owedCompanyDetails(company: PayCompany): string[] {
   const parts = [perDay ? plural(count, 'día sin cobrar', 'días sin cobrar') : plural(count, 'trabajo sin cobrar', 'trabajos sin cobrar')]
   if (company.pendingSince) parts.push(`${count > 1 ? 'desde el' : 'del'} ${formatKeyShort(company.pendingSince)}`)
   return parts
+}
+
+/** "+ $405.00 de esta semana (aún no cierra)": lo del periodo en curso, que todavía no se debe */
+function upcomingNote(company: PayCompany, today: string): string | undefined {
+  if (company.upcoming <= 0) return undefined
+  return `+ ${formatCurrency(company.upcoming)} de ${periodWords(frequencyAt(company.paySchedules, today)).current} (aún no cierra)`
 }
 
 interface PayCompanyOwedProps {
@@ -31,6 +38,7 @@ export function PayCompanyOwed({ companies, onReview }: PayCompanyOwedProps) {
 
   const visible = showAll ? owing : owing.slice(0, VISIBLE)
   const hidden = owing.slice(VISIBLE)
+  const today = getFloridaDateString()
   return (
     <div className="space-y-2">
       {visible.map(company => (
@@ -40,6 +48,7 @@ export function PayCompanyOwed({ companies, onReview }: PayCompanyOwedProps) {
           name={company.name}
           amount={formatCurrency(company.pending)}
           details={owedCompanyDetails(company)}
+          note={upcomingNote(company, today)}
           onReview={() => onReview(company.id)}
         />
       ))}

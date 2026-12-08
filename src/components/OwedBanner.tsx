@@ -10,11 +10,13 @@ interface OwedBannerProps {
   readonly amount: string
   /** Qué falta cobrar (se une con " · ") */
   readonly details: readonly string[]
+  /** Línea aparte debajo (p. ej. lo del periodo que aún no cierra) */
+  readonly note?: string
   readonly onReview: () => void
 }
 
 /** Aviso "X te debe $Y" de una compañía. Lo usan Por Hora y Por Pago. */
-export function OwedBanner({ color, name, amount, details, onReview }: OwedBannerProps) {
+export function OwedBanner({ color, name, amount, details, note, onReview }: OwedBannerProps) {
   return (
     <button
       type="button"
@@ -30,6 +32,7 @@ export function OwedBanner({ color, name, amount, details, onReview }: OwedBanne
           {name} te debe <span className="tabular-nums">{amount}</span>
         </span>
         {details.length > 0 && <span className="block text-[12px] text-amber-800">{details.join(' · ')}</span>}
+        {note && <span className="mt-1 block text-[12px] font-medium tabular-nums text-ink-2">{note}</span>}
       </span>
       <span className="flex flex-shrink-0 items-center gap-0.5 text-[13px] font-semibold text-amber-900">
         Revisar
