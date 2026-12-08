@@ -22,6 +22,7 @@ import { FareImportSheet } from '@/components/fare/FareImportSheet'
 import { FuelPanel } from '@/components/fuel/FuelPanel'
 import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
 import { CashTipsPanel } from '@/components/payment/CashTipsPanel'
+import { GuideCard } from '@/components/guide/GuideCard'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { isCoveredByDayPay, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
@@ -203,6 +204,9 @@ export default function PaymentDashboardPage() {
       <AppTopBar mode="payment" />
 
       <main className="mx-auto max-w-3xl space-y-5 px-4 pb-16 pt-6">
+        {/* Guía para empezar: la misión que sigue */}
+        <GuideCard compact companyMode="payment" />
+
         <PaymentTimer
           onComplete={handleTimerComplete}
           companies={companies}
@@ -223,6 +227,7 @@ export default function PaymentDashboardPage() {
           /* Un trabajo hecho sin cronómetro */
           <button
             type="button"
+            data-guide="add-job"
             onClick={() => setSheet({ kind: 'create' })}
             className="group flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white px-4 py-3.5 text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md touch-manipulation"
           >
@@ -253,7 +258,7 @@ export default function PaymentDashboardPage() {
           <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="w-full">
             <TabsList className={APP_TABS_LIST}>
               {TABS.filter(t => showFuel || !t.driving).map(({ value, label, Icon }) => (
-                <TabsTrigger key={value} value={value} className={APP_TAB_TRIGGER} style={appTabColor(SECTION_COLORS[value])}>
+                <TabsTrigger key={value} value={value} data-guide={`tab-${value}`} className={APP_TAB_TRIGGER} style={appTabColor(SECTION_COLORS[value])}>
                   <Icon />
                   <span>{label}</span>
                   {value === 'collect' && pendingCount > 0 && (

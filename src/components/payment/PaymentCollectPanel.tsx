@@ -203,6 +203,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
               </div>
               <button
                 type="button"
+                data-guide="collect-mark"
                 onClick={() => collect(list)}
                 disabled={busy}
                 className="flex-shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"

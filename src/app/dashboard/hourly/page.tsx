@@ -25,6 +25,7 @@ import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { getFloridaDateString } from '@/lib/utils'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
+import { GuideCard } from '@/components/guide/GuideCard'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
 
@@ -312,6 +313,11 @@ export default function HourlyDashboardPage() {
       <AppTopBar mode="hourly" />
 
       <div className="max-w-3xl mx-auto px-4 py-6">
+        {/* Guía para empezar: la misión que sigue (vacío si no hay) */}
+        <div className="mb-4 empty:hidden">
+          <GuideCard compact companyMode="hourly" />
+        </div>
+
         {/* Compañía */}
         <section className="mb-4">
           <CompanySwitcher
@@ -388,7 +394,7 @@ export default function HourlyDashboardPage() {
         <Tabs value={tab} className="w-full" onValueChange={next => { setTab(next); if (next === 'months') setRefreshKey(prev => prev + 1) }}>
           <TabsList className={APP_TABS_LIST}>
             {tabs.map(tab => (
-              <TabsTrigger key={tab.value} value={tab.value} className={APP_TAB_TRIGGER} style={appTabColor(tab.color)}>
+              <TabsTrigger key={tab.value} value={tab.value} data-guide={`hourly-tab-${tab.value}`} className={APP_TAB_TRIGGER} style={appTabColor(tab.color)}>
                 {tab.icon}
                 <span>{tab.label}</span>
               </TabsTrigger>

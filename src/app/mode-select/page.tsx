@@ -8,6 +8,7 @@ import { CompanyManager } from '@/components/CompanyManager'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
 import { WorkContextCard } from '@/components/WorkContextCard'
+import { GuideCard } from '@/components/guide/GuideCard'
 import { dateKeyToUTC, overtimeRulesOf, ruleFor, scheduleShortLabel, type Company, type PayRule } from '@/lib/companies'
 import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { formatCurrency, formatDuration, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
@@ -270,6 +271,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
       type="button"
       onClick={onOpen}
       aria-label={`Registrar horas en ${company.name}`}
+      data-guide={index === 0 ? 'hourly-company' : undefined}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-ink/[0.09] bg-white p-5 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-ink/[0.16] hover:shadow-[0_16px_36px_-16px_rgba(15,15,15,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 animate-card-in touch-manipulation"
       style={{ animationDelay: `${120 + index * 70}ms`, ['--tw-ring-color' as string]: color }}
     >
@@ -498,8 +500,9 @@ export default function ModeSelectPage() {
           />
         )}
 
-        {/* Lo de su oficio: pregunta a qué se dedica o le da consejos */}
-        {session?.user?.id && <WorkContextCard userId={session.user.id} onConfigure={() => setManager('list')} />}
+        {/* Cuentas de antes: pregunta a qué se dedica. Las demás: la guía para empezar */}
+        {session?.user?.id && <WorkContextCard userId={session.user.id} />}
+        <GuideCard />
 
         {/* Compañías */}
         <section className="mt-10">
@@ -507,6 +510,7 @@ export default function ModeSelectPage() {
             <h2 className="text-[12px] font-semibold uppercase tracking-wider text-ink-2">Tus compañías</h2>
             <button
               type="button"
+              data-guide="hourly-companies"
               onClick={() => setManager('list')}
               disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-ink transition-colors hover:bg-ink/[0.08] disabled:opacity-40"

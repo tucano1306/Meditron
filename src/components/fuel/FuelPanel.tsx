@@ -128,6 +128,7 @@ export function FuelPanel() {
       <div className="flex gap-2">
         <button
           type="button"
+          data-guide="fuel-scan"
           onClick={() => setSheet({ kind: 'scan' })}
           className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold text-white active:scale-[0.99] touch-manipulation"
           style={{ backgroundColor: PAY_ACCENT }}

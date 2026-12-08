@@ -575,3 +575,178 @@ html, body {
     display: none;
   }
 }
+
+/* Guía para empezar: bienvenida y festejos con papelitos, rayos que giran,
+   brillo en el botón, y el círculo con la manito que señala dónde tocar. */
+@keyframes guide-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateY(16px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-2px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes guide-badge {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-25deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.18) rotate(8deg);
+  }
+  80% {
+    transform: scale(0.95) rotate(-3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes guide-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes guide-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes guide-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes guide-shine {
+  0%,
+  55% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+@keyframes guide-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--brand) / 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 14px rgb(var(--brand) / 0);
+  }
+}
+
+@keyframes guide-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin));
+  }
+}
+
+@keyframes guide-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes guide-tap {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+.animate-guide-pop {
+  animation: guide-pop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.animate-guide-badge {
+  animation: guide-badge 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+}
+
+.animate-guide-float {
+  animation: guide-float 2.8s ease-in-out infinite;
+}
+
+.animate-guide-spin {
+  animation: guide-spin 16s linear infinite;
+}
+
+.animate-guide-twinkle {
+  animation: guide-twinkle 1.8s ease-in-out infinite;
+}
+
+.animate-guide-shine {
+  animation: guide-shine 2.8s ease-in-out infinite;
+}
+
+.animate-guide-glow {
+  animation: guide-glow 1.8s ease-out infinite;
+}
+
+.animate-guide-fall {
+  opacity: 0;
+  animation: guide-fall var(--fall, 2.6s) cubic-bezier(0.25, 0.6, 0.4, 1) var(--delay, 0s) both;
+}
+
+.animate-guide-ring {
+  animation: guide-ring 1.4s ease-out infinite;
+}
+
+.animate-guide-tap {
+  animation: guide-tap 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-guide-pop,
+  .animate-guide-badge,
+  .animate-guide-float,
+  .animate-guide-spin,
+  .animate-guide-twinkle,
+  .animate-guide-glow,
+  .animate-guide-ring,
+  .animate-guide-tap {
+    animation: none;
+  }
+
+  .animate-guide-shine,
+  .animate-guide-fall {
+    display: none;
+  }
+}

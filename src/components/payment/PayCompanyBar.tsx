@@ -34,6 +34,7 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
     return (
       <button
         type="button"
+        data-guide="pay-company-add"
         onClick={onAdd}
         className="group flex w-full items-center gap-3 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-left transition-colors hover:border-brand/[0.5] hover:bg-brand/[0.04] touch-manipulation"
       >
@@ -107,6 +108,7 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
         )}
         <button
           type="button"
+          data-guide="pay-company-add"
           onClick={onAdd}
           aria-label="Agregar compañía"
           className="flex w-12 flex-shrink-0 items-center justify-center rounded-xl border border-dashed border-ink/[0.2] text-ink-3 transition-colors hover:border-brand hover:text-brand touch-manipulation"

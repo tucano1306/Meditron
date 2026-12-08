@@ -701,6 +701,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             {onAddJob && (
               <button
                 type="button"
+                data-guide="add-job"
                 onClick={onAddJob}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark touch-manipulation active:scale-[0.99]"
               >

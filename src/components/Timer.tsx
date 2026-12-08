@@ -932,6 +932,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     return (
       <button
         type="button"
+        data-guide="hourly-start"
         onClick={() => handleStart()}
         disabled={isLoading}
         className="w-full py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"

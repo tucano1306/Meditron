@@ -703,6 +703,7 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
         )}
         <button
           type="button"
+          data-guide={prominent ? 'hourly-start' : undefined}
           onClick={() => { setError(null); setSavedSummary(null); setOpen(true) }}
           className={prominent
             ? 'w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-brand text-[15px] font-semibold text-white shadow-sm hover:bg-brand-dark active:scale-[0.99] transition-[background-color,transform] touch-manipulation'

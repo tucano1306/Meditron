@@ -32,6 +32,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
+          data-guide="add-job"
           onClick={() => setOpen('job')}
           className="flex flex-col items-center gap-1.5 rounded-xl py-3.5 text-white transition-transform active:scale-[0.98] touch-manipulation"
           style={{ backgroundColor: PAY_ACCENT }}
@@ -42,6 +43,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         </button>
         <button
           type="button"
+          data-guide="fare-paid"
           onClick={() => setOpen('payroll')}
           className="flex flex-col items-center gap-1.5 rounded-xl border border-ink/[0.16] py-3.5 text-ink transition-transform hover:bg-ink/[0.03] active:scale-[0.98] touch-manipulation"
         >

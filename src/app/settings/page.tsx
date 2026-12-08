@@ -4,9 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Car, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, UserPlus } from 'lucide-react'
+import { Building2, Car, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, Rocket, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
+import { useGuide } from '@/components/guide/GuideProvider'
 import { VehiclesSheet } from '@/components/VehiclesSheet'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
@@ -75,13 +76,16 @@ interface RowProps {
   readonly description: string
   readonly busy?: boolean
   readonly danger?: boolean
+  /** Lo que señala la guía para empezar */
+  readonly guide?: string
   readonly onClick: () => void
 }
 
-function Row({ icon, tint, title, description, busy = false, danger = false, onClick }: RowProps) {
+function Row({ icon, tint, title, description, busy = false, danger = false, guide, onClick }: RowProps) {
   return (
     <button
       type="button"
+      data-guide={guide}
       onClick={onClick}
       disabled={busy}
       className="group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-ink/[0.03] disabled:opacity-70 touch-manipulation"
@@ -109,6 +113,7 @@ export default function SettingsPage() {
   const authed = status === 'authenticated'
   const companies = useCompanies()
   const profile = useProfile()
+  const guide = useGuide()
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
@@ -190,6 +195,16 @@ export default function SettingsPage() {
             description={profile ? (work ? `${work.label} · la app se adapta a tu oficio` : 'Elige a qué te dedicas y la app se adapta') : 'Cargando…'}
             onClick={() => { if (profile) setManager('work') }}
           />
+          {/* La guía sin terminar: sigue donde se quedó */}
+          {guide?.current && (
+            <Row
+              icon={<Rocket className="h-5 w-5" />}
+              tint="#7c5cff"
+              title="Guía para empezar"
+              description={`${guide.doneCount} de ${guide.steps.length} niveles · sigue: ${guide.current.title}`}
+              onClick={() => guide.current && guide.start(guide.current.id)}
+            />
+          )}
           <Row
             icon={<Building2 className="h-5 w-5" />}
             tint="#2e75cc"
@@ -221,6 +236,7 @@ export default function SettingsPage() {
               tint="#d9730d"
               title={vehicleCount > 1 ? 'Tus vehículos' : 'Tu vehículo'}
               description={vehicleStatus(vehicles)}
+              guide="vehicle"
               onClick={() => setManager('vehicle')}
             />
           </Section>
