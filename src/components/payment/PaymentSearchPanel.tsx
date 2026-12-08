@@ -142,8 +142,8 @@ function Chip({ active, onClick, children, color, muted = false }: ChipProps) {
       onClick={onClick}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${
         active
-          ? 'border-[#37352f] bg-[#37352f] text-white'
-          : `border-[rgba(55,53,47,0.16)] bg-white text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] ${muted ? 'opacity-60' : ''}`
+          ? 'border-brand bg-brand-gradient text-white'
+          : `border-ink/[0.16] bg-white text-ink hover:bg-ink/[0.05] ${muted ? 'opacity-60' : ''}`
       }`}
     >
       {color && <span className="h-2 w-2 flex-shrink-0 rounded-full ring-1 ring-white/60" style={{ backgroundColor: color }} aria-hidden />}
@@ -155,7 +155,7 @@ function Chip({ active, onClick, children, color, muted = false }: ChipProps) {
 function FilterGroup({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{label}</div>
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{label}</div>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   )
@@ -164,8 +164,8 @@ function FilterGroup({ label, children }: { readonly label: string; readonly chi
 function Detail({ label, children, wide = false }: { readonly label: string; readonly children: ReactNode; readonly wide?: boolean }) {
   return (
     <div className={wide ? 'col-span-2 sm:col-span-3' : ''}>
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">{label}</dt>
-      <dd className="mt-0.5 text-[13px] text-[#37352f]">{children}</dd>
+      <dt className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{label}</dt>
+      <dd className="mt-0.5 text-[13px] text-ink">{children}</dd>
     </div>
   )
 }
@@ -193,22 +193,22 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
   const pending = job.paymentStatus === 'pending'
 
   return (
-    <article className={`overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow ${open ? 'border-[rgba(55,53,47,0.18)] shadow-md' : 'border-[rgba(55,53,47,0.09)]'}`}>
-      <button type="button" onClick={() => onOpen(job)} aria-haspopup="dialog" className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-[rgba(55,53,47,0.02)] touch-manipulation">
+    <article className={`overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow ${open ? 'border-ink/[0.18] shadow-md' : 'border-ink/[0.09]'}`}>
+      <button type="button" onClick={() => onOpen(job)} aria-haspopup="dialog" className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-ink/[0.02] touch-manipulation">
         {/* Fecha */}
-        <div className="flex w-[46px] flex-shrink-0 flex-col items-center justify-center rounded-lg bg-[rgba(55,53,47,0.05)] py-1 leading-none">
-          <span className="text-[10px] font-semibold uppercase text-[#787774]">{DAY_SHORT[date.getUTCDay()]}</span>
-          <span className="mt-0.5 text-[19px] font-bold tabular-nums text-[#37352f]">{date.getUTCDate()}</span>
-          <span className="mt-0.5 text-[10px] text-[#787774]">{MONTH_SHORT[date.getUTCMonth()]} {String(date.getUTCFullYear()).slice(2)}</span>
+        <div className="flex w-[46px] flex-shrink-0 flex-col items-center justify-center rounded-lg bg-ink/[0.05] py-1 leading-none">
+          <span className="text-[10px] font-semibold uppercase text-ink-2">{DAY_SHORT[date.getUTCDay()]}</span>
+          <span className="mt-0.5 text-[19px] font-bold tabular-nums text-ink">{date.getUTCDate()}</span>
+          <span className="mt-0.5 text-[10px] text-ink-2">{MONTH_SHORT[date.getUTCMonth()]} {String(date.getUTCFullYear()).slice(2)}</span>
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
-            <span className="truncate text-[14px] font-semibold text-[#37352f]">{highlight(title, query)}</span>
+            <span className="truncate text-[14px] font-semibold text-ink">{highlight(title, query)}</span>
             {pending && <PendingPill small />}
           </div>
-          <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
+          <div className="mt-0.5 text-[12px] tabular-nums text-ink-2">
             <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={job.closedAt !== null} small /></span>
             {jobHoursLabel(job)}{isEndPending(job) ? '' : ` · ${formatHM(job.duration)}`}
           </div>
@@ -219,33 +219,33 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
               </span>
             )}
             {job.jobNumber && (
-              <span className="rounded-md bg-[#37352f] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{highlight(job.jobNumber, query)}</span>
+              <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{highlight(job.jobNumber, query)}</span>
             )}
-            {job.vehicle && <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#787774]">{vehicleLabel(job.vehicle)}</span>}
+            {job.vehicle && <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">{vehicleLabel(job.vehicle)}</span>}
             {job.paymentMethod && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#787774]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">
                 {METHOD_ICONS[job.paymentMethod]}
                 {methodLabel(job.paymentMethod)}
               </span>
             )}
-            <TripBadge trip={job} className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#37352f]" />
+            <TripBadge trip={job} className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink" />
           </div>
         </div>
 
         <div className="flex flex-shrink-0 flex-col items-end justify-between gap-1">
-          <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-[#0f7b6c]' : 'text-[#9b9a97]'}`}>{formatCurrency(earned)}</span>
+          <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-emerald-600' : 'text-ink-3'}`}>{formatCurrency(earned)}</span>
           {earned === 0 ? (
-            <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] font-semibold text-[#787774]">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
+            <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
           ) : !isEndPending(job) && (
             <RateBadge rate={rate} average={averageRate} />
           )}
-          <ChevronRight className="h-4 w-4 text-[#9b9a97]" aria-hidden />
+          <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden />
         </div>
       </button>
 
       {/* Todos los detalles */}
       {open && (
-        <div className="border-t border-[rgba(55,53,47,0.08)] bg-[#fbfbfa] px-3 py-3 animate-card-in">
+        <div className="border-t border-ink/[0.08] bg-canvas px-3 py-3 animate-card-in">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
             <Detail label="Fecha">{formatKeyLong(job.date)}</Detail>
             <Detail label="Horario"><span className="tabular-nums">{jobHoursLabel(job)}</span></Detail>
@@ -263,8 +263,8 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
             <Detail label="Vehículo">{job.vehicle ? highlight(vehicleLabel(job.vehicle) ?? job.vehicle, query) : empty}</Detail>
             <Detail label="Pago"><span className="tabular-nums">{covered ? 'Día ya pagado' : formatCurrency(jobPay(job))}</span></Detail>
             <Detail label="Propina"><span className="tabular-nums">{job.tip > 0 ? formatCurrency(job.tip) : empty}</span></Detail>
-            <Detail label="Ganado"><span className="font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</span></Detail>
-            {refunded > 0 && <Detail label="Te devuelven"><span className="tabular-nums">{formatCurrency(refunded)} <span className="text-[#9b9a97]">tolls, parking…</span></span></Detail>}
+            <Detail label="Ganado"><span className="font-bold tabular-nums text-emerald-600">{formatCurrency(earned)}</span></Detail>
+            {refunded > 0 && <Detail label="Te devuelven"><span className="tabular-nums">{formatCurrency(refunded)} <span className="text-ink-3">tolls, parking…</span></span></Detail>}
             <Detail label="Por hora"><span className="tabular-nums">{earned > 0 ? `${formatCurrency(rate)}/h` : empty}</span></Detail>
             <Detail label="Cómo te pagaron">
               {job.paymentMethod ? (
@@ -288,7 +288,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
             <button
               type="button"
               onClick={() => onOpen(job)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#37352f] px-3 py-2 text-[13px] font-semibold text-white hover:bg-[#2f2d28] touch-manipulation"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[13px] font-semibold text-white hover:bg-brand-dark touch-manipulation"
             >
               <Pencil className="h-3.5 w-3.5" /> Abrir y editar
             </button>
@@ -456,9 +456,9 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   return (
     <div className="space-y-4">
       {/* Qué buscar */}
-      <section className="space-y-3 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 shadow-sm sm:p-4">
+      <section className="space-y-3 rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9b9a97]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
           <input
             type="search"
             value={draft.q}
@@ -466,11 +466,11 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             placeholder="Cliente, compañía, # de trabajo, vehículo o nota"
             aria-label="Buscar trabajos"
             enterKeyHint="search"
-            className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white py-2.5 pl-9 pr-9 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none"
+            className="w-full rounded-lg border border-ink/[0.16] bg-white py-2.5 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
             style={{ fontSize: '16px' }}
           />
           {draft.q && (
-            <button type="button" onClick={clearText} aria-label="Borrar texto" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9b9a97] hover:text-[#37352f]">
+            <button type="button" onClick={clearText} aria-label="Borrar texto" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-3 hover:text-ink">
               <X className="h-4 w-4" />
             </button>
           )}
@@ -484,25 +484,25 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
         </div>
         {period === 'custom' && (
           <div className="grid grid-cols-2 gap-2">
-            <label className="block text-[12px] font-medium text-[#787774]">
+            <label className="block text-[12px] font-medium text-ink-2">
               Desde
               <input
                 type="date"
                 value={search.from}
                 max={today}
                 onChange={e => patch({ from: e.target.value })}
-                className="mt-0.5 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                className="mt-0.5 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink focus:border-brand focus:outline-none"
                 style={{ fontSize: '16px' }}
               />
             </label>
-            <label className="block text-[12px] font-medium text-[#787774]">
+            <label className="block text-[12px] font-medium text-ink-2">
               Hasta
               <input
                 type="date"
                 value={search.to}
                 max={today}
                 onChange={e => patch({ to: e.target.value })}
-                className="mt-0.5 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                className="mt-0.5 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink focus:border-brand focus:outline-none"
                 style={{ fontSize: '16px' }}
               />
             </label>
@@ -515,20 +515,20 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             type="button"
             onClick={() => setFiltersOpen(v => !v)}
             aria-expanded={filtersOpen}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors touch-manipulation ${filtersOpen ? 'border-[#37352f] bg-[rgba(55,53,47,0.05)] text-[#37352f]' : 'border-[rgba(55,53,47,0.16)] text-[#37352f] hover:bg-[rgba(55,53,47,0.05)]'}`}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors touch-manipulation ${filtersOpen ? 'border-brand bg-ink/[0.05] text-ink' : 'border-ink/[0.16] text-ink hover:bg-ink/[0.05]'}`}
           >
             <SlidersHorizontal className="h-4 w-4" />
             Filtros
-            {filterCount > 0 && <span className="min-w-[18px] rounded-full bg-[#2e75cc] px-1 text-center text-[11px] leading-[18px] text-white">{filterCount}</span>}
+            {filterCount > 0 && <span className="min-w-[18px] rounded-full bg-brand px-1 text-center text-[11px] leading-[18px] text-white">{filterCount}</span>}
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
           </button>
-          <label className="flex items-center gap-1.5 text-[12px] text-[#787774]">
+          <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
             <span className="hidden sm:inline">Ordenar</span>
             <select
               value={search.sort}
               onChange={e => patch({ sort: e.target.value as JobSort })}
               aria-label="Ordenar resultados"
-              className="rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-2 py-2 text-[13px] font-semibold text-[#37352f] focus:border-[#37352f] focus:outline-none"
+              className="rounded-lg border border-ink/[0.16] bg-white px-2 py-2 text-[13px] font-semibold text-ink focus:border-brand focus:outline-none"
             >
               {JOB_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
@@ -536,7 +536,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
         </div>
 
         {filtersOpen && (
-          <div className="space-y-4 rounded-xl bg-[rgba(55,53,47,0.03)] p-3 animate-card-in">
+          <div className="space-y-4 rounded-xl bg-ink/[0.03] p-3 animate-card-in">
             <FilterGroup label="Cobro">
               {([['all', 'Todos'], ['paid', 'Cobrados'], ['pending', 'Por cobrar']] as const).map(([value, label]) => (
                 <Chip key={value} active={search.status === value} onClick={() => patch({ status: value })}>{label}</Chip>
@@ -580,7 +580,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                   onChange={e => { const min = e.target.value; setDraft(prev => ({ ...prev, min })) }}
                   placeholder="Mínimo $"
                   aria-label="Total mínimo"
-                  className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                  className="w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink focus:border-brand focus:outline-none"
                   style={{ fontSize: '16px' }}
                 />
                 <input
@@ -592,7 +592,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                   onChange={e => { const max = e.target.value; setDraft(prev => ({ ...prev, max })) }}
                   placeholder="Máximo $"
                   aria-label="Total máximo"
-                  className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                  className="w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink focus:border-brand focus:outline-none"
                   style={{ fontSize: '16px' }}
                 />
               </div>
@@ -606,7 +606,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
 
         {/* Lo que se está filtrando */}
         {active.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-[rgba(55,53,47,0.08)] pt-3">
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-ink/[0.08] pt-3">
             {active.map(item => (
               <span key={item.key} className="inline-flex items-center gap-1 rounded-full bg-[#e8f1fb] py-1 pl-2.5 pr-1 text-[12px] font-semibold text-[#1f5a99]">
                 {item.label}
@@ -615,7 +615,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                 </button>
               </span>
             ))}
-            <button type="button" onClick={clearAll} className="ml-1 text-[12px] font-semibold text-[#787774] underline underline-offset-2 hover:text-[#37352f]">
+            <button type="button" onClick={clearAll} className="ml-1 text-[12px] font-semibold text-ink-2 underline underline-offset-2 hover:text-ink">
               Limpiar todo
             </button>
           </div>
@@ -625,18 +625,18 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
       {/* Lo encontrado */}
       {!pages.loaded ? (
         <div className="space-y-2">
-          <div className="h-[132px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />
-          {[0, 1, 2].map(i => <div key={i} className="h-[84px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />)}
+          <div className="h-[132px] animate-pulse rounded-xl border border-ink/[0.09] bg-white" />
+          {[0, 1, 2].map(i => <div key={i} className="h-[84px] animate-pulse rounded-xl border border-ink/[0.09] bg-white" />)}
         </div>
       ) : jobs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[rgba(55,53,47,0.18)] bg-white px-6 py-10 text-center">
-          <SearchX className="mx-auto h-9 w-9 text-[rgba(55,53,47,0.25)]" />
-          <p className="mt-3 text-[15px] font-semibold text-[#37352f]">No encontramos trabajos{active.length > 0 ? ' con estos filtros' : ''}</p>
-          <p className="mt-1 text-[13px] text-[#787774]">
+        <div className="rounded-xl border border-dashed border-ink/[0.18] bg-white px-6 py-10 text-center">
+          <SearchX className="mx-auto h-9 w-9 text-ink/[0.25]" />
+          <p className="mt-3 text-[15px] font-semibold text-ink">No encontramos trabajos{active.length > 0 ? ' con estos filtros' : ''}</p>
+          <p className="mt-1 text-[13px] text-ink-2">
             {active.length > 0 ? 'Prueba con otras fechas o quita algún filtro.' : 'Cuando guardes trabajos, aquí podrás buscarlos.'}
           </p>
           {active.length > 0 && (
-            <button type="button" onClick={clearAll} className="mt-4 rounded-xl bg-[#37352f] px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-[#2f2d28]">
+            <button type="button" onClick={clearAll} className="mt-4 rounded-xl bg-brand px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-brand-dark">
               Limpiar filtros
             </button>
           )}
@@ -644,22 +644,22 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
       ) : (
         <>
           {totals && (
-            <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
+            <section className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-[#787774]">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-ink-2">
                     {plural(totals.count, 'trabajo encontrado', 'trabajos encontrados')}
-                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
+                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" />}
                   </div>
-                  <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earnedView?.earned ?? totals.earned)}</div>
-                  <div className="mt-1.5 text-[12px] tabular-nums text-[#787774]">
+                  <div className="mt-1 text-[30px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(earnedView?.earned ?? totals.earned)}</div>
+                  <div className="mt-1.5 text-[12px] tabular-nums text-ink-2">
                     {formatHM(totals.seconds)} · {formatCurrency(earnedView?.rate ?? totals.rate)}/h · {formatCurrency(average)} por trabajo
                   </div>
                 </div>
                 <a
                   href={exportUrl}
                   download
-                  className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[rgba(55,53,47,0.16)] px-3 py-2 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] touch-manipulation"
+                  className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-ink/[0.16] px-3 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.05] touch-manipulation"
                 >
                   <Download className="h-4 w-4" />
                   <span className="hidden sm:inline">Exportar</span> CSV
@@ -674,9 +674,9 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
                   <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">Por cobrar</div>
                   <div className="text-[14px] font-bold tabular-nums text-amber-800">{formatCurrency(totals.pending)}</div>
                 </div>
-                <div className="rounded-lg bg-[rgba(55,53,47,0.05)] px-2.5 py-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[#787774]">Propinas</div>
-                  <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{formatCurrency(totals.tips)}</div>
+                <div className="rounded-lg bg-ink/[0.05] px-2.5 py-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-2">Propinas</div>
+                  <div className="text-[14px] font-bold tabular-nums text-ink">{formatCurrency(totals.tips)}</div>
                 </div>
               </div>
             </section>
@@ -687,32 +687,32 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
               type="button"
               onClick={startMove}
               disabled={moving === 'loading'}
-              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] bg-white px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] disabled:opacity-60 touch-manipulation"
+              className="flex w-full items-center gap-3 rounded-xl border border-dashed border-ink/[0.2] bg-white px-4 py-3 text-left hover:bg-ink/[0.03] disabled:opacity-60 touch-manipulation"
             >
-              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
                 {moving === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-semibold text-[#37352f]">
+                <span className="block text-[14px] font-semibold text-ink">
                   {moveCount === 1 ? 'Pasar este trabajo a Por Hora' : `Pasar estos ${moveCount} trabajos a Por Hora`}
                 </span>
-                <span className={`block text-[12px] ${moving === 'failed' ? 'text-[#e03e3e]' : 'text-[#787774]'}`}>
+                <span className={`block text-[12px] ${moving === 'failed' ? 'text-[#e03e3e]' : 'text-ink-2'}`}>
                   {moving === 'failed' ? 'No se pudieron cargar todos. Intenta de nuevo.' : '¿Son de una compañía por hora? Muévelos todos juntos.'}
                 </span>
               </span>
-              <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+              <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
             </button>
           )}
 
           <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-[12px] text-[#787774]">
+            <span className="text-[12px] text-ink-2">
               {jobs.length < found ? `Mostrando ${jobs.length} de ${found}` : `${found} de ${found}`}
               {' · '}{JOB_SORTS.find(s => s.value === search.sort)?.label.toLowerCase()}
             </span>
             <button
               type="button"
               onClick={() => setExpandAll(v => !v)}
-              className="text-[12px] font-semibold text-[#2e75cc] hover:underline"
+              className="text-[12px] font-semibold text-brand hover:underline"
             >
               {expandAll ? 'Ocultar detalles' : 'Ver todos los detalles'}
             </button>
@@ -740,7 +740,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             label={`Ver más · quedan ${Math.max(0, found - jobs.length)}`}
           />
           {pages.truncated && (
-            <p className="text-center text-[12px] text-[#9b9a97]">
+            <p className="text-center text-[12px] text-ink-3">
               Hay más resultados de los que caben en la lista. Acota con fechas o filtros, o descárgalos todos en el CSV.
             </p>
           )}

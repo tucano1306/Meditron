@@ -48,7 +48,7 @@ interface ShareButtonProps {
 }
 
 function ShareButton({ icon, label, tint, href, onClick }: ShareButtonProps) {
-  const className = 'flex flex-1 flex-col items-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.1)] px-2 py-3 text-[12px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation'
+  const className = 'flex flex-1 flex-col items-center gap-1.5 rounded-xl border border-ink/[0.1] px-2 py-3 text-[12px] font-semibold text-ink transition-colors hover:bg-ink/[0.03] touch-manipulation'
   const badge = (
     <span className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: `${tint}1a`, color: tint }}>
       {icon}
@@ -112,10 +112,10 @@ export function InviteDriverSheet({ onClose }: { readonly onClose: () => void })
     <BottomSheet title="Invitar a un chofer" subtitle="Cada chofer tiene su propia cuenta" onClose={onClose}>
       <div className="space-y-5">
         <div className="flex flex-col items-center gap-2">
-          <div className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-2 shadow-sm">
+          <div className="rounded-2xl border border-ink/[0.09] bg-white p-2 shadow-sm">
             <InviteQr value={url} />
           </div>
-          <p className="text-[12px] text-[#787774]">En persona: que lo escanee con la cámara</p>
+          <p className="text-[12px] text-ink-2">En persona: que lo escanee con la cámara</p>
         </div>
 
         <div className="flex gap-2">
@@ -125,28 +125,28 @@ export function InviteDriverSheet({ onClose }: { readonly onClose: () => void })
         </div>
 
         <div>
-          <div className="flex items-center gap-2 rounded-xl border border-[rgba(55,53,47,0.14)] bg-[rgba(55,53,47,0.02)] py-1.5 pl-3 pr-1.5">
+          <div className="flex items-center gap-2 rounded-xl border border-ink/[0.14] bg-ink/[0.02] py-1.5 pl-3 pr-1.5">
             <input
               ref={linkRef}
               readOnly
               value={url}
               aria-label="Enlace de invitación"
               onFocus={e => e.target.select()}
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-[#37352f] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none"
             />
             <button
               type="button"
               onClick={copy}
-              className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors touch-manipulation ${copied ? 'bg-emerald-600 text-white' : 'bg-[#37352f] text-white hover:bg-[#2f2d28]'}`}
+              className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors touch-manipulation ${copied ? 'bg-emerald-600 text-white' : 'bg-brand-gradient text-white shadow-hero hover:brightness-110'}`}
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copied ? 'Copiado' : 'Copiar'}
             </button>
           </div>
-          {copyFailed && <p className="mt-1.5 text-[12px] text-[#787774]">Mantén presionado el enlace para copiarlo.</p>}
+          {copyFailed && <p className="mt-1.5 text-[12px] text-ink-2">Mantén presionado el enlace para copiarlo.</p>}
         </div>
 
-        <ul className="space-y-1.5 rounded-xl bg-[rgba(55,53,47,0.03)] px-4 py-3 text-[12px] leading-relaxed text-[#787774]">
+        <ul className="space-y-1.5 rounded-xl bg-ink/[0.03] px-4 py-3 text-[12px] leading-relaxed text-ink-2">
           <li>• Se registra con su correo y su contraseña; «Chofer» ya viene elegido.</li>
           <li>• Sus compañías, trabajos, cobros y gasolina quedan solo en su cuenta.</li>
           <li>• Él no ve nada tuyo y tú no ves nada suyo.</li>

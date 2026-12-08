@@ -31,14 +31,14 @@ export function TipsToggle({ withTips, noun }: TipsToggleProps) {
       role="switch"
       aria-checked={withTips}
       onClick={() => setTipsView(withTips ? 'without' : 'with')}
-      className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors duration-300 touch-manipulation ${withTips ? 'border-emerald-200 bg-emerald-50' : 'border-[rgba(55,53,47,0.12)] bg-white'}`}
+      className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors duration-300 touch-manipulation ${withTips ? 'border-emerald-200 bg-emerald-50' : 'border-ink/[0.12] bg-white'}`}
     >
-      <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md transition-colors duration-300 ${withTips ? 'bg-emerald-500 text-white' : 'bg-[rgba(55,53,47,0.07)] text-[#787774]'}`}>
+      <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md transition-colors duration-300 ${withTips ? 'bg-emerald-500 text-white' : 'bg-ink/[0.07] text-ink-2'}`}>
         <Banknote className="h-4 w-4" />
       </span>
-      <span className="min-w-0 flex-1 text-[13px] font-semibold text-[#37352f]">{withTips ? `Con ${noun}` : `Sin ${noun}`}</span>
+      <span className="min-w-0 flex-1 text-[13px] font-semibold text-ink">{withTips ? `Con ${noun}` : `Sin ${noun}`}</span>
       {/* Verde = la propina se suma */}
-      <span aria-hidden className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors duration-300 ${withTips ? 'bg-emerald-500' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+      <span aria-hidden className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors duration-300 ${withTips ? 'bg-emerald-500' : 'bg-ink/[0.2]'}`}>
         <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] ${withTips ? 'translate-x-4' : ''}`} />
       </span>
     </button>

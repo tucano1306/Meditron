@@ -16,7 +16,7 @@ import { PaymentsBanner } from '@/components/WeekPayment'
 import { CompanyManager } from '@/components/CompanyManager'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
 import { ExportCard } from '@/components/ExportCard'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Calendar, BarChart3, Calculator, Clock, Plus, Search, Settings2, TimerOff } from 'lucide-react'
 // Semanas, Resumen y Calc cambian con usesJobsView; Hoy y Buscar son iguales para todas
 import { describeRule, describeSchedule, ruleFor, scheduleShortLabel, usesJobsView, type Company, type OvertimeRules } from '@/lib/companies'
@@ -28,7 +28,6 @@ import { AppTopBar } from '@/components/AppTopBar'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
 
-const tabTriggerClass = 'flex-1 flex flex-col items-center gap-1 py-3 px-1 text-[11px] font-medium text-[#787774] rounded-lg border-0 data-[state=active]:bg-[#37352f] data-[state=active]:text-white data-[state=active]:shadow-sm hover:bg-[rgba(55,53,47,0.06)] transition-all touch-manipulation min-h-[52px]'
 
 interface DashboardData {
   timerState: {
@@ -101,11 +100,11 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] font-semibold uppercase tracking-wide text-[#787774]">Compañía</span>
+        <span className="text-[12px] font-semibold uppercase tracking-wide text-ink-2">Compañía</span>
         <button
           type="button"
           onClick={onManage}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(55,53,47,0.16)] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#37352f] shadow-sm transition-colors hover:border-[rgba(55,53,47,0.32)] hover:bg-[rgba(55,53,47,0.04)] active:scale-[0.98] touch-manipulation"
+          className="inline-flex items-center gap-1.5 rounded-full border border-ink/[0.16] bg-white px-3.5 py-2 text-[13px] font-semibold text-ink shadow-sm transition-colors hover:border-ink/[0.32] hover:bg-ink/[0.04] active:scale-[0.98] touch-manipulation"
         >
           <Settings2 className="h-4 w-4" />
           Configurar
@@ -123,7 +122,7 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
               aria-label={active ? `${company.name}: configurar` : undefined}
               title={active ? 'Toca para configurar' : undefined}
               onClick={() => (active ? onEdit(company.id) : onChange(company.id))}
-              className={`group relative min-h-[92px] overflow-hidden rounded-2xl py-4 pl-5 pr-4 text-left transition-[background-color,transform,box-shadow] active:scale-[0.98] touch-manipulation sm:min-h-[104px] sm:py-5 ${active ? 'bg-[#37352f] text-white shadow-md hover:bg-[#2f2d28]' : 'bg-white text-[#37352f] border border-[rgba(55,53,47,0.16)] shadow-sm hover:bg-[rgba(55,53,47,0.03)] hover:shadow-md'}`}
+              className={`group relative min-h-[92px] overflow-hidden rounded-2xl py-4 pl-5 pr-4 text-left transition-[background-color,transform,box-shadow] active:scale-[0.98] touch-manipulation sm:min-h-[104px] sm:py-5 ${active ? 'bg-brand-gradient text-white shadow-md hover:bg-brand-dark' : 'bg-white text-ink border border-ink/[0.16] shadow-sm hover:bg-ink/[0.03] hover:shadow-md'}`}
             >
               <span className="absolute left-0 top-0 bottom-0 w-2" style={{ backgroundColor: company.color }} />
               {active && (
@@ -132,11 +131,11 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
                 </span>
               )}
               <div className={`truncate text-[16px] font-semibold leading-tight sm:text-[18px] ${active ? 'pr-9' : ''}`}>{company.name}</div>
-              <div className={`mt-1.5 text-[12px] leading-snug sm:text-[13px] ${active ? 'text-white/75' : 'text-[#787774]'}`}>
+              <div className={`mt-1.5 text-[12px] leading-snug sm:text-[13px] ${active ? 'text-white/75' : 'text-ink-2'}`}>
                 {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today))}
               </div>
               {!company.timerEnabled && (
-                <div className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ${active ? 'text-white/70' : 'text-[#9b9a97]'}`}>
+                <div className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ${active ? 'text-white/70' : 'text-ink-3'}`}>
                   <TimerOff className="h-3 w-3" />
                   Horas a mano
                 </div>
@@ -264,24 +263,24 @@ export default function HourlyDashboardPage() {
 
   if (status === 'loading' || isLoading || !company) {
     return (
-      <div className="min-h-screen bg-[#ffffff] flex items-center justify-center">
-        <div className="w-5 h-5 border-2 border-[#37352f] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
+        <div className="w-5 h-5 border-2 border-brand border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#ffffff] flex items-center justify-center">
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
         <div className="text-center">
-          <p className="text-[#787774] text-[14px]">{error}</p>
+          <p className="text-ink-2 text-[14px]">{error}</p>
           <button
             type="button"
             onClick={() => {
               setIsLoading(true)
               fetchDashboard()
             }}
-            className="mt-4 px-4 py-2 text-[13px] bg-[#37352f] text-white rounded-[6px] hover:bg-[#2f2d28] transition-colors"
+            className="mt-4 px-4 py-2 text-[13px] bg-brand-gradient text-white rounded-xl shadow-hero hover:brightness-110 transition-colors"
           >
             Reintentar
           </button>
@@ -299,18 +298,18 @@ export default function HourlyDashboardPage() {
   // Sin cronómetro las horas se anotan a mano; un turno ya en curso se sigue viendo
   const showTimer = company.timerEnabled || data.timerState.isRunning
   const tabs = [
-    { value: 'today', label: 'Hoy', icon: <Clock className="h-4 w-4" /> },
-    { value: 'weeks', label: capitalize(periodWords(payFrequencyOf(company, today)).plural), icon: <Calendar className="h-4 w-4" /> },
-    { value: 'months', label: 'Resumen', icon: <BarChart3 className="h-4 w-4" /> },
+    { value: 'today', label: 'Hoy', icon: <Clock />, color: SECTION_COLORS.today },
+    { value: 'weeks', label: capitalize(periodWords(payFrequencyOf(company, today)).plural), icon: <Calendar />, color: SECTION_COLORS.weeks },
+    { value: 'months', label: 'Resumen', icon: <BarChart3 />, color: SECTION_COLORS.insights },
     jobsView
-      ? { value: 'add', label: 'Calc', icon: <Calculator className="h-4 w-4" /> }
-      : { value: 'add', label: 'Agregar', icon: <Plus className="h-4 w-4" /> },
-    { value: 'search', label: 'Buscar', icon: <Search className="h-4 w-4" /> },
+      ? { value: 'add', label: 'Calc', icon: <Calculator />, color: SECTION_COLORS.add }
+      : { value: 'add', label: 'Agregar', icon: <Plus />, color: SECTION_COLORS.add },
+    { value: 'search', label: 'Buscar', icon: <Search />, color: SECTION_COLORS.search },
   ]
 
   return (
-    <div className="min-h-[100dvh] bg-[#ffffff] font-notion">
-      <AppTopBar mode="hourly" surface="white" />
+    <div className="min-h-[100dvh] bg-canvas font-notion">
+      <AppTopBar mode="hourly" />
 
       <div className="max-w-3xl mx-auto px-4 py-6">
         {/* Compañía */}
@@ -343,10 +342,10 @@ export default function HourlyDashboardPage() {
         ) : (
           <section className="mb-6 space-y-2.5">
             <AddHoursForm key={company.id} company={company} onSaved={handleEntryUpdate} buttonLabel={`Agregar horas · ${company.name}`} prominent />
-            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-[#787774]">
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-ink-2">
               <TimerOff className="h-3.5 w-3.5" />
               Sin cronómetro: anotas la entrada y la salida.
-              <button type="button" onClick={() => setManager({ editId: company.id })} className="font-semibold text-[#37352f] underline underline-offset-2 touch-manipulation">
+              <button type="button" onClick={() => setManager({ editId: company.id })} className="font-semibold text-ink underline underline-offset-2 touch-manipulation">
                 Activarlo
               </button>
             </p>
@@ -387,9 +386,9 @@ export default function HourlyDashboardPage() {
         {/* Pestañas: el contenido se adapta a cómo trabaja la compañía */}
         <div ref={tabsRef} className="scroll-mt-20">
         <Tabs value={tab} className="w-full" onValueChange={next => { setTab(next); if (next === 'months') setRefreshKey(prev => prev + 1) }}>
-          <TabsList className="flex w-full mb-5 h-auto bg-white rounded-xl border border-[rgba(55,53,47,0.09)] shadow-sm p-1 gap-0.5">
+          <TabsList className={APP_TABS_LIST}>
             {tabs.map(tab => (
-              <TabsTrigger key={tab.value} value={tab.value} className={tabTriggerClass}>
+              <TabsTrigger key={tab.value} value={tab.value} className={APP_TAB_TRIGGER} style={appTabColor(tab.color)}>
                 {tab.icon}
                 <span>{tab.label}</span>
               </TabsTrigger>
@@ -433,7 +432,7 @@ export default function HourlyDashboardPage() {
               <RateCalculator onSave={handleEntryUpdate} hourlyRate={data.hourlyRate} companyId={company.id} />
             ) : (
               <div className="space-y-2">
-                <p className="px-1 text-[13px] text-[#787774]">
+                <p className="px-1 text-[13px] text-ink-2">
                   {company.timerEnabled ? '¿Olvidaste iniciar el cronómetro? Registra la entrada y la salida del turno.' : 'Registra la entrada y la salida del turno.'}
                 </p>
                 <AddHoursForm key={company.id} company={company} onSaved={handleEntryUpdate} startOpen />
@@ -447,7 +446,7 @@ export default function HourlyDashboardPage() {
         </Tabs>
         </div>
 
-        <footer className="text-center mt-8 text-[12px] text-[#787774] pb-8">
+        <footer className="text-center mt-8 text-[12px] text-ink-2 pb-8">
           {describeSchedule(company, today)}
         </footer>
       </div>

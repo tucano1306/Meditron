@@ -35,10 +35,10 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
     <button
       type="button"
       onClick={() => onOpen(job)}
-      className="group flex w-full items-stretch gap-3 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-[rgba(55,53,47,0.18)] hover:shadow-md touch-manipulation active:scale-[0.99]"
+      className="group flex w-full items-stretch gap-3 rounded-xl border border-ink/[0.09] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
     >
-      <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-[rgba(55,53,47,0.08)] pr-2 text-[11px] leading-tight tabular-nums text-[#787774]">
-        <span className="font-semibold text-[#37352f]">{formatTime12(job.startTime)}</span>
+      <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[11px] leading-tight tabular-nums text-ink-2">
+        <span className="font-semibold text-ink">{formatTime12(job.startTime)}</span>
         {isEndPending(job) ? (
           <span>en curso</span>
         ) : (
@@ -51,7 +51,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
-          <span className="truncate text-[14px] font-semibold text-[#37352f]">{title}</span>
+          <span className="truncate text-[14px] font-semibold text-ink">{title}</span>
           {job.paymentStatus === 'pending' && <PendingPill small />}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -60,24 +60,24 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
             <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
           )}
           {job.jobNumber && title !== `Trabajo #${job.jobNumber}` && (
-            <span className="rounded-md bg-[#37352f] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{job.jobNumber}</span>
+            <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{job.jobNumber}</span>
           )}
-          {job.vehicle && <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#787774]">{vehicleLabel(job.vehicle)}</span>}
+          {job.vehicle && <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">{vehicleLabel(job.vehicle)}</span>}
           {job.paymentMethod && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#787774]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">
               {METHOD_ICONS[job.paymentMethod]}
               {methodLabel(job.paymentMethod)}
             </span>
           )}
-          <TripBadge trip={job} className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] text-[#37352f]" />
-          {job.notes && <span className="truncate text-[11px] text-[#9b9a97]">{job.notes}</span>}
+          <TripBadge trip={job} className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink" />
+          {job.notes && <span className="truncate text-[11px] text-ink-3">{job.notes}</span>}
         </div>
       </div>
       <div className="flex flex-shrink-0 flex-col items-end justify-center gap-1">
-        <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-[#0f7b6c]' : 'text-[#9b9a97]'}`}>{formatCurrency(earned)}</span>
-        {job.tip > 0 && <span className="text-[10px] text-[#787774] tabular-nums">{withTips ? `incl. ${formatCurrency(job.tip)} propina` : `+ ${formatCurrency(job.tip)} propina aparte`}</span>}
+        <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-emerald-600' : 'text-ink-3'}`}>{formatCurrency(earned)}</span>
+        {job.tip > 0 && <span className="text-[10px] text-ink-2 tabular-nums">{withTips ? `incl. ${formatCurrency(job.tip)} propina` : `+ ${formatCurrency(job.tip)} propina aparte`}</span>}
         {earned === 0 ? (
-          <span className="rounded-md bg-[rgba(55,53,47,0.06)] px-1.5 py-0.5 text-[10px] font-semibold text-[#787774]">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
+          <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
         ) : !isEndPending(job) && (
           <RateBadge rate={ratePerHour(earned, job.duration)} average={averageRate} />
         )}
@@ -135,31 +135,31 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 shadow-sm sm:p-4">
+      <section className="rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
         {/* Mes o búsqueda */}
         {searching ? (
           <div className="text-center">
-            <div className="text-[15px] font-bold text-[#37352f]">Resultados para “{query.trim()}”</div>
-            <div className="text-[12px] text-[#787774] tabular-nums">
+            <div className="text-[15px] font-bold text-ink">Resultados para “{query.trim()}”</div>
+            <div className="text-[12px] text-ink-2 tabular-nums">
               {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatCurrency(shown.earned)} · en todas las fechas
             </div>
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={() => changeMonth(-1)} aria-label="Mes anterior" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f]">
+            <button type="button" onClick={() => changeMonth(-1)} aria-label="Mes anterior" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink">
               <ChevronLeft className="h-4 w-4" />
             </button>
             <div className="min-w-0 text-center">
-              <div className="flex items-center justify-center gap-2 text-[16px] font-bold text-[#37352f]">
+              <div className="flex items-center justify-center gap-2 text-[16px] font-bold text-ink">
                 {getMonthName(view.month)} {view.year}
-                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
+                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" />}
               </div>
-              <div className="text-[12px] text-[#787774] tabular-nums">
+              <div className="text-[12px] text-ink-2 tabular-nums">
                 {formatCurrency(shown.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
                 {totals.count > 0 && ` · ${formatCurrency(shown.rate)}/h`}
               </div>
             </div>
-            <button type="button" onClick={() => changeMonth(1)} disabled={isCurrentMonth} aria-label="Mes siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] disabled:opacity-30">
+            <button type="button" onClick={() => changeMonth(1)} disabled={isCurrentMonth} aria-label="Mes siguiente" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -168,17 +168,17 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
         {/* Buscar y filtrar */}
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9b9a97]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={scope ? 'Buscar cliente, número o nota' : 'Buscar compañía, cliente o nota'}
-              className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white py-2 pl-9 pr-9 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none"
+              className="w-full rounded-lg border border-ink/[0.16] bg-white py-2 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
               style={{ fontSize: '16px' }}
             />
             {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#9b9a97] hover:text-[#37352f]">
+              <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-3 hover:text-ink">
                 <X className="h-4 w-4" />
               </button>
             )}
@@ -187,12 +187,12 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
             <button
               type="button"
               onClick={() => onAdvancedSearch(query.trim())}
-              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[rgba(55,53,47,0.16)] px-3 py-1.5 text-[12px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] touch-manipulation"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-ink/[0.16] px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-ink/[0.05] touch-manipulation"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" /> Más filtros
             </button>
           )}
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[rgba(55,53,47,0.06)] p-1 sm:w-auto" role="tablist" aria-label="Filtrar por cobro">
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-ink/[0.06] p-1 sm:w-auto" role="tablist" aria-label="Filtrar por cobro">
             {([['all', 'Todos'], ['paid', 'Cobrados'], ['pending', 'Por cobrar']] as const).map(([value, label]) => (
               <button
                 key={value}
@@ -200,7 +200,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
                 role="tab"
                 aria-selected={status === value}
                 onClick={() => setStatus(value)}
-                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${status === value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774] hover:text-[#37352f]'}`}
+                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${status === value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
               >
                 {label}
               </button>
@@ -211,13 +211,13 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
 
       {/* Lista por día */}
       {days.length === 0 && !loading ? (
-        <div className="rounded-xl border border-dashed border-[rgba(55,53,47,0.18)] bg-white px-6 py-10 text-center">
-          <Briefcase className="mx-auto h-9 w-9 text-[rgba(55,53,47,0.25)]" />
-          <p className="mt-3 text-[15px] font-semibold text-[#37352f]">
+        <div className="rounded-xl border border-dashed border-ink/[0.18] bg-white px-6 py-10 text-center">
+          <Briefcase className="mx-auto h-9 w-9 text-ink/[0.25]" />
+          <p className="mt-3 text-[15px] font-semibold text-ink">
             {searching ? 'No encontramos trabajos con esa búsqueda' : `No hay trabajos en ${getMonthName(view.month).toLowerCase()}`}
           </p>
-          <p className="mt-1 text-[13px] text-[#787774]">Usa el cronómetro o agrega un trabajo que ya hiciste.</p>
-          <button type="button" onClick={onAdd} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#37352f] px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-[#2f2d28]">
+          <p className="mt-1 text-[13px] text-ink-2">Usa el cronómetro o agrega un trabajo que ya hiciste.</p>
+          <button type="button" onClick={onAdd} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-brand-dark">
             <Plus className="h-4 w-4" /> Agregar trabajo
           </button>
         </div>
@@ -228,8 +228,8 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
             return (
               <section key={date} className="space-y-2">
                 <div className="flex items-baseline justify-between gap-2 px-1">
-                  <span className="text-[13px] font-bold text-[#37352f]">{relativeDayLabel(date, today, formatKeyLong(date))}</span>
-                  <span className="text-[12px] text-[#787774] tabular-nums">
+                  <span className="text-[13px] font-bold text-ink">{relativeDayLabel(date, today, formatKeyLong(date))}</span>
+                  <span className="text-[12px] text-ink-2 tabular-nums">
                     {formatCurrency(viewTotals(dayTotals, withTips).earned)} · {dayTotals.count} · {formatHM(dayTotals.seconds)}
                   </span>
                 </div>

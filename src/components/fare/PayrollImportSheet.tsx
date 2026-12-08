@@ -98,8 +98,8 @@ function ManualPicker({ company, target, taken, onAdd }: {
   let placeholder = 'Cargando trabajos…'
   if (data) placeholder = open.length > 0 ? 'Elegir un trabajo…' : 'No hay trabajos sin pago'
   return (
-    <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.12)] p-3">
-      <div className="text-[12px] font-semibold text-[#37352f]">{target === 'driver' ? '¿Qué viajes le pagaron a tu chofer?' : '¿Qué trabajos te pagaron?'}</div>
+    <div className="space-y-2 rounded-xl border border-ink/[0.12] p-3">
+      <div className="text-[12px] font-semibold text-ink">{target === 'driver' ? '¿Qué viajes le pagaron a tu chofer?' : '¿Qué trabajos te pagaron?'}</div>
       <select
         value=""
         disabled={!data || open.length === 0}
@@ -108,7 +108,7 @@ function ManualPicker({ company, target, taken, onAdd }: {
           if (job) onAdd(manualItem(job, company, target))
         }}
         aria-label="Agregar un trabajo"
-        className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] disabled:opacity-60"
+        className="w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink disabled:opacity-60"
         style={{ fontSize: '16px' }}
       >
         <option value="">{placeholder}</option>
@@ -122,7 +122,7 @@ function ManualPicker({ company, target, taken, onAdd }: {
         })}
       </select>
       {target === 'me' && (
-        <button type="button" onClick={() => onAdd(manualItem(null, company, target))} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+        <button type="button" onClick={() => onAdd(manualItem(null, company, target))} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
           <Plus className="h-3.5 w-3.5" /> Otro trabajo que no está en la lista
         </button>
       )}
@@ -195,7 +195,7 @@ function toDraft(item: ReadItem, target: PayrollTarget, index: number): ItemDraf
 }
 
 function DiffBadge({ paid, expected }: { readonly paid: number; readonly expected: number | null }) {
-  if (expected === null) return <span className="rounded-full bg-[rgba(55,53,47,0.06)] px-2 py-0.5 text-[11px] font-semibold text-[#787774]">Sin tarifa para comparar</span>
+  if (expected === null) return <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink-2">Sin tarifa para comparar</span>
   const diff = round2(paid - expected)
   if (Math.abs(diff) < 0.01) {
     return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"><BadgeCheck className="h-3 w-3" />Cuadra</span>
@@ -228,15 +228,15 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
     let missing = 'Falta el día o la hora'
     if (!cleanJobNumber(item.conf)) missing = 'Falta el número del trabajo'
     else if (target === 'driver') missing = 'No está en tus trabajos'
-    status = <span className="text-[11px] font-semibold text-[#9b9a97]">{missing}</span>
+    status = <span className="text-[11px] font-semibold text-ink-3">{missing}</span>
   } else if (!item.job) {
-    status = <span className="rounded-full bg-[rgba(46,117,204,0.1)] px-2 py-0.5 text-[11px] font-semibold" style={{ color: PAY_ACCENT }}>Nuevo: se agrega</span>
+    status = <span className="rounded-full bg-brand/[0.1] px-2 py-0.5 text-[11px] font-semibold" style={{ color: PAY_ACCENT }}>Nuevo: se agrega</span>
   } else if (paid !== null) {
     status = <DiffBadge paid={paid} expected={expected} />
   }
 
   return (
-    <div className={`rounded-xl border ${item.selected ? 'border-[rgba(46,117,204,0.45)] bg-[rgba(46,117,204,0.03)]' : 'border-[rgba(55,53,47,0.12)]'}`}>
+    <div className={`rounded-xl border ${item.selected ? 'border-brand/[0.45] bg-brand/[0.03]' : 'border-ink/[0.12]'}`}>
       <div className="flex items-center gap-3 px-3 py-3">
         <input
           type="checkbox"
@@ -249,40 +249,40 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
         />
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-semibold text-[#37352f]">
+            <span className="block truncate text-[14px] font-semibold text-ink">
               {item.conf ? <span className="font-mono">#{item.conf}</span> : 'Trabajo'}
-              {when && <span className="font-normal text-[#787774]"> · {when}</span>}
+              {when && <span className="font-normal text-ink-2"> · {when}</span>}
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
               {status}
-              {alreadyApplied(item, target) && <span className="text-[11px] text-[#9b9a97]">Ya estaba aplicado</span>}
+              {alreadyApplied(item, target) && <span className="text-[11px] text-ink-3">Ya estaba aplicado</span>}
               {!item.consistent && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700"><CircleAlert className="h-3 w-3" />Revísalo</span>}
             </span>
           </span>
           <span className="flex-shrink-0 text-right">
-            <span className="block text-[15px] font-bold tabular-nums text-[#37352f]">{paid === null ? '—' : formatCurrency(paid)}</span>
-            {expected !== null && <span className="block text-[11px] tabular-nums text-[#9b9a97]">esperabas {formatCurrency(expected)}</span>}
+            <span className="block text-[15px] font-bold tabular-nums text-ink">{paid === null ? '—' : formatCurrency(paid)}</span>
+            {expected !== null && <span className="block text-[11px] tabular-nums text-ink-3">esperabas {formatCurrency(expected)}</span>}
           </span>
-          <ChevronDown className={`h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown className={`h-4 w-4 flex-shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
 
       {open && (
-        <div className="space-y-2 border-t border-[rgba(55,53,47,0.09)] px-3 py-3 animate-fade-in">
+        <div className="space-y-2 border-t border-ink/[0.09] px-3 py-3 animate-fade-in">
           {item.manual && !item.job?.jobNumber && (
-            <label className="block text-[11px] font-semibold text-[#37352f]">
+            <label className="block text-[11px] font-semibold text-ink">
               Trabajo #
               <input
                 value={item.conf}
                 maxLength={30}
                 onChange={e => onChange({ conf: e.target.value })}
                 placeholder="Ej: 263249"
-                className="mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] px-2 py-1.5 font-mono text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-ink/[0.16] px-2 py-1.5 font-mono text-ink focus:border-brand focus:outline-none"
                 style={{ fontSize: '16px' }}
               />
             </label>
           )}
-          {item.manual && <p className="text-[11px] text-[#787774]">Escribe lo que te pagaron de cada línea (el % es opcional).</p>}
+          {item.manual && <p className="text-[11px] text-ink-2">Escribe lo que te pagaron de cada línea (el % es opcional).</p>}
           {!item.consistent && (
             <p className="text-[12px] text-amber-800">
               {item.printedTotal !== null
@@ -301,7 +301,7 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
                     onChange={e => updateLine(i, { label: e.target.value })}
                     aria-label="Línea del pago"
                     autoFocus={added && i === item.lines.length - 1}
-                    className="min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2 py-1.5 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-ink/[0.16] px-2 py-1.5 text-ink focus:border-brand focus:outline-none"
                     style={{ fontSize: '16px' }}
                   />
                   <span className="relative w-16 flex-shrink-0">
@@ -310,23 +310,23 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
                       value={line.percent}
                       onChange={e => updateLine(i, { percent: e.target.value })}
                       aria-label={`Porcentaje de ${line.label}`}
-                      className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-1.5 pl-1.5 pr-5 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                      className="w-full rounded-lg border border-ink/[0.16] py-1.5 pl-1.5 pr-5 text-right tabular-nums text-ink focus:border-brand focus:outline-none"
                       style={{ fontSize: '16px' }}
                     />
-                    <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[12px] text-[#9b9a97]">%</span>
+                    <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[12px] text-ink-3">%</span>
                   </span>
                   <span className="relative w-24 flex-shrink-0">
-                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-[#9b9a97]">$</span>
+                    <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-ink-3">$</span>
                     <input
                       type="number" inputMode="decimal" step="0.01"
                       value={line.amount}
                       onChange={e => updateLine(i, { amount: e.target.value })}
                       aria-label={`Monto de ${line.label}`}
-                      className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-1.5 pl-5 pr-2 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                      className="w-full rounded-lg border border-ink/[0.16] py-1.5 pl-5 pr-2 text-right tabular-nums text-ink focus:border-brand focus:outline-none"
                       style={{ fontSize: '16px' }}
                     />
                   </span>
-                  <button type="button" onClick={() => onChange({ lines: item.lines.filter((_, j) => j !== i) })} aria-label={`Quitar ${line.label}`} className="flex-shrink-0 rounded-lg p-1.5 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
+                  <button type="button" onClick={() => onChange({ lines: item.lines.filter((_, j) => j !== i) })} aria-label={`Quitar ${line.label}`} className="flex-shrink-0 rounded-lg p-1.5 text-ink-3 hover:bg-red-50 hover:text-red-600">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
@@ -336,18 +336,18 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
               </div>
             )
           })}
-          <button type="button" onClick={() => { setAdded(true); onChange({ lines: [...item.lines, { label: '', percent: '', amount: '' }] }) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+          <button type="button" onClick={() => { setAdded(true); onChange({ lines: [...item.lines, { label: '', percent: '', amount: '' }] }) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
             <Plus className="h-3.5 w-3.5" /> Agregar línea
           </button>
           {!item.job && target === 'me' && (
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <label className="block text-[11px] font-semibold text-[#37352f]">
+              <label className="block text-[11px] font-semibold text-ink">
                 Día
-                <input type="date" value={item.date ?? ''} onChange={e => onChange({ date: e.target.value || null })} className="mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] px-2 py-1.5 text-[#37352f]" style={{ fontSize: '16px' }} />
+                <input type="date" value={item.date ?? ''} onChange={e => onChange({ date: e.target.value || null })} className="mt-1 w-full rounded-lg border border-ink/[0.16] px-2 py-1.5 text-ink" style={{ fontSize: '16px' }} />
               </label>
-              <div className="block text-[11px] font-semibold text-[#37352f]">
+              <div className="block text-[11px] font-semibold text-ink">
                 Hora
-                <TimeField value={item.time ?? ''} onChange={time => onChange({ time })} title="¿A qué hora fue?" accent={PAY_ACCENT} className="mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] px-2 py-1.5" />
+                <TimeField value={item.time ?? ''} onChange={time => onChange({ time })} title="¿A qué hora fue?" accent={PAY_ACCENT} className="mt-1 w-full rounded-lg border border-ink/[0.16] px-2 py-1.5" />
               </div>
             </div>
           )}
@@ -480,9 +480,9 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
         <div className="space-y-4">
           {withDriver && (
             <div className="space-y-1.5">
-              <div className="text-[12px] font-semibold text-[#37352f]">¿De quién es el reporte?</div>
+              <div className="text-[12px] font-semibold text-ink">¿De quién es el reporte?</div>
               <Segmented label="De quién es el reporte" value={target} options={[{ value: 'me', label: 'Mío' }, { value: 'driver', label: 'De mi chofer' }]} onChange={setTarget} />
-              <p className="text-[12px] text-[#787774]">
+              <p className="text-[12px] text-ink-2">
                 {target === 'me' && 'Lo que la compañía te pagó a ti por cada viaje.'}
                 {target === 'driver' && (fare?.companyPaysExtras
                   ? 'Lo que le toca a tu chofer por cada viaje. Tú le pagas su % del Flat Rate; la compañía le paga lo demás directo.'
@@ -491,7 +491,7 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
             </div>
           )}
           {!withDriver && (
-            <p className="text-[13px] text-[#787774]">
+            <p className="text-[13px] text-ink-2">
               {fare?.role === 'hired'
                 ? 'Toma una foto de cada hoja del reporte de pago que te pasa el dueño del vehículo. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'
                 : 'Toma una foto de cada hoja del reporte de pago. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'}
@@ -528,17 +528,17 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
 
       {step.kind === 'review' && (
         <div className="space-y-4">
-          <div className="rounded-2xl bg-[rgba(15,123,108,0.07)] p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#0f7b6c]">{target === 'driver' ? 'Le toca a tu chofer' : 'Te pagaron'}</div>
-            <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(paidTotal)}</div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[#787774] tabular-nums">
+          <div className="rounded-2xl bg-emerald-600/[0.07] p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">{target === 'driver' ? 'Le toca a tu chofer' : 'Te pagaron'}</div>
+            <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(paidTotal)}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-ink-2 tabular-nums">
               <span>{chosen.length} de {items.length} {items.length === 1 ? 'trabajo' : 'trabajos'}</span>
               {expectedTotal !== null && chosen.length > 0 && <DiffBadge paid={paidTotal} expected={expectedTotal} />}
             </div>
             {ownerOwes !== null && chosen.length > 0 && (
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[13px] tabular-nums">
-                <span className="text-[#787774]">Le pagas tú (su % del Flat Rate)</span>
-                <span className="text-[16px] font-bold text-[#37352f]">{formatCurrency(ownerOwes)}</span>
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-emerald-600/[0.15] pt-3 text-[13px] tabular-nums">
+                <span className="text-ink-2">Le pagas tú (su % del Flat Rate)</span>
+                <span className="text-[16px] font-bold text-ink">{formatCurrency(ownerOwes)}</span>
               </div>
             )}
           </div>
@@ -572,15 +572,15 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
           </div>
 
           {step.planChanges.length > 0 && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-[rgba(55,53,47,0.16)] p-3 text-[13px] text-[#37352f] touch-manipulation">
+            <label className="flex items-start gap-2.5 rounded-xl border border-ink/[0.16] p-3 text-[13px] text-ink touch-manipulation">
               <input type="checkbox" checked={learn} onChange={e => setLearn(e.target.checked)} className="mt-0.5 h-4 w-4" style={{ accentColor: PAY_ACCENT }} />
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5 font-semibold"><Percent className="h-3.5 w-3.5" />Usar los porcentajes de este reporte</span>
-                <span className="mt-0.5 block text-[12px] text-[#787774]">
+                <span className="mt-0.5 block text-[12px] text-ink-2">
                   {step.planChanges.slice(0, 4).map(c => `${c.label} ${c.from === null ? 'nuevo' : percentLabel(c.from)} → ${percentLabel(c.to)}`).join(' · ')}
                   {step.planChanges.length > 4 ? ` · +${step.planChanges.length - 4}` : ''}
                 </span>
-                <span className="mt-0.5 block text-[11px] text-[#9b9a97]">Los trabajos que aún no te pagan se recalculan con estos porcentajes.</span>
+                <span className="mt-0.5 block text-[11px] text-ink-3">Los trabajos que aún no te pagan se recalculan con estos porcentajes.</span>
               </span>
             </label>
           )}

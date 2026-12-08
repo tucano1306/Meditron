@@ -80,29 +80,29 @@ function InlineField({ icon, label, value, placeholder, mono = false, onSave }: 
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-[8px] border border-[rgba(55,53,47,0.09)] px-3 py-2.5">
-      <span className="flex flex-shrink-0 items-center gap-2 text-[13px] text-[#787774]">{icon}{label}</span>
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-ink/[0.09] px-3 py-2.5">
+      <span className="flex flex-shrink-0 items-center gap-2 text-[13px] text-ink-2">{icon}{label}</span>
       {editing ? (
         <form className="flex min-w-0 items-center gap-1.5" onSubmit={e => { e.preventDefault(); save() }}>
           <input
             value={draft}
             onChange={e => setDraft(e.target.value)}
             placeholder={placeholder}
-            className={`w-36 min-w-0 rounded-[4px] border border-[rgba(55,53,47,0.16)] px-2 py-1 text-[#37352f] focus:border-[#37352f] focus:outline-none sm:w-48 ${mono ? 'font-mono' : ''}`}
+            className={`w-36 min-w-0 rounded-lg border border-ink/[0.16] px-2 py-1 text-ink focus:border-brand focus:outline-none sm:w-48 ${mono ? 'font-mono' : ''}`}
             style={{ fontSize: '16px' }}
             autoFocus
           />
-          <button type="submit" disabled={saving} className="rounded-[4px] bg-[#37352f] px-2.5 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60">
+          <button type="submit" disabled={saving} className="rounded-lg bg-brand px-2.5 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60">
             {saving ? '…' : 'OK'}
           </button>
-          <button type="button" onClick={() => { setEditing(false); setDraft(value) }} aria-label="Cancelar" className="rounded-[4px] p-1 text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+          <button type="button" onClick={() => { setEditing(false); setDraft(value) }} aria-label="Cancelar" className="rounded-lg p-1 text-ink-2 hover:bg-ink/[0.08]">
             <X className="h-3.5 w-3.5" />
           </button>
         </form>
       ) : (
-        <button type="button" onClick={() => { setDraft(value); setEditing(true) }} className="flex min-w-0 items-center gap-1.5 rounded-[4px] px-2 py-1 text-[13px] hover:bg-[rgba(55,53,47,0.08)]">
-          <span className={`truncate ${value ? `font-semibold text-[#37352f] ${mono ? 'font-mono' : ''}` : 'text-[#9b9a97]'}`}>{value || placeholder}</span>
-          <Pencil className="h-3 w-3 flex-shrink-0 text-[#9b9a97]" />
+        <button type="button" onClick={() => { setDraft(value); setEditing(true) }} className="flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] hover:bg-ink/[0.08]">
+          <span className={`truncate ${value ? `font-semibold text-ink ${mono ? 'font-mono' : ''}` : 'text-ink-3'}`}>{value || placeholder}</span>
+          <Pencil className="h-3 w-3 flex-shrink-0 text-ink-3" />
         </button>
       )}
     </div>
@@ -128,25 +128,25 @@ function NotesField({ value, onSave }: {
 
   if (editing) {
     return (
-      <form className="rounded-[8px] border border-[#37352f] px-3 py-2.5" onSubmit={e => { e.preventDefault(); save() }}>
-        <div className="flex items-center gap-2 text-[13px] text-[#787774]"><NotebookPen className="h-3.5 w-3.5" />Notas</div>
+      <form className="rounded-xl border border-brand px-3 py-2.5" onSubmit={e => { e.preventDefault(); save() }}>
+        <div className="flex items-center gap-2 text-[13px] text-ink-2"><NotebookPen className="h-3.5 w-3.5" />Notas</div>
         <textarea
           value={draft}
           onChange={e => setDraft(e.target.value)}
           maxLength={NOTES_MAX}
           rows={3}
           placeholder="Ej: recoger en el hotel, el cliente paga el viernes…"
-          className="mt-2 w-full resize-none rounded-[4px] border border-[rgba(55,53,47,0.16)] px-2.5 py-2 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none"
+          className="mt-2 w-full resize-none rounded-lg border border-ink/[0.16] px-2.5 py-2 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
           style={{ fontSize: '16px' }}
           autoFocus
         />
         <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="text-[11px] tabular-nums text-[#9b9a97]">{draft.length}/{NOTES_MAX}</span>
+          <span className="text-[11px] tabular-nums text-ink-3">{draft.length}/{NOTES_MAX}</span>
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => { setEditing(false); setDraft(value) }} className="rounded-[4px] px-2.5 py-1.5 text-[12px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+            <button type="button" onClick={() => { setEditing(false); setDraft(value) }} className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.08]">
               Cancelar
             </button>
-            <button type="submit" disabled={saving} className="rounded-[4px] bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60">
+            <button type="submit" disabled={saving} className="rounded-lg bg-brand px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60">
               {saving ? 'Guardando…' : 'Guardar'}
             </button>
           </div>
@@ -159,16 +159,16 @@ function NotesField({ value, onSave }: {
     <button
       type="button"
       onClick={() => { setDraft(value); setEditing(true) }}
-      className="block w-full rounded-[8px] border border-[rgba(55,53,47,0.09)] px-3 py-2.5 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation"
+      className="block w-full rounded-xl border border-ink/[0.09] px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.03] touch-manipulation"
     >
       <span className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-[13px] text-[#787774]"><NotebookPen className="h-3.5 w-3.5" />Notas</span>
+        <span className="flex items-center gap-2 text-[13px] text-ink-2"><NotebookPen className="h-3.5 w-3.5" />Notas</span>
         <span className="flex items-center gap-1.5 px-2 py-1 text-[13px]">
-          {!value && <span className="text-[#9b9a97]">Agregar nota</span>}
-          <Pencil className="h-3 w-3 flex-shrink-0 text-[#9b9a97]" />
+          {!value && <span className="text-ink-3">Agregar nota</span>}
+          <Pencil className="h-3 w-3 flex-shrink-0 text-ink-3" />
         </span>
       </span>
-      {value && <span className="mt-1 line-clamp-3 block whitespace-pre-wrap break-words text-[13px] text-[#37352f]">{value}</span>}
+      {value && <span className="mt-1 line-clamp-3 block whitespace-pre-wrap break-words text-[13px] text-ink">{value}</span>}
     </button>
   )
 }
@@ -210,7 +210,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
   const amount = plannedAmount(company, draft.autoPay, toNumber(draft.amount), covered)
   const canConfirm = (draft.fareLater || (draft.autoPay ? covered !== null : amount > 0)) && !busy
   const earned = amount + toNumber(draft.tip)
-  const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
+  const inputClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
 
   return createPortal(
     <dialog open aria-label="Terminar trabajo" className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
@@ -219,19 +219,19 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
         onSubmit={e => { e.preventDefault(); if (canConfirm) onConfirm(draft) }}
         className="relative flex max-h-[94dvh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:rounded-2xl"
       >
-        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
+        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
         <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-5 pt-4">
           <div className="text-center">
-            <div className="text-[17px] font-bold text-[#37352f]">{draft.fareLater && company ? `Viaje con ${company.name}` : draft.autoPay && company ? `Día con ${company.name}` : '¿Cuánto te pagaron?'}</div>
-            <div className="mt-1 text-[13px] text-[#787774]">Trabajaste <span className="font-mono font-semibold text-[#37352f]">{formatDuration(elapsed)}</span></div>
+            <div className="text-[17px] font-bold text-ink">{draft.fareLater && company ? `Viaje con ${company.name}` : draft.autoPay && company ? `Día con ${company.name}` : '¿Cuánto te pagaron?'}</div>
+            <div className="mt-1 text-[13px] text-ink-2">Trabajaste <span className="font-mono font-semibold text-ink">{formatDuration(elapsed)}</span></div>
           </div>
 
           {draft.fareLater ? (
-            <div className="flex items-start gap-3 rounded-xl bg-[rgba(55,53,47,0.04)] px-4 py-3.5">
+            <div className="flex items-start gap-3 rounded-xl bg-ink/[0.04] px-4 py-3.5">
               <ImageUp className="mt-0.5 h-5 w-5 flex-shrink-0" style={{ color: PAY_ACCENT }} />
-              <div className="text-[13px] leading-snug text-[#37352f]">
+              <div className="text-[13px] leading-snug text-ink">
                 <div className="font-semibold">Tu pago sale de la captura del trabajo</div>
-                <div className="mt-0.5 text-[#787774]">Guarda el trabajo y luego toca <span className="font-semibold text-[#37352f]">Agregar trabajo</span>: la app lee la tarifa y calcula lo que te toca.</div>
+                <div className="mt-0.5 text-ink-2">Guarda el trabajo y luego toca <span className="font-semibold text-ink">Agregar trabajo</span>: la app lee la tarifa y calcula lo que te toca.</div>
               </div>
             </div>
           ) : (<>
@@ -246,29 +246,29 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
               large
               autoFocus={!draft.autoPay && !draft.amount}
             />
-            <label className="block text-[12px] font-semibold text-[#37352f]">
+            <label className="block text-[12px] font-semibold text-ink">
               Propina
               <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+                <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">$</span>
                 <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.tip} onChange={e => set({ tip: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
               </div>
             </label>
           </div>
 
-          <div className="grid grid-cols-2 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-3 text-center">
+          <div className="grid grid-cols-2 divide-x divide-ink/[0.08] rounded-xl bg-ink/[0.04] py-3 text-center">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Total</div>
-              <div className="mt-0.5 text-[18px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Total</div>
+              <div className="mt-0.5 text-[18px] font-bold tabular-nums text-emerald-600">{formatCurrency(earned)}</div>
             </div>
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Por hora</div>
-              <div className="mt-0.5 text-[18px] font-bold tabular-nums text-[#37352f]">{earned > 0 && elapsed > 0 ? formatCurrency(ratePerHour(earned, elapsed)) : '—'}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Por hora</div>
+              <div className="mt-0.5 text-[18px] font-bold tabular-nums text-ink">{earned > 0 && elapsed > 0 ? formatCurrency(ratePerHour(earned, elapsed)) : '—'}</div>
             </div>
           </div>
 
           <div className="space-y-2">
-            <div className="text-[12px] font-semibold text-[#37352f]">¿Ya te pagaron?</div>
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="radiogroup">
+            <div className="text-[12px] font-semibold text-ink">¿Ya te pagaron?</div>
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup">
               {([['paid', 'Sí, ya cobré'], ['pending', 'No, por cobrar']] as const).map(([value, label]) => (
                 <button
                   key={value}
@@ -276,7 +276,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
                   role="radio"
                   aria-checked={draft.paymentStatus === value}
                   onClick={() => set({ paymentStatus: value })}
-                  className={`rounded-lg py-2.5 text-[13px] font-semibold transition-all touch-manipulation ${draft.paymentStatus === value ? (value === 'paid' ? 'bg-white text-emerald-700 shadow-sm' : 'bg-white text-amber-700 shadow-sm') : 'text-[#787774]'}`}
+                  className={`rounded-lg py-2.5 text-[13px] font-semibold transition-all touch-manipulation ${draft.paymentStatus === value ? (value === 'paid' ? 'bg-white text-emerald-700 shadow-sm' : 'bg-white text-amber-700 shadow-sm') : 'text-ink-2'}`}
                 >
                   {label}
                 </button>
@@ -290,7 +290,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
                     key={m.value}
                     type="button"
                     onClick={() => set({ paymentMethod: active ? '' : m.value })}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
                   >
                     {METHOD_ICONS[m.value]}
                     {m.label}
@@ -301,20 +301,20 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
           </div>
           </>)}
 
-          <label className="block text-[12px] font-semibold text-[#37352f]">
-            {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          <label className="block text-[12px] font-semibold text-ink">
+            {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-ink-3">(opcional)</span>
             <input type="text" value={draft.client} maxLength={80} onChange={e => set({ client: e.target.value })} placeholder={company ? 'Ej: ruta Miami a Orlando' : 'Ej: Hotel Marriott'} className={inputClass} style={{ fontSize: '16px' }} />
           </label>
-          <label className="block text-[12px] font-semibold text-[#37352f]">
-            Notas <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          <label className="block text-[12px] font-semibold text-ink">
+            Notas <span className="font-normal text-ink-3">(opcional)</span>
             <textarea value={draft.notes} maxLength={NOTES_MAX} rows={2} onChange={e => set({ notes: e.target.value })} placeholder="Ej: la propina la pagan el viernes" className={`${inputClass} resize-none`} style={{ fontSize: '16px' }} />
           </label>
 
           {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
         </div>
 
-        <div className="flex gap-2 border-t border-[rgba(55,53,47,0.09)] px-5 py-4 pb-safe">
-          <button type="button" onClick={onCancel} disabled={busy} className="rounded-xl px-4 py-3 text-[14px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)]">
+        <div className="flex gap-2 border-t border-ink/[0.09] px-5 py-4 pb-safe">
+          <button type="button" onClick={onCancel} disabled={busy} className="rounded-xl px-4 py-3 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.06]">
             Seguir trabajando
           </button>
           <button
@@ -573,7 +573,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
   }
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white shadow-sm">
+    <div className="w-full overflow-hidden rounded-2xl border border-ink/[0.09] bg-white shadow-sm">
       {isRunning && <div className="h-1 w-full animate-pulse" style={{ backgroundColor: PAY_ACCENT }} />}
       <div className="space-y-3 px-4 pb-5 pt-4">
         {/* Para quién es el trabajo */}
@@ -593,25 +593,25 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         <div className="py-3 text-center">
           {isRunning && <div className="mb-1.5 flex justify-center"><JobStatusPill closed={false} /></div>}
           {(!isRunning || client || company?.name) && (
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">
               {isRunning ? (client || company?.name) : 'Trabajo por pago'}
             </div>
           )}
-          <div className={`mt-1 font-mono text-[56px] font-bold leading-none tracking-tight tabular-nums transition-colors sm:text-[72px] ${isRunning ? 'text-[#37352f]' : 'text-[rgba(55,53,47,0.3)]'}`}>
+          <div className={`mt-1 font-mono text-[56px] font-bold leading-none tracking-tight tabular-nums transition-colors sm:text-[72px] ${isRunning ? 'text-ink' : 'text-ink/[0.3]'}`}>
             {formatDuration(elapsedSeconds)}
           </div>
           {isRunning && startTime && (
             <button
               type="button"
               onClick={() => { setError(null); setPicker(picker === 'adjust' ? null : 'adjust') }}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-[#787774] transition-colors hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] touch-manipulation"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-ink-2 transition-colors hover:bg-ink/[0.08] hover:text-ink touch-manipulation"
             >
               Iniciado: {formatTime12(startTime)}
-              <span className="inline-flex items-center gap-0.5 font-semibold text-[#37352f]"><Pencil className="h-3 w-3" />Ajustar</span>
+              <span className="inline-flex items-center gap-0.5 font-semibold text-ink"><Pencil className="h-3 w-3" />Ajustar</span>
             </button>
           )}
           {isRunning && wakeLockActive && (
-            <div className="mt-1 flex items-center justify-center gap-1 text-[12px] text-[#787774]">
+            <div className="mt-1 flex items-center justify-center gap-1 text-[12px] text-ink-2">
               <Smartphone className="h-3 w-3 animate-pulse" />
               Sigue contando en segundo plano
             </div>
@@ -633,14 +633,14 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         )}
 
         {isRunning && notice && (
-          <div className="flex items-center justify-between gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 animate-fade-in">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 animate-fade-in">
             <span className="flex items-center gap-1.5"><Check className="h-4 w-4 flex-shrink-0" />{notice.text}</span>
             {notice.undoStart && (
               <button
                 type="button"
                 onClick={() => notice.undoStart && handleAdjustStart(notice.undoStart, true)}
                 disabled={isLoading}
-                className="flex flex-shrink-0 items-center gap-1 rounded-[4px] px-2 py-1 font-semibold hover:bg-emerald-100 disabled:opacity-60"
+                className="flex flex-shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-emerald-100 disabled:opacity-60"
               >
                 <Undo2 className="h-3.5 w-3.5" />
                 Deshacer
@@ -671,15 +671,15 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
               value={notes}
               onSave={async value => { const ok = await saveActive({ notes: value }); if (ok) setNotes(value); return ok }}
             />
-            <div className="rounded-[8px] border border-[rgba(55,53,47,0.09)] p-3">
-              <div className="mb-2 flex items-center gap-2 text-[13px] text-[#787774]"><Bus className="h-3.5 w-3.5" />Vehículo</div>
+            <div className="rounded-xl border border-ink/[0.09] p-3">
+              <div className="mb-2 flex items-center gap-2 text-[13px] text-ink-2"><Bus className="h-3.5 w-3.5" />Vehículo</div>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {VEHICLES.map(v => (
                   <button
                     key={v.value}
                     type="button"
                     onClick={() => handleSelectVehicle(v.value)}
-                    className={`truncate rounded-[4px] px-2 py-2 text-[13px] transition-colors touch-manipulation ${vehicleType === v.value ? 'bg-[#37352f] text-white' : 'border border-[rgba(55,53,47,0.16)] text-[#37352f] hover:bg-[rgba(55,53,47,0.06)]'}`}
+                    className={`truncate rounded-lg px-2 py-2 text-[13px] transition-colors touch-manipulation ${vehicleType === v.value ? 'bg-brand-gradient text-white' : 'border border-ink/[0.16] text-ink hover:bg-ink/[0.06]'}`}
                   >
                     {v.label}
                   </button>
@@ -693,7 +693,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
           </div>
         )}
 
-        {error && <div className="rounded-[4px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
+        {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
         {/* Botones */}
         {timerOff ? (
@@ -702,16 +702,16 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
               <button
                 type="button"
                 onClick={onAddJob}
-                className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#37352f] py-4 text-[15px] font-semibold text-white transition-colors hover:bg-[#2f2d28] touch-manipulation active:scale-[0.99]"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark touch-manipulation active:scale-[0.99]"
               >
                 <Plus className="h-5 w-5" />
                 <span className="truncate">Agregar trabajo · {company.name}</span>
               </button>
             )}
-            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-[#787774]">
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-ink-2">
               <TimerOff className="h-3.5 w-3.5" />
               {onAddJob ? 'Sin cronómetro: anotas cada trabajo con su hora y su pago.' : 'Sin cronómetro: anota cada viaje con "Agregar trabajo".'}
-              <button type="button" onClick={() => onEditCompany(company.id)} className="font-semibold text-[#37352f] underline underline-offset-2 touch-manipulation">
+              <button type="button" onClick={() => onEditCompany(company.id)} className="font-semibold text-ink underline underline-offset-2 touch-manipulation">
                 Activarlo
               </button>
             </p>
@@ -721,7 +721,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             type="button"
             onClick={() => { setFinishError(null); setFinishing(true) }}
             disabled={isLoading}
-            className="flex w-full items-center justify-center gap-2 rounded-[8px] py-3.5 text-[15px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 touch-manipulation active:scale-[0.99]"
+            className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 touch-manipulation active:scale-[0.99]"
             style={{ backgroundColor: PAY_ACCENT }}
           >
             <Square className="h-4 w-4" />
@@ -742,7 +742,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
               type="button"
               onClick={() => handleStart()}
               disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#37352f] py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#2f2d28] disabled:opacity-60 touch-manipulation active:scale-[0.99]"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 touch-manipulation active:scale-[0.99]"
             >
               <Play className="h-4 w-4" />
               {isLoading ? 'Iniciando...' : 'INICIAR TRABAJO'}
@@ -750,11 +750,11 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
             <button
               type="button"
               onClick={() => { setError(null); setPicker('start') }}
-              className="flex w-full flex-wrap items-center justify-center gap-x-1.5 py-1 text-[12px] text-[#787774] transition-colors hover:text-[#37352f] touch-manipulation"
+              className="flex w-full flex-wrap items-center justify-center gap-x-1.5 py-1 text-[12px] text-ink-2 transition-colors hover:text-ink touch-manipulation"
             >
               <History className="h-3.5 w-3.5" />
               ¿Se te olvidó iniciarlo?
-              <span className="font-semibold text-[#37352f] underline underline-offset-2">Empieza desde una hora anterior</span>
+              <span className="font-semibold text-ink underline underline-offset-2">Empieza desde una hora anterior</span>
             </button>
           </div>
         )}

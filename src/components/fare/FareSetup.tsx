@@ -38,7 +38,7 @@ function ExtrasPayer({ value, onChange }: { readonly value: FareSettings; readon
   }
   return (
     <div className="space-y-1.5">
-      <div className="text-[12px] font-semibold text-[#37352f]">
+      <div className="text-[12px] font-semibold text-ink">
         {hired ? '¿Quién te paga la propina, gasolina y peajes?' : '¿Quién le paga a tu chofer la propina, gasolina y peajes?'}
       </div>
       <Segmented
@@ -47,7 +47,7 @@ function ExtrasPayer({ value, onChange }: { readonly value: FareSettings; readon
         options={[{ value: 'company', label: 'La compañía' }, { value: 'owner', label: hired ? 'El dueño' : 'Yo' }]}
         onChange={payer => onChange({ ...value, companyPaysExtras: payer === 'company' })}
       />
-      <p className="text-[12px] text-[#787774]">{help}</p>
+      <p className="text-[12px] text-ink-2">{help}</p>
     </div>
   )
 }
@@ -110,11 +110,11 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
   const linkedIndex = lines.findIndex(line => chargeKey(line.label) === FLAT_RATE_KEY)
 
   return (
-    <div className={`rounded-xl border ${valid ? 'border-[rgba(55,53,47,0.16)]' : 'border-red-300'}`}>
+    <div className={`rounded-xl border ${valid ? 'border-ink/[0.16]' : 'border-red-300'}`}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left touch-manipulation">
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[#37352f]">{title}</span>
-          <span className="block truncate text-[12px] text-[#787774]">{open ? subtitle : `${summary}${plan.length > 3 ? ` · +${plan.length - 3}` : ''}`}</span>
+          <span className="block text-[14px] font-semibold text-ink">{title}</span>
+          <span className="block truncate text-[12px] text-ink-2">{open ? subtitle : `${summary}${plan.length > 3 ? ` · +${plan.length - 3}` : ''}`}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-1 text-[12px] font-semibold" style={{ color: PAY_ACCENT }}>
           {open ? 'Listo' : 'Ajustar'}
@@ -122,7 +122,7 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
         </span>
       </button>
       {open && (
-        <div className="space-y-2 border-t border-[rgba(55,53,47,0.09)] px-3 py-3 animate-fade-in">
+        <div className="space-y-2 border-t border-ink/[0.09] px-3 py-3 animate-fade-in">
           {lines.map((line, i) => (
             <div key={i} className="flex items-center gap-2">
               <input
@@ -133,7 +133,7 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
                 placeholder="Ej: Flat Rate"
                 aria-label="Línea de la tarifa"
                 autoFocus={added && i === lines.length - 1}
-                className={`min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2.5 py-2 focus:border-[#37352f] focus:outline-none ${i === linkedIndex ? 'bg-[rgba(55,53,47,0.04)] font-semibold text-[#37352f]' : 'text-[#37352f]'}`}
+                className={`min-w-0 flex-1 rounded-lg border border-ink/[0.16] px-2.5 py-2 focus:border-brand focus:outline-none ${i === linkedIndex ? 'bg-ink/[0.04] font-semibold text-ink' : 'text-ink'}`}
                 style={{ fontSize: '16px' }}
               />
               <span className="relative w-24 flex-shrink-0">
@@ -146,31 +146,31 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
                   value={line.percent}
                   onChange={e => update(i, { percent: e.target.value })}
                   aria-label={`Porcentaje de ${line.label || 'la línea'}`}
-                  className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-2 pl-2.5 pr-7 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
+                  className="w-full rounded-lg border border-ink/[0.16] py-2 pl-2.5 pr-7 text-right tabular-nums text-ink focus:border-brand focus:outline-none"
                   style={{ fontSize: '16px' }}
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[13px] text-[#9b9a97]">%</span>
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">%</span>
               </span>
               {i === linkedIndex ? (
                 <span className="w-8 flex-shrink-0" aria-hidden="true" />
               ) : (
-                <button type="button" onClick={() => commit(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
+                <button type="button" onClick={() => commit(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-ink-3 hover:bg-red-50 hover:text-red-600">
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
             </div>
           ))}
           {valid && (
-            <p className={`text-[12px] font-semibold tabular-nums ${fromBase > 100 ? 'text-red-600' : 'text-[#37352f]'}`}>
+            <p className={`text-[12px] font-semibold tabular-nums ${fromBase > 100 ? 'text-red-600' : 'text-ink'}`}>
               Suman {percentLabel(fromBase)} del Flat Rate
             </p>
           )}
-          <p className="text-[12px] text-[#787774]">
+          <p className="text-[12px] text-ink-2">
             {linkedIndex >= 0 && 'El Flat Rate siempre va: solo cambia su %. '}
             Tolls, parking y misceláneos no salen del Flat Rate: es el % de lo que pagaste (te lo devuelven).
           </p>
           {lines.length < FARE_LIMITS.lines && (
-            <button type="button" onClick={() => { setAdded(true); commit([...lines, { label: '', percent: '0' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+            <button type="button" onClick={() => { setAdded(true); commit([...lines, { label: '', percent: '0' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
               <Plus className="h-4 w-4" /> Agregar línea
             </button>
           )}
@@ -189,7 +189,7 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
 
   return (
     <div className="space-y-3">
-      <div className="text-[12px] font-semibold text-[#37352f]">¿Cuál es tu caso?</div>
+      <div className="text-[12px] font-semibold text-ink">¿Cuál es tu caso?</div>
       <div className="grid gap-2" role="radiogroup" aria-label="Tu caso">
         {FARE_ROLES.map(role => {
           const active = value.role === role.value
@@ -200,15 +200,15 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
               role="radio"
               aria-checked={active}
               onClick={() => setRole(role.value)}
-              className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all touch-manipulation ${active ? 'border-transparent ring-2' : 'border-[rgba(55,53,47,0.16)] hover:bg-[rgba(55,53,47,0.03)]'}`}
+              className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all touch-manipulation ${active ? 'border-transparent ring-2' : 'border-ink/[0.16] hover:bg-ink/[0.03]'}`}
               style={active ? { ['--tw-ring-color' as string]: PAY_ACCENT, backgroundColor: 'rgba(46,117,204,0.06)' } : undefined}
             >
-              <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl ${active ? 'text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f]'}`} style={active ? { backgroundColor: PAY_ACCENT } : undefined}>
+              <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl ${active ? 'text-white' : 'bg-ink/[0.06] text-ink'}`} style={active ? { backgroundColor: PAY_ACCENT } : undefined}>
                 {ROLE_ICONS[role.value]}
               </span>
               <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-[#37352f]">{role.label}</span>
-                <span className="block text-[12px] text-[#787774]">{role.help}</span>
+                <span className="block text-[14px] font-semibold text-ink">{role.label}</span>
+                <span className="block text-[12px] text-ink-2">{role.help}</span>
               </span>
             </button>
           )
@@ -221,16 +221,16 @@ export function FareSetup({ value, onChange }: { readonly value: FareSettings; r
           role="switch"
           aria-checked={value.hasDriver}
           onClick={() => onChange({ ...value, hasDriver: !value.hasDriver })}
-          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${value.hasDriver ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${value.hasDriver ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}
         >
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
             <UserRound className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-semibold text-[#37352f]">Tengo un chofer</span>
-            <span className="block text-[12px] text-[#787774]">Maneja tu vehículo y tú le pagas un % de cada viaje que haga</span>
+            <span className="block text-[14px] font-semibold text-ink">Tengo un chofer</span>
+            <span className="block text-[12px] text-ink-2">Maneja tu vehículo y tú le pagas un % de cada viaje que haga</span>
           </span>
-          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${value.hasDriver ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${value.hasDriver ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${value.hasDriver ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           </span>
         </button>

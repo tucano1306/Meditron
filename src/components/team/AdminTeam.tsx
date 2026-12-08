@@ -43,24 +43,24 @@ function MemberRow({ orgId, member, onChanged }: { readonly orgId: string; reado
   const smallButton = 'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition-colors disabled:opacity-50 touch-manipulation'
 
   return (
-    <div className={`rounded-xl border p-3 ${member.status === 'pending' ? 'border-amber-200 bg-amber-50/60' : 'border-[rgba(55,53,47,0.12)] bg-white'}`}>
+    <div className={`rounded-xl border p-3 ${member.status === 'pending' ? 'border-amber-200 bg-amber-50/60' : 'border-ink/[0.12] bg-white'}`}>
       <div className="flex items-center gap-3">
-        <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${member.status === 'active' ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.1)] text-[#787774]'}`}>
+        <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${member.status === 'active' ? 'bg-brand-gradient text-white' : 'bg-ink/[0.1] text-ink-2'}`}>
           {initials(member.name)}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink">
             {member.name}
             {member.role === 'admin' && <Pill tone="blue"><ShieldCheck className="h-2.5 w-2.5" />admin</Pill>}
             {member.status === 'pending' && <Pill tone="amber">pide unirse</Pill>}
             {member.status === 'inactive' && <Pill tone="gray">inactivo</Pill>}
           </div>
-          <div className="truncate text-[12px] text-[#787774]">{member.email}</div>
+          <div className="truncate text-[12px] text-ink-2">{member.email}</div>
         </div>
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-end gap-2">
-        <label className="block w-28 text-[11px] text-[#787774]">
+        <label className="block w-28 text-[11px] text-ink-2">
           Tarifa ($/h)
           <input type="number" inputMode="decimal" min="0" step="0.25" value={rate} onChange={e => setRate(e.target.value)} placeholder="0.00" className={`${inputClass} py-1.5`} style={{ fontSize: '16px' }} />
         </label>
@@ -69,17 +69,17 @@ function MemberRow({ orgId, member, onChanged }: { readonly orgId: string; reado
             <button type="button" onClick={() => patch({ status: 'active', hourlyRate: rate || 0 }, `${member.name} aprobado`)} disabled={busy} className={`${smallButton} flex items-center gap-1 bg-emerald-600 text-white hover:bg-emerald-700`}>
               <UserCheck className="h-3.5 w-3.5" />Aprobar
             </button>
-            <button type="button" onClick={reject} disabled={busy} className={`${smallButton} text-[#787774] hover:bg-[rgba(55,53,47,0.06)]`}>Rechazar</button>
+            <button type="button" onClick={reject} disabled={busy} className={`${smallButton} text-ink-2 hover:bg-ink/[0.06]`}>Rechazar</button>
           </>
         ) : (
           <>
             {rateChanged && (
-              <button type="button" onClick={() => patch({ hourlyRate: rate }, `Tarifa de ${member.name} guardada`)} disabled={busy} className={`${smallButton} flex items-center gap-1 bg-[#37352f] text-white`}>
+              <button type="button" onClick={() => patch({ hourlyRate: rate }, `Tarifa de ${member.name} guardada`)} disabled={busy} className={`${smallButton} flex items-center gap-1 bg-brand-gradient text-white`}>
                 <Check className="h-3.5 w-3.5" />Guardar
               </button>
             )}
             {member.status === 'active' ? (
-              <button type="button" onClick={() => patch({ status: 'inactive' }, `${member.name} desactivado`)} disabled={busy} className={`${smallButton} flex items-center gap-1 text-[#787774] hover:bg-[rgba(55,53,47,0.06)]`}>
+              <button type="button" onClick={() => patch({ status: 'inactive' }, `${member.name} desactivado`)} disabled={busy} className={`${smallButton} flex items-center gap-1 text-ink-2 hover:bg-ink/[0.06]`}>
                 <UserX className="h-3.5 w-3.5" />Desactivar
               </button>
             ) : (
@@ -130,19 +130,19 @@ export function AdminTeam({ orgId, orgName, joinCode, members, onChanged }: Prop
   return (
     <div className="space-y-3">
       <section className={cardClass}>
-        <div className="text-[14px] font-semibold text-[#37352f]">Invitar empleados</div>
-        <p className="mt-0.5 text-[12px] text-[#787774]">Cada empleado crea su cuenta, entra a «Empresa» y escribe este código (o abre el enlace). Tú lo apruebas aquí.</p>
-        <div className="mt-3 rounded-xl bg-[rgba(55,53,47,0.05)] py-3 text-center font-mono text-[28px] font-bold tracking-[0.25em] text-[#37352f]">{joinCode}</div>
+        <div className="text-[14px] font-semibold text-ink">Invitar empleados</div>
+        <p className="mt-0.5 text-[12px] text-ink-2">Cada empleado crea su cuenta, entra a «Empresa» y escribe este código (o abre el enlace). Tú lo apruebas aquí.</p>
+        <div className="mt-3 rounded-xl bg-ink/[0.05] py-3 text-center font-mono text-[28px] font-bold tracking-[0.25em] text-ink">{joinCode}</div>
         <div className={`mt-3 grid gap-2 ${canShare ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          <button type="button" onClick={copy} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#37352f] py-2.5 text-[13px] font-semibold text-white">
+          <button type="button" onClick={copy} className="flex items-center justify-center gap-1.5 rounded-xl bg-brand py-2.5 text-[13px] font-semibold text-white">
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copied ? 'Copiado' : 'Copiar enlace'}
           </button>
           {canShare && (
-            <button type="button" onClick={share} className="flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] py-2.5 text-[13px] font-semibold text-[#37352f]">
+            <button type="button" onClick={share} className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink">
               <Share2 className="h-4 w-4" />Compartir
             </button>
           )}
-          <button type="button" onClick={() => setConfirmNew(true)} className="flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] py-2.5 text-[13px] font-semibold text-[#37352f]">
+          <button type="button" onClick={() => setConfirmNew(true)} className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink">
             <RefreshCw className="h-4 w-4" />Código nuevo
           </button>
         </div>
@@ -160,12 +160,12 @@ export function AdminTeam({ orgId, orgName, joinCode, members, onChanged }: Prop
 
       {pending.length > 0 && (
         <section className="space-y-2">
-          <div className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#787774]">Quieren unirse</div>
+          <div className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-2">Quieren unirse</div>
           {pending.map(m => <MemberRow key={m.id} orgId={orgId} member={m} onChanged={onChanged} />)}
         </section>
       )}
       <section className="space-y-2">
-        <div className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#787774]">Equipo ({others.length})</div>
+        <div className="px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-2">Equipo ({others.length})</div>
         {others.map(m => <MemberRow key={`${m.id}:${m.hourlyRate}:${m.status}:${m.role}`} orgId={orgId} member={m} onChanged={onChanged} />)}
       </section>
     </div>

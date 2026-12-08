@@ -29,8 +29,8 @@ interface CompanyManagerProps {
 
 type View = { mode: 'list' } | { mode: 'create' } | { mode: 'edit'; id: string }
 
-const inputClass = 'mt-0.5 w-full px-3 py-2 text-[14px] border border-[rgba(55,53,47,0.16)] rounded-lg bg-white text-[#37352f] focus:outline-none focus:border-[#37352f]'
-const sectionTitle = 'text-[11px] font-semibold uppercase tracking-wide text-[#787774]'
+const inputClass = 'mt-0.5 w-full px-3 py-2 text-[14px] border border-ink/[0.16] rounded-lg bg-white text-ink focus:outline-none focus:border-brand'
+const sectionTitle = 'text-[11px] font-semibold uppercase tracking-wide text-ink-2'
 
 async function sendJson(url: string, method: string, body?: unknown): Promise<string | null> {
   try {
@@ -80,28 +80,28 @@ function RuleFields({ draft, onChange }: { readonly draft: RuleDraft; readonly o
               overtimeAfterHours: option.value === 'hourly' ? draft.overtimeAfterHours
                 : draft.overtimeAfterHours || (option.value === 'daily_overtime' ? '8' : '40'),
             })}
-            className={`w-full text-left rounded-lg border px-3 py-2 transition-colors touch-manipulation ${draft.payType === option.value ? 'border-[#37352f] bg-[rgba(55,53,47,0.04)]' : 'border-[rgba(55,53,47,0.16)] hover:bg-[rgba(55,53,47,0.03)]'}`}
+            className={`w-full text-left rounded-lg border px-3 py-2 transition-colors touch-manipulation ${draft.payType === option.value ? 'border-brand bg-ink/[0.04]' : 'border-ink/[0.16] hover:bg-ink/[0.03]'}`}
           >
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#37352f]">
-              <span className={`h-3.5 w-3.5 rounded-full border-2 ${draft.payType === option.value ? 'border-[#37352f] bg-[#37352f]' : 'border-[#c4c3c0]'}`} />
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+              <span className={`h-3.5 w-3.5 rounded-full border-2 ${draft.payType === option.value ? 'border-brand bg-brand' : 'border-ink-4'}`} />
               {option.label}
             </div>
-            <div className="pl-[22px] text-[12px] text-[#787774]">{option.help}</div>
+            <div className="pl-[22px] text-[12px] text-ink-2">{option.help}</div>
           </button>
         ))}
       </div>
       <div className={`grid gap-2 ${hasOvertime ? 'grid-cols-3' : 'grid-cols-1'}`}>
-        <label className="block text-[11px] text-[#787774]">
+        <label className="block text-[11px] text-ink-2">
           Tarifa ($/hora)
           <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.hourlyRate} onChange={e => set({ hourlyRate: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
         </label>
         {hasOvertime && (
           <>
-            <label className="block text-[11px] text-[#787774]">
+            <label className="block text-[11px] text-ink-2">
               Overtime después de (h/{draft.payType === 'daily_overtime' ? 'día' : 'semana'})
               <input type="number" inputMode="decimal" step="0.5" min="0" value={draft.overtimeAfterHours} onChange={e => set({ overtimeAfterHours: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
             </label>
-            <label className="block text-[11px] text-[#787774]">
+            <label className="block text-[11px] text-ink-2">
               Multiplicador
               <input type="number" inputMode="decimal" step="0.25" min="1" value={draft.overtimeMultiplier} onChange={e => set({ overtimeMultiplier: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
             </label>
@@ -173,7 +173,7 @@ function detailsBody(draft: DetailsDraft, saved: ScheduleDraft) {
 }
 
 const chipClass = (active: boolean) =>
-  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`
+  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`
 
 /** Interruptor con ícono, título y una línea que explica el estado */
 function SwitchRow({ icon, title, description, checked, onChange }: {
@@ -189,16 +189,16 @@ function SwitchRow({ icon, title, description, checked, onChange }: {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors touch-manipulation ${checked ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+      className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors touch-manipulation ${checked ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}
     >
-      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-semibold text-[#37352f]">{title}</span>
-        <span className="block text-[12px] text-[#787774]">{description}</span>
+        <span className="block text-[14px] font-semibold text-ink">{title}</span>
+        <span className="block text-[12px] text-ink-2">{description}</span>
       </span>
-      <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${checked ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+      <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${checked ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
       </span>
     </button>
@@ -209,7 +209,7 @@ function SwitchRow({ icon, title, description, checked, onChange }: {
 function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readonly onChange: (patch: Partial<DetailsDraft>) => void }) {
   const enabled = draft.breakMinutes > 0
   return (
-    <div className={`rounded-lg border p-3 space-y-3 transition-colors ${enabled ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}>
+    <div className={`rounded-lg border p-3 space-y-3 transition-colors ${enabled ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}>
       <button
         type="button"
         role="switch"
@@ -217,23 +217,23 @@ function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readon
         onClick={() => onChange({ breakMinutes: enabled ? 0 : 30 })}
         className="flex w-full items-center gap-3 text-left touch-manipulation"
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
           <Coffee className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[#37352f]">Te descuentan un break sin pago</span>
-          <span className="block text-[12px] text-[#787774]">
+          <span className="block text-[14px] font-semibold text-ink">Te descuentan un break sin pago</span>
+          <span className="block text-[12px] text-ink-2">
             {enabled ? describeBreak({ minutes: draft.breakMinutes, afterHours: draft.breakAfterHours }) : 'Ej: 30 min de almuerzo que no se paga'}
           </span>
         </span>
-        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${enabled ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${enabled ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </span>
       </button>
       {enabled && (
         <div className="space-y-3 animate-fade-in">
           <div>
-            <div className="mb-1.5 text-[11px] text-[#787774]">¿Cuánto dura?</div>
+            <div className="mb-1.5 text-[11px] text-ink-2">¿Cuánto dura?</div>
             <div className="flex flex-wrap gap-1.5">
               {BREAK_MINUTE_OPTIONS.map(minutes => (
                 <button key={minutes} type="button" onClick={() => onChange({ breakMinutes: minutes })} className={chipClass(draft.breakMinutes === minutes)}>
@@ -243,7 +243,7 @@ function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readon
             </div>
           </div>
           <div>
-            <div className="mb-1.5 text-[11px] text-[#787774]">¿En qué turnos?</div>
+            <div className="mb-1.5 text-[11px] text-ink-2">¿En qué turnos?</div>
             <div className="flex flex-wrap gap-1.5">
               {BREAK_AFTER_OPTIONS.map(option => (
                 <button key={option.hours} type="button" onClick={() => onChange({ breakAfterHours: option.hours })} className={chipClass(draft.breakAfterHours === option.hours)}>
@@ -252,7 +252,7 @@ function BreakFields({ draft, onChange }: { readonly draft: DetailsDraft; readon
               ))}
             </div>
           </div>
-          <p className="text-[11px] leading-relaxed text-[#787774]">
+          <p className="text-[11px] leading-relaxed text-ink-2">
             Se descuenta al terminar cada turno. Si pausas el cronómetro durante el break, la pausa cuenta y no se descuenta dos veces. En un turno concreto lo puedes quitar.
           </p>
         </div>
@@ -279,12 +279,12 @@ function DetailsFields({ draft, onChange, owner }: {
   const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes ABC'
   return (
     <div className="space-y-3">
-      <label className="block text-[11px] text-[#787774]">
+      <label className="block text-[11px] text-ink-2">
         Nombre
         <input type="text" value={draft.name} maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={example} className={inputClass} style={{ fontSize: '16px' }} />
       </label>
       <div>
-        <div className="text-[11px] text-[#787774] mb-1">Color</div>
+        <div className="text-[11px] text-ink-2 mb-1">Color</div>
         <div className="flex gap-2 flex-wrap">
           {COMPANY_COLORS.map(color => (
             <button
@@ -301,11 +301,11 @@ function DetailsFields({ draft, onChange, owner }: {
         </div>
       </div>
       <div>
-        <div className="text-[11px] text-[#787774] mb-1">¿Cada cuánto te pagan?</div>
+        <div className="text-[11px] text-ink-2 mb-1">¿Cada cuánto te pagan?</div>
         <PayScheduleField value={draft.schedule} onChange={schedule => set({ schedule })} owner={owner} today={today} inputClass={inputClass} />
       </div>
       {draft.schedule.frequency === 'monthly' && (
-        <label className="block text-[11px] text-[#787774]">
+        <label className="block text-[11px] text-ink-2">
           Tu semana de trabajo empieza el (para el overtime semanal)
           <select value={draft.weekStartsOn} onChange={e => set({ weekStartsOn: Number(e.target.value) })} className={inputClass} style={{ fontSize: '16px' }}>
             {DAY_NAMES.map((day, index) => (
@@ -322,18 +322,18 @@ function DetailsFields({ draft, onChange, owner }: {
         onChange={timerEnabled => set({ timerEnabled })}
       />
       <div>
-        <div className="text-[11px] text-[#787774] mb-1">Qué registras en cada trabajo (además de las horas)</div>
+        <div className="text-[11px] text-ink-2 mb-1">Qué registras en cada trabajo (además de las horas)</div>
         <div className="space-y-1">
           {trackOptions.map(option => (
-            <label key={option.key} className="flex items-center gap-2 py-1 text-[14px] text-[#37352f] touch-manipulation">
-              <input type="checkbox" checked={draft[option.key]} onChange={e => set({ [option.key]: e.target.checked })} className="h-4 w-4 accent-[#37352f]" />
+            <label key={option.key} className="flex items-center gap-2 py-1 text-[14px] text-ink touch-manipulation">
+              <input type="checkbox" checked={draft[option.key]} onChange={e => set({ [option.key]: e.target.checked })} className="h-4 w-4 accent-brand" />
               {option.label}
             </label>
           ))}
         </div>
       </div>
       <BreakFields draft={draft} onChange={set} />
-      <label className="block text-[11px] text-[#787774]">
+      <label className="block text-[11px] text-ink-2">
         Correos para el reporte {words.adjective} (opcional)
         <input
           type="text"
@@ -344,19 +344,19 @@ function DetailsFields({ draft, onChange, owner }: {
           className={inputClass}
           style={{ fontSize: '16px' }}
         />
-        <span className="mt-1 block text-[11px] text-[#9b9a97]">A estos correos se envía el PDF de cada {words.noun} con un toque. Sepáralos con comas.</span>
+        <span className="mt-1 block text-[11px] text-ink-3">A estos correos se envía el PDF de cada {words.noun} con un toque. Sepáralos con comas.</span>
       </label>
-      <label className="flex items-start gap-2 py-1 text-[14px] text-[#37352f] touch-manipulation">
+      <label className="flex items-start gap-2 py-1 text-[14px] text-ink touch-manipulation">
         <input
           type="checkbox"
           checked={draft.autoSendReport}
           disabled={!draft.reportEmails.trim()}
           onChange={e => set({ autoSendReport: e.target.checked })}
-          className="mt-0.5 h-4 w-4 accent-[#37352f] disabled:opacity-40"
+          className="mt-0.5 h-4 w-4 accent-brand disabled:opacity-40"
         />
         <span>
           Enviar el reporte solo cada {words.noun}
-          <span className="block text-[11px] text-[#9b9a97]">
+          <span className="block text-[11px] text-ink-3">
             La mañana en que empieza {words.noun === 'mes' ? 'un mes nuevo' : `una ${words.noun} nueva`} sale el reporte {words.noun === 'mes' ? 'del' : 'de la'} que terminó, sin tocar nada.
           </span>
         </span>
@@ -394,7 +394,7 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
         <RuleFields draft={rule} onChange={setRule} />
       </section>
       {error && <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>}
-      <button type="button" onClick={handleSave} disabled={saving} className="w-full py-3 rounded-xl bg-[#37352f] text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
+      <button type="button" onClick={handleSave} disabled={saving} className="w-full py-3 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
         {saving ? 'Creando...' : 'Crear compañía'}
       </button>
     </div>
@@ -476,20 +476,20 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
       <section className="space-y-2">
         <div className={sectionTitle}>Datos</div>
         <DetailsFields draft={details} onChange={setDetails} owner={company} />
-        <button type="button" onClick={saveDetails} disabled={busy !== null} className="w-full py-2.5 rounded-xl bg-[#37352f] text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
+        <button type="button" onClick={saveDetails} disabled={busy !== null} className="w-full py-2.5 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
           {busy === 'details' ? 'Guardando...' : 'Guardar datos'}
         </button>
       </section>
 
       <section className="space-y-2">
         <div className={sectionTitle}>Break en turnos ya registrados</div>
-        <div className="rounded-lg border border-[rgba(55,53,47,0.16)] p-3 space-y-3">
-          <p className="text-[12px] leading-relaxed text-[#787774]">
+        <div className="rounded-lg border border-ink/[0.16] p-3 space-y-3">
+          <p className="text-[12px] leading-relaxed text-ink-2">
             {savedBreak
               ? `Descuenta ${describeBreak(savedBreak)} a los turnos que ya registraste, o quítaselo.`
               : 'Activa y guarda el break arriba para descontarlo de turnos anteriores. También puedes quitárselo a turnos que ya lo tienen.'}
           </p>
-          <label className="block text-[11px] text-[#787774]">
+          <label className="block text-[11px] text-ink-2">
             Desde
             <input type="date" value={breakFrom} max={today} onChange={e => setBreakFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
           </label>
@@ -498,7 +498,7 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
               type="button"
               onClick={() => changeBreaks(true)}
               disabled={busy !== null || !savedBreak || !breakFrom}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#37352f] py-2.5 text-[14px] font-semibold text-white disabled:opacity-40 touch-manipulation"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-40 touch-manipulation"
             >
               <Coffee className="h-4 w-4" />
               {busy === 'breaks' ? 'Aplicando...' : 'Descontar'}
@@ -507,7 +507,7 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
               type="button"
               onClick={() => changeBreaks(false)}
               disabled={busy !== null || !breakFrom}
-              className="rounded-xl border border-[rgba(55,53,47,0.16)] py-2.5 text-[14px] font-semibold text-[#37352f] disabled:opacity-40 touch-manipulation"
+              className="rounded-xl border border-ink/[0.16] py-2.5 text-[14px] font-semibold text-ink disabled:opacity-40 touch-manipulation"
             >
               Quitar break
             </button>
@@ -522,35 +522,35 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
 
       <section className="space-y-2">
         <div className={sectionTitle}>Esquema de pago</div>
-        <div className="rounded-lg border border-[rgba(55,53,47,0.09)] divide-y divide-[rgba(55,53,47,0.09)]">
+        <div className="rounded-lg border border-ink/[0.09] divide-y divide-ink/[0.09]">
           {rules.map(r => (
             <div key={r.id ?? r.effectiveFrom} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-[#37352f]">{describeRule(r)}</div>
-                <div className="text-[11px] text-[#787774]">
+                <div className="text-[13px] font-semibold text-ink">{describeRule(r)}</div>
+                <div className="text-[11px] text-ink-2">
                   {r.effectiveFrom === FIRST_RULE_DATE ? 'Desde el inicio' : `Desde ${formatKeyLong(r.effectiveFrom)}`}
                   {r === currentRule && ' · vigente'}
                 </div>
               </div>
               {r.id && company.payRules.length > 1 && (
-                <button type="button" onClick={() => deleteRule(r.id!)} disabled={busy !== null} aria-label="Eliminar versión" className="p-1.5 rounded-md text-[#787774] hover:text-[#dc2626] hover:bg-[#fef2f2] touch-manipulation">
+                <button type="button" onClick={() => deleteRule(r.id!)} disabled={busy !== null} aria-label="Eliminar versión" className="p-1.5 rounded-md text-ink-2 hover:text-[#dc2626] hover:bg-[#fef2f2] touch-manipulation">
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
             </div>
           ))}
         </div>
-        <div className="rounded-lg border border-[#37352f] p-3 space-y-3">
-          <div className="text-[13px] font-semibold text-[#37352f]">Cambiar tarifa o esquema</div>
+        <div className="rounded-lg border border-brand p-3 space-y-3">
+          <div className="text-[13px] font-semibold text-ink">Cambiar tarifa o esquema</div>
           <RuleFields draft={rule} onChange={setRule} />
-          <label className="block text-[11px] text-[#787774]">
+          <label className="block text-[11px] text-ink-2">
             Aplica desde
             <input type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
           </label>
-          <p className="text-[11px] text-[#787774]">
+          <p className="text-[11px] text-ink-2">
             Los trabajos desde esa fecha se recalculan; las semanas anteriores conservan su tarifa. Si eliges una fecha que ya tiene versión, se reemplaza.
           </p>
-          <button type="button" onClick={saveRule} disabled={busy !== null || !effectiveFrom} className="w-full py-2.5 rounded-xl bg-[#37352f] text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
+          <button type="button" onClick={saveRule} disabled={busy !== null || !effectiveFrom} className="w-full py-2.5 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
             {busy === 'rule' ? 'Guardando...' : 'Guardar esquema de pago'}
           </button>
         </div>
@@ -562,8 +562,8 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
         </div>
       )}
 
-      <section className="space-y-2 border-t border-[rgba(55,53,47,0.09)] pt-4">
-        <button type="button" onClick={toggleArchived} disabled={busy !== null} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-[rgba(55,53,47,0.16)] text-[14px] font-semibold text-[#37352f] disabled:opacity-50 touch-manipulation">
+      <section className="space-y-2 border-t border-ink/[0.09] pt-4">
+        <button type="button" onClick={toggleArchived} disabled={busy !== null} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-ink/[0.16] text-[14px] font-semibold text-ink disabled:opacity-50 touch-manipulation">
           {company.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {company.archived ? 'Restaurar compañía' : 'Archivar (ocultarla sin perder su historial)'}
         </button>
@@ -581,18 +581,18 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
 function CompanyRow({ company, onOpen }: { readonly company: Company; readonly onOpen: () => void }) {
   const today = getFloridaDateString()
   return (
-    <button type="button" onClick={onOpen} className={`w-full flex items-center gap-3 px-3 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
+    <button type="button" onClick={onOpen} className={`w-full flex items-center gap-3 px-3 py-3 text-left hover:bg-ink/[0.03] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
       <span className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: company.color }} />
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-semibold text-[#37352f] truncate">
+        <div className="text-[14px] font-semibold text-ink truncate">
           {company.name}
-          {company.archived && <span className="ml-1.5 text-[11px] font-normal text-[#787774]">(archivada)</span>}
+          {company.archived && <span className="ml-1.5 text-[11px] font-normal text-ink-2">(archivada)</span>}
         </div>
-        <div className="text-[12px] text-[#787774] truncate">
+        <div className="text-[12px] text-ink-2 truncate">
           {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today))}
         </div>
       </div>
-      <ChevronRight className="h-4 w-4 text-[#787774] flex-shrink-0" />
+      <ChevronRight className="h-4 w-4 text-ink-2 flex-shrink-0" />
     </button>
   )
 }
@@ -626,14 +626,14 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
     <dialog open aria-label="Compañías" className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center w-full h-full max-w-none max-h-none m-0 p-0 bg-transparent border-0">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div className="relative bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh]">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-3 border-b border-[rgba(55,53,47,0.09)]">
+        <div className="flex items-center gap-2 px-4 pt-4 pb-3 border-b border-ink/[0.09]">
           {view.mode !== 'list' && (
-            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="p-1.5 rounded-lg text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="p-1.5 rounded-lg text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
-          <h2 className="flex-1 text-[16px] font-bold text-[#37352f] truncate">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774] hover:bg-[rgba(55,53,47,0.12)]">
+          <h2 className="flex-1 text-[16px] font-bold text-ink truncate">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-xl bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -641,15 +641,15 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
         <div className="flex-1 overflow-y-auto px-4 py-4">
           {view.mode === 'list' && (
             <div className="space-y-3">
-              <p className="text-[13px] text-[#787774]">
+              <p className="text-[13px] text-ink-2">
                 Cada compañía tiene su frecuencia de pago (semanal, quincenal o mensual), su tarifa (con overtime si aplica) y los datos que registras en cada trabajo.
               </p>
-              <div className="rounded-xl border border-[rgba(55,53,47,0.09)] divide-y divide-[rgba(55,53,47,0.09)] overflow-hidden">
+              <div className="rounded-xl border border-ink/[0.09] divide-y divide-ink/[0.09] overflow-hidden">
                 {companies.map(company => (
                   <CompanyRow key={company.id} company={company} onOpen={() => setView({ mode: 'edit', id: company.id })} />
                 ))}
               </div>
-              <button type="button" onClick={() => setView({ mode: 'create' })} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-[#37352f] text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] touch-manipulation">
+              <button type="button" onClick={() => setView({ mode: 'create' })} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-brand text-[14px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation">
                 <Plus className="h-4 w-4" />
                 Nueva compañía
               </button>

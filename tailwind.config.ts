@@ -12,6 +12,19 @@ export default {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Tema de la app (ver globals.css): tinta, fondo y color de marca
+        ink: {
+          DEFAULT: "rgb(var(--ink) / <alpha-value>)",
+          2: "rgb(var(--ink-2) / <alpha-value>)",
+          3: "rgb(var(--ink-3) / <alpha-value>)",
+          4: "rgb(var(--ink-4) / <alpha-value>)",
+        },
+        canvas: "rgb(var(--canvas) / <alpha-value>)",
+        brand: {
+          DEFAULT: "rgb(var(--brand) / <alpha-value>)",
+          dark: "rgb(var(--brand-dark) / <alpha-value>)",
+          soft: "rgb(var(--brand-soft) / <alpha-value>)",
+        },
         notion: {
           bg: "var(--notion-bg)",
           sidebar: "var(--notion-sidebar)",
@@ -36,6 +49,7 @@ export default {
       },
       fontFamily: {
         notion: [
+          "var(--font-geist-sans)",
           "ui-sans-serif",
           "-apple-system",
           "BlinkMacSystemFont",
@@ -61,6 +75,10 @@ export default {
         "notion-content": ["16px", { lineHeight: "1.5" }],
       },
       boxShadow: {
+        // Sombras suaves en capas para las tarjetas
+        sm: "0 1px 2px rgb(20 20 43 / 0.04), 0 6px 16px -8px rgb(20 20 43 / 0.10)",
+        md: "0 2px 4px rgb(20 20 43 / 0.05), 0 12px 28px -10px rgb(20 20 43 / 0.16)",
+        hero: "0 18px 40px -18px rgb(76 48 230 / 0.55)",
         "notion-sm":
           "rgba(15,15,15,0.1) 0px 0px 0px 1px, rgba(15,15,15,0.1) 0px 2px 4px",
         notion:

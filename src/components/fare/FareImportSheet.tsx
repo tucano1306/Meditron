@@ -184,43 +184,43 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
   const refunds = fareRefunds(charges, null, fare.plan)
   const refunded = round2(refunds.tolls + refunds.parking + refunds.misc)
   return (
-    <div className="rounded-2xl bg-[rgba(15,123,108,0.07)] p-4">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#0f7b6c]">{fare.role === 'owner' ? 'Te pagan' : 'Te toca'}</div>
-      <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(mine.total)}</div>
+    <div className="rounded-2xl bg-emerald-600/[0.07] p-4">
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600">{fare.role === 'owner' ? 'Te pagan' : 'Te toca'}</div>
+      <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(mine.total)}</div>
       {mine.base > 0 && (
-        <div className="mt-2 text-[12px] text-[#787774] tabular-nums">{percentLabel(mine.basePercent)} del Flat Rate de {formatCurrency(mine.base)}</div>
+        <div className="mt-2 text-[12px] text-ink-2 tabular-nums">{percentLabel(mine.basePercent)} del Flat Rate de {formatCurrency(mine.base)}</div>
       )}
       {refunded > 0 && (
-        <div className="mt-1 text-[12px] text-[#787774] tabular-nums">
+        <div className="mt-1 text-[12px] text-ink-2 tabular-nums">
           Incluye {formatCurrency(refunded)} de tolls, parking o misceláneos que te devuelven (no es ganancia)
         </div>
       )}
       {driver && (
-        <div className="mt-3 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[12px]">
+        <div className="mt-3 border-t border-emerald-600/[0.15] pt-3 text-[12px]">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <div className="text-[#787774]">Le pagas a tu chofer</div>
-              <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(driver.fromOwner)}</div>
+              <div className="text-ink-2">Le pagas a tu chofer</div>
+              <div className="text-[16px] font-bold tabular-nums text-ink">{formatCurrency(driver.fromOwner)}</div>
             </div>
             <div>
-              <div className="text-[#787774]">Te queda</div>
-              <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(round2(mine.total - driver.fromOwner))}</div>
+              <div className="text-ink-2">Te queda</div>
+              <div className="text-[16px] font-bold tabular-nums text-ink">{formatCurrency(round2(mine.total - driver.fromOwner))}</div>
             </div>
           </div>
           {driver.fromCompany > 0 && (
-            <p className="mt-2 text-[#787774] tabular-nums">{company.name} le paga a él {formatCurrency(driver.fromCompany)} directo (propina, gasolina, peajes).</p>
+            <p className="mt-2 text-ink-2 tabular-nums">{company.name} le paga a él {formatCurrency(driver.fromCompany)} directo (propina, gasolina, peajes).</p>
           )}
         </div>
       )}
       {hired && hired.fromCompany > 0 && (
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[rgba(15,123,108,0.15)] pt-3 text-[12px]">
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-emerald-600/[0.15] pt-3 text-[12px]">
           <div>
-            <div className="text-[#787774]">Te paga el dueño</div>
-            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(hired.fromOwner)}</div>
+            <div className="text-ink-2">Te paga el dueño</div>
+            <div className="text-[16px] font-bold tabular-nums text-ink">{formatCurrency(hired.fromOwner)}</div>
           </div>
           <div>
-            <div className="truncate text-[#787774]">Te paga {company.name}</div>
-            <div className="text-[16px] font-bold tabular-nums text-[#37352f]">{formatCurrency(hired.fromCompany)}</div>
+            <div className="truncate text-ink-2">Te paga {company.name}</div>
+            <div className="text-[16px] font-bold tabular-nums text-ink">{formatCurrency(hired.fromCompany)}</div>
           </div>
         </div>
       )}
@@ -242,9 +242,9 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold text-[#37352f]">Tarifa del viaje</h3>
+        <h3 className="text-[13px] font-semibold text-ink">Tarifa del viaje</h3>
         {!showEditor && (
-          <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+          <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
             <Pencil className="h-3.5 w-3.5" /> Corregir
           </button>
         )}
@@ -255,23 +255,23 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
           lines={lines}
           onChange={onChange}
           action={charges && charges.length > 0 && (
-            <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
+            <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-brand px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
           )}
         />
       ) : rows && (
-        <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)]">
+        <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09]">
           {rows.map((line, i) => (
             <div key={i} className="flex items-center gap-3 px-3 py-2.5">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] text-[#37352f]">{line.label}</span>
-                <span className="block text-[12px] tabular-nums text-[#787774]">{formatCurrency(line.amount)}</span>
+                <span className="block truncate text-[14px] text-ink">{line.label}</span>
+                <span className="block text-[12px] tabular-nums text-ink-2">{formatCurrency(line.amount)}</span>
               </span>
               {line.percent === null || line.share === null ? (
-                <span className="flex-shrink-0 text-[11px] text-[#9b9a97]">ya va en el Flat Rate</span>
+                <span className="flex-shrink-0 text-[11px] text-ink-3">ya va en el Flat Rate</span>
               ) : (
                 <span className="flex-shrink-0 text-right">
-                  <span className="block text-[14px] font-semibold tabular-nums text-[#37352f]">{formatCurrency(line.share)}</span>
-                  <span className="block text-[11px] tabular-nums text-[#9b9a97]">{percentLabel(line.percent)}</span>
+                  <span className="block text-[14px] font-semibold tabular-nums text-ink">{formatCurrency(line.share)}</span>
+                  <span className="block text-[11px] tabular-nums text-ink-3">{percentLabel(line.percent)}</span>
                 </span>
               )}
             </div>
@@ -396,7 +396,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
     >
       {step.kind === 'pick' && (
         <div className="space-y-4">
-          <p className="text-[13px] text-[#787774]">
+          <p className="text-[13px] text-ink-2">
             Sube la captura del trabajo con el número, la hora y la tarifa. Si no cabe en una pantalla, elige las dos capturas juntas.
           </p>
           <PhotoPicker
@@ -448,9 +448,9 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
           <ChargesEditor company={company} lines={draft.charges} onChange={lines => set({ charges: lines })} />
 
           <label className={labelClass}>
-            Propina en cash <span className="font-normal text-[#9b9a97]">(opcional · cuenta en lo ganado)</span>
+            Propina en cash <span className="font-normal text-ink-3">(opcional · cuenta en lo ganado)</span>
             <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+              <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">$</span>
               <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.tip} onChange={e => set({ tip: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
             </div>
           </label>
@@ -486,7 +486,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
                   <button
                     type="button"
                     onClick={() => set({ start: nowTime, end: draft.timesGuessed || !draft.end ? plusHour(nowTime) : draft.end, timesGuessed: false })}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-[rgba(46,117,204,0.08)] touch-manipulation"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.08] touch-manipulation"
                     style={{ color: PAY_ACCENT }}
                   >
                     <Clock className="h-3.5 w-3.5" />
@@ -494,19 +494,19 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
                   </button>
                 )}
                 {endLater ? (
-                  <p className="flex items-start gap-1.5 text-[12px] text-[#787774]">
+                  <p className="flex items-start gap-1.5 text-[12px] text-ink-2">
                     <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
                     Queda en curso. Cuando termines, abre el trabajo y toca «Terminar trabajo»: la salida se pone con la hora del teléfono.
                   </p>
                 ) : draft.timesGuessed && (
-                  <p className="flex items-center gap-1.5 text-[12px] text-[#787774]">
+                  <p className="flex items-center gap-1.5 text-[12px] text-ink-2">
                     <Info className="h-3.5 w-3.5 flex-shrink-0" />
                     Hora aproximada. Cámbiala si quieres; si no, se guarda así.
                   </p>
                 )}
               </>
             ) : draft.existing && (
-              <p className="flex items-center gap-1.5 text-[12px] text-[#787774]">
+              <p className="flex items-center gap-1.5 text-[12px] text-ink-2">
                 <Info className="h-3.5 w-3.5 flex-shrink-0" />
                 El día y las horas se quedan como están en tu trabajo ({formatTime12(draft.existing.job.startTime)} → {formatTime12(draft.existing.job.endTime)}).
               </p>

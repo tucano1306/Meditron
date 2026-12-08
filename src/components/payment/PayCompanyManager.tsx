@@ -60,8 +60,8 @@ const TYPE_ICONS: Record<PayCompanyType, React.ReactNode> = {
   fare_share: <Percent className="h-4 w-4" />,
 }
 
-const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-const labelClass = 'block text-[12px] font-semibold text-[#37352f]'
+const inputClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
+const labelClass = 'block text-[12px] font-semibold text-ink'
 
 function draftOf(company?: PayCompany): Draft {
   return {
@@ -126,7 +126,7 @@ function Preview({ draft }: { readonly draft: Draft }) {
     text = <>Al terminar cada trabajo con <b>{name}</b> escribes cuánto te pagó. Se guardan {state}.</>
   }
   return (
-    <div className="flex gap-2.5 rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-[#37352f]" style={{ borderColor: `${draft.color}55`, backgroundColor: `${draft.color}0d` }}>
+    <div className="flex gap-2.5 rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-ink" style={{ borderColor: `${draft.color}55`, backgroundColor: `${draft.color}0d` }}>
       <span className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: draft.color }} />
       <span>{text}</span>
     </div>
@@ -199,7 +199,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
                 role="radio"
                 aria-checked={active}
                 onClick={() => set({ payType: option.value })}
-                className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[13px] font-semibold transition-all touch-manipulation ${active ? 'border-transparent text-white shadow-sm' : 'border-[rgba(55,53,47,0.16)] text-[#37352f] hover:bg-[rgba(55,53,47,0.04)]'}`}
+                className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[13px] font-semibold transition-all touch-manipulation ${active ? 'border-transparent text-white shadow-sm' : 'border-ink/[0.16] text-ink hover:bg-ink/[0.04]'}`}
                 style={active ? { backgroundColor: PAY_ACCENT } : undefined}
               >
                 {TYPE_ICONS[option.value]}
@@ -208,7 +208,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
             )
           })}
         </div>
-        <p className="mt-1.5 text-[12px] text-[#787774]">{type.help}</p>
+        <p className="mt-1.5 text-[12px] text-ink-2">{type.help}</p>
       </div>
 
       {draft.payType === 'fare_share' && <FareSetup value={draft.fare} onChange={fare => set({ fare })} />}
@@ -217,7 +217,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
         <label className={labelClass}>
           {draft.payType === 'per_day' ? 'Te paga por día' : 'Te paga por trabajo'}
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+            <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">$</span>
             <input
               type="number"
               inputMode="decimal"
@@ -235,7 +235,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
 
       <div>
         <div className={labelClass}>¿Cuándo te paga?</div>
-        <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="radiogroup" aria-label="Cuándo te paga">
+        <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup" aria-label="Cuándo te paga">
           {([[true, 'Después', 'quedan por cobrar'], [false, 'Al terminar', 'ya cobrados']] as const).map(([later, label, sub]) => {
             const active = draft.paysLater === later
             return (
@@ -246,7 +246,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
                 aria-checked={active}
                 aria-label={`${label}: ${sub}`}
                 onClick={() => set({ paysLater: later })}
-                className={`rounded-lg py-2 text-center transition-all touch-manipulation ${active ? `bg-white shadow-sm ${later ? 'text-amber-700' : 'text-emerald-700'}` : 'text-[#787774]'}`}
+                className={`rounded-lg py-2 text-center transition-all touch-manipulation ${active ? `bg-white shadow-sm ${later ? 'text-amber-700' : 'text-emerald-700'}` : 'text-ink-2'}`}
               >
                 <span className="block text-[13px] font-semibold">{label}</span>
                 <span className="block text-[11px] opacity-80">{sub}</span>
@@ -273,7 +273,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
       )}
 
       <div>
-        <div className={labelClass}>Te paga con <span className="font-normal text-[#9b9a97]">(opcional)</span></div>
+        <div className={labelClass}>Te paga con <span className="font-normal text-ink-3">(opcional)</span></div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {PAYMENT_METHODS.map(m => {
             const active = draft.paymentMethod === m.value
@@ -282,7 +282,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
                 key={m.value}
                 type="button"
                 onClick={() => set({ paymentMethod: active ? '' : m.value })}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
               >
                 {METHOD_ICONS[m.value]}
                 {m.label}
@@ -297,18 +297,18 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
         role="switch"
         aria-checked={draft.timerEnabled}
         onClick={() => set({ timerEnabled: !draft.timerEnabled })}
-        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.timerEnabled ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.timerEnabled ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
           <Timer className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[#37352f]">Usar cronómetro</span>
-          <span className="block text-[12px] text-[#787774]">
+          <span className="block text-[14px] font-semibold text-ink">Usar cronómetro</span>
+          <span className="block text-[12px] text-ink-2">
             {draft.timerEnabled ? 'Inicias y terminas cada trabajo con el cronómetro' : 'Sin cronómetro: anotas cada trabajo con su hora y su pago'}
           </span>
         </span>
-        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.timerEnabled ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+        <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.timerEnabled ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.timerEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </span>
       </button>
@@ -319,16 +319,16 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
           role="switch"
           aria-checked={draft.trackTrip}
           onClick={() => set({ trackTrip: !draft.trackTrip })}
-          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.trackTrip ? 'border-[#37352f] bg-[rgba(55,53,47,0.02)]' : 'border-[rgba(55,53,47,0.16)]'}`}
+          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.trackTrip ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}
         >
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
             <Route className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-semibold text-[#37352f]">Ruta del viaje</span>
-            <span className="block text-[12px] text-[#787774]">Recogida y destino (A → B), millas, tiempo y captura del GPS en cada trabajo</span>
+            <span className="block text-[14px] font-semibold text-ink">Ruta del viaje</span>
+            <span className="block text-[12px] text-ink-2">Recogida y destino (A → B), millas, tiempo y captura del GPS en cada trabajo</span>
           </span>
-          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.trackTrip ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.trackTrip ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.trackTrip ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           </span>
         </button>
@@ -465,9 +465,9 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
     <div className="space-y-6">
       {/* Cómo va con esta compañía */}
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-[rgba(55,53,47,0.04)] px-3 py-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Registros</div>
-          <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{company.jobCount}</div>
+        <div className="rounded-xl bg-ink/[0.04] px-3 py-2.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Registros</div>
+          <div className="mt-0.5 text-[17px] font-bold tabular-nums text-ink">{company.jobCount}</div>
         </div>
         <div className={`rounded-xl px-3 py-2.5 ${company.pending > 0 ? 'bg-amber-50' : 'bg-emerald-50'}`}>
           <div className={`text-[10px] font-semibold uppercase tracking-wide ${company.pending > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>Te debe</div>
@@ -477,11 +477,11 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
         </div>
       </div>
       {currentPeriod && company.paysLater && (
-        <p className="-mt-4 flex items-start gap-1.5 text-[12px] text-[#787774]">
+        <p className="-mt-4 flex items-start gap-1.5 text-[12px] text-ink-2">
           <CalendarDays className="mt-px h-3.5 w-3.5 flex-shrink-0" />
           <span>
             Periodo actual {formatRange(currentPeriod.start, currentPeriod.end)}
-            {company.upcoming > 0 && <> · <b className="font-semibold text-[#37352f]">{formatCurrency(company.upcoming)}</b> por cobrar al cerrar</>}
+            {company.upcoming > 0 && <> · <b className="font-semibold text-ink">{formatCurrency(company.upcoming)}</b> por cobrar al cerrar</>}
           </span>
         </p>
       )}
@@ -490,16 +490,16 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
         <CompanyFields draft={draft} onChange={setDraft} autoFocus={false} owner={company} />
 
         {rateChanged && company.jobCount > 0 && (
-          <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.16)] p-3 animate-fade-in">
-            <label className="flex items-start gap-2.5 text-[13px] text-[#37352f] touch-manipulation">
+          <div className="space-y-2 rounded-xl border border-ink/[0.16] p-3 animate-fade-in">
+            <label className="flex items-start gap-2.5 text-[13px] text-ink touch-manipulation">
               <input type="checkbox" checked={applyPast} onChange={e => setApplyPast(e.target.checked)} className="mt-0.5 h-4 w-4" style={{ accentColor: PAY_ACCENT }} />
               <span>
                 <span className="font-semibold">Actualizar también días ya anotados</span>
-                <span className="block text-[12px] text-[#787774]">Si no, los días anteriores conservan {company.rate ? shortMoney(company.rate) : 'su pago'} y el nuevo monto aplica desde hoy.</span>
+                <span className="block text-[12px] text-ink-2">Si no, los días anteriores conservan {company.rate ? shortMoney(company.rate) : 'su pago'} y el nuevo monto aplica desde hoy.</span>
               </span>
             </label>
             {applyPast && (
-              <label className="block pl-6 text-[11px] text-[#787774]">
+              <label className="block pl-6 text-[11px] text-ink-2">
                 Desde
                 <input type="date" value={applyFrom} max={today} onChange={e => setApplyFrom(e.target.value || today)} className={inputClass} style={{ fontSize: '16px' }} />
               </label>
@@ -519,12 +519,12 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
         </button>
       </form>
 
-      <section className="space-y-2 border-t border-[rgba(55,53,47,0.09)] pt-4">
+      <section className="space-y-2 border-t border-ink/[0.09] pt-4">
         <button
           type="button"
           onClick={toggleArchived}
           disabled={busy !== null}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[rgba(55,53,47,0.16)] py-2.5 text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-ink/[0.16] py-2.5 text-[14px] font-semibold text-ink hover:bg-ink/[0.04] disabled:opacity-50 touch-manipulation"
         >
           {company.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {company.archived ? 'Volver a mostrarla' : 'Archivar (ocultarla sin perder su historial)'}
@@ -536,7 +536,7 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
               <button type="button" onClick={remove} disabled={busy !== null} className="flex-1 rounded-lg bg-red-600 py-2.5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:opacity-60">
                 {busy === 'delete' ? 'Borrando…' : 'Sí, borrar'}
               </button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-[#787774] hover:bg-white">
+              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-white">
                 Cancelar
               </button>
             </div>
@@ -567,16 +567,16 @@ function paysWhen(company: PayCompany): string {
 
 function CompanyRow({ company, onOpen }: { readonly company: PayCompany; readonly onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
+    <button type="button" onClick={onOpen} className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-ink/[0.03] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
       <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-[14px] font-bold text-white" style={{ backgroundColor: company.color }}>
         {company.name.trim().charAt(0).toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold text-[#37352f]">
+        <div className="truncate text-[14px] font-semibold text-ink">
           {company.name}
-          {company.archived && <span className="ml-1.5 text-[11px] font-normal text-[#787774]">(archivada)</span>}
+          {company.archived && <span className="ml-1.5 text-[11px] font-normal text-ink-2">(archivada)</span>}
         </div>
-        <div className="truncate text-[12px] text-[#787774]">
+        <div className="truncate text-[12px] text-ink-2">
           {describePay(company)} · {paysWhen(company)}
         </div>
       </div>
@@ -585,7 +585,7 @@ function CompanyRow({ company, onOpen }: { readonly company: PayCompany; readonl
           Te debe {formatCurrency(company.pending)}
         </span>
       )}
-      <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+      <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
     </button>
   )
 }
@@ -620,18 +620,18 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
-        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
-        <div className="flex items-start gap-2 border-b border-[rgba(55,53,47,0.09)] px-5 pb-3 pt-3 sm:pt-5">
+        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
+        <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {canGoBack && (
-            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-bold text-[#37352f]">{title}</h2>
-            <p className="truncate text-[12px] text-[#787774]">{subtitle}</p>
+            <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
+            <p className="truncate text-[12px] text-ink-2">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-[rgba(55,53,47,0.06)] p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.12)]">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -639,10 +639,10 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
         <div className="flex-1 overflow-y-auto px-5 py-5 pb-safe">
           {view.mode === 'list' && (
             <div className="space-y-3">
-              <p className="text-[13px] text-[#787774]">
+              <p className="text-[13px] text-ink-2">
                 Guarda las compañías que te pagan. Al elegir una, el pago se anota solo (por día o por trabajo) y en Cobros ves cuánto te debe cada una.
               </p>
-              <div className="divide-y divide-[rgba(55,53,47,0.09)] overflow-hidden rounded-xl border border-[rgba(55,53,47,0.09)]">
+              <div className="divide-y divide-ink/[0.09] overflow-hidden rounded-xl border border-ink/[0.09]">
                 {companies.map(company => (
                   <CompanyRow key={company.id} company={company} onOpen={() => setView({ mode: 'edit', id: company.id })} />
                 ))}
@@ -650,7 +650,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
               <button
                 type="button"
                 onClick={() => setView({ mode: 'create' })}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-[14px] font-semibold hover:bg-[rgba(46,117,204,0.05)] touch-manipulation"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-[14px] font-semibold hover:bg-brand/[0.05] touch-manipulation"
                 style={{ borderColor: PAY_ACCENT, color: PAY_ACCENT }}
               >
                 <Plus className="h-4 w-4" /> Nueva compañía
@@ -660,7 +660,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
           {view.mode === 'create' && (
             <>
               {companies.length === 0 && (
-                <div className="mb-5 flex items-start gap-3 rounded-xl bg-[rgba(46,117,204,0.07)] px-3 py-3 text-[12px] leading-relaxed text-[#37352f]">
+                <div className="mb-5 flex items-start gap-3 rounded-xl bg-brand/[0.07] px-3 py-3 text-[12px] leading-relaxed text-ink">
                   <Building2 className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
                   <span>¿Una empresa te paga un monto fijo por día o por trabajo? Guárdala y la app anota el pago sola, te dice cuánto te sale por hora y cuánto te debe.</span>
                 </div>

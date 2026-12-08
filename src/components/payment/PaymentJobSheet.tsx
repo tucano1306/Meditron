@@ -116,8 +116,8 @@ function fareDraftOf(fare: JobFareInfo | null | undefined): FareEditDraft {
 const EMPTY_TRIP: TripValues = { from: '', to: '', miles: '', minutes: '', roundTrip: false }
 
 const LAST_METHOD_KEY = 'meditron_last_payment_method'
-const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-const labelClass = 'block text-[12px] font-semibold text-[#37352f]'
+const inputClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
+const labelClass = 'block text-[12px] font-semibold text-ink'
 
 function hhmm(iso: string | Date): string {
   const { hour, minute } = getFloridaDateComponents(new Date(iso))
@@ -216,9 +216,9 @@ interface DetailRowProps {
 function DetailRow({ icon, label, value, onEdit }: DetailRowProps) {
   return (
     <TapToEdit onEdit={onEdit} label={`Editar ${label.toLowerCase()}`} className="flex items-start gap-3 py-2.5">
-      <span className="mt-0.5 text-[#9b9a97]">{icon}</span>
-      <span className="w-28 flex-shrink-0 text-[13px] text-[#787774]">{label}</span>
-      <span className="min-w-0 flex-1 text-[14px] text-[#37352f] break-words">{value}</span>
+      <span className="mt-0.5 text-ink-3">{icon}</span>
+      <span className="w-28 flex-shrink-0 text-[13px] text-ink-2">{label}</span>
+      <span className="min-w-0 flex-1 text-[14px] text-ink break-words">{value}</span>
       {onEdit && <EditHint className="mt-1" />}
     </TapToEdit>
   )
@@ -273,24 +273,24 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   return (
     <div className="space-y-5">
       {/* Total: al tocarlo se edita el pago */}
-      <div className="rounded-xl bg-[rgba(55,53,47,0.04)] p-4">
+      <div className="rounded-xl bg-ink/[0.04] p-4">
         <TapToEdit onEdit={() => onEdit('pay')} label="Editar el pago" className="block rounded-lg">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
                 {withoutTip ? 'Ganado sin propina' : 'Total ganado'} <EditHint />
               </div>
-              <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+              <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(earned)}</div>
             </div>
             <div className="text-right">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Por hora</div>
-              <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-[#37352f]">{covered || running ? '—' : formatCurrency(rate)}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Por hora</div>
+              <div className="mt-1 text-[20px] font-bold leading-none tabular-nums text-ink">{covered || running ? '—' : formatCurrency(rate)}</div>
             </div>
           </div>
           {covered && (
-            <p className="mt-3 text-[12px] text-[#787774]">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
+            <p className="mt-3 text-[12px] text-ink-2">El pago de este día con {job.company?.name ?? 'la compañía'} está en otro registro. Este suma horas, no dinero.</p>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#787774] tabular-nums">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-ink-2 tabular-nums">
             <span>{job.autoPay ? 'Pago del día' : 'Pago'} {formatCurrency(jobPay(job))}</span>
             {/* Con la clave, festeja de nuevo cada vez que cambia la propina */}
             <TipBadge key={job.tip} tip={job.tip} label={tipLabel} />
@@ -309,11 +309,11 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           <TapToEdit
             onEdit={() => onEdit('extras')}
             label="Editar tolls, parking y misceláneos"
-            className="mt-2.5 block border-t border-[rgba(55,53,47,0.08)] pt-2.5 text-[12px] text-[#787774] tabular-nums"
+            className="mt-2.5 block border-t border-ink/[0.08] pt-2.5 text-[12px] text-ink-2 tabular-nums"
           >
-            <span className="font-semibold text-[#37352f]">Te devuelven {formatCurrency(jobExtras(job))}</span>
+            <span className="font-semibold text-ink">Te devuelven {formatCurrency(jobExtras(job))}</span>
             {' · '}{refunded.map(e => `${e.label} ${formatCurrency(refunds[e.key])}`).join(' · ')}
-            <span className="block text-[11px] text-[#9b9a97]">No cuenta como ganancia ni en el pago por hora.</span>
+            <span className="block text-[11px] text-ink-3">No cuenta como ganancia ni en el pago por hora.</span>
           </TapToEdit>
         )}
       </div>
@@ -329,7 +329,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
               <Check className="h-4 w-4" /> Cobrado
             </span>
           )}
-          <div className="mt-1 text-[12px] text-[#787774]">
+          <div className="mt-1 text-[12px] text-ink-2">
             {pending ? 'Todavía no te pagan este trabajo.' : job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
           </div>
         </div>
@@ -337,7 +337,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
           type="button"
           onClick={onToggleStatus}
           disabled={busy !== null}
-          className={`flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${pending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'text-[#787774] hover:bg-white'}`}
+          className={`flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${pending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'text-ink-2 hover:bg-white'}`}
         >
           {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}
         </button>
@@ -347,7 +347,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
       <JobFuelView data={fuel} />
 
       {/* Datos: cada fila abre su parte del formulario */}
-      <div className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)] px-4">
+      <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">
         {job.company && (
           <DetailRow
             icon={<Building2 className="h-4 w-4" />}
@@ -357,7 +357,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: job.company.color }} />
                 <span className="font-semibold">{job.company.name}</span>
-                {job.autoPay && <span className="text-[12px] text-[#787774]">· paga por día</span>}
+                {job.autoPay && <span className="text-[12px] text-ink-2">· paga por día</span>}
               </span>
             )}
           />
@@ -369,7 +369,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             onEdit={() => onEdit('pay')}
             value={flatLines.length > 0
               ? <span className="font-semibold tabular-nums">{formatCurrency(sumAmounts(flatLines))}</span>
-              : <span className="text-[#9b9a97]">Toca para agregarlo</span>}
+              : <span className="text-ink-3">Toca para agregarlo</span>}
           />
         )}
         <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} onEdit={() => onEdit('when')} />
@@ -404,20 +404,20 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             <button type="button" onClick={onDelete} disabled={busy !== null} className="flex-1 rounded-lg bg-red-600 py-2.5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:opacity-60">
               {busy === 'delete' ? 'Eliminando…' : 'Sí, eliminar'}
             </button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-[#787774] hover:bg-white">
+            <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-white">
               Cancelar
             </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-2">
-          <button type="button" onClick={() => onEdit()} className="flex flex-col items-center gap-1 rounded-xl bg-[#37352f] py-3 text-[13px] font-semibold text-white hover:bg-[#2f2d28] touch-manipulation">
+          <button type="button" onClick={() => onEdit()} className="flex flex-col items-center gap-1 rounded-xl bg-brand py-3 text-[13px] font-semibold text-white hover:bg-brand-dark touch-manipulation">
             <Pencil className="h-4 w-4" /> Editar
           </button>
-          <button type="button" onClick={onDuplicate} className="flex flex-col items-center gap-1 rounded-xl border border-[rgba(55,53,47,0.16)] py-3 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] touch-manipulation">
+          <button type="button" onClick={onDuplicate} className="flex flex-col items-center gap-1 rounded-xl border border-ink/[0.16] py-3 text-[13px] font-semibold text-ink hover:bg-ink/[0.05] touch-manipulation">
             <Copy className="h-4 w-4" /> Duplicar
           </button>
-          <button type="button" onClick={() => setConfirmDelete(true)} className="flex flex-col items-center gap-1 rounded-xl border border-[rgba(55,53,47,0.16)] py-3 text-[13px] font-semibold text-red-600 hover:bg-red-50 touch-manipulation">
+          <button type="button" onClick={() => setConfirmDelete(true)} className="flex flex-col items-center gap-1 rounded-xl border border-ink/[0.16] py-3 text-[13px] font-semibold text-red-600 hover:bg-red-50 touch-manipulation">
             <Trash2 className="h-4 w-4" /> Eliminar
           </button>
         </div>
@@ -430,16 +430,16 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
       <button
         type="button"
         onClick={onMove}
-        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation"
+        className="flex w-full items-center gap-3 rounded-xl border border-dashed border-ink/[0.2] px-4 py-3 text-left hover:bg-ink/[0.03] touch-manipulation"
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
           <ArrowRightLeft className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-[#37352f]">Pasar a Por Hora</span>
-          <span className="block text-[12px] text-[#787774]">¿Era de una compañía por hora? Muévelo allá.</span>
+          <span className="block text-[14px] font-semibold text-ink">Pasar a Por Hora</span>
+          <span className="block text-[12px] text-ink-2">¿Era de una compañía por hora? Muévelo allá.</span>
         </span>
-        <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+        <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
       </button>
     </div>
   )
@@ -497,7 +497,7 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   const [open, setOpen] = useState(() => JOB_EXTRAS.some(e => draft[e.key] !== ''))
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(55,53,47,0.06)] px-3 py-1.5 text-[12px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.12)] touch-manipulation">
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-full bg-ink/[0.06] px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-ink/[0.12] touch-manipulation">
         <Plus className="h-3.5 w-3.5" /> Tolls, parking o misceláneos
       </button>
     )
@@ -505,15 +505,15 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   return (
     <div>
       <div className={labelClass}>
-        <Receipt className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-[#9b9a97]" />
-        Gastos del viaje <span className="font-normal text-[#9b9a97]">(te los devuelven)</span>
+        <Receipt className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-ink-3" />
+        Gastos del viaje <span className="font-normal text-ink-3">(te los devuelven)</span>
       </div>
       <div className="mt-1 grid grid-cols-3 gap-2">
         {JOB_EXTRAS.map(e => (
-          <label key={e.key} className="block min-w-0 text-[11px] font-medium text-[#787774]">
+          <label key={e.key} className="block min-w-0 text-[11px] font-medium text-ink-2">
             <span className="block truncate">{e.label}</span>
             <div className="relative">
-              <span className="pointer-events-none absolute left-2.5 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+              <span className="pointer-events-none absolute left-2.5 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">$</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -644,7 +644,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
                   role="radio"
                   aria-checked={active}
                   onClick={() => { if (!active) pickCompany(c) }}
-                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
                 >
                   <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
                   <span className="truncate">{c.name}</span>
@@ -653,12 +653,12 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             })}
             {/* Solo en trabajos de antes guardados sin compañía */}
             {!draft.companyId && (
-              <span role="radio" aria-checked className="rounded-full bg-[#37352f] px-3 py-1.5 text-[12px] font-semibold text-white">
+              <span role="radio" aria-checked className="rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white">
                 Sin compañía
               </span>
             )}
           </div>
-          {company && <p className="mt-1.5 text-[11px] text-[#787774]">{describePay(company)} · {company.paysLater ? 'paga después' : 'paga al terminar'}</p>}
+          {company && <p className="mt-1.5 text-[11px] text-ink-2">{describePay(company)} · {company.paysLater ? 'paga después' : 'paga al terminar'}</p>}
         </section>
       )}
 
@@ -678,7 +678,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             <TimeField value={draft.end} onChange={end => set({ end })} title="¿A qué hora terminó?" accent={PAY_ACCENT} className={inputClass} />
           </div>
         </div>
-        {crossesMidnight && <p className="text-[12px] text-[#787774]">Terminó al día siguiente (cruzó la medianoche).</p>}
+        {crossesMidnight && <p className="text-[12px] text-ink-2">Terminó al día siguiente (cruzó la medianoche).</p>}
       </section>
 
       {/* % del viaje: la tarifa (el pago sale de ella) y quién manejó */}
@@ -699,7 +699,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           )}
           <div>
             <div className={labelClass}>
-              Tarifa del viaje <span className="font-normal text-[#9b9a97]">(tolls, parking y misceláneos van abajo)</span>
+              Tarifa del viaje <span className="font-normal text-ink-3">(tolls, parking y misceláneos van abajo)</span>
             </div>
             <div className="mt-1">
               <ChargeLinesInput lines={fareDraft.lines} onChange={lines => setFare({ lines })} />
@@ -713,9 +713,9 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         {fareSettings ? (
           <div className={labelClass}>
             Pago
-            <div className="mt-1 rounded-lg border border-[rgba(55,53,47,0.12)] bg-[rgba(55,53,47,0.03)] px-3 py-1.5">
-              <div className="text-[18px] font-bold leading-tight tabular-nums text-[#37352f]">{formatCurrency(pay)}</div>
-              <div className="truncate text-[11px] font-normal text-[#787774]">
+            <div className="mt-1 rounded-lg border border-ink/[0.12] bg-ink/[0.03] px-3 py-1.5">
+              <div className="text-[18px] font-bold leading-tight tabular-nums text-ink">{formatCurrency(pay)}</div>
+              <div className="truncate text-[11px] font-normal text-ink-2">
                 {paidByReport ? 'Según el reporte de pago' : 'Sale de la tarifa del viaje'}
               </div>
             </div>
@@ -732,9 +732,9 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           />
         )}
         <label className={labelClass}>
-          {fareSettings ? 'Propina en cash' : 'Propina'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          {fareSettings ? 'Propina en cash' : 'Propina'} <span className="font-normal text-ink-3">(opcional)</span>
           <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-[#9b9a97]">$</span>
+            <span className="pointer-events-none absolute left-3 top-1/2 mt-0.5 -translate-y-1/2 text-ink-3">$</span>
             <input type="number" inputMode="decimal" step="0.01" min="0" value={draft.tip} onChange={e => set({ tip: e.target.value })} placeholder="0.00" className={`${inputClass} pl-7 tabular-nums`} style={{ fontSize: '16px' }} />
           </div>
         </label>
@@ -746,22 +746,22 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Vista previa en vivo: lo ganado es pago + propina */}
       <div>
-        <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl bg-[rgba(55,53,47,0.04)] py-3 text-center">
+        <div className="grid grid-cols-3 divide-x divide-ink/[0.08] rounded-xl bg-ink/[0.04] py-3 text-center">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Ganado</div>
-            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#0f7b6c]">{formatCurrency(earned)}</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Ganado</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-emerald-600">{formatCurrency(earned)}</div>
           </div>
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Tiempo</div>
-            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{times && seconds > 0 ? formatHM(seconds) : '—'}</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Tiempo</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-ink">{times && seconds > 0 ? formatHM(seconds) : '—'}</div>
           </div>
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">Por hora</div>
-            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-[#37352f]">{seconds > 0 && earned > 0 ? formatCurrency(ratePerHour(earned, seconds)) : '—'}</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">Por hora</div>
+            <div className="mt-0.5 text-[17px] font-bold tabular-nums text-ink">{seconds > 0 && earned > 0 ? formatCurrency(ratePerHour(earned, seconds)) : '—'}</div>
           </div>
         </div>
         {refunded > 0 && (
-          <p className="mt-1.5 text-[11px] text-[#787774] tabular-nums">
+          <p className="mt-1.5 text-[11px] text-ink-2 tabular-nums">
             Tolls, parking y misceláneos ({formatCurrency(refunded)}) te los devuelven: no cuentan en lo ganado ni por hora.
           </p>
         )}
@@ -770,7 +770,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       {/* Cobro */}
       <section data-edit="cobro" className="space-y-2">
         <div className={labelClass}>¿Ya te pagaron?</div>
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="radiogroup">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup">
           {([['paid', 'Sí, ya cobré'], ['pending', 'No, por cobrar']] as const).map(([value, label]) => (
             <button
               key={value}
@@ -778,7 +778,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
               role="radio"
               aria-checked={draft.paymentStatus === value}
               onClick={() => set({ paymentStatus: value })}
-              className={`rounded-lg py-2.5 text-[13px] font-semibold transition-all touch-manipulation ${draft.paymentStatus === value ? (value === 'paid' ? 'bg-white text-emerald-700 shadow-sm' : 'bg-white text-amber-700 shadow-sm') : 'text-[#787774]'}`}
+              className={`rounded-lg py-2.5 text-[13px] font-semibold transition-all touch-manipulation ${draft.paymentStatus === value ? (value === 'paid' ? 'bg-white text-emerald-700 shadow-sm' : 'bg-white text-amber-700 shadow-sm') : 'text-ink-2'}`}
             >
               {label}
             </button>
@@ -792,7 +792,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
                 key={m.value}
                 type="button"
                 onClick={() => set({ paymentMethod: active ? '' : m.value })}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
               >
                 {METHOD_ICONS[m.value]}
                 {m.label}
@@ -805,25 +805,25 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       {/* Detalles */}
       <section data-edit="details" className="space-y-3">
         <label className={labelClass}>
-          {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-ink-3">(opcional)</span>
           <input type="text" list="payment-clients" value={draft.client} maxLength={80} onChange={e => set({ client: e.target.value })} placeholder="Ej: Hotel Marriott, boda Pérez…" className={inputClass} style={{ fontSize: '16px' }} />
           <datalist id="payment-clients">
             {clients.map(c => <option key={c} value={c} />)}
           </datalist>
         </label>
         <label className={labelClass}>
-          Trabajo # <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          Trabajo # <span className="font-normal text-ink-3">(opcional)</span>
           <input type="text" value={draft.jobNumber} maxLength={30} onChange={e => set({ jobNumber: e.target.value })} placeholder="Ej: 237754" className={`${inputClass} font-mono`} style={{ fontSize: '16px' }} />
         </label>
         <div>
-          <div className={labelClass}>Vehículo <span className="font-normal text-[#9b9a97]">(opcional)</span></div>
+          <div className={labelClass}>Vehículo <span className="font-normal text-ink-3">(opcional)</span></div>
           <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {VEHICLES.map(v => (
               <button
                 key={v.value}
                 type="button"
                 onClick={() => set({ vehicle: draft.vehicle === v.value ? '' : v.value })}
-                className={`rounded-lg py-2 text-[13px] font-medium transition-colors touch-manipulation ${draft.vehicle === v.value ? 'bg-[#37352f] text-white' : 'border border-[rgba(55,53,47,0.16)] text-[#37352f] hover:bg-[rgba(55,53,47,0.05)]'}`}
+                className={`rounded-lg py-2 text-[13px] font-medium transition-colors touch-manipulation ${draft.vehicle === v.value ? 'bg-brand-gradient text-white' : 'border border-ink/[0.16] text-ink hover:bg-ink/[0.05]'}`}
               >
                 {v.label}
               </button>
@@ -831,7 +831,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
           </div>
         </div>
         <label data-edit="notes" className={labelClass}>
-          Notas <span className="font-normal text-[#9b9a97]">(opcional)</span>
+          Notas <span className="font-normal text-ink-3">(opcional)</span>
           <textarea value={draft.notes} maxLength={500} rows={2} onChange={e => set({ notes: e.target.value })} placeholder="Ej: pagan la propina aparte" className={`${inputClass} resize-none`} style={{ fontSize: '16px' }} />
         </label>
       </section>
@@ -858,8 +858,8 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       </div>
 
       {/* Siempre a la vista y por encima de la barra del teléfono */}
-      <div className="border-t border-[rgba(55,53,47,0.09)] bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {blocked && !busy && <p className="mb-2 text-center text-[12px] text-[#787774]">{blocked}</p>}
+      <div className="border-t border-ink/[0.09] bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {blocked && !busy && <p className="mb-2 text-center text-[12px] text-ink-2">{blocked}</p>}
         <button
           type="submit"
           disabled={!canSave}
@@ -1026,18 +1026,18 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
-        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
-        <div className="flex items-start gap-2 border-b border-[rgba(55,53,47,0.09)] px-5 pb-3 pt-3 sm:pt-5">
+        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
+        <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {(mode.kind === 'edit' || (mode.kind === 'move' && mode.back)) && (
-            <button type="button" onClick={() => setMode({ kind: 'view', job: mode.kind === 'edit' ? mode.job : mode.back! })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+            <button type="button" onClick={() => setMode({ kind: 'view', job: mode.kind === 'edit' ? mode.job : mode.back! })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-bold text-[#37352f]">{title}</h2>
-            <p className="truncate text-[12px] text-[#787774]">{subtitle}</p>
+            <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
+            <p className="truncate text-[12px] text-ink-2">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-[rgba(55,53,47,0.06)] p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.12)]">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>

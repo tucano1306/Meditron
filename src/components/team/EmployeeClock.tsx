@@ -59,19 +59,19 @@ function ShiftRow({ orgId, shift, onChanged }: { readonly orgId: string; readonl
   }
 
   return (
-    <div className="rounded-xl border border-[rgba(55,53,47,0.12)] bg-white px-3.5 py-2.5">
+    <div className="rounded-xl border border-ink/[0.12] bg-white px-3.5 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">{formatKeyShort(shift.date)}</div>
-          <div className="font-mono text-[14px] font-semibold text-[#37352f]">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{formatKeyShort(shift.date)}</div>
+          <div className="font-mono text-[14px] font-semibold text-ink">
             {formatTime12(shift.clockIn)}
-            <span className="mx-1.5 text-[#c4c3c0]">→</span>
+            <span className="mx-1.5 text-ink-4">→</span>
             {shift.clockOut ? formatTime12(shift.clockOut) : <span className="font-sans text-emerald-700">en curso</span>}
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[14px] font-bold text-[#37352f]">{shift.clockOut ? `${hoursDecimal(paidSeconds(shift))} h` : '—'}</div>
-          {shift.breakSeconds > 0 && <div className="text-[11px] text-[#787774]">−{Math.round(shift.breakSeconds / 60)} min break</div>}
+          <div className="text-[14px] font-bold text-ink">{shift.clockOut ? `${hoursDecimal(paidSeconds(shift))} h` : '—'}</div>
+          {shift.breakSeconds > 0 && <div className="text-[11px] text-ink-2">−{Math.round(shift.breakSeconds / 60)} min break</div>}
         </div>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -82,9 +82,9 @@ function ShiftRow({ orgId, shift, onChanged }: { readonly orgId: string; readonl
         {shift.correctionStatus === 'rejected' && <Pill tone="red">Corrección rechazada</Pill>}
       </div>
       {shift.correctionNote && shift.correctionStatus === 'pending' && (
-        <p className="mt-1.5 text-[12px] text-[#787774]">Tu pedido: «{shift.correctionNote}»</p>
+        <p className="mt-1.5 text-[12px] text-ink-2">Tu pedido: «{shift.correctionNote}»</p>
       )}
-      {shift.adminNote && <p className="mt-1.5 text-[12px] text-[#37352f]">Administrador: «{shift.adminNote}»</p>}
+      {shift.adminNote && <p className="mt-1.5 text-[12px] text-ink">Administrador: «{shift.adminNote}»</p>}
 
       {asking ? (
         <div className="mt-2 space-y-2 animate-fade-in">
@@ -99,8 +99,8 @@ function ShiftRow({ orgId, shift, onChanged }: { readonly orgId: string; readonl
           />
           <ErrorBox>{error}</ErrorBox>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setAsking(false)} className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)]">Cancelar</button>
-            <button type="button" onClick={send} disabled={busy || note.trim().length < 5} className="rounded-lg bg-[#37352f] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50">
+            <button type="button" onClick={() => setAsking(false)} className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06]">Cancelar</button>
+            <button type="button" onClick={send} disabled={busy || note.trim().length < 5} className="rounded-lg bg-brand px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50">
               {busy ? 'Enviando...' : 'Enviar al administrador'}
             </button>
           </div>
@@ -108,9 +108,9 @@ function ShiftRow({ orgId, shift, onChanged }: { readonly orgId: string; readonl
       ) : (
         <div className="mt-1.5 flex justify-end">
           {shift.correctionStatus === 'pending' ? (
-            <button type="button" onClick={cancel} disabled={busy} className="text-[12px] font-semibold text-[#787774] underline underline-offset-2">Retirar pedido</button>
+            <button type="button" onClick={cancel} disabled={busy} className="text-[12px] font-semibold text-ink-2 underline underline-offset-2">Retirar pedido</button>
           ) : (
-            <button type="button" onClick={() => setAsking(true)} className="flex items-center gap-1 text-[12px] font-semibold text-[#787774] hover:text-[#37352f]">
+            <button type="button" onClick={() => setAsking(true)} className="flex items-center gap-1 text-[12px] font-semibold text-ink-2 hover:text-ink">
               <MessageSquareWarning className="h-3.5 w-3.5" />
               ¿Algo está mal? Pedir corrección
             </button>
@@ -195,7 +195,7 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
 
   if (loadError) return <ErrorBox>{loadError}</ErrorBox>
   if (!data) {
-    return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#787774]" /></div>
+    return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-ink-2" /></div>
   }
 
   const elapsed = open && now > 0 ? Math.max(0, Math.floor((now - new Date(open.clockIn).getTime()) / 1000)) : 0
@@ -206,12 +206,12 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
     <div className="space-y-4">
       {/* Marcar */}
       <section className={`${cardClass} text-center`}>
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{org.name}</div>
-        <div className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${open ? 'bg-emerald-50 text-emerald-700' : 'bg-[rgba(55,53,47,0.06)] text-[#787774]'}`}>
-          <span className={`h-2 w-2 rounded-full ${open ? 'bg-emerald-500 animate-pulse' : 'bg-[#c4c3c0]'}`} />
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">{org.name}</div>
+        <div className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${open ? 'bg-emerald-50 text-emerald-700' : 'bg-ink/[0.06] text-ink-2'}`}>
+          <span className={`h-2 w-2 rounded-full ${open ? 'bg-emerald-500 animate-pulse' : 'bg-ink-4'}`} />
           {open ? `Trabajando desde las ${formatTime12(open.clockIn)}` : 'Fuera de turno'}
         </div>
-        <div className={`mt-3 font-mono text-[52px] font-bold leading-none tabular-nums ${open ? 'text-[#37352f]' : 'text-[rgba(55,53,47,0.25)]'}`}>
+        <div className={`mt-3 font-mono text-[52px] font-bold leading-none tabular-nums ${open ? 'text-ink' : 'text-ink/[0.25]'}`}>
           {String(Math.floor(elapsed / 3600)).padStart(2, '0')}:{String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0')}:{String(elapsed % 60).padStart(2, '0')}
         </div>
 
@@ -219,7 +219,7 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
           type="button"
           onClick={punch}
           disabled={busy !== null}
-          className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white shadow-sm transition-transform active:scale-[0.99] disabled:opacity-70 touch-manipulation ${open ? 'bg-[#37352f] hover:bg-[#2f2d28]' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+          className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[17px] font-bold text-white shadow-sm transition-transform active:scale-[0.99] disabled:opacity-70 touch-manipulation ${open ? 'bg-brand-gradient shadow-hero hover:brightness-110' : 'bg-emerald-600 hover:bg-emerald-700'}`}
         >
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : open ? <LogOut className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
           {busy === 'locating' && 'Buscando tu ubicación...'}
@@ -227,7 +227,7 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
           {!busy && (open ? 'MARCAR SALIDA' : 'MARCAR ENTRADA')}
         </button>
 
-        <div className="mt-3 flex items-start justify-center gap-1.5 text-[12px] text-[#787774]">
+        <div className="mt-3 flex items-start justify-center gap-1.5 text-[12px] text-ink-2">
           {org.requireLocation ? <MapPin className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" /> : <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />}
           <span>
             {org.requireLocation && office
@@ -250,36 +250,36 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
       {/* Semana */}
       <section className={cardClass}>
         <div className="flex items-center justify-between gap-2">
-          <button type="button" onClick={() => setWeek(data.previousWeek)} aria-label="Semana anterior" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+          <button type="button" onClick={() => setWeek(data.previousWeek)} aria-label="Semana anterior" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08]">
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="text-center">
-            <div className="text-[12px] font-medium uppercase tracking-wide text-[#787774]">{data.week.isCurrent ? 'Esta semana' : 'Semana'}</div>
-            <div className="text-[13px] font-semibold text-[#37352f]">{formatKeyShort(data.week.start)} → {formatKeyShort(data.week.end)}</div>
+            <div className="text-[12px] font-medium uppercase tracking-wide text-ink-2">{data.week.isCurrent ? 'Esta semana' : 'Semana'}</div>
+            <div className="text-[13px] font-semibold text-ink">{formatKeyShort(data.week.start)} → {formatKeyShort(data.week.end)}</div>
           </div>
-          <button type="button" onClick={() => setWeek(addDaysToKey(data.week.start, 7))} disabled={data.week.isCurrent} aria-label="Semana siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] disabled:opacity-30">
+          <button type="button" onClick={() => setWeek(addDaysToKey(data.week.start, 7))} disabled={data.week.isCurrent} aria-label="Semana siguiente" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] disabled:opacity-30">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-lg bg-[rgba(55,53,47,0.03)] text-center">
+        <div className="mt-3 grid grid-cols-3 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03] text-center">
           <div className="px-2 py-2">
-            <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Horas</div>
-            <div className="text-[15px] font-bold text-[#37352f]">{hoursDecimal(summary.totalSeconds)}</div>
+            <div className="text-[10px] uppercase tracking-wide text-ink-3">Horas</div>
+            <div className="text-[15px] font-bold text-ink">{hoursDecimal(summary.totalSeconds)}</div>
           </div>
           <div className="px-2 py-2">
-            <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Overtime</div>
-            <div className={`text-[15px] font-bold ${summary.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-[#37352f]'}`}>{hoursDecimal(summary.overtimeSeconds)}</div>
+            <div className="text-[10px] uppercase tracking-wide text-ink-3">Overtime</div>
+            <div className={`text-[15px] font-bold ${summary.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-ink'}`}>{hoursDecimal(summary.overtimeSeconds)}</div>
           </div>
           <div className="px-2 py-2">
-            <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Estimado</div>
+            <div className="text-[10px] uppercase tracking-wide text-ink-3">Estimado</div>
             <div className="text-[15px] font-bold text-emerald-700">{summary.member.hourlyRate > 0 ? money(summary.totalPay) : '—'}</div>
           </div>
         </div>
 
         <div className="mt-3 space-y-2">
           {shifts.length === 0 ? (
-            <div className="flex flex-col items-center gap-1 py-6 text-center text-[13px] text-[#787774]">
+            <div className="flex flex-col items-center gap-1 py-6 text-center text-[13px] text-ink-2">
               <Clock className="h-5 w-5" />
               Sin turnos esta semana
             </div>
@@ -287,7 +287,7 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
             shifts.map(shift => <ShiftRow key={shift.id} orgId={org.id} shift={shift} onChanged={() => setVersion(v => v + 1)} />)
           )}
         </div>
-        <p className="mt-3 text-[11px] text-[#9b9a97]">
+        <p className="mt-3 text-[11px] text-ink-3">
           Las horas las registra el sistema al marcar y solo el administrador puede cambiarlas. Si algo está mal, pide una corrección.
         </p>
       </section>

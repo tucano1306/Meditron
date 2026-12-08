@@ -6,6 +6,18 @@
   --background: #f8fafc;
   --foreground: #0f172a;
 
+  /* Tema de la app (canales RGB para usar con opacidad: text-ink/50) */
+  --ink: 20 20 43;
+  --ink-2: 92 96 120;
+  --ink-3: 138 143 166;
+  --ink-4: 184 188 205;
+  --canvas: 244 245 251;
+  --brand: 91 61 245;
+  --brand-dark: 70 40 214;
+  --brand-soft: 238 235 255;
+  /* Degradado de marca: portadas, botón principal y pestaña elegida */
+  --brand-gradient: linear-gradient(135deg, #6d5cff 0%, #5b3df5 45%, #7c3aed 100%);
+
   /* Notion design tokens – light */
   --notion-bg: #ffffff;
   --notion-sidebar: #f7f7f5;
@@ -35,12 +47,27 @@
 }
 
 body {
-  color: var(--notion-text);
-  background: var(--notion-bg);
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  color: rgb(var(--ink));
+  background: rgb(var(--canvas));
+  font-family: var(--font-geist-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+@layer utilities {
+  /* Degradado de marca */
+  .bg-brand-gradient {
+    background-image: var(--brand-gradient);
+  }
+
+  /* Portada: degradado de marca con brillos suaves */
+  .bg-hero {
+    background-image:
+      radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.18) 0%, transparent 55%),
+      radial-gradient(90% 80% at 0% 100%, rgb(56 189 248 / 0.28) 0%, transparent 60%),
+      var(--brand-gradient);
+  }
 }
 
 /* Custom scrollbar */

@@ -52,11 +52,11 @@ function JobRow({ job, onOpen }: { readonly job: PaymentJob; readonly onOpen: (j
   const title = jobTitle(job)
   const company = job.company && job.company.name !== title ? job.company.name : null
   return (
-    <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
+    <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
       <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company?.color ?? '#9b9a97' }} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-semibold text-[#37352f]">{title}</span>
-        <span className="block truncate text-[12px] tabular-nums text-[#787774]">
+        <span className="block truncate text-[14px] font-semibold text-ink">{title}</span>
+        <span className="block truncate text-[12px] tabular-nums text-ink-2">
           {formatTime12(job.startTime)}{company ? ` · ${company}` : ''}{job.jobNumber ? ` · #${job.jobNumber}` : ''}
         </span>
       </span>
@@ -95,33 +95,33 @@ export function CashTipsPanel({ refreshKey, onOpen }: CashTipsPanelProps) {
         <Tile label="Mes" totals={data?.summary.month} active={period === 'month' && isCurrent} onClick={() => show('month')} />
       </div>
 
-      <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
-        <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
+      <section className="rounded-2xl border border-ink/[0.09] bg-white">
+        <div className="space-y-3 border-b border-ink/[0.09] p-3">
           <PeriodPicker label="Ver las propinas por" period={period} anchor={anchor} today={today} onPeriodChange={setPeriod} onDayChange={setDay} />
           {data ? (
             <div className="space-y-1 px-1">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[13px] text-[#787774]">Propinas{data.totals.jobs > 0 ? ` · ${jobsLabel(data.totals.jobs)}` : ''}</span>
+                <span className="text-[13px] text-ink-2">Propinas{data.totals.jobs > 0 ? ` · ${jobsLabel(data.totals.jobs)}` : ''}</span>
                 <span className="text-[22px] font-bold tabular-nums text-emerald-700">{formatCurrency(data.totals.total)}</span>
               </div>
-              <p className="text-[12px] text-[#787774]">Te las dio el pasajero aparte: no entran en lo que te debe la compañía.</p>
+              <p className="text-[12px] text-ink-2">Te las dio el pasajero aparte: no entran en lo que te debe la compañía.</p>
             </div>
-          ) : <div className="h-14 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" />}
+          ) : <div className="h-14 animate-pulse rounded-xl bg-ink/[0.05]" />}
         </div>
 
         {loading && !data ? (
-          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-[rgba(55,53,47,0.05)]" />)}</div>
+          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
         ) : days.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><HandCoins className="h-5 w-5" /></span>
-            <p className="text-[13px] text-[#787774]">No anotaste propinas en estas fechas.</p>
-            <p className="text-[12px] text-[#9b9a97]">Se anotan en cada trabajo: ábrelo y toca la propina.</p>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><HandCoins className="h-5 w-5" /></span>
+            <p className="text-[13px] text-ink-2">No anotaste propinas en estas fechas.</p>
+            <p className="text-[12px] text-ink-3">Se anotan en cada trabajo: ábrelo y toca la propina.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[rgba(55,53,47,0.08)]">
+          <div className="divide-y divide-ink/[0.08]">
             {days.map(group => (
               <div key={group.date}>
-                <div className="flex items-center justify-between bg-[rgba(55,53,47,0.02)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+                <div className="flex items-center justify-between bg-ink/[0.02] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                   <span>{relativeDayLabel(group.date, today, formatKeyShort(group.date))}</span>
                   <span className="tabular-nums">{formatCurrency(group.total)}</span>
                 </div>

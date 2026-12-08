@@ -55,7 +55,7 @@ export function VehiclesSheet({ onClose, onChanged }: VehiclesSheetProps) {
   if (!list) {
     return (
       <BottomSheet title="Tus vehículos" onClose={onClose}>
-        <div className="h-48 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" />
+        <div className="h-48 animate-pulse rounded-xl bg-ink/[0.05]" />
       </BottomSheet>
     )
   }
@@ -92,10 +92,10 @@ function VehicleListView({ list, onClose, onOpen }: { readonly list: VehicleList
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
-              <span className="truncate text-[14px] font-semibold text-[#37352f]">{nameOf(vehicle)}</span>
+              <span className="truncate text-[14px] font-semibold text-ink">{nameOf(vehicle)}</span>
               {current && <span className="flex-shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">EN USO</span>}
             </span>
-            <span className="block truncate text-[12px] tabular-nums text-[#787774]">{detailOf(vehicle)}</span>
+            <span className="block truncate text-[12px] tabular-nums text-ink-2">{detailOf(vehicle)}</span>
           </span>
         </button>
         {!current && (
@@ -124,24 +124,24 @@ function VehicleListView({ list, onClose, onOpen }: { readonly list: VehicleList
   return (
     <BottomSheet title="Tus vehículos" subtitle="Con los que haces los trabajos" onClose={onClose} footer={footer}>
       {current && !current.archived && (
-        <div className="border-b border-[rgba(55,53,47,0.08)] pb-2">
+        <div className="border-b border-ink/[0.08] pb-2">
           {row(current)}
           {list.currentSince !== null && (
-            <button type="button" onClick={() => onOpen({ kind: 'since', vehicle: current })} className="flex w-full items-center justify-between gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-left text-[12px] text-[#787774] touch-manipulation">
-              <span>En uso desde el <b className="font-semibold text-[#37352f]">{sinceLabel(list.currentSince)}</b></span>
-              <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+            <button type="button" onClick={() => onOpen({ kind: 'since', vehicle: current })} className="flex w-full items-center justify-between gap-2 rounded-lg bg-ink/[0.04] px-3 py-2 text-left text-[12px] text-ink-2 touch-manipulation">
+              <span>En uso desde el <b className="font-semibold text-ink">{sinceLabel(list.currentSince)}</b></span>
+              <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
             </button>
           )}
         </div>
       )}
-      <div className="divide-y divide-[rgba(55,53,47,0.08)]">{others.map(row)}</div>
+      <div className="divide-y divide-ink/[0.08]">{others.map(row)}</div>
       {archived.length > 0 && (
         <div className="mt-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">Ya no los usas</div>
-          <div className="divide-y divide-[rgba(55,53,47,0.08)] opacity-80">{archived.map(row)}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Ya no los usas</div>
+          <div className="divide-y divide-ink/[0.08] opacity-80">{archived.map(row)}</div>
         </div>
       )}
-      <p className="mt-3 text-[12px] text-[#787774]">Cada vehículo lleva sus propios tanques. Cada trabajo cuenta con el vehículo que usabas cuando lo hiciste.</p>
+      <p className="mt-3 text-[12px] text-ink-2">Cada vehículo lleva sus propios tanques. Cada trabajo cuenta con el vehículo que usabas cuando lo hiciste.</p>
     </BottomSheet>
   )
 }
@@ -155,7 +155,7 @@ function SinceFields({ value, onChange }: { readonly value: Since; readonly onCh
         <input type="date" value={value.date} max={getFloridaDateString()} onChange={e => onChange({ ...value, date: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
       </label>
       <div className={labelClass}>
-        A la hora <span className="font-normal text-[#9b9a97]">(opcional)</span>
+        A la hora <span className="font-normal text-ink-3">(opcional)</span>
         <TimeField value={value.time} onChange={time => onChange({ ...value, time })} title="¿Desde qué hora lo usas?" accent={PAY_ACCENT} className={inputClass} />
       </div>
     </div>
@@ -205,7 +205,7 @@ function SinceForm({ list, view, onClose, onBack, onDone }: StepProps & { readon
     <BottomSheet title={view.kind === 'use' ? `Usar el ${name}` : `Desde cuándo usas el ${name}`} onClose={onClose} onBack={onBack} footer={footer} locked={busy}>
       <div className="space-y-4">
         {error && <ErrorBox text={error} />}
-        <p className="text-[13px] text-[#787774]">
+        <p className="text-[13px] text-ink-2">
           Los trabajos desde ese momento cuentan con este vehículo y sus tanques; los de antes se quedan con el que usabas.
         </p>
         <SinceFields value={since} onChange={setSince} />
@@ -325,11 +325,11 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
 
         <div className="grid grid-cols-2 gap-3">
           <label className={labelClass}>
-            Año <span className="font-normal text-[#9b9a97]">(opcional)</span>
+            Año <span className="font-normal text-ink-3">(opcional)</span>
             <input type="number" inputMode="numeric" min={VEHICLE_LIMITS.yearMin} max={maxVehicleYear()} value={draft.year} onChange={e => set({ year: e.target.value })} placeholder="Ej: 2021" className={`${inputClass} tabular-nums`} style={{ fontSize: '16px' }} />
           </label>
           <label className={labelClass}>
-            Chapa <span className="font-normal text-[#9b9a97]">(opcional)</span>
+            Chapa <span className="font-normal text-ink-3">(opcional)</span>
             <input value={draft.plate} maxLength={VEHICLE_LIMITS.plate} onChange={e => set({ plate: e.target.value.toUpperCase() })} placeholder="Ej: ABC1234" autoComplete="off" autoCapitalize="characters" className={`${inputClass} tabular-nums`} style={{ fontSize: '16px' }} />
           </label>
         </div>
@@ -337,7 +337,7 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
 
         <div className={labelClass}>
           Galones que le caben al tanque
-          <span className="mb-1 block text-[12px] font-normal text-[#787774]">
+          <span className="mb-1 block text-[12px] font-normal text-ink-2">
             Con eso, cuando no llenes el tanque, la aguja dice cuánto gastaste. Lo dice el manual o buscando «fuel tank capacity» y el modelo.
           </span>
           <TankGallonsInput value={draft.tankGallons} onChange={tankGallons => set({ tankGallons })} />
@@ -355,16 +355,16 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
             <Segmented label="¿Ya lo estás usando?" value={use} options={USE_OPTIONS} onChange={setUse} />
             {use === 'now'
               ? <SinceFields value={since} onChange={setSince} />
-              : <p className="text-[12px] text-[#787774]">Queda en tu lista; cuando empieces a usarlo, toca «Usar este».</p>}
+              : <p className="text-[12px] text-ink-2">Queda en tu lista; cuando empieces a usarlo, toca «Usar este».</p>}
           </div>
         )}
 
         {vehicle && !current && (vehicle.archived ? (
-          <button type="button" onClick={() => remove('restore')} disabled={busy !== null} className="w-full rounded-xl py-2.5 text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)]">
+          <button type="button" onClick={() => remove('restore')} disabled={busy !== null} className="w-full rounded-xl py-2.5 text-[14px] font-semibold text-ink hover:bg-ink/[0.05]">
             Volver a ponerlo en la lista
           </button>
         ) : vehicle.tickets > 0 ? (
-          <button type="button" onClick={() => remove('archive')} disabled={busy !== null} className="w-full rounded-xl py-2.5 text-[14px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.05)]">
+          <button type="button" onClick={() => remove('archive')} disabled={busy !== null} className="w-full rounded-xl py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.05]">
             Ya no lo uso
           </button>
         ) : confirmDelete ? (
@@ -374,7 +374,7 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
               <button type="button" onClick={() => remove('delete')} disabled={busy !== null} className="flex-1 rounded-lg bg-red-600 py-2.5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:opacity-60">
                 {busy === 'remove' ? 'Borrando…' : 'Sí, borrar'}
               </button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-[#787774] hover:bg-white">Cancelar</button>
+              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-white">Cancelar</button>
             </div>
           </div>
         ) : (

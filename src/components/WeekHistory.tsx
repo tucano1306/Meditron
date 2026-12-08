@@ -316,7 +316,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
       <CardContent className="px-3 sm:px-6">
         {showFilter && (
           <div className="mb-3 space-y-2">
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="tablist" aria-label="Filtrar semanas">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-ink/[0.06] p-1" role="tablist" aria-label="Filtrar semanas">
               {filters.map(f => (
                 <button
                   key={f.value}
@@ -324,7 +324,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
                   role="tab"
                   aria-selected={filter === f.value}
                   onClick={() => { setFilter(f.value); setCurrentPage(1) }}
-                  className={`rounded-lg py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${filter === f.value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774] hover:text-[#37352f]'}`}
+                  className={`rounded-lg py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${filter === f.value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
                 >
                   {f.label}
                 </button>
@@ -336,7 +336,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
                   <span>Falta cobrar</span>
                   <span className="font-bold tabular-nums">{formatCurrency(owedTotal)}</span>
                 </div>
-                <p className="px-1 text-[12px] text-[#787774]">
+                <p className="px-1 text-[12px] text-ink-2">
                   Abre la semana y anota en cada trabajo lo que te pagó la empresa.
                 </p>
               </>
@@ -344,7 +344,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
           </div>
         )}
         {filteredWeeks.length === 0 && (
-          <div className="py-6 text-center text-[13px] text-[#787774]">
+          <div className="py-6 text-center text-[13px] text-ink-2">
             {filter === 'owed' ? '¡Todo cobrado! No hay trabajos pendientes de pago.' : 'Todavía no hay semanas con todos sus trabajos pagados.'}
           </div>
         )}

@@ -59,8 +59,8 @@ function vehicleStatus(list: VehicleList | null | undefined): string {
 function Section({ title, children, delay }: { readonly title: string; readonly children: ReactNode; readonly delay: number }) {
   return (
     <section className="animate-card-in" style={{ animationDelay: `${delay}ms` }}>
-      <h2 className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wider text-[#787774]">{title}</h2>
-      <div className="divide-y divide-[rgba(55,53,47,0.07)] overflow-hidden rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white shadow-[0_1px_2px_rgba(15,15,15,0.04)]">
+      <h2 className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-wider text-ink-2">{title}</h2>
+      <div className="divide-y divide-ink/[0.07] overflow-hidden rounded-2xl border border-ink/[0.09] bg-white shadow-[0_1px_2px_rgba(15,15,15,0.04)]">
         {children}
       </div>
     </section>
@@ -84,7 +84,7 @@ function Row({ icon, tint, title, description, busy = false, danger = false, onC
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] disabled:opacity-70 touch-manipulation"
+      className="group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-ink/[0.03] disabled:opacity-70 touch-manipulation"
     >
       <span
         className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105"
@@ -93,12 +93,12 @@ function Row({ icon, tint, title, description, busy = false, danger = false, onC
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={`block text-[15px] font-semibold ${danger ? 'text-[#e03e3e]' : 'text-[#37352f]'}`}>{title}</span>
-        <span className="mt-0.5 block truncate text-[13px] text-[#787774]">{description}</span>
+        <span className={`block text-[15px] font-semibold ${danger ? 'text-[#e03e3e]' : 'text-ink'}`}>{title}</span>
+        <span className="mt-0.5 block truncate text-[13px] text-ink-2">{description}</span>
       </span>
       {busy
-        ? <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-[#787774]" />
-        : !danger && <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-transform duration-200 group-hover:translate-x-0.5" />}
+        ? <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-ink-2" />
+        : !danger && <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform duration-200 group-hover:translate-x-0.5" />}
     </button>
   )
 }
@@ -155,7 +155,7 @@ export default function SettingsPage() {
   const vehicleCount = vehicles?.vehicles.filter(v => !v.archived).length ?? 0
 
   return (
-    <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
+    <div className="min-h-[100dvh] bg-canvas font-notion">
       <AppTopBar title="Configuración" onBack={goBack} />
 
       <main className="mx-auto max-w-3xl space-y-7 px-4 pb-16 pt-6">
@@ -163,20 +163,20 @@ export default function SettingsPage() {
         <div className="flex items-center gap-3.5 px-1 animate-card-in">
           {authed ? (
             <>
-              <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-[#37352f] text-[15px] font-bold text-white">
+              <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-brand text-[15px] font-bold text-white">
                 {initialsOf(name)}
               </span>
               <div className="min-w-0">
-                <div className="truncate text-[18px] font-bold text-[#37352f]">{name}</div>
-                {email && <div className="truncate text-[13px] text-[#787774]">{email}</div>}
+                <div className="truncate text-[18px] font-bold text-ink">{name}</div>
+                {email && <div className="truncate text-[13px] text-ink-2">{email}</div>}
               </div>
             </>
           ) : (
             <>
-              <span className="h-12 w-12 flex-shrink-0 animate-pulse rounded-full bg-[rgba(55,53,47,0.08)]" />
+              <span className="h-12 w-12 flex-shrink-0 animate-pulse rounded-full bg-ink/[0.08]" />
               <div className="space-y-2">
-                <div className="h-4 w-36 animate-pulse rounded bg-[rgba(55,53,47,0.08)]" />
-                <div className="h-3 w-48 animate-pulse rounded bg-[rgba(55,53,47,0.06)]" />
+                <div className="h-4 w-36 animate-pulse rounded bg-ink/[0.08]" />
+                <div className="h-3 w-48 animate-pulse rounded bg-ink/[0.06]" />
               </div>
             </>
           )}
@@ -283,7 +283,7 @@ export default function SettingsPage() {
 
       {toast && (
         <div key={toast.id} className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-6">
-          <div className="flex max-w-md items-center gap-3 rounded-xl bg-[#37352f] px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
+          <div className="flex max-w-md items-center gap-3 rounded-xl bg-brand px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
             <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
             <span>{toast.text}</span>
           </div>

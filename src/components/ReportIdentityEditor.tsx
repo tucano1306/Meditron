@@ -66,13 +66,13 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
 
   if (editing) {
     const preview = name.trim() ? reportIdentity({ email, name, businessName: business }).label : null
-    const inputClass = 'w-full rounded-lg border border-[rgba(55,53,47,0.16)] px-3 py-2 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
+    const inputClass = 'w-full rounded-lg border border-ink/[0.16] px-3 py-2 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
     return (
-      <form onSubmit={save} className="mt-4 rounded-lg border border-[rgba(55,53,47,0.12)] bg-[rgba(55,53,47,0.02)] p-3 animate-fade-in">
-        <div className="text-[13px] font-semibold text-[#37352f]">Tu nombre en el reporte</div>
-        <p className="mt-0.5 text-[12px] text-[#787774]">Así te identifican en nómina o recursos humanos.</p>
+      <form onSubmit={save} className="mt-4 rounded-lg border border-ink/[0.12] bg-ink/[0.02] p-3 animate-fade-in">
+        <div className="text-[13px] font-semibold text-ink">Tu nombre en el reporte</div>
+        <p className="mt-0.5 text-[12px] text-ink-2">Así te identifican en nómina o recursos humanos.</p>
 
-        <label htmlFor="report-name" className="mt-3 block text-[12px] font-semibold text-[#37352f]">Nombre y apellido</label>
+        <label htmlFor="report-name" className="mt-3 block text-[12px] font-semibold text-ink">Nombre y apellido</label>
         <input
           id="report-name"
           type="text"
@@ -89,8 +89,8 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
           <div className="mt-1 text-[12px] text-amber-700">Agrega tu apellido para que no te confundan con otra persona.</div>
         )}
 
-        <label htmlFor="report-business" className="mt-3 block text-[12px] font-semibold text-[#37352f]">
-          Tu empresa <span className="font-normal text-[#9b9a97]">(opcional)</span>
+        <label htmlFor="report-business" className="mt-3 block text-[12px] font-semibold text-ink">
+          Tu empresa <span className="font-normal text-ink-3">(opcional)</span>
         </label>
         <input
           id="report-business"
@@ -104,11 +104,11 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
           className={`mt-1 ${inputClass}`}
           style={{ fontSize: '16px' }}
         />
-        <div className="mt-1 text-[12px] text-[#9b9a97]">Si cobras a través de tu propia empresa o LLC.</div>
+        <div className="mt-1 text-[12px] text-ink-3">Si cobras a través de tu propia empresa o LLC.</div>
 
         {preview && (
-          <div className="mt-3 rounded-md bg-white px-3 py-2 text-[12px] text-[#787774] ring-1 ring-[rgba(55,53,47,0.09)]">
-            Se verá así: <span className="font-semibold text-[#37352f] break-words">{preview}</span>
+          <div className="mt-3 rounded-md bg-white px-3 py-2 text-[12px] text-ink-2 ring-1 ring-ink/[0.09]">
+            Se verá así: <span className="font-semibold text-ink break-words">{preview}</span>
           </div>
         )}
         {error && <div className="mt-2 text-[12px] text-red-600">{error}</div>}
@@ -117,7 +117,7 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#37352f] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#2f2d28] disabled:opacity-60 transition-colors touch-manipulation"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-brand-dark disabled:opacity-60 transition-colors touch-manipulation"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Guardar
@@ -126,7 +126,7 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
             type="button"
             onClick={() => setEditing(false)}
             disabled={saving}
-            className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)] transition-colors"
+            className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06] transition-colors"
           >
             Cancelar
           </button>
@@ -158,16 +158,16 @@ export function ReportIdentityEditor({ email, profile, onSaved }: ReportIdentity
   }
 
   return (
-    <div className="mt-4 flex items-center gap-2.5 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2">
-      <UserRound className="h-4 w-4 flex-shrink-0 text-[#787774]" />
+    <div className="mt-4 flex items-center gap-2.5 rounded-lg bg-ink/[0.04] px-3 py-2">
+      <UserRound className="h-4 w-4 flex-shrink-0 text-ink-2" />
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] text-[#787774]">Tu nombre en el reporte</div>
-        <div className="truncate text-[13px] font-semibold text-[#37352f]" title={identity.label}>{identity.label}</div>
+        <div className="text-[11px] text-ink-2">Tu nombre en el reporte</div>
+        <div className="truncate text-[13px] font-semibold text-ink" title={identity.label}>{identity.label}</div>
       </div>
       <button
         type="button"
         onClick={startEditing}
-        className="inline-flex flex-shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-[#787774] hover:bg-white hover:text-[#37352f] transition-colors touch-manipulation"
+        className="inline-flex flex-shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-ink-2 hover:bg-white hover:text-ink transition-colors touch-manipulation"
       >
         <Pencil className="h-3 w-3" />
         Cambiar

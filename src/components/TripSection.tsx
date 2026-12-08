@@ -924,10 +924,10 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roun
   const canAdd = photos !== null && list.length < MAX_TRIP_PHOTOS
 
   return (
-    <div className={framed ? 'rounded-[8px] border border-[rgba(55,53,47,0.09)] bg-white p-3' : 'border-t border-gray-100 px-3 py-2.5'}>
+    <div className={framed ? 'rounded-xl border border-ink/[0.09] bg-white p-3' : 'border-t border-gray-100 px-3 py-2.5'}>
       <div className="mb-2 flex items-center justify-between">
         {framed ? (
-          <span className="flex items-center gap-2 text-[13px] text-[#787774]"><Camera className="h-3.5 w-3.5" />Captura del GPS</span>
+          <span className="flex items-center gap-2 text-[13px] text-ink-2"><Camera className="h-3.5 w-3.5" />Captura del GPS</span>
         ) : (
           <span className="text-[10px] uppercase tracking-wide text-gray-400">Captura del GPS</span>
         )}
@@ -1028,8 +1028,8 @@ const samePayload = (a: TripValues, b: TripValues) => JSON.stringify(tripPayload
 
 /** Solo ida (A → B) o ida y vuelta (A → B → A) */
 function RoundTripChoice({ value, onChange }: { readonly value: boolean; readonly onChange: (roundTrip: boolean) => void }) {
-  const option = (selected: boolean) => `inline-flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border px-2 py-2 text-[12px] font-semibold touch-manipulation ${
-    selected ? 'border-[#37352f] bg-[#37352f] text-white' : 'border-[rgba(55,53,47,0.16)] bg-white text-[#37352f] hover:bg-[rgba(55,53,47,0.04)]'
+  const option = (selected: boolean) => `inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[12px] font-semibold touch-manipulation ${
+    selected ? 'border-brand bg-brand-gradient text-white' : 'border-ink/[0.16] bg-white text-ink hover:bg-ink/[0.04]'
   }`
   return (
     <div className="flex gap-2" role="radiogroup" aria-label="Tipo de viaje">
@@ -1166,15 +1166,15 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     e.currentTarget.blur()
   }
 
-  const input = 'mt-1 w-full rounded-[4px] border border-[rgba(55,53,47,0.16)] bg-white px-2.5 py-2 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-  const label = 'text-[11px] text-[#787774]'
+  const input = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-2.5 py-2 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
+  const label = 'text-[11px] text-ink-2'
   const minutesNumber = Number(values.minutes)
   const minutesHint = values.minutes.trim() && Number.isInteger(minutesNumber) && minutesNumber >= 60 ? formatTripMinutes(minutesNumber) : null
 
   return (
     <>
-    <div className="space-y-2 rounded-[8px] border border-[rgba(55,53,47,0.09)] bg-white p-3">
-      <div className="flex items-center gap-2 text-[13px] text-[#787774]"><Route className="h-3.5 w-3.5" />Viaje</div>
+    <div className="space-y-2 rounded-xl border border-ink/[0.09] bg-white p-3">
+      <div className="flex items-center gap-2 text-[13px] text-ink-2"><Route className="h-3.5 w-3.5" />Viaje</div>
       <div>
         <label htmlFor="active-trip-from" className={label}>Recogida (A)</label>
         <input id="active-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
@@ -1192,16 +1192,16 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         <div>
           <label htmlFor="active-trip-minutes" className={label}>{values.roundTrip ? 'Tiempo total (minutos)' : 'Tiempo (minutos)'}</label>
           <input id="active-trip-minutes" type="text" inputMode="numeric" value={values.minutes} onChange={e => { set({ minutes: e.target.value.replaceAll(/\D/g, ''), numbersFor: routeKey(values.from, values.to) }); setStatus(afterManualEdit) }} onBlur={() => void persist(latest.current)} onKeyDown={blurOnEnter} placeholder="Ej: 28" className={input} style={{ fontSize: '16px' }} />
-          {minutesHint && <div className="mt-0.5 text-[10px] text-[#9b9a97]">= {minutesHint}</div>}
+          {minutesHint && <div className="mt-0.5 text-[10px] text-ink-3">= {minutesHint}</div>}
         </div>
       </div>
       {bothPlaces ? (
-        <div className="space-y-1.5 rounded-[6px] bg-[rgba(55,53,47,0.03)] px-2.5 py-2">
+        <div className="space-y-1.5 rounded-xl bg-ink/[0.03] px-2.5 py-2">
           <button
             type="button"
             onClick={() => void calculate(values.from.trim(), values.to.trim())}
             disabled={status.kind === 'loading'}
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#37352f] underline-offset-2 hover:underline disabled:opacity-50 touch-manipulation"
+            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink underline-offset-2 hover:underline disabled:opacity-50 touch-manipulation"
           >
             {/* "Calculando" va en el mismo renglón: al salir del campo nada se mueve
                 (DETENER / TERMINAR quedan donde el dedo los va a tocar) */}
@@ -1213,10 +1213,10 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
           {status.kind !== 'loading' && <CalcStatusLine status={status} editing />}
         </div>
       ) : (
-        <p className="text-[11px] text-[#9b9a97]">Escribe la recogida y el destino: las millas y el tiempo se calculan solos y se guardan en el trabajo.</p>
+        <p className="text-[11px] text-ink-3">Escribe la recogida y el destino: las millas y el tiempo se calculan solos y se guardan en el trabajo.</p>
       )}
       {bothPlaces && (
-        <a href={mapsUrl(values.from.trim(), values.to.trim(), values.roundTrip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#37352f] underline underline-offset-2">
+        <a href={mapsUrl(values.from.trim(), values.to.trim(), values.roundTrip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink underline underline-offset-2">
           <ExternalLink className="h-3 w-3" /> Ver ruta en Google Maps
         </a>
       )}

@@ -17,21 +17,21 @@ export function VehicleRow({ info, onSaved }: { readonly info: TankInfo; readonl
   return (
     <div className="space-y-1">
       {registered ? (
-        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 rounded-lg py-1 text-left text-[12px] text-[#787774] touch-manipulation hover:bg-[rgba(55,53,47,0.03)]">
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 rounded-lg py-1 text-left text-[12px] text-ink-2 touch-manipulation hover:bg-ink/[0.03]">
           <Car className="h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
           <span className="min-w-0 flex-1 truncate">
-            <b className="font-semibold text-[#37352f]">{info.vehicle ?? 'Tu vehículo'}</b> · le caben {gallonsLabel(info.gallons!)}
+            <b className="font-semibold text-ink">{info.vehicle ?? 'Tu vehículo'}</b> · le caben {gallonsLabel(info.gallons!)}
             {!info.vehicle && ' · agrega marca y modelo'}
             {info.vehicles > 1 && ' · cambiar'}
           </span>
-          <ChevronRight className="h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+          <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
         </button>
       ) : (
-        <div className="space-y-2 rounded-xl bg-[rgba(55,53,47,0.04)] p-3">
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+        <div className="space-y-2 rounded-xl bg-ink/[0.04] p-3">
+          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
             <Car className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Registra tu vehículo
           </div>
-          <p className="text-[12px] text-[#787774]">
+          <p className="text-[12px] text-ink-2">
             Marca, modelo y cuántos galones le caben al tanque. Con eso, cuando no lo llenes, la aguja dice cuánto gastaste.
           </p>
           <button type="button" onClick={() => setOpen(true)} className="w-full rounded-lg py-2 text-[13px] font-semibold text-white touch-manipulation" style={{ backgroundColor: PAY_ACCENT }}>

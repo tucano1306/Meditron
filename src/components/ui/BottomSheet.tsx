@@ -51,23 +51,23 @@ export function BottomSheet({ title, subtitle, onClose, onBack, footer, stacked 
     >
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={() => { if (!locked) onClose() }} />
       <div className={`relative flex max-h-[94dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl ${wide ? 'max-w-lg' : 'max-w-md'}`}>
-        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
-        <div className="flex items-start gap-2 border-b border-[rgba(55,53,47,0.09)] px-5 pb-3 pt-3 sm:pt-5">
+        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
+        <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {onBack && (
-            <button type="button" onClick={onBack} disabled={locked} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] disabled:opacity-40">
+            <button type="button" onClick={onBack} disabled={locked} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08] disabled:opacity-40">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-bold text-[#37352f]">{title}</h2>
-            {subtitle && <p className="truncate text-[12px] text-[#787774]">{subtitle}</p>}
+            <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
+            {subtitle && <p className="truncate text-[12px] text-ink-2">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} disabled={locked} aria-label="Cerrar" className="rounded-xl bg-[rgba(55,53,47,0.06)] p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.12)] disabled:opacity-40">
+          <button type="button" onClick={onClose} disabled={locked} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12] disabled:opacity-40">
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className={`flex-1 overflow-y-auto px-5 py-5 ${footer ? '' : 'pb-safe'}`}>{children}</div>
-        {footer && <div className="flex gap-2 border-t border-[rgba(55,53,47,0.09)] px-5 py-4 pb-safe">{footer}</div>}
+        {footer && <div className="flex gap-2 border-t border-ink/[0.09] px-5 py-4 pb-safe">{footer}</div>}
       </div>
     </dialog>,
     document.body

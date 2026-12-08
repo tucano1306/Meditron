@@ -20,20 +20,20 @@ export function ExportCard({ company }: ExportCardProps) {
   const [to, setTo] = useState(today)
   const isValid = Boolean(from && to && from <= to)
   const href = `/api/reports/csv?companyId=${encodeURIComponent(company.id)}&from=${from}&to=${to}`
-  const inputClass = 'mt-0.5 w-full px-2 py-1.5 text-[13px] border border-[rgba(55,53,47,0.16)] rounded-[4px] bg-white focus:outline-none focus:border-[#37352f]'
+  const inputClass = 'mt-0.5 w-full px-2 py-1.5 text-[13px] border border-ink/[0.16] rounded-lg bg-white focus:outline-none focus:border-brand'
 
   return (
-    <div className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
       <div className="flex items-center gap-2 mb-3">
-        <Download className="h-4 w-4 text-[#787774]" />
-        <span className="text-[14px] font-semibold text-[#37352f]">Exportar {company.name}</span>
+        <Download className="h-4 w-4 text-ink-2" />
+        <span className="text-[14px] font-semibold text-ink">Exportar {company.name}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-[11px] text-[#787774]">
+        <label className="text-[11px] text-ink-2">
           Desde
           <input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
         </label>
-        <label className="text-[11px] text-[#787774]">
+        <label className="text-[11px] text-ink-2">
           Hasta
           <input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
         </label>
@@ -42,7 +42,7 @@ export function ExportCard({ company }: ExportCardProps) {
         href={isValid ? href : undefined}
         download
         aria-disabled={!isValid}
-        className={`mt-3 flex items-center justify-center gap-1.5 w-full py-2.5 rounded-[6px] text-[13px] font-semibold transition-colors touch-manipulation ${isValid ? 'bg-[#37352f] text-white hover:bg-[#2f2d28]' : 'bg-[rgba(55,53,47,0.08)] text-[#9b9a97] pointer-events-none'}`}
+        className={`mt-3 flex items-center justify-center gap-1.5 w-full py-2.5 rounded-xl text-[13px] font-semibold transition-colors touch-manipulation ${isValid ? 'bg-brand-gradient text-white shadow-hero hover:brightness-110' : 'bg-ink/[0.08] text-ink-3 pointer-events-none'}`}
       >
         <Download className="h-4 w-4" />
         Descargar CSV (Excel)

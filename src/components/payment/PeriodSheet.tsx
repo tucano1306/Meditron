@@ -48,10 +48,10 @@ function Row({ label, hint, children }: { readonly label: string; readonly hint?
   return (
     <div className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-[#37352f]">{label}</div>
-        {hint && <div className="text-[11px] leading-snug text-[#9b9a97]">{hint}</div>}
+        <div className="text-[13px] font-medium text-ink">{label}</div>
+        {hint && <div className="text-[11px] leading-snug text-ink-3">{hint}</div>}
       </div>
-      <div className="flex-shrink-0 text-[14px] font-semibold tabular-nums text-[#37352f]">{children}</div>
+      <div className="flex-shrink-0 text-[14px] font-semibold tabular-nums text-ink">{children}</div>
     </div>
   )
 }
@@ -93,23 +93,23 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
   return (
     <BottomSheet title={period.title} subtitle={period.subtitle} onClose={onClose} wide>
       {!data ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#9b9a97]" /></div>
+        <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-ink-3" /></div>
       ) : (
         <div className="space-y-5">
           <section>
-            <div className="text-[12px] text-[#787774]">{withTips ? 'Ganado con propinas · sin gastos' : 'Pagos sin gastos'}</div>
-            <div className="text-[30px] font-bold leading-tight tabular-nums text-[#37352f]">{formatCurrency(shown)}</div>
-            <div className="text-[12px] text-[#787774] tabular-nums">
+            <div className="text-[12px] text-ink-2">{withTips ? 'Ganado con propinas · sin gastos' : 'Pagos sin gastos'}</div>
+            <div className="text-[30px] font-bold leading-tight tabular-nums text-ink">{formatCurrency(shown)}</div>
+            <div className="text-[12px] text-ink-2 tabular-nums">
               {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
               {totals.count > 0 && ` · ${formatCurrency(rate)}/h`}
             </div>
 
-            <div className="mt-3 divide-y divide-[rgba(55,53,47,0.08)] border-y border-[rgba(55,53,47,0.08)]">
+            <div className="mt-3 divide-y divide-ink/[0.08] border-y border-ink/[0.08]">
               <Row label="Pagos" hint="Lo que te pagan por los trabajos">{formatCurrency(totals.amount)}</Row>
               {totals.tips > 0 && <Row label="Propinas">{formatCurrency(totals.tips)}</Row>}
               {expenses.total > 0 && (
                 <Row label="Gastos del viaje (no suman)" hint={`${spentParts}${refundNote}`}>
-                  <span className="text-[#9b9a97]">{formatCurrency(expenses.total)}</span>
+                  <span className="text-ink-3">{formatCurrency(expenses.total)}</span>
                 </Row>
               )}
               {totals.pendingCount > 0 && (
@@ -119,16 +119,16 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
               )}
             </div>
             {openCount > 0 && (
-              <p className="mt-2 text-[12px] text-[#787774]">
+              <p className="mt-2 text-[12px] text-ink-2">
                 {openCount === 1 ? '1 trabajo en curso: entra en la cuenta al cerrarlo.' : `${openCount} trabajos en curso: entran en la cuenta al cerrarlos.`}
               </p>
             )}
           </section>
 
           {days.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[rgba(55,53,47,0.18)] px-6 py-8 text-center">
-              <Briefcase className="mx-auto h-8 w-8 text-[rgba(55,53,47,0.25)]" />
-              <p className="mt-2 text-[14px] font-semibold text-[#37352f]">{period.empty}</p>
+            <div className="rounded-xl border border-dashed border-ink/[0.18] px-6 py-8 text-center">
+              <Briefcase className="mx-auto h-8 w-8 text-ink/[0.25]" />
+              <p className="mt-2 text-[14px] font-semibold text-ink">{period.empty}</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -138,15 +138,15 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
                   <section key={date} className="space-y-2">
                     {kind !== 'today' && (
                       <div className="flex items-baseline justify-between gap-2 px-1">
-                        <span className="text-[13px] font-bold text-[#37352f]">{relativeDayLabel(date, summary.today.date, formatKeyLong(date))}</span>
-                        <span className="text-[12px] text-[#787774] tabular-nums">{formatCurrency(withTips ? day.earned : day.amount)} · {day.count}</span>
+                        <span className="text-[13px] font-bold text-ink">{relativeDayLabel(date, summary.today.date, formatKeyLong(date))}</span>
+                        <span className="text-[12px] text-ink-2 tabular-nums">{formatCurrency(withTips ? day.earned : day.amount)} · {day.count}</span>
                       </div>
                     )}
                     {list.map(job => <JobCard key={job.id} job={job} averageRate={viewTotals(summary.month, withTips).rate} onOpen={onOpen} />)}
                   </section>
                 )
               })}
-              {data.truncated && <p className="text-center text-[12px] text-[#9b9a97]">Se muestran los 500 más recientes.</p>}
+              {data.truncated && <p className="text-center text-[12px] text-ink-3">Se muestran los 500 más recientes.</p>}
             </div>
           )}
         </div>

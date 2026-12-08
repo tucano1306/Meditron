@@ -25,10 +25,10 @@ interface Overview {
 
 type Tab = 'now' | 'hours' | 'requests' | 'team' | 'settings' | 'me'
 
-function Stat({ label, value, tone = 'text-[#37352f]' }: { readonly label: string; readonly value: string; readonly tone?: string }) {
+function Stat({ label, value, tone = 'text-ink' }: { readonly label: string; readonly value: string; readonly tone?: string }) {
   return (
     <div className="px-2 py-2.5 text-center">
-      <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">{label}</div>
+      <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
       <div className={`text-[18px] font-bold tabular-nums ${tone}`}>{value}</div>
     </div>
   )
@@ -75,7 +75,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
   }, [])
 
   if (error) return <ErrorBox>{error}</ErrorBox>
-  if (!data) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#787774]" /></div>
+  if (!data) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-ink-2" /></div>
 
   // Los administradores que no marcan no cuentan como equipo de hoy
   const active = data.members.filter(m => m.status === 'active' && (m.role === 'employee' || m.openShift || m.weekSeconds > 0 || m.todayShifts > 0))
@@ -99,7 +99,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
   return (
     <div className="space-y-4">
       <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex min-w-max gap-1 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-1 shadow-sm" role="tablist">
+        <div className="flex min-w-max gap-1 rounded-xl border border-ink/[0.09] bg-white p-1 shadow-sm" role="tablist">
           {tabs.map(t => (
             <button
               key={t.value}
@@ -107,7 +107,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
               role="tab"
               aria-selected={tab === t.value}
               onClick={() => setTab(t.value)}
-              className={`relative flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all touch-manipulation ${tab === t.value ? 'bg-[#37352f] text-white shadow-sm' : 'text-[#787774] hover:bg-[rgba(55,53,47,0.06)]'}`}
+              className={`relative flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all touch-manipulation ${tab === t.value ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:bg-ink/[0.06]'}`}
             >
               {t.icon}
               {t.label}
@@ -119,7 +119,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
 
       {tab === 'now' && (
         <div className="space-y-3">
-          <section className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)] bg-white shadow-sm">
+          <section className="grid grid-cols-3 divide-x divide-ink/[0.08] rounded-xl border border-ink/[0.09] bg-white shadow-sm">
             <Stat label="Trabajando" value={`${working.length}/${active.length}`} tone="text-emerald-700" />
             <Stat label="Horas hoy" value={hm(active.reduce((sum, m) => sum + m.todaySeconds, 0))} />
             <Stat label="Esta semana" value={hm(active.reduce((sum, m) => sum + m.weekSeconds, 0))} />
@@ -148,13 +148,13 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
           )}
 
           <section className={cardClass}>
-            <div className="mb-2 text-[14px] font-semibold text-[#37352f]">Equipo hoy</div>
+            <div className="mb-2 text-[14px] font-semibold text-ink">Equipo hoy</div>
             {sorted.length === 0 && (
-              <p className="py-4 text-center text-[13px] text-[#787774]">
-                Aún no hay empleados. <button type="button" onClick={() => setTab('team')} className="font-semibold text-[#37352f] underline">Invítalos con el código</button>
+              <p className="py-4 text-center text-[13px] text-ink-2">
+                Aún no hay empleados. <button type="button" onClick={() => setTab('team')} className="font-semibold text-ink underline">Invítalos con el código</button>
               </p>
             )}
-            <div className="divide-y divide-[rgba(55,53,47,0.07)]">
+            <div className="divide-y divide-ink/[0.07]">
               {sorted.map(m => {
                 const open = m.openShift
                 const elapsed = open ? Math.max(0, Math.floor((now - new Date(open.clockIn).getTime()) / 1000)) : 0
@@ -162,8 +162,8 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
                   <div key={m.id} className="flex items-center gap-3 py-2.5">
                     <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${open ? 'bg-emerald-500 animate-pulse' : 'bg-[#d3d1cb]'}`} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[14px] font-semibold text-[#37352f]">{m.name}</div>
-                      <div className="flex flex-wrap items-center gap-1 text-[12px] text-[#787774]">
+                      <div className="text-[14px] font-semibold text-ink">{m.name}</div>
+                      <div className="flex flex-wrap items-center gap-1 text-[12px] text-ink-2">
                         {open ? (
                           <>
                             <span>Desde las {formatTime12(open.clockIn)} · {hm(elapsed)}</span>
@@ -175,7 +175,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
                       </div>
                     </div>
                     {open && (
-                      <button type="button" onClick={() => setSheet({ kind: 'edit', shift: open, memberName: m.name })} className="flex-shrink-0 rounded-lg px-2 py-1 text-[12px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)]">Ver</button>
+                      <button type="button" onClick={() => setSheet({ kind: 'edit', shift: open, memberName: m.name })} className="flex-shrink-0 rounded-lg px-2 py-1 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.06]">Ver</button>
                     )}
                   </div>
                 )
@@ -196,7 +196,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
             </button>
           )}
           {data.corrections.length === 0 && pendingMembers.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-10 text-center text-[13px] text-[#787774]">
+            <div className="flex flex-col items-center gap-2 py-10 text-center text-[13px] text-ink-2">
               <Check className="h-6 w-6 text-emerald-600" />
               No hay pedidos pendientes
             </div>
@@ -205,15 +205,15 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
             <section key={shift.id} className={cardClass}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[14px] font-semibold text-[#37352f]">{nameOf(shift.memberId)}</div>
-                  <div className="text-[12px] text-[#787774]">
+                  <div className="text-[14px] font-semibold text-ink">{nameOf(shift.memberId)}</div>
+                  <div className="text-[12px] text-ink-2">
                     {formatKeyShort(shift.date)} · {formatTime12(shift.clockIn)} → {shift.clockOut ? formatTime12(shift.clockOut) : 'en curso'}
                   </div>
                 </div>
                 <Pill tone="amber">pide corrección</Pill>
               </div>
               <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-950">«{shift.correctionNote}»</p>
-              <button type="button" onClick={() => setSheet({ kind: 'edit', shift, memberName: nameOf(shift.memberId) })} className="mt-2 w-full rounded-xl bg-[#37352f] py-2.5 text-[14px] font-semibold text-white">
+              <button type="button" onClick={() => setSheet({ kind: 'edit', shift, memberName: nameOf(shift.memberId) })} className="mt-2 w-full rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white">
                 Revisar y corregir
               </button>
             </section>
@@ -237,7 +237,7 @@ export function AdminPanel({ membership }: { readonly membership: OrgMembership 
 
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-6">
-          <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-xl bg-[#37352f] px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
+          <div className="pointer-events-auto flex max-w-md items-center gap-2 rounded-xl bg-brand px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
             <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
             {toast}
           </div>

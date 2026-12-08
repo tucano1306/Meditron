@@ -68,7 +68,7 @@ function latestRate(company: Company): number {
 }
 
 function Loading({ company }: { readonly company: Company }) {
-  return <div className="py-8 text-center text-[13px] text-[#787774]">Cargando {company.name}...</div>
+  return <div className="py-8 text-center text-[13px] text-ink-2">Cargando {company.name}...</div>
 }
 
 // ── Desglose de una semana ────────────────────────────────────────────────────
@@ -83,13 +83,13 @@ function OvertimeMeter({ period }: { readonly period: PayPeriodSummary }) {
   const inOvertime = remaining <= 0
   return (
     <div className="mt-3">
-      <div className="h-2.5 rounded-full bg-[rgba(55,53,47,0.08)] overflow-hidden">
+      <div className="h-2.5 rounded-full bg-ink/[0.08] overflow-hidden">
         <div
-          className={`h-full rounded-full transition-[width] duration-700 ${inOvertime ? 'bg-[#d9730d]' : 'bg-[#37352f]'}`}
+          className={`h-full rounded-full transition-[width] duration-700 ${inOvertime ? 'bg-[#d9730d]' : 'bg-brand'}`}
           style={{ width: `${percent}%` }}
         />
       </div>
-      <div className="flex justify-between mt-1 text-[11px] text-[#787774]">
+      <div className="flex justify-between mt-1 text-[11px] text-ink-2">
         <span>0 h</span>
         <span className={inOvertime ? 'font-semibold text-[#9a4a0b]' : ''}>
           {inOvertime
@@ -105,9 +105,9 @@ function OvertimeMeter({ period }: { readonly period: PayPeriodSummary }) {
 function Stat({ label, value, sub, accent = false }: { readonly label: string; readonly value: string; readonly sub?: string; readonly accent?: boolean }) {
   return (
     <div className="px-2 py-2 text-center">
-      <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">{label}</div>
-      <div className={`text-[15px] font-bold ${accent ? 'text-[#9a4a0b]' : 'text-[#37352f]'}`}>{value}</div>
-      {sub && <div className="text-[11px] text-[#787774]">{sub}</div>}
+      <div className="text-[10px] uppercase tracking-wide text-ink-3">{label}</div>
+      <div className={`text-[15px] font-bold ${accent ? 'text-[#9a4a0b]' : 'text-ink'}`}>{value}</div>
+      {sub && <div className="text-[11px] text-ink-2">{sub}</div>}
     </div>
   )
 }
@@ -124,14 +124,14 @@ function PayBreakdown({ period }: { readonly period: PayPeriodSummary }) {
   const labels = rateLabel(period.rule)
   if (!labels.extra && period.overtimeSeconds === 0) {
     return (
-      <div className="grid grid-cols-2 divide-x divide-[rgba(55,53,47,0.08)] rounded-lg bg-[rgba(55,53,47,0.03)]">
+      <div className="grid grid-cols-2 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03]">
         <Stat label="Horas" value={`${hoursDecimal(period.totalSeconds)} h`} />
         <Stat label="Total" value={money(period.totalPay)} />
       </div>
     )
   }
   return (
-    <div className="grid grid-cols-3 divide-x divide-[rgba(55,53,47,0.08)] rounded-lg bg-[rgba(55,53,47,0.03)]">
+    <div className="grid grid-cols-3 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03]">
       <Stat label={labels.regular} value={`${hoursDecimal(period.regularSeconds)} h`} sub={money(period.regularPay)} />
       <Stat label={labels.extra ?? 'Extra'} value={`${hoursDecimal(period.overtimeSeconds)} h`} sub={money(period.overtimePay)} accent={period.overtimeSeconds > 0} />
       <Stat label="Total" value={money(period.totalPay)} />
@@ -146,27 +146,27 @@ function EntryRow({ entry, rule, onOpen }: { readonly entry: PeriodEntry; readon
     <button
       type="button"
       onClick={() => onOpen(entry)}
-      className="w-full text-left rounded-xl border border-black bg-white px-3.5 py-2.5 shadow-sm hover:bg-[rgba(55,53,47,0.02)] active:scale-[0.99] transition-all touch-manipulation"
+      className="w-full text-left rounded-xl border border-black bg-white px-3.5 py-2.5 shadow-sm hover:bg-ink/[0.02] active:scale-[0.99] transition-all touch-manipulation"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
             {formatKeyShort(entry.date.slice(0, 10))}
-            {entry.jobNumber && <span className="ml-1.5 normal-case font-mono text-[#37352f]">#{entry.jobNumber}</span>}
+            {entry.jobNumber && <span className="ml-1.5 normal-case font-mono text-ink">#{entry.jobNumber}</span>}
           </div>
-          <div className="font-mono text-[14px] font-semibold text-[#37352f]">
+          <div className="font-mono text-[14px] font-semibold text-ink">
             {formatTime12(entry.startTime)}
-            <span className="mx-1.5 text-[#c4c3c0]">→</span>
+            <span className="mx-1.5 text-ink-4">→</span>
             {entry.endTime ? formatTime12(entry.endTime) : ''}
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="text-[14px] font-bold text-[#37352f]">{hoursDecimal(entry.duration ?? 0)} h</div>
+          <div className="text-[14px] font-bold text-ink">{hoursDecimal(entry.duration ?? 0)} h</div>
           <div className="text-[12px] font-semibold text-emerald-700">{money(entry.amount)}</div>
         </div>
       </div>
       {entry.breakSeconds > 0 && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#787774]">
+        <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-2">
           <Coffee className="h-3 w-3" />
           {breakLabel(entry.breakSeconds)} de break sin pago descontado
         </div>
@@ -178,7 +178,7 @@ function EntryRow({ entry, rule, onOpen }: { readonly entry: PeriodEntry; readon
         </div>
       )}
       {note && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#787774]">
+        <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-2">
           <FileText className="h-3 w-3 flex-shrink-0" />
           <span className="truncate">{note}</span>
         </div>
@@ -219,16 +219,16 @@ interface PeriodCardProps {
 function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, onPaymentChanged }: PeriodCardProps) {
   const status = weekPayStatus(period, today)
   return (
-    <div className={`rounded-xl overflow-hidden transition-all duration-200 ${expanded ? 'bg-white shadow-md ring-2 ring-[#37352f]' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
+    <div className={`rounded-xl overflow-hidden transition-all duration-200 ${expanded ? 'bg-white shadow-md ring-2 ring-brand' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center justify-between gap-2 p-3 sm:p-4 text-left hover:bg-[rgba(55,53,47,0.04)] transition-colors touch-manipulation"
+        className="w-full flex items-center justify-between gap-2 p-3 sm:p-4 text-left hover:bg-ink/[0.04] transition-colors touch-manipulation"
       >
         <div className="flex items-center gap-2 min-w-0">
           {expanded ? <ChevronDown className="h-4 w-4 flex-shrink-0" /> : <ChevronRight className="h-4 w-4 flex-shrink-0" />}
           <div className="min-w-0">
-            <div className="font-semibold text-sm sm:text-base text-[#37352f] flex items-center gap-1.5 flex-wrap">
+            <div className="font-semibold text-sm sm:text-base text-ink flex items-center gap-1.5 flex-wrap">
               {formatKeyShort(period.start)} → {formatKeyShort(period.end)}
               {period.overtimeSeconds > 0 && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#fbecdd] text-[#9a4a0b] border border-[#f5c99f]">
@@ -244,21 +244,21 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
               )}
               <PayStatusPill status={status} words={periodWords(payFrequencyOf(company, period.start))} />
             </div>
-            <div className="text-[11px] text-[#787774]">
+            <div className="text-[11px] text-ink-2">
               {period.entries.length} {period.entries.length === 1 ? 'registro' : 'registros'}
             </div>
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="font-semibold text-sm sm:text-base text-[#37352f]">{hoursDecimal(period.totalSeconds)} h</div>
+          <div className="font-semibold text-sm sm:text-base text-ink">{hoursDecimal(period.totalSeconds)} h</div>
           <div className="text-emerald-700 font-semibold text-sm">{money(period.totalPay)}</div>
         </div>
       </button>
 
       {expanded && (
-        <div className="border-t bg-[#fbfbfa] p-2.5 space-y-2.5">
+        <div className="border-t bg-canvas p-2.5 space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[12px] font-semibold text-[#37352f]">Detalle de horas</span>
+            <span className="text-[12px] font-semibold text-ink">Detalle de horas</span>
             <WeeklyPdfButton companyId={company.id} date={period.start} label="Descargar PDF" />
           </div>
           <EntryGrid period={period} onOpenEntry={onOpenEntry} />
@@ -310,15 +310,15 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
   }[filter]
 
   return (
-    <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 sm:p-4 shadow-sm">
+    <section className="rounded-xl border border-ink/[0.09] bg-white p-3 sm:p-4 shadow-sm">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <Clock className="h-4 w-4 text-[#787774]" />
-        <span className="text-[14px] font-semibold text-[#37352f]">{capitalize(words.plural)} de {company.name}</span>
-        <span className="text-[11px] text-[#787774]">({frequency === 'weekly' ? weekLabel(company.weekStartsOn).toLowerCase() : `pago ${words.adjective}`})</span>
+        <Clock className="h-4 w-4 text-ink-2" />
+        <span className="text-[14px] font-semibold text-ink">{capitalize(words.plural)} de {company.name}</span>
+        <span className="text-[11px] text-ink-2">({frequency === 'weekly' ? weekLabel(company.weekStartsOn).toLowerCase() : `pago ${words.adjective}`})</span>
       </div>
       {showFilter && (
         <div className="mb-3 space-y-2">
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="tablist" aria-label="Filtrar periodos">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-ink/[0.06] p-1" role="tablist" aria-label="Filtrar periodos">
             {filters.map(f => (
               <button
                 key={f.value}
@@ -326,7 +326,7 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
                 role="tab"
                 aria-selected={filter === f.value}
                 onClick={() => { setFilter(f.value); setPage(1) }}
-                className={`rounded-lg py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${filter === f.value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774] hover:text-[#37352f]'}`}
+                className={`rounded-lg py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${filter === f.value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
               >
                 {f.label}
               </button>
@@ -344,7 +344,7 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
         </div>
       )}
       {visible.length === 0 ? (
-        <div className="py-6 text-center text-[13px] text-[#787774]">{emptyText}</div>
+        <div className="py-6 text-center text-[13px] text-ink-2">{emptyText}</div>
       ) : (
         <div className="space-y-2">
           {visible.map(period => (
@@ -445,10 +445,10 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
               onClick={() => onSelect(week.start)}
               className="group flex flex-1 flex-col items-center gap-1 touch-manipulation"
             >
-              <span className={`text-[10px] font-semibold tabular-nums transition-opacity ${isSelected ? 'text-[#37352f] opacity-100' : 'text-[#787774] opacity-0 group-hover:opacity-100'}`}>
+              <span className={`text-[10px] font-semibold tabular-nums transition-opacity ${isSelected ? 'text-ink opacity-100' : 'text-ink-2 opacity-0 group-hover:opacity-100'}`}>
                 {week.totalSeconds > 0 ? `${(week.totalSeconds / 3600).toFixed(1)}h` : '—'}
               </span>
-              <div className={`relative flex h-32 w-full flex-col justify-end overflow-hidden rounded-lg transition-colors ${isSelected ? 'bg-[rgba(55,53,47,0.07)]' : 'bg-[rgba(55,53,47,0.03)] group-hover:bg-[rgba(55,53,47,0.06)]'}`}>
+              <div className={`relative flex h-32 w-full flex-col justify-end overflow-hidden rounded-lg transition-colors ${isSelected ? 'bg-ink/[0.07]' : 'bg-ink/[0.03] group-hover:bg-ink/[0.06]'}`}>
                 {threshold && (
                   <div
                     className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-[#9a4a0b]/50"
@@ -464,7 +464,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
                   style={{ height: `${(regular / scale) * 100}%`, backgroundColor: color, opacity: isSelected ? 1 : 0.45, borderRadius: week.overtimeSeconds > 0 ? 0 : '6px 6px 0 0' }}
                 />
               </div>
-              <span className={`text-[10px] leading-tight whitespace-nowrap ${isSelected ? 'font-bold text-[#37352f]' : 'text-[#9b9a97]'}`}>
+              <span className={`text-[10px] leading-tight whitespace-nowrap ${isSelected ? 'font-bold text-ink' : 'text-ink-3'}`}>
                 {week.start === currentStart ? 'Actual' : formatKeyShort(week.start).split(' ').slice(1).join(' ')}
               </span>
               <span className={`h-1.5 w-1.5 rounded-full ${dot?.color ?? 'bg-transparent'}`} />
@@ -472,7 +472,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
           )
         })}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#787774]">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-2">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: color }} />
           Horas regulares
@@ -537,15 +537,15 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
+      <section className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
-            <div className="text-[14px] font-semibold text-[#37352f]">{frequency === 'monthly' ? 'Últimos' : 'Últimas'} {CHART_WEEKS} {words.plural}</div>
-            <div className="text-[11px] text-[#787774]">Toca una barra para ver su detalle</div>
+            <div className="text-[14px] font-semibold text-ink">{frequency === 'monthly' ? 'Últimos' : 'Últimas'} {CHART_WEEKS} {words.plural}</div>
+            <div className="text-[11px] text-ink-2">Toca una barra para ver su detalle</div>
           </div>
           <div className="text-right">
             <div className="text-[15px] font-bold text-emerald-700 tabular-nums">{money(totalPay)}</div>
-            <div className="text-[11px] text-[#787774]">Promedio {formatHM(average)}/{frequency === 'weekly' ? 'sem' : words.noun}</div>
+            <div className="text-[11px] text-ink-2">Promedio {formatHM(average)}/{frequency === 'weekly' ? 'sem' : words.noun}</div>
           </div>
         </div>
         <WeeksChart
@@ -559,20 +559,20 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
         />
       </section>
 
-      <section key={week.start} ref={detailRef} className="scroll-mt-20 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm animate-fade-in">
+      <section key={week.start} ref={detailRef} className="scroll-mt-20 rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm animate-fade-in">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium uppercase tracking-wide text-[#787774]">
+            <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-medium uppercase tracking-wide text-ink-2">
               {week.start === data.current.start ? `${capitalize(words.noun)} actual` : 'Periodo de pago'}
               <PayStatusPill status={weekPayStatus(week, getFloridaDateString())} words={words} />
             </div>
-            <div className="text-[13px] text-[#37352f] mt-0.5">
+            <div className="text-[13px] text-ink mt-0.5">
               {formatKeyShort(week.start)} → {formatKeyShort(week.end)}
             </div>
           </div>
           <WeeklyPdfButton companyId={company.id} date={week.start} />
         </div>
-        <div className="mt-2 text-[30px] font-bold leading-tight text-[#37352f] tabular-nums">
+        <div className="mt-2 text-[30px] font-bold leading-tight text-ink tabular-nums">
           {hoursDecimal(week.totalSeconds)} h
         </div>
         <OvertimeMeter period={week} />
@@ -583,7 +583,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
           <WeekPaymentPanel company={company} period={week} onChanged={() => { reload(); onRefresh?.() }} />
         </div>
         {week.hasRunningEntry && (
-          <div className="mt-2 text-[11px] text-[#787774]">
+          <div className="mt-2 text-[11px] text-ink-2">
             Hay un turno en curso: sus horas se suman al detener el cronómetro.
           </div>
         )}
@@ -592,7 +592,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
             <button
               type="button"
               onClick={() => setShowEntries(v => !v)}
-              className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)] transition-colors"
+              className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.05] transition-colors"
             >
               <span>{showEntries ? 'Ocultar' : 'Ver'} {week.entries.length} {week.entries.length === 1 ? 'turno' : 'turnos'}</span>
               {showEntries ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -705,8 +705,8 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
           type="button"
           onClick={() => { setError(null); setSavedSummary(null); setOpen(true) }}
           className={prominent
-            ? 'w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-[#37352f] text-[15px] font-semibold text-white shadow-sm hover:bg-[#2f2d28] active:scale-[0.99] transition-[background-color,transform] touch-manipulation'
-            : 'w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-[#37352f] bg-white text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] transition-colors touch-manipulation'}
+            ? 'w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-brand text-[15px] font-semibold text-white shadow-sm hover:bg-brand-dark active:scale-[0.99] transition-[background-color,transform] touch-manipulation'
+            : 'w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-brand bg-white text-[14px] font-semibold text-ink hover:bg-ink/[0.04] transition-colors touch-manipulation'}
         >
           <Plus className={prominent ? 'h-5 w-5' : 'h-4 w-4'} />
           {buttonLabel}
@@ -715,30 +715,30 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
     )
   }
 
-  const inputClass = 'mt-0.5 w-full px-2 py-2 text-[14px] border border-[rgba(55,53,47,0.16)] rounded-[4px] bg-white focus:outline-none focus:border-[#37352f]'
+  const inputClass = 'mt-0.5 w-full px-2 py-2 text-[14px] border border-ink/[0.16] rounded-lg bg-white focus:outline-none focus:border-brand'
   return (
-    <div className="rounded-xl border border-[#37352f] bg-white p-4 shadow-sm space-y-3 animate-fade-in">
+    <div className="rounded-xl border border-brand bg-white p-4 shadow-sm space-y-3 animate-fade-in">
       <div className="flex items-center justify-between">
-        <span className="text-[14px] font-semibold text-[#37352f]">Nuevo registro de horas</span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar" className="p-1 rounded-[4px] text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+        <span className="text-[14px] font-semibold text-ink">Nuevo registro de horas</span>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar" className="p-1 rounded-lg text-ink-2 hover:bg-ink/[0.08]">
           <X className="h-4 w-4" />
         </button>
       </div>
-      <label className="block text-[11px] text-[#787774]">
+      <label className="block text-[11px] text-ink-2">
         Fecha
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
       </label>
       <div className="grid grid-cols-2 gap-2">
-        <div className="block text-[11px] text-[#787774]">
+        <div className="block text-[11px] text-ink-2">
           Entrada
           <TimeField value={start} onChange={setStart} title="Hora de entrada" className={inputClass} />
         </div>
-        <div className="block text-[11px] text-[#787774]">
+        <div className="block text-[11px] text-ink-2">
           Salida
           <TimeField value={end} onChange={setEnd} title="Hora de salida" className={inputClass} />
         </div>
       </div>
-      <label className="block text-[11px] text-[#787774]">
+      <label className="block text-[11px] text-ink-2">
         Nota (opcional)
         <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="Ej: lugar, cliente, carga..." className={inputClass} style={{ fontSize: '16px' }} />
       </label>
@@ -748,38 +748,38 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
           role="switch"
           aria-checked={deductBreak}
           onClick={() => setDeductBreak(!deductBreak)}
-          className="flex w-full items-center gap-3 rounded-[6px] border border-[rgba(55,53,47,0.12)] px-3 py-2 text-left touch-manipulation"
+          className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] px-3 py-2 text-left touch-manipulation"
         >
-          <Coffee className="h-4 w-4 flex-shrink-0 text-[#787774]" />
+          <Coffee className="h-4 w-4 flex-shrink-0 text-ink-2" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-semibold text-[#37352f]">Descontar break sin pago ({breakRule.minutes} min)</span>
-            <span className="block text-[11px] text-[#787774]">
+            <span className="block text-[13px] font-semibold text-ink">Descontar break sin pago ({breakRule.minutes} min)</span>
+            <span className="block text-[11px] text-ink-2">
               {deductBreak && times && ruleBreak === 0 ? `No aplica: el turno dura menos de ${breakRule.afterHours} h` : 'Como lo descuenta la compañía'}
             </span>
           </span>
-          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${deductBreak ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${deductBreak ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
             <span className={`absolute top-0.5 left-0 h-5 w-5 rounded-full bg-white shadow transition-transform ${deductBreak ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           </span>
         </button>
       )}
       <div className="space-y-0.5 text-[13px]">
         <div className="flex items-center justify-between">
-          <span className="text-[#787774]">Total del turno</span>
-          <span className="font-semibold text-[#37352f]">{times ? formatHM(seconds) : '—'}</span>
+          <span className="text-ink-2">Total del turno</span>
+          <span className="font-semibold text-ink">{times ? formatHM(seconds) : '—'}</span>
         </div>
         {times && breakSeconds > 0 && (
           <div className="flex items-center justify-between">
-            <span className="text-[#787774]">Se pagan (sin el break)</span>
-            <span className="font-semibold text-[#37352f]">{formatHM(paidSeconds)}</span>
+            <span className="text-ink-2">Se pagan (sin el break)</span>
+            <span className="font-semibold text-ink">{formatHM(paidSeconds)}</span>
           </div>
         )}
       </div>
-      {error && <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-[4px]">{error}</div>}
+      {error && <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>}
       <button
         type="button"
         onClick={handleSave}
         disabled={saving || !times}
-        className="w-full py-3 rounded-[6px] bg-[#37352f] text-white text-[14px] font-semibold hover:bg-[#2f2d28] disabled:opacity-50 transition-colors touch-manipulation"
+        className="w-full py-3 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold hover:bg-brand-dark disabled:opacity-50 transition-colors touch-manipulation"
       >
         {saving ? 'Guardando...' : 'Guardar horas'}
       </button>

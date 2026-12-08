@@ -34,12 +34,12 @@ export function LoadMore({ hasMore, loading, failed = false, count, onLoadMore, 
   return (
     <div ref={ref} className="flex justify-center py-2">
       {loading ? (
-        <Loader2 className="h-5 w-5 animate-spin text-[#9b9a97]" aria-label="Cargando más" />
+        <Loader2 className="h-5 w-5 animate-spin text-ink-3" aria-label="Cargando más" />
       ) : (
         <button
           type="button"
           onClick={onLoadMore}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white px-4 py-2 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] touch-manipulation"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-ink/[0.16] bg-white px-4 py-2 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation"
         >
           {failed && <RotateCw className="h-3.5 w-3.5" />}
           {failed ? 'No se pudo cargar · Reintentar' : label}

@@ -54,14 +54,14 @@ function describeTimes(t: HistoryItem['before']): string {
 
 function LocationLine({ label, lat, lng, distance, accuracy }: { readonly label: string; readonly lat: number | null; readonly lng: number | null; readonly distance: number | null; readonly accuracy: number | null }) {
   if (lat === null || lng === null) {
-    return <div className="flex items-center gap-1.5 text-[12px] text-[#787774]"><MapPin className="h-3.5 w-3.5" />{label}: sin ubicación</div>
+    return <div className="flex items-center gap-1.5 text-[12px] text-ink-2"><MapPin className="h-3.5 w-3.5" />{label}: sin ubicación</div>
   }
   return (
-    <a href={mapsLink(lat, lng)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[12px] text-[#37352f] underline-offset-2 hover:underline">
-      <MapPin className="h-3.5 w-3.5 text-[#787774]" />
+    <a href={mapsLink(lat, lng)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[12px] text-ink underline-offset-2 hover:underline">
+      <MapPin className="h-3.5 w-3.5 text-ink-2" />
       {label}: {distance === null ? 'ubicación registrada' : `a ${formatDistance(distance)} de la oficina`}
-      {accuracy !== null && <span className="text-[#9b9a97]"> (±{formatDistance(accuracy)})</span>}
-      <span className="text-[#9b9a97]">· ver mapa</span>
+      {accuracy !== null && <span className="text-ink-3"> (±{formatDistance(accuracy)})</span>}
+      <span className="text-ink-3">· ver mapa</span>
     </a>
   )
 }
@@ -148,7 +148,7 @@ export function ShiftSheet({ orgId, mode, onClose, onSaved }: Props) {
         )}
 
         {shift && (
-          <div className="space-y-1 rounded-xl bg-[rgba(55,53,47,0.04)] p-3">
+          <div className="space-y-1 rounded-xl bg-ink/[0.04] p-3">
             <div className="mb-1 flex flex-wrap gap-1">
               <Pill tone={shift.source === 'admin' ? 'gray' : 'green'}>{shift.source === 'admin' ? 'Agregado por un administrador' : 'Marcado por el empleado'}</Pill>
               {shift.edited && <Pill tone="gray">Con cambios</Pill>}
@@ -174,8 +174,8 @@ export function ShiftSheet({ orgId, mode, onClose, onSaved }: Props) {
               : <TimeField value={end} onChange={setEnd} title="Hora de salida" className={inputClass} />}
           </div>
           {(mode.kind === 'create' || !shift?.clockOut) && (
-            <label className="col-span-2 flex items-center gap-2 text-[13px] text-[#37352f]">
-              <input type="checkbox" checked={stillWorking} onChange={e => setStillWorking(e.target.checked)} className="h-4 w-4 accent-[#37352f]" />
+            <label className="col-span-2 flex items-center gap-2 text-[13px] text-ink">
+              <input type="checkbox" checked={stillWorking} onChange={e => setStillWorking(e.target.checked)} className="h-4 w-4 accent-brand" />
               Todavía no ha salido (dejar el turno abierto)
             </label>
           )}
@@ -194,9 +194,9 @@ export function ShiftSheet({ orgId, mode, onClose, onSaved }: Props) {
         </label>
 
         {pendingCorrection && (
-          <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.12)] p-3">
-            <label className="flex items-center gap-2 text-[13px] font-semibold text-[#37352f]">
-              <input type="checkbox" checked={resolveRequest} onChange={e => setResolveRequest(e.target.checked)} className="h-4 w-4 accent-[#37352f]" />
+          <div className="space-y-2 rounded-xl border border-ink/[0.12] p-3">
+            <label className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <input type="checkbox" checked={resolveRequest} onChange={e => setResolveRequest(e.target.checked)} className="h-4 w-4 accent-brand" />
               Al guardar, marcar el pedido como resuelto
             </label>
             <label className={labelClass}>
@@ -220,42 +220,42 @@ export function ShiftSheet({ orgId, mode, onClose, onSaved }: Props) {
         </div>
 
         {shift && (
-          <div className="space-y-3 border-t border-[rgba(55,53,47,0.09)] pt-3">
+          <div className="space-y-3 border-t border-ink/[0.09] pt-3">
             {confirmDelete ? (
               <div className="space-y-2 rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] text-[#991b1b]">
                 <p>¿Borrar este turno? Deja de contar en las horas, pero queda en el historial con el motivo que escribiste arriba.</p>
                 <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-3 py-1.5 font-semibold text-[#787774]">No</button>
+                  <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-3 py-1.5 font-semibold text-ink-2">No</button>
                   <button type="button" onClick={remove} disabled={busy || reason.trim().length < 3} className="rounded-lg bg-[#dc2626] px-3 py-1.5 font-semibold text-white disabled:opacity-50">Sí, borrar</button>
                 </div>
                 {reason.trim().length < 3 && <p className="text-[12px]">Escribe primero el motivo.</p>}
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirmDelete(true)} className="flex items-center gap-1.5 text-[13px] font-semibold text-[#787774] hover:text-[#dc2626]">
+              <button type="button" onClick={() => setConfirmDelete(true)} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-[#dc2626]">
                 <Trash2 className="h-4 w-4" />
                 Borrar turno
               </button>
             )}
 
             {history === null ? (
-              <button type="button" onClick={loadHistory} className="flex items-center gap-1.5 text-[13px] font-semibold text-[#787774] hover:text-[#37352f]">
+              <button type="button" onClick={loadHistory} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink">
                 <History className="h-4 w-4" />
                 Ver historial de cambios
               </button>
             ) : (
               <div className="space-y-2">
-                <div className="text-[12px] font-semibold uppercase tracking-wide text-[#787774]">Historial</div>
-                {history.length === 0 && <p className="text-[13px] text-[#787774]">Sin cambios: así lo marcó el empleado.</p>}
+                <div className="text-[12px] font-semibold uppercase tracking-wide text-ink-2">Historial</div>
+                {history.length === 0 && <p className="text-[13px] text-ink-2">Sin cambios: así lo marcó el empleado.</p>}
                 {history.map(item => (
-                  <div key={item.id} className="rounded-lg border border-[rgba(55,53,47,0.09)] px-3 py-2 text-[12px]">
-                    <div className="flex justify-between gap-2 font-semibold text-[#37352f]">
+                  <div key={item.id} className="rounded-lg border border-ink/[0.09] px-3 py-2 text-[12px]">
+                    <div className="flex justify-between gap-2 font-semibold text-ink">
                       <span>{ACTIONS[item.action] ?? item.action}</span>
-                      <span className="font-normal text-[#9b9a97]">{formatKeyShort(wall(item.createdAt).date)} {formatTime12(item.createdAt)}</span>
+                      <span className="font-normal text-ink-3">{formatKeyShort(wall(item.createdAt).date)} {formatTime12(item.createdAt)}</span>
                     </div>
-                    <div className="text-[#787774]">Por {item.editor}: «{item.reason}»</div>
+                    <div className="text-ink-2">Por {item.editor}: «{item.reason}»</div>
                     {(item.before || item.after) && (
-                      <div className="mt-0.5 text-[#37352f]">
-                        {item.before && <span className="line-through decoration-[#c4c3c0]">{describeTimes(item.before)}</span>}
+                      <div className="mt-0.5 text-ink">
+                        {item.before && <span className="line-through decoration-ink-4">{describeTimes(item.before)}</span>}
                         {item.before && item.after && ' → '}
                         {item.after && <span>{describeTimes(item.after)}</span>}
                       </div>

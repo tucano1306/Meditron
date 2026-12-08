@@ -71,7 +71,7 @@ function minutesAgo(minutes: number, base: number): Date {
 type Selection = { minutes: number } | { at: Date }
 
 const TONES = {
-  neutral: { border: 'border-[#37352f]', chip: 'bg-[#37352f] text-white', button: 'bg-[#37352f] hover:bg-[#2f2d28]', accent: '#37352f' },
+  neutral: { border: 'border-brand', chip: 'bg-brand-gradient text-white', button: 'bg-brand-gradient shadow-hero hover:brightness-110', accent: '#37352f' },
   blue: { border: 'border-blue-300', chip: 'bg-blue-600 text-white', button: 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700', accent: '#2563eb' },
 }
 
@@ -102,24 +102,24 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
   const choiceLabel = `${isAnotherDay(choice, now) ? 'ayer ' : ''}${formatTime12(choice)}`
 
   return (
-    <div className={`rounded-[10px] border ${colors.border} bg-white p-4 text-left shadow-sm space-y-4 animate-fade-in`}>
+    <div className={`rounded-xl border ${colors.border} bg-white p-4 text-left shadow-sm space-y-4 animate-fade-in`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2">
-          <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+          <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
             <History className="h-4 w-4" />
           </span>
           <div>
-            <div className="text-[14px] font-semibold text-[#37352f]">
+            <div className="text-[14px] font-semibold text-ink">
               {mode === 'adjust' ? 'Ajustar la hora de inicio' : '¿A qué hora empezaste?'}
             </div>
-            <div className="text-[12px] text-[#787774]">
+            <div className="text-[12px] text-ink-2">
               {mode === 'adjust'
                 ? 'Si lo iniciaste tarde, mueve el inicio a la hora real.'
                 : `El cronómetro${companyName ? ` de ${companyName}` : ''} cuenta desde esa hora.`}
             </div>
           </div>
         </div>
-        <button type="button" onClick={onCancel} aria-label="Cerrar" className="rounded-[4px] p-1 text-[#787774] hover:bg-[rgba(55,53,47,0.08)]">
+        <button type="button" onClick={onCancel} aria-label="Cerrar" className="rounded-lg p-1 text-ink-2 hover:bg-ink/[0.08]">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -133,7 +133,7 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
               key={s.minutes}
               type="button"
               onClick={() => setSelection({ minutes: s.minutes })}
-              className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? colors.chip : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? colors.chip : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
             >
               {s.label}
             </button>
@@ -142,8 +142,8 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
       </div>
 
       {/* Hora exacta */}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-[rgba(55,53,47,0.12)] px-3 py-2">
-        <span className="text-[13px] text-[#787774]">O elige la hora exacta</span>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-ink/[0.12] px-3 py-2">
+        <span className="text-[13px] text-ink-2">O elige la hora exacta</span>
         <span className="flex items-center gap-2">
           {isAnotherDay(choice, now) && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">ayer</span>}
           <TimeField
@@ -154,21 +154,21 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
             }}
             title={mode === 'adjust' ? '¿A qué hora empezó el turno?' : '¿A qué hora empezaste?'}
             accent={colors.accent}
-            className="min-w-[118px] rounded-[6px] border border-[rgba(55,53,47,0.16)] px-2.5 py-1.5 text-[16px] font-semibold hover:border-[#37352f]"
+            className="min-w-[118px] rounded-xl border border-ink/[0.16] px-2.5 py-1.5 text-[16px] font-semibold hover:border-brand"
           />
         </span>
       </div>
 
       {/* Vista previa en vivo */}
-      <div className="rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-3 text-center">
-        <div className="text-[11px] font-medium uppercase tracking-wide text-[#787774]">
+      <div className="rounded-lg bg-ink/[0.04] px-3 py-3 text-center">
+        <div className="text-[11px] font-medium uppercase tracking-wide text-ink-2">
           {mode === 'adjust' ? 'Tu turno quedará en' : 'Llevarás trabajando'}
         </div>
-        <div className="mt-1 font-mono text-[30px] font-bold leading-none tabular-nums text-[#37352f]">
+        <div className="mt-1 font-mono text-[30px] font-bold leading-none tabular-nums text-ink">
           {formatDuration(previewSeconds)}
         </div>
         {(rate !== undefined || (mode === 'adjust' && added !== 0)) && (
-          <div className="mt-1.5 text-[12px] text-[#787774] tabular-nums">
+          <div className="mt-1.5 text-[12px] text-ink-2 tabular-nums">
             {rate !== undefined && `≈ ${formatCurrency((previewSeconds / 3600) * rate)}`}
             {mode === 'adjust' && added !== 0 && (
               <span className={`ml-2 font-semibold ${added > 0 ? 'text-emerald-700' : 'text-[#9a4a0b]'}`}>
@@ -204,7 +204,7 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
         type="button"
         onClick={() => onConfirm(choice)}
         disabled={!canConfirm}
-        className={`flex w-full items-center justify-center gap-2 rounded-[6px] ${colors.button} py-3 text-[15px] font-semibold text-white transition-colors disabled:opacity-50 touch-manipulation active:scale-[0.99]`}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl ${colors.button} py-3 text-[15px] font-semibold text-white transition-colors disabled:opacity-50 touch-manipulation active:scale-[0.99]`}
       >
         {mode === 'adjust' ? <Check className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         {busy && (mode === 'adjust' ? 'Guardando...' : 'Iniciando...')}

@@ -23,11 +23,11 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
   const [open, setOpen] = useState<'job' | 'payroll' | null>(null)
 
   return (
-    <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-3 shadow-sm">
+    <section className="rounded-2xl border border-ink/[0.09] bg-white p-3 shadow-sm">
       <div className="flex items-center gap-2 px-1 pb-2.5">
         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#37352f]">{company.name}</span>
-        <span className="flex-shrink-0 text-[12px] text-[#787774]">{FARE_ROLE_SHORT[company.fare?.role ?? 'driver']}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{company.name}</span>
+        <span className="flex-shrink-0 text-[12px] text-ink-2">{FARE_ROLE_SHORT[company.fare?.role ?? 'driver']}</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -43,11 +43,11 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         <button
           type="button"
           onClick={() => setOpen('payroll')}
-          className="flex flex-col items-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] py-3.5 text-[#37352f] transition-transform hover:bg-[rgba(55,53,47,0.03)] active:scale-[0.98] touch-manipulation"
+          className="flex flex-col items-center gap-1.5 rounded-xl border border-ink/[0.16] py-3.5 text-ink transition-transform hover:bg-ink/[0.03] active:scale-[0.98] touch-manipulation"
         >
-          <HandCoins className="h-5 w-5 text-[#0f7b6c]" />
+          <HandCoins className="h-5 w-5 text-emerald-600" />
           <span className="text-[14px] font-semibold">Me pagaron</span>
-          <span className="text-[11px] text-[#787774]">Reporte o a mano</span>
+          <span className="text-[11px] text-ink-2">Reporte o a mano</span>
         </button>
       </div>
 

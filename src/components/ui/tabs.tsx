@@ -51,4 +51,33 @@ const TabsContent = React.forwardRef<
 ))
 TabsContent.displayName = TabsPrimitive.Content.displayName
 
-export { Tabs, TabsList, TabsTrigger, TabsContent }
+/** Barra de pestañas de las pantallas principales (Por Hora y Por Pago) */
+const APP_TABS_LIST = "mb-5 flex h-auto w-full gap-0.5 rounded-2xl border border-ink/[0.06] bg-white p-1 shadow-sm"
+
+/**
+ * Pestaña de las pantallas principales: el ícono va en su color y la elegida se
+ * pinta con el degradado de marca. El color va en `appTabColor`.
+ */
+const APP_TAB_TRIGGER =
+  "relative min-w-0 flex-1 flex flex-col items-center gap-1 rounded-xl border-0 px-0 py-2.5 min-h-[56px] text-[11px] max-[389px]:text-[10px] font-medium tracking-tight text-ink-2 transition-all duration-200 touch-manipulation hover:bg-ink/[0.04] [&>span]:max-w-full [&>span]:truncate [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:flex-shrink-0 [&_svg]:text-[color:var(--tab)] data-[state=active]:bg-brand-gradient data-[state=active]:font-semibold data-[state=active]:text-white data-[state=active]:shadow-hero [&_svg]:data-[state=active]:text-white"
+
+/** Color del ícono de una pestaña (APP_TAB_TRIGGER) */
+function appTabColor(color: string): React.CSSProperties {
+  return { "--tab": color } as React.CSSProperties
+}
+
+/** Colores de las secciones: cada una tiene el suyo en las pestañas y en sus íconos */
+const SECTION_COLORS = {
+  jobs: "#5b3df5",
+  collect: "#f59e0b",
+  insights: "#0ea5e9",
+  search: "#64748b",
+  fuel: "#f97316",
+  expenses: "#ec4899",
+  tips: "#10b981",
+  today: "#0ea5e9",
+  weeks: "#5b3df5",
+  add: "#10b981",
+} as const
+
+export { Tabs, TabsList, TabsTrigger, TabsContent, APP_TABS_LIST, APP_TAB_TRIGGER, appTabColor, SECTION_COLORS }

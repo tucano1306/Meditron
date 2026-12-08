@@ -234,7 +234,7 @@ export function CameraCapture({ hint, maxSide = MAX_IMAGE_SIDE, onCapture, onFal
             aria-label="Tomar la foto"
             className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white bg-white/85 transition-transform disabled:opacity-40 touch-manipulation active:scale-90"
           >
-            {taking && <Loader2 className="h-7 w-7 animate-spin text-[#37352f]" />}
+            {taking && <Loader2 className="h-7 w-7 animate-spin text-ink" />}
           </button>
         )}
       </div>

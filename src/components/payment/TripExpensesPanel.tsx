@@ -54,10 +54,10 @@ function RefundNote({ totals }: { readonly totals: TripExpenseTotals }) {
   if (totals.total <= 0) return null
   const out = Math.round((totals.total - totals.refunded) * 100) / 100
   if (out <= 0) return <p className="text-[12px] text-emerald-700">Te los devuelven en el pago de cada trabajo.</p>
-  if (totals.refunded <= 0) return <p className="text-[12px] text-[#787774]">Ninguna compañía te los devuelve: salen de tu bolsillo.</p>
+  if (totals.refunded <= 0) return <p className="text-[12px] text-ink-2">Ninguna compañía te los devuelve: salen de tu bolsillo.</p>
   return (
-    <p className="text-[12px] text-[#787774]">
-      Te devuelven <b className="text-emerald-700">{formatCurrency(totals.refunded)}</b>; pones tú <b className="text-[#37352f]">{formatCurrency(out)}</b>.
+    <p className="text-[12px] text-ink-2">
+      Te devuelven <b className="text-emerald-700">{formatCurrency(totals.refunded)}</b>; pones tú <b className="text-ink">{formatCurrency(out)}</b>.
     </p>
   )
 }
@@ -76,7 +76,7 @@ function Breakdown({ totals, jobs, only, onOnly }: {
   const onlyLabel = JOB_EXTRAS.find(({ key }) => key === only)?.label
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-[rgba(55,53,47,0.04)] p-1 text-center" role="group" aria-label="Ver un solo gasto">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-ink/[0.04] p-1 text-center" role="group" aria-label="Ver un solo gasto">
         {JOB_EXTRAS.map(({ key, label }) => {
           const active = only === key
           return (
@@ -85,27 +85,27 @@ function Breakdown({ totals, jobs, only, onOnly }: {
               type="button"
               aria-pressed={active}
               onClick={() => onOnly(active ? null : key)}
-              className={`min-w-0 rounded-lg px-1 py-1.5 transition-[background-color,box-shadow,transform] touch-manipulation active:scale-[0.97] ${active ? 'bg-white shadow-sm ring-1 ring-[rgba(55,53,47,0.16)]' : 'hover:bg-[rgba(55,53,47,0.05)]'}`}
+              className={`min-w-0 rounded-lg px-1 py-1.5 transition-[background-color,box-shadow,transform] touch-manipulation active:scale-[0.97] ${active ? 'bg-white shadow-sm ring-1 ring-ink/[0.16]' : 'hover:bg-ink/[0.05]'}`}
             >
-              <span className={`flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-[#37352f]' : 'text-[#9b9a97]'}`}>
+              <span className={`flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-ink' : 'text-ink-3'}`}>
                 {ICONS[key]}
                 <span className="truncate">{label}</span>
               </span>
-              <span className={`mt-0.5 block truncate text-[16px] font-bold tabular-nums ${totals[key] > 0 ? 'text-[#37352f]' : 'text-[#b4b4b0]'}`}>{formatCurrency(totals[key])}</span>
+              <span className={`mt-0.5 block truncate text-[16px] font-bold tabular-nums ${totals[key] > 0 ? 'text-ink' : 'text-ink-4'}`}>{formatCurrency(totals[key])}</span>
             </button>
           )
         })}
       </div>
       <div className="flex items-baseline justify-between gap-2 px-1">
-        <span className="min-w-0 text-[13px] text-[#787774]">
+        <span className="min-w-0 text-[13px] text-ink-2">
           {onlyLabel ? `Solo ${onlyLabel.toLowerCase()}` : 'Total'}{shown.jobs > 0 ? ` · ${jobsLabel(shown.jobs)}` : ''}
           {only && (
-            <button type="button" onClick={() => onOnly(null)} className="ml-2 font-semibold text-[#2e75cc] hover:underline">
+            <button type="button" onClick={() => onOnly(null)} className="ml-2 font-semibold text-brand hover:underline">
               Ver todos
             </button>
           )}
         </span>
-        <span className="text-[18px] font-bold tabular-nums text-[#37352f]">{formatCurrency(shown.total)}</span>
+        <span className="text-[18px] font-bold tabular-nums text-ink">{formatCurrency(shown.total)}</span>
       </div>
       <div className="px-1"><RefundNote totals={shown} /></div>
     </div>
@@ -128,13 +128,13 @@ function JobRow({ job, only, onOpen }: { readonly job: PaymentJob; readonly only
   const spent = tripExpensesFor(job, only)
   const parts = JOB_EXTRAS.filter(({ key }) => spent[key] > 0).map(({ key, label }) => `${label} ${formatCurrency(spent[key])}`)
   return (
-    <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
+    <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
       <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company?.color ?? '#9b9a97' }} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-semibold text-[#37352f]">{jobTitle(job)}</span>
-        <span className="block truncate text-[12px] tabular-nums text-[#787774]">{parts.join(' · ')}</span>
+        <span className="block truncate text-[14px] font-semibold text-ink">{jobTitle(job)}</span>
+        <span className="block truncate text-[12px] tabular-nums text-ink-2">{parts.join(' · ')}</span>
       </span>
-      <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-[#37352f]">{formatCurrency(tripExpenseTotal(job, only))}</span>
+      <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(tripExpenseTotal(job, only))}</span>
     </button>
   )
 }
@@ -172,27 +172,27 @@ export function TripExpensesPanel({ refreshKey, onOpen }: TripExpensesPanelProps
         <Tile label="Mes" totals={data?.summary.month} active={period === 'month' && isCurrent} onClick={() => show('month')} />
       </div>
 
-      <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
-        <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
+      <section className="rounded-2xl border border-ink/[0.09] bg-white">
+        <div className="space-y-3 border-b border-ink/[0.09] p-3">
           <PeriodPicker label="Ver los gastos por" period={period} anchor={anchor} today={today} onPeriodChange={setPeriod} onDayChange={setDay} />
-          {data ? <Breakdown totals={data.totals} jobs={data.jobs} only={only} onOnly={setOnly} /> : <div className="h-24 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" />}
+          {data ? <Breakdown totals={data.totals} jobs={data.jobs} only={only} onOnly={setOnly} /> : <div className="h-24 animate-pulse rounded-xl bg-ink/[0.05]" />}
         </div>
 
         {loading && !data ? (
-          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-[rgba(55,53,47,0.05)]" />)}</div>
+          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
         ) : days.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><Receipt className="h-5 w-5" /></span>
-            <p className="text-[13px] text-[#787774]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><Receipt className="h-5 w-5" /></span>
+            <p className="text-[13px] text-ink-2">
               {onlyLabel ? `No anotaste ${onlyLabel.toLowerCase()} en estas fechas.` : 'No anotaste tolls, parking ni misceláneos en estas fechas.'}
             </p>
-            <p className="text-[12px] text-[#9b9a97]">Se anotan en cada trabajo: ábrelo y toca {onlyLabel ?? 'Tolls, Parking o Misceláneos'}.</p>
+            <p className="text-[12px] text-ink-3">Se anotan en cada trabajo: ábrelo y toca {onlyLabel ?? 'Tolls, Parking o Misceláneos'}.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[rgba(55,53,47,0.08)]">
+          <div className="divide-y divide-ink/[0.08]">
             {days.map(group => (
               <div key={group.date}>
-                <div className="flex items-center justify-between bg-[rgba(55,53,47,0.02)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+                <div className="flex items-center justify-between bg-ink/[0.02] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                   <span>{relativeDayLabel(group.date, today, formatKeyShort(group.date))}</span>
                   <span className="tabular-nums">{formatCurrency(group.total)}</span>
                 </div>

@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BarChart3, Briefcase, Check, Fuel, HandCoins, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
+import { BarChart3, Briefcase, Check, ChevronRight, Fuel, HandCoins, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
 import { PaymentTimer } from '@/components/PaymentTimer'
 import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
 import { PeriodSheet, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
@@ -23,7 +23,6 @@ import { FuelPanel } from '@/components/fuel/FuelPanel'
 import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
 import { CashTipsPanel } from '@/components/payment/CashTipsPanel'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
-import { PAY_ACCENT } from '@/components/payment/shared'
 import { isCoveredByDayPay, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -68,7 +67,16 @@ interface Toast {
   uploadFor?: PaymentJob
 }
 
-const tabTriggerClass = 'relative min-w-0 flex-1 flex flex-col items-center gap-1 py-3 px-0.5 text-[11px] max-[359px]:text-[10px] font-medium text-[#787774] rounded-lg border-0 data-[state=active]:bg-[#37352f] data-[state=active]:text-white data-[state=active]:shadow-sm hover:bg-[rgba(55,53,47,0.06)] transition-all touch-manipulation min-h-[52px]'
+/** Pestañas de Por Pago; Gasolina y Gastos solo para quien maneja */
+const TABS: readonly { value: Tab; label: string; Icon: typeof Briefcase; driving?: boolean }[] = [
+  { value: 'jobs', label: 'Trabajos', Icon: Briefcase },
+  { value: 'collect', label: 'Cobros', Icon: Hourglass },
+  { value: 'insights', label: 'Resumen', Icon: BarChart3 },
+  { value: 'search', label: 'Buscar', Icon: Search },
+  { value: 'fuel', label: 'Gasolina', Icon: Fuel, driving: true },
+  { value: 'expenses', label: 'Gastos', Icon: Receipt, driving: true },
+  { value: 'tips', label: 'Propinas', Icon: HandCoins },
+]
 
 export default function PaymentDashboardPage() {
   const router = useRouter()
@@ -176,8 +184,8 @@ export default function PaymentDashboardPage() {
 
   if (status !== 'authenticated') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#fbfbfa]">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#37352f] border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
       </div>
     )
   }
@@ -190,7 +198,7 @@ export default function PaymentDashboardPage() {
   const companyOfJob = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.fare) ?? null
 
   return (
-    <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
+    <div className="min-h-[100dvh] bg-canvas font-notion">
       {/* Barra superior: el logo y el título llevan al inicio */}
       <AppTopBar mode="payment" />
 
@@ -216,23 +224,25 @@ export default function PaymentDashboardPage() {
           <button
             type="button"
             onClick={() => setSheet({ kind: 'create' })}
-            className="group flex w-full items-center gap-3 rounded-2xl border border-dashed border-[rgba(55,53,47,0.25)] bg-white px-4 py-3.5 text-left transition-colors hover:border-[rgba(55,53,47,0.45)] touch-manipulation"
+            className="group flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white px-4 py-3.5 text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md touch-manipulation"
           >
-            <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-white transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: PAY_ACCENT }}>
-              <Plus className="h-5 w-5" />
+            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-hero transition-transform duration-200 group-hover:scale-105">
+              <Plus className="h-5 w-5" strokeWidth={2.5} />
             </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-[#37352f]">Agregar trabajo</span>
-              <span className="block text-[12px] text-[#787774]">¿Lo hiciste sin el cronómetro? Anótalo con su hora y su pago</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-ink">Agregar trabajo</span>
+              <span className="block text-[12px] text-ink-2">¿Lo hiciste sin el cronómetro? Anótalo con su hora y su pago</span>
             </span>
+            <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4" />
           </button>
         )}
 
         {summary ? (
           <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} />
         ) : (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[0, 1, 2, 3].map(i => <div key={i} className="h-[120px] animate-pulse rounded-xl border border-[rgba(55,53,47,0.09)] bg-white" />)}
+          <div className="space-y-3">
+            <div className="h-[232px] animate-pulse rounded-3xl bg-brand/[0.15]" />
+            <div className="h-[72px] animate-pulse rounded-2xl bg-white" />
           </div>
         )}
 
@@ -241,42 +251,16 @@ export default function PaymentDashboardPage() {
 
         <div ref={tabsRef} className="scroll-mt-20">
           <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="w-full">
-            <TabsList className="mb-5 flex h-auto w-full gap-0.5 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-1 shadow-sm">
-              <TabsTrigger value="jobs" className={tabTriggerClass}>
-                <Briefcase className="h-4 w-4" />
-                <span>Trabajos</span>
-              </TabsTrigger>
-              <TabsTrigger value="collect" className={tabTriggerClass}>
-                <Hourglass className="h-4 w-4" />
-                <span>Cobros</span>
-                {pendingCount > 0 && (
-                  <span className="absolute right-2 top-1.5 min-w-[18px] rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-[18px] text-white">{pendingCount}</span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="insights" className={tabTriggerClass}>
-                <BarChart3 className="h-4 w-4" />
-                <span>Resumen</span>
-              </TabsTrigger>
-              <TabsTrigger value="search" className={tabTriggerClass}>
-                <Search className="h-4 w-4" />
-                <span>Buscar</span>
-              </TabsTrigger>
-              {showFuel && (
-                <TabsTrigger value="fuel" className={tabTriggerClass}>
-                  <Fuel className="h-4 w-4" />
-                  <span>Gasolina</span>
+            <TabsList className={APP_TABS_LIST}>
+              {TABS.filter(t => showFuel || !t.driving).map(({ value, label, Icon }) => (
+                <TabsTrigger key={value} value={value} className={APP_TAB_TRIGGER} style={appTabColor(SECTION_COLORS[value])}>
+                  <Icon />
+                  <span>{label}</span>
+                  {value === 'collect' && pendingCount > 0 && (
+                    <span className="absolute right-1.5 top-1 min-w-[18px] rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">{pendingCount}</span>
+                  )}
                 </TabsTrigger>
-              )}
-              {showFuel && (
-                <TabsTrigger value="expenses" className={tabTriggerClass}>
-                  <Receipt className="h-4 w-4" />
-                  <span>Gastos</span>
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="tips" className={tabTriggerClass}>
-                <HandCoins className="h-4 w-4" />
-                <span>Propinas</span>
-              </TabsTrigger>
+              ))}
             </TabsList>
 
             {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
@@ -382,7 +366,7 @@ export default function PaymentDashboardPage() {
       {/* Aviso de la última acción */}
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-6">
-          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-[#37352f] px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
+          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
             <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
             <span className="min-w-0 flex-1">{toast.text}</span>
             {toast.uploadFor && (

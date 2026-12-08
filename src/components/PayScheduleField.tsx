@@ -43,7 +43,7 @@ export function scheduleBody(draft: ScheduleDraft): { frequency: PayFrequency; f
 }
 
 const chipClass = (active: boolean) =>
-  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`
+  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`
 
 interface PayScheduleFieldProps {
   readonly value: ScheduleDraft
@@ -97,7 +97,7 @@ export function PayScheduleField({ value, onChange, owner, today, allowNone = fa
       </div>
       {value.frequency ? (
         <>
-          <label className="block text-[11px] text-[#787774]">
+          <label className="block text-[11px] text-ink-2">
             Primer día del periodo
             <input
               type="date"
@@ -109,14 +109,14 @@ export function PayScheduleField({ value, onChange, owner, today, allowNone = fa
             />
           </label>
           {preview && (
-            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#787774]">
+            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-2">
               <CalendarDays className="mt-px h-3.5 w-3.5 flex-shrink-0" />
               <span>{preview}. {capitalize(PAY_FREQUENCIES.find(f => f.value === value.frequency)?.help ?? '')} desde esa fecha; lo de antes no cambia.</span>
             </p>
           )}
         </>
       ) : (
-        <p className="text-[11px] text-[#787774]">Lo que queda por cobrar se cuenta como deuda desde el día del trabajo.</p>
+        <p className="text-[11px] text-ink-2">Lo que queda por cobrar se cuenta como deuda desde el día del trabajo.</p>
       )}
     </div>
   )

@@ -114,35 +114,35 @@ function EntryChips({ entry, showCompany }: { readonly entry: Entry; readonly sh
         </span>
       )}
       {entry.jobNumber && (
-        <span className={`${chip} bg-[#37352f] font-mono font-semibold text-white`}>
+        <span className={`${chip} bg-brand font-mono font-semibold text-white`}>
           #{entry.jobNumber}
         </span>
       )}
       {entry.duration !== null && (
-        <span className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f]`}>
+        <span className={`${chip} bg-ink/[0.06] text-ink`}>
           <Clock className="h-2.5 w-2.5" />
           {formatDuration(entry.duration)}
         </span>
       )}
       {!!entry.breakSeconds && (
-        <span className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#787774]`}>
+        <span className={`${chip} bg-ink/[0.06] text-ink-2`}>
           <Coffee className="h-2.5 w-2.5" />
           −{Math.round(entry.breakSeconds / 60)} min break
         </span>
       )}
       {entry.vehicle && (
-        <span className={`${chip} bg-[rgba(55,53,47,0.06)] capitalize text-[#787774]`}>
+        <span className={`${chip} bg-ink/[0.06] capitalize text-ink-2`}>
           <Car className="h-2.5 w-2.5" />
           {entry.vehicle}
         </span>
       )}
       {entry.serviceType && (
-        <span className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#787774]`}>
+        <span className={`${chip} bg-ink/[0.06] text-ink-2`}>
           <Wrench className="h-2.5 w-2.5" />
           {serviceLabel(entry.serviceType)}
         </span>
       )}
-      <TripBadge trip={entry} className={`${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f]`} />
+      <TripBadge trip={entry} className={`${chip} bg-ink/[0.06] text-ink`} />
       {(entry.tip ?? 0) > 0 && (
         <span className={`${chip} bg-emerald-50 font-semibold text-emerald-700`}>
           🎉 +{formatCurrency(entry.tip ?? 0)} propina
@@ -156,8 +156,8 @@ function EntryAmounts({ entry, hourlyRate, showPaid }: { readonly entry: Entry; 
   const calc = getCalculatedAmount(entry, hourlyRate)
   if (!showPaid) {
     return (
-      <div className="mt-2.5 rounded-lg bg-[rgba(55,53,47,0.03)] px-2.5 py-1.5">
-        <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Ganado</div>
+      <div className="mt-2.5 rounded-lg bg-ink/[0.03] px-2.5 py-1.5">
+        <div className="text-[10px] uppercase tracking-wide text-ink-3">Ganado</div>
         <div className="text-[15px] font-bold text-emerald-700">{formatCurrency(calc)}</div>
       </div>
     )
@@ -175,15 +175,15 @@ function EntryAmounts({ entry, hourlyRate, showPaid }: { readonly entry: Entry; 
   }
 
   return (
-    <div className="mt-2.5 grid grid-cols-2 divide-x divide-[rgba(55,53,47,0.08)] overflow-hidden rounded-lg bg-[rgba(55,53,47,0.03)]">
+    <div className="mt-2.5 grid grid-cols-2 divide-x divide-ink/[0.08] overflow-hidden rounded-lg bg-ink/[0.03]">
       <div className="px-2.5 py-1.5">
-        <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Calculado</div>
-        <div className="text-[15px] font-bold text-[#37352f]">{formatCurrency(calc)}</div>
+        <div className="text-[10px] uppercase tracking-wide text-ink-3">Calculado</div>
+        <div className="text-[15px] font-bold text-ink">{formatCurrency(calc)}</div>
       </div>
       <div className="px-2.5 py-1.5">
-        <div className="text-[10px] uppercase tracking-wide text-[#9b9a97]">Pagado empresa</div>
+        <div className="text-[10px] uppercase tracking-wide text-ink-3">Pagado empresa</div>
         {companyPaid === null ? (
-          <div className="text-[15px] font-medium text-[#c4c3c0]">—</div>
+          <div className="text-[15px] font-medium text-ink-4">—</div>
         ) : (
           <>
             <div className="text-[15px] font-bold text-emerald-700">{formatCurrency(companyPaid)}</div>
@@ -211,16 +211,16 @@ function EntryCard({ entry, hourlyRate, showDate, showCompany, showCompanyPaid, 
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
         {showDate && (
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
             {formatShortDateFlorida(entry.date)}
           </div>
         )}
-        <div className="mt-0.5 font-mono text-[15px] font-semibold text-[#37352f]">
+        <div className="mt-0.5 font-mono text-[15px] font-semibold text-ink">
           {formatTimeInFlorida(entry.startTime)}
-          <span className="mx-1.5 text-[#c4c3c0]">→</span>
+          <span className="mx-1.5 text-ink-4">→</span>
           {entry.endTime
             ? formatTimeInFlorida(entry.endTime)
-            : <span className="animate-pulse text-[#787774]">En curso</span>}
+            : <span className="animate-pulse text-ink-2">En curso</span>}
         </div>
       </div>
       <StatusPill entry={entry} />
@@ -232,7 +232,7 @@ function EntryCard({ entry, hourlyRate, showDate, showCompany, showCompanyPaid, 
     return (
       <div className="h-full rounded-xl border border-dashed border-black bg-white px-3.5 py-3 shadow-sm">
         {header}
-        <div className="mt-2 text-[12px] text-[#9b9a97]">
+        <div className="mt-2 text-[12px] text-ink-3">
           Detén el cronómetro para poder editar este trabajo
         </div>
       </div>
@@ -245,26 +245,26 @@ function EntryCard({ entry, hourlyRate, showDate, showCompany, showCompanyPaid, 
         type="button"
         onClick={() => onOpen(entry, false)}
         aria-label={`Ver detalle del trabajo${entry.jobNumber ? ` #${entry.jobNumber}` : ''}`}
-        className="w-full flex-1 px-3.5 py-3 text-left transition-colors touch-manipulation hover:bg-[rgba(55,53,47,0.02)] active:scale-[0.99] active:bg-[rgba(55,53,47,0.05)]"
+        className="w-full flex-1 px-3.5 py-3 text-left transition-colors touch-manipulation hover:bg-ink/[0.02] active:scale-[0.99] active:bg-ink/[0.05]"
       >
         {header}
         <EntryChips entry={entry} showCompany={showCompany} />
         <EntryAmounts entry={entry} hourlyRate={hourlyRate} showPaid={showCompanyPaid} />
       </button>
 
-      <div className="flex items-center justify-between gap-2 border-t border-[rgba(55,53,47,0.15)] px-3.5 py-2">
+      <div className="flex items-center justify-between gap-2 border-t border-ink/[0.15] px-3.5 py-2">
         {entry.observation ? (
-          <span className="flex min-w-0 items-center gap-1 text-[11px] text-[#787774]">
+          <span className="flex min-w-0 items-center gap-1 text-[11px] text-ink-2">
             <FileText className="h-3 w-3 flex-shrink-0" />
             <span className="truncate">{entry.observation}</span>
           </span>
         ) : (
-          <span className="text-[11px] text-[#c4c3c0]">Toca la tarjeta para ver el detalle</span>
+          <span className="text-[11px] text-ink-4">Toca la tarjeta para ver el detalle</span>
         )}
         <button
           type="button"
           onClick={() => onOpen(entry, true)}
-          className="flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-lg bg-[#37352f] px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors touch-manipulation hover:bg-[#2f2d28] active:scale-95"
+          className="flex min-h-[36px] flex-shrink-0 items-center gap-1 rounded-lg bg-brand px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors touch-manipulation hover:bg-brand-dark active:scale-95"
         >
           <Pencil className="h-3 w-3" />
           Editar
@@ -304,10 +304,10 @@ export function EntryList({
 
   if (entries.length === 0) {
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] bg-white px-4 py-8 text-center">
-        <Clock className="mx-auto mb-2 h-8 w-8 text-[rgba(55,53,47,0.2)]" />
-        <p className="text-[14px] text-[#787774]">{title}</p>
-        <p className="mt-1 text-[13px] text-[rgba(55,53,47,0.4)]">No hay entradas registradas</p>
+      <div className="rounded-xl border border-ink/[0.09] bg-white px-4 py-8 text-center">
+        <Clock className="mx-auto mb-2 h-8 w-8 text-ink/[0.2]" />
+        <p className="text-[14px] text-ink-2">{title}</p>
+        <p className="mt-1 text-[13px] text-ink/[0.4]">No hay entradas registradas</p>
       </div>
     )
   }
@@ -317,26 +317,26 @@ export function EntryList({
 
   return (
     <>
-      <div className={`overflow-hidden rounded-[6px] transition-all duration-200 ${isExpanded ? 'bg-white shadow-md ring-2 ring-emerald-400' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
+      <div className={`overflow-hidden rounded-xl transition-all duration-200 ${isExpanded ? 'bg-white shadow-md ring-2 ring-emerald-400' : 'bg-gray-50 shadow-sm ring-1 ring-gray-200'}`}>
         <button
           type="button"
-          className={`flex w-full items-center justify-between border-b border-[rgba(55,53,47,0.09)] px-4 py-3 transition-colors touch-manipulation ${isExpanded ? 'bg-emerald-50 hover:bg-emerald-50' : 'hover:bg-gray-100'}`}
+          className={`flex w-full items-center justify-between border-b border-ink/[0.09] px-4 py-3 transition-colors touch-manipulation ${isExpanded ? 'bg-emerald-50 hover:bg-emerald-50' : 'hover:bg-gray-100'}`}
           onClick={() => setIsExpanded(!isExpanded)}
         >
           <div className="flex items-center gap-2">
             {isExpanded ? (
-              <ChevronDown className="h-4 w-4 text-[#787774]" />
+              <ChevronDown className="h-4 w-4 text-ink-2" />
             ) : (
-              <ChevronRight className="h-4 w-4 text-[#787774]" />
+              <ChevronRight className="h-4 w-4 text-ink-2" />
             )}
-            <Clock className="h-3.5 w-3.5 text-[#787774]" />
-            <span className="text-[14px] font-medium text-[#37352f]">{title}</span>
-            <span className="rounded-[3px] bg-[rgba(55,53,47,0.08)] px-1.5 py-0.5 font-mono text-[11px] text-[#37352f]">
+            <Clock className="h-3.5 w-3.5 text-ink-2" />
+            <span className="text-[14px] font-medium text-ink">{title}</span>
+            <span className="rounded-md bg-ink/[0.08] px-1.5 py-0.5 font-mono text-[11px] text-ink">
               {entries.length}
             </span>
           </div>
           {!isExpanded && (
-            <div className="flex items-center gap-2 text-[13px] text-[#787774]">
+            <div className="flex items-center gap-2 text-[13px] text-ink-2">
               <span className="font-mono">{formatDuration(totalDuration)}</span>
               <span>·</span>
               <span>{formatCurrency(totalAmount)}</span>
@@ -345,7 +345,7 @@ export function EntryList({
         </button>
 
         {isExpanded && (
-          <div className="grid grid-cols-1 gap-2.5 bg-[#fbfbfa] p-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 bg-canvas p-2.5 sm:grid-cols-2">
             {entries.map((entry) => (
               <EntryCard
                 key={entry.id}

@@ -10,7 +10,7 @@ import { ErrorBox, api, cardClass, inputClass, labelClass, primaryButton } from 
 export const RADIUS_OPTIONS = [0.25, 0.5, 1, 2, 5]
 
 const chip = (active: boolean) =>
-  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]'}`
+  `rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`
 
 interface Point { latitude: number; longitude: number; label: string }
 
@@ -57,16 +57,16 @@ export function OfficeFields({ address, onAddress, point, onPoint, radius, onRad
         Dirección de la oficina
         <div className="flex gap-2">
           <input type="text" value={address} onChange={e => { onAddress(e.target.value); onPoint(null) }} placeholder="Ej: 4700 SW 30th St, Davie, FL 33314" className={inputClass} style={{ fontSize: '16px' }} />
-          <button type="button" onClick={search} disabled={busy !== null || address.trim().length < 5} aria-label="Buscar dirección" className="mt-0.5 flex-shrink-0 rounded-lg bg-[#37352f] px-3 text-white disabled:opacity-40">
+          <button type="button" onClick={search} disabled={busy !== null || address.trim().length < 5} aria-label="Buscar dirección" className="mt-0.5 flex-shrink-0 rounded-lg bg-brand px-3 text-white disabled:opacity-40">
             <Search className="h-4 w-4" />
           </button>
         </div>
       </label>
-      <button type="button" onClick={useHere} disabled={busy !== null} className="flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f] underline-offset-2 hover:underline disabled:opacity-50">
+      <button type="button" onClick={useHere} disabled={busy !== null} className="flex items-center gap-1.5 text-[13px] font-semibold text-ink underline-offset-2 hover:underline disabled:opacity-50">
         <Crosshair className="h-4 w-4" />
         {busy === 'here' ? 'Buscando...' : 'Estoy en la oficina: usar mi ubicación actual'}
       </button>
-      {busy === 'search' && <p className="text-[12px] text-[#787774]">Buscando la dirección...</p>}
+      {busy === 'search' && <p className="text-[12px] text-ink-2">Buscando la dirección...</p>}
       {point && (
         <div className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900 animate-fade-in">
           <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -80,7 +80,7 @@ export function OfficeFields({ address, onAddress, point, onPoint, radius, onRad
       )}
       <ErrorBox>{error}</ErrorBox>
       <div>
-        <div className="mb-1.5 text-[11px] text-[#787774]">Radio para marcar</div>
+        <div className="mb-1.5 text-[11px] text-ink-2">Radio para marcar</div>
         <div className="flex flex-wrap gap-1.5">
           {RADIUS_OPTIONS.map(miles => (
             <button key={miles} type="button" onClick={() => onRadius(miles)} className={chip(radius === miles)}>
@@ -132,7 +132,7 @@ export function AdminSettings({ org, onChanged }: { readonly org: OrgSettings; r
   return (
     <div className="space-y-3">
       <section className={`${cardClass} space-y-3`}>
-        <div className="text-[14px] font-semibold text-[#37352f]">Empresa</div>
+        <div className="text-[14px] font-semibold text-ink">Empresa</div>
         <label className={labelClass}>
           Nombre
           <input type="text" value={name} maxLength={80} onChange={e => setName(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
@@ -154,7 +154,7 @@ export function AdminSettings({ org, onChanged }: { readonly org: OrgSettings; r
           </label>
         </div>
         <div>
-          <div className="mb-1.5 text-[11px] text-[#787774]">Break sin pago al marcar la salida</div>
+          <div className="mb-1.5 text-[11px] text-ink-2">Break sin pago al marcar la salida</div>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => setBreakMinutes(0)} className={chip(breakMinutes === 0)}>Ninguno</button>
             {BREAK_MINUTE_OPTIONS.map(m => <button key={m} type="button" onClick={() => setBreakMinutes(m)} className={chip(breakMinutes === m)}>{m} min</button>)}
@@ -170,10 +170,10 @@ export function AdminSettings({ org, onChanged }: { readonly org: OrgSettings; r
       <section className={`${cardClass} space-y-3`}>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[14px] font-semibold text-[#37352f]">Marcar solo desde la oficina</div>
-            <div className="text-[12px] text-[#787774]">{requireLocation ? 'El teléfono debe estar dentro del radio para marcar' : 'Se puede marcar desde cualquier lugar'}</div>
+            <div className="text-[14px] font-semibold text-ink">Marcar solo desde la oficina</div>
+            <div className="text-[12px] text-ink-2">{requireLocation ? 'El teléfono debe estar dentro del radio para marcar' : 'Se puede marcar desde cualquier lugar'}</div>
           </div>
-          <button type="button" role="switch" aria-checked={requireLocation} aria-label="Exigir ubicación" onClick={() => setRequireLocation(!requireLocation)} className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${requireLocation ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}>
+          <button type="button" role="switch" aria-checked={requireLocation} aria-label="Exigir ubicación" onClick={() => setRequireLocation(!requireLocation)} className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${requireLocation ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
             <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${requireLocation ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
           </button>
         </div>

@@ -79,7 +79,7 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
         aria-checked={on}
         disabled={busy !== null}
         onClick={() => toggle(source, !on)}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-[#37352f] text-white' : 'bg-[rgba(55,53,47,0.06)] text-[#787774] hover:bg-[rgba(55,53,47,0.1)]'}`}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
       >
         {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: source.color }} />}
         {source.name}
@@ -93,10 +93,10 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
 
   return (
     <div>
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">Trabajos con tu vehículo</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Trabajos con tu vehículo</div>
       {groups.map(group => (
         <div key={group.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {groups.length > 1 && <span className="w-[62px] flex-shrink-0 text-[11px] text-[#9b9a97]">{group.label}</span>}
+          {groups.length > 1 && <span className="w-[62px] flex-shrink-0 text-[11px] text-ink-3">{group.label}</span>}
           {group.items.map(chip)}
         </div>
       ))}
@@ -119,23 +119,23 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
     <div className="flex items-start gap-3 px-4 py-2.5">
       <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.companyColor ?? '#9b9a97' }} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-semibold text-[#37352f]">
+        <div className="truncate text-[14px] font-semibold text-ink">
           {job.jobNumber ? <span className="font-mono">#{job.jobNumber}</span> : (job.companyName ?? 'Trabajo')}
         </div>
-        <div className="truncate text-[12px] tabular-nums text-[#787774]">{detail} · ganaste {formatCurrency(job.earned)}</div>
+        <div className="truncate text-[12px] tabular-nums text-ink-2">{detail} · ganaste {formatCurrency(job.earned)}</div>
         {subsidized && (
-          <div className="text-[11px] leading-snug tabular-nums text-[#787774]">
-            {WITHOUT_FUEL_PAY} <b className="font-semibold text-[#37352f]">{approx}{formatCurrency(fuel.cost)}</b> · te pagan {formatCurrency(job.fuelBack)}
+          <div className="text-[11px] leading-snug tabular-nums text-ink-2">
+            {WITHOUT_FUEL_PAY} <b className="font-semibold text-ink">{approx}{formatCurrency(fuel.cost)}</b> · te pagan {formatCurrency(job.fuelBack)}
           </div>
         )}
       </div>
       {unpriced ? (
-        <span className="flex-shrink-0 text-[12px] text-[#9b9a97]">Por calcular</span>
+        <span className="flex-shrink-0 text-[12px] text-ink-3">Por calcular</span>
       ) : (
         <div className="flex-shrink-0 text-right">
           {subsidized && <div className="ml-auto max-w-[7.5rem] text-[10px] font-semibold uppercase leading-tight tracking-wide text-emerald-700">{WITH_FUEL_PAY}</div>}
-          <div className="text-[14px] font-bold tabular-nums text-[#37352f]">{approx}{formatCurrency(fuel.net)}</div>
-          {fuel.gallons !== null && <div className="text-[11px] tabular-nums text-[#787774]">{gallonsLabel(fuel.gallons)}</div>}
+          <div className="text-[14px] font-bold tabular-nums text-ink">{approx}{formatCurrency(fuel.net)}</div>
+          {fuel.gallons !== null && <div className="text-[11px] tabular-nums text-ink-2">{gallonsLabel(fuel.gallons)}</div>}
         </div>
       )}
     </div>
@@ -210,30 +210,30 @@ function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
 
   return (
     <div>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
-        {open ? <ChevronDown className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" /> : <ChevronRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" />}
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-ink/[0.03] touch-manipulation">
+        {open ? <ChevronDown className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" /> : <ChevronRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" />}
         <div className="min-w-0 flex-1">
           {showVehicle && cycle.vehicle && (
-            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+            <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
               <Car className="h-3 w-3" /> {cycle.vehicle.name ?? 'Vehículo sin nombre'}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink">
             {title}
             {cycle.to === null && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
-            {cycle.gauge && <span className="rounded-full bg-[rgba(55,53,47,0.08)] px-1.5 py-0.5 text-[10px] font-bold text-[#787774]">CON LA AGUJA</span>}
+            {cycle.gauge && <span className="rounded-full bg-ink/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-ink-2">CON LA AGUJA</span>}
           </div>
-          <div className={`text-[12px] leading-snug tabular-nums ${cycle.to === null ? 'text-[#787774]' : 'font-semibold text-[#37352f]'}`}>{summary}</div>
-          {cycle.to !== null && <p className="text-[12px] leading-snug tabular-nums text-[#787774]">{closedSource(cycle)}</p>}
+          <div className={`text-[12px] leading-snug tabular-nums ${cycle.to === null ? 'text-ink-2' : 'font-semibold text-ink'}`}>{summary}</div>
+          {cycle.to !== null && <p className="text-[12px] leading-snug tabular-nums text-ink-2">{closedSource(cycle)}</p>}
           {cycle.mismatch && cycle.to && <MismatchNotice mismatch={cycle.mismatch} fill={cycle.to} />}
           {/* Lo echado sin llenar el tanque: se suma al tanque cuando se vuelva a llenar */}
           {cycle.topUp && (
-            <div className="text-[12px] leading-snug tabular-nums text-[#787774]">
-              Echaste a medias <b className="font-semibold text-[#37352f]">{formatCurrency(cycle.topUp.total)}</b>
+            <div className="text-[12px] leading-snug tabular-nums text-ink-2">
+              Echaste a medias <b className="font-semibold text-ink">{formatCurrency(cycle.topUp.total)}</b>
               {cycle.topUp.gallons !== null && ` · ${gallonsLabel(cycle.topUp.gallons)}`} sin marcar la aguja: se suma cuando lo llenes o la marques
             </div>
           )}
-          <div className="text-[12px] tabular-nums text-[#787774]">
+          <div className="text-[12px] tabular-nums text-ink-2">
             {cycle.jobs.length === 0 ? 'Sin trabajos en este tanque' : `${cycle.jobs.length} ${cycle.jobs.length === 1 ? 'trabajo' : 'trabajos'} · ganaste ${formatCurrency(grossEarned)}`}
           </div>
           {subsidized && (
@@ -244,10 +244,10 @@ function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
         </div>
       </button>
       {open && cycle.jobs.length > 0 && (
-        <div className="border-t border-[rgba(55,53,47,0.06)] bg-[rgba(55,53,47,0.015)]">
+        <div className="border-t border-ink/[0.06] bg-ink/[0.015]">
           {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} />)}
           {!cycle.unpriced && (
-            <p className="px-4 pb-2.5 text-[11px] text-[#9b9a97]">
+            <p className="px-4 pb-2.5 text-[11px] text-ink-3">
               La gasolina del tanque se repartió entre sus trabajos {bases.map(basisLabel).join(' y ')}.
             </p>
           )}
@@ -281,19 +281,19 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
 
   let body: React.ReactNode
   if (!data) {
-    body = loading ? <div className="m-3 h-16 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" /> : null
+    body = loading ? <div className="m-3 h-16 animate-pulse rounded-xl bg-ink/[0.05]" /> : null
   } else if (!data.hasFills) {
     body = (
       <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><Fuel className="h-5 w-5" /></span>
-        <p className="text-[13px] text-[#787774]">Cada vez que eches gasolina, anótala: «Llené el tanque», o hasta dónde quedó la aguja. Desde la segunda vez verás cuánto se llevó la gasolina de cada trabajo.</p>
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><Fuel className="h-5 w-5" /></span>
+        <p className="text-[13px] text-ink-2">Cada vez que eches gasolina, anótala: «Llené el tanque», o hasta dónde quedó la aguja. Desde la segunda vez verás cuánto se llevó la gasolina de cada trabajo.</p>
       </div>
     )
   } else if (cycles.length === 0) {
-    body = <p className="px-4 py-6 text-center text-[13px] text-[#787774]">Ningún tanque se terminó en estas fechas.</p>
+    body = <p className="px-4 py-6 text-center text-[13px] text-ink-2">Ningún tanque se terminó en estas fechas.</p>
   } else {
     body = (
-      <div className="divide-y divide-[rgba(55,53,47,0.08)]">
+      <div className="divide-y divide-ink/[0.08]">
         {cycles.map(cycle => (
           <TankCard key={keyOf(cycle)} cycle={cycle} showVehicle={showVehicle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} />
         ))}
@@ -302,17 +302,17 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
-      <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
+    <section className="rounded-2xl border border-ink/[0.09] bg-white">
+      <div className="space-y-3 border-b border-ink/[0.09] p-3">
         <div>
-          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
             <Fuel className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Gasolina por trabajo
           </div>
-          <p className="mt-0.5 text-[12px] text-[#787774]">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
+          <p className="mt-0.5 text-[12px] text-ink-2">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
         </div>
         {data && <VehicleRow info={data.tank} onSaved={() => setChanges(c => c + 1)} />}
         {waitingFirstFill && data && (
-          <p className="text-[12px] text-[#787774]">Anota cada vez que le eches gasolina al {data.tank.vehicle ?? 'vehículo que usas'}: desde la segunda vez verás la gasolina de sus trabajos.</p>
+          <p className="text-[12px] text-ink-2">Anota cada vez que le eches gasolina al {data.tank.vehicle ?? 'vehículo que usas'}: desde la segunda vez verás la gasolina de sus trabajos.</p>
         )}
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
       </div>

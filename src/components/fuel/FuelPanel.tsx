@@ -48,12 +48,12 @@ function Tile({ label, balance, active, onClick }: {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-xl px-3 py-2.5 text-left transition-colors touch-manipulation ${active ? 'text-white' : 'border border-[rgba(55,53,47,0.09)] bg-white hover:bg-[rgba(55,53,47,0.03)]'}`}
+      className={`rounded-xl px-3 py-2.5 text-left transition-colors touch-manipulation ${active ? 'text-white' : 'border border-ink/[0.09] bg-white hover:bg-ink/[0.03]'}`}
       style={active ? { backgroundColor: PAY_ACCENT } : undefined}
     >
-      <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-[#9b9a97]'}`}>{label}</div>
-      <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-[#37352f]'}`}>{balance ? formatCurrency(fuelBalanceNet(balance).net) : '—'}</div>
-      <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-[#787774]'}`}>{balance ? boughtText(balance) : '…'}</div>
+      <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-ink-3'}`}>{label}</div>
+      <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-ink'}`}>{balance ? formatCurrency(fuelBalanceNet(balance).net) : '—'}</div>
+      <div className={`truncate text-[11px] tabular-nums ${active ? 'text-white/80' : 'text-ink-2'}`}>{balance ? boughtText(balance) : '…'}</div>
     </button>
   )
 }
@@ -63,17 +63,17 @@ function Balance({ totals }: { readonly totals: FuelBalance }) {
   const { fuelBack, net } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-[rgba(55,53,47,0.04)] px-2 py-2.5 text-center">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#9b9a97]">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
-        <div className="mt-0.5 truncate text-[18px] font-bold tabular-nums text-[#37352f]">{formatCurrency(net)}</div>
-        <div className="truncate text-[11px] tabular-nums text-[#787774]">
+      <div className="rounded-xl bg-ink/[0.04] px-2 py-2.5 text-center">
+        <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
+        <div className="mt-0.5 truncate text-[18px] font-bold tabular-nums text-ink">{formatCurrency(net)}</div>
+        <div className="truncate text-[11px] tabular-nums text-ink-2">
           {fuelBack > 0
             ? `${formatCurrency(totals.total)} − ${formatCurrency(fuelBack)}`
             : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
         </div>
       </div>
       {fuelBack > 0 && (
-        <p className="text-[12px] text-[#787774]">
+        <p className="text-[12px] text-ink-2">
           Las compañías te pagaron <b className="text-emerald-700">{formatCurrency(totals.fuelBack)}</b> para gasolina (Fuel Surcharge y TMP Fuel){totals.fuelBack > fuelBack ? `; ${formatCurrency(fuelBack)} cubren lo que gastaste y el resto cuenta como ganancia` : ': se resta de lo que gastaste'}.
         </p>
       )}
@@ -138,7 +138,7 @@ export function FuelPanel() {
           type="button"
           onClick={() => setSheet({ kind: 'manual' })}
           aria-label="Agregar gasolina a mano"
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] px-4 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.04)] touch-manipulation"
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] px-4 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation"
         >
           <PenLine className="h-4 w-4" /> A mano
         </button>
@@ -148,39 +148,39 @@ export function FuelPanel() {
       {/* Trip del tablero de la jornada (opcional): reparte mejor la gasolina del día */}
       <DayMeterCard today={today} onChanged={message => { setRefresh(r => r + 1); setToast(message) }} />
 
-      <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white">
-        <div className="space-y-3 border-b border-[rgba(55,53,47,0.09)] p-3">
+      <section className="rounded-2xl border border-ink/[0.09] bg-white">
+        <div className="space-y-3 border-b border-ink/[0.09] p-3">
           <PeriodPicker label="Ver el gasto por" period={period} anchor={anchor} today={today} onPeriodChange={setPeriod} onDayChange={setDay} />
-          {data ? <Balance totals={data.totals} /> : <div className="h-20 animate-pulse rounded-xl bg-[rgba(55,53,47,0.05)]" />}
+          {data ? <Balance totals={data.totals} /> : <div className="h-20 animate-pulse rounded-xl bg-ink/[0.05]" />}
         </div>
 
         {loading && !data ? (
-          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-[rgba(55,53,47,0.05)]" />)}</div>
+          <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
         ) : days.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774]"><Fuel className="h-5 w-5" /></span>
-            <p className="text-[13px] text-[#787774]">{isCurrent && period === 'month' ? 'Escanea tu primer ticket y verás aquí lo que gastas.' : 'No hay tickets en estas fechas.'}</p>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><Fuel className="h-5 w-5" /></span>
+            <p className="text-[13px] text-ink-2">{isCurrent && period === 'month' ? 'Escanea tu primer ticket y verás aquí lo que gastas.' : 'No hay tickets en estas fechas.'}</p>
           </div>
         ) : (
-          <div className="divide-y divide-[rgba(55,53,47,0.08)]">
+          <div className="divide-y divide-ink/[0.08]">
             {days.map(group => (
               <div key={group.date}>
-                <div className="flex items-center justify-between bg-[rgba(55,53,47,0.02)] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+                <div className="flex items-center justify-between bg-ink/[0.02] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                   <span>{relativeDayLabel(group.date, today, formatKeyShort(group.date))}</span>
                   <span className="tabular-nums">{formatCurrency(group.total)}</span>
                 </div>
                 {group.items.map(item => (
-                  <button key={item.id} type="button" onClick={() => setSheet({ kind: 'edit', expense: item })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[rgba(55,53,47,0.03)] touch-manipulation">
-                    <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(46,117,204,0.08)]" style={{ color: PAY_ACCENT }}>
+                  <button key={item.id} type="button" onClick={() => setSheet({ kind: 'edit', expense: item })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
+                    <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand/[0.08]" style={{ color: PAY_ACCENT }}>
                       <Fuel className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-[#37352f]">{item.station || 'Gasolina'}</span>
-                      <span className="block truncate text-[12px] tabular-nums text-[#787774]">
+                      <span className="block truncate text-[14px] font-semibold text-ink">{item.station || 'Gasolina'}</span>
+                      <span className="block truncate text-[12px] tabular-nums text-ink-2">
                         {[item.fullTank ? 'Lleno' : `A medias${item.tankLevel !== null ? `, aguja en ${tankLevelLabel(item.tankLevel)}` : ''}`, item.time ? formatTimeValue(item.time) : null, item.gallons !== null ? gallonsLabel(item.gallons) : null, item.pricePerGallon !== null ? pricePerGallonLabel(item.pricePerGallon) : null].filter(Boolean).join(' · ')}
                       </span>
                     </span>
-                    <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-[#37352f]">{formatCurrency(item.total)}</span>
+                    <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(item.total)}</span>
                   </button>
                 ))}
               </div>

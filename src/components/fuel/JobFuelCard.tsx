@@ -43,7 +43,7 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
   const { fuel, cycle, jobs } = data
   if (!fuel) {
     return (
-      <div className="flex items-start gap-2.5 rounded-xl border border-[rgba(55,53,47,0.09)] px-4 py-3 text-[12px] text-[#787774]">
+      <div className="flex items-start gap-2.5 rounded-xl border border-ink/[0.09] px-4 py-3 text-[12px] text-ink-2">
         <Fuel className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
         <span>
           {cycle
@@ -64,16 +64,16 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
   const subsidized = fuel.fuelBack > 0
 
   return (
-    <div className="rounded-xl border border-[rgba(55,53,47,0.09)] px-4 py-3">
+    <div className="rounded-xl border border-ink/[0.09] px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <Fuel className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Gasolina
           {fuel.estimated && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
         </span>
         {subsidized ? (
-          fuel.gallons !== null && <span className="text-[12px] tabular-nums text-[#787774]">{gallonsLabel(fuel.gallons)}</span>
+          fuel.gallons !== null && <span className="text-[12px] tabular-nums text-ink-2">{gallonsLabel(fuel.gallons)}</span>
         ) : (
-          <span className="text-[17px] font-bold tabular-nums text-[#37352f]">{approx}{formatCurrency(fuel.net)}</span>
+          <span className="text-[17px] font-bold tabular-nums text-ink">{approx}{formatCurrency(fuel.net)}</span>
         )}
       </div>
       {subsidized ? (
@@ -81,12 +81,12 @@ export function JobFuelView({ data }: { readonly data: JobFuelResult | null }) {
           <SubsidyCompare cost={fuel.cost} net={fuel.net} estimated={fuel.estimated || fuel.gauge} />
         </div>
       ) : (
-        <div className="mt-0.5 text-[12px] tabular-nums text-[#787774]">
-          {fuel.share === null ? 'Este trabajo no tiene ganancia anotada' : <><b className={fuel.share > 30 ? 'text-red-600' : 'text-[#37352f]'}>{fuel.share}%</b> de lo que ganaste</>}
+        <div className="mt-0.5 text-[12px] tabular-nums text-ink-2">
+          {fuel.share === null ? 'Este trabajo no tiene ganancia anotada' : <><b className={fuel.share > 30 ? 'text-red-600' : 'text-ink'}>{fuel.share}%</b> de lo que ganaste</>}
           {fuel.gallons !== null && ` · ${gallonsLabel(fuel.gallons)}`}
         </div>
       )}
-      <p className="mt-1 text-[11px] text-[#9b9a97]">{detail}</p>
+      <p className="mt-1 text-[11px] text-ink-3">{detail}</p>
     </div>
   )
 }
@@ -109,14 +109,14 @@ export function JobFuelLeft({ data, earned }: { readonly data: JobFuelResult | n
   else if (fuel.fuelBack > 0) back = ` De esa gasolina, ${payer} te paga ${formatCurrency(fuel.fuelBack)} en el pago (Fuel Surcharge y TMP Fuel): te cuesta ${approx}${formatCurrency(fuel.net)}.`
 
   return (
-    <div className="mt-3 border-t border-[rgba(55,53,47,0.08)] pt-2.5">
+    <div className="mt-3 border-t border-ink/[0.08] pt-2.5">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <Fuel className="h-3.5 w-3.5 self-center" style={{ color: PAY_ACCENT }} /> Te queda después de gasolina
         </span>
-        <span className={`text-[18px] font-bold tabular-nums ${left < 0 ? 'text-red-600' : 'text-[#37352f]'}`}>{approx}{formatCurrency(left)}</span>
+        <span className={`text-[18px] font-bold tabular-nums ${left < 0 ? 'text-red-600' : 'text-ink'}`}>{approx}{formatCurrency(left)}</span>
       </div>
-      <p className="mt-0.5 text-[11px] text-[#787774] tabular-nums">
+      <p className="mt-0.5 text-[11px] text-ink-2 tabular-nums">
         {formatCurrency(earned)} − {approx}{formatCurrency(fuel.cost)} de gasolina.{back}
       </p>
     </div>

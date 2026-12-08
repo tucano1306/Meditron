@@ -385,15 +385,15 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   }, [applyBreak])
 
   function getTimerColor() {
-    if (isRunning) return 'text-[#37352f]'
-    if (isPaused) return 'text-[rgba(55,53,47,0.55)]'
-    return 'text-[rgba(55,53,47,0.3)]'
+    if (isRunning) return 'text-ink'
+    if (isPaused) return 'text-ink/[0.55]'
+    return 'text-ink/[0.3]'
   }
 
   function getEarningsColor() {
-    if (isRunning) return 'text-[#37352f]'
-    if (isPaused) return 'text-[rgba(55,53,47,0.55)]'
-    return 'text-[rgba(55,53,47,0.25)]'
+    if (isRunning) return 'text-ink'
+    if (isPaused) return 'text-ink/[0.55]'
+    return 'text-ink/[0.25]'
   }
 
   const handleSaveJobNumber = useCallback(async () => {
@@ -619,7 +619,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const renderBackgroundIndicator = () => {
     if (!isRunning || !wakeLockActive) return null
     return (
-      <div className="flex items-center justify-center gap-1 text-[12px] text-[#787774] mt-1">
+      <div className="flex items-center justify-center gap-1 text-[12px] text-ink-2 mt-1">
         <Smartphone className="h-3 w-3 animate-pulse" />
         <span>Modo background activo</span>
       </div>
@@ -633,10 +633,10 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       <button
         type="button"
         onClick={() => { setError(null); setPicker(picker === 'adjust' ? null : 'adjust') }}
-        className="mt-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] transition-colors touch-manipulation"
+        className="mt-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-ink-2 hover:bg-ink/[0.08] hover:text-ink transition-colors touch-manipulation"
       >
         Iniciado: {formatTime12(shown)}
-        <span className="inline-flex items-center gap-0.5 font-semibold text-[#37352f]">
+        <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
           <Pencil className="h-3 w-3" />
           Ajustar
         </span>
@@ -650,9 +650,9 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     // registra no debe desaparecer
     if (!activeConfig?.trackJobNumber && !jobNumber) return null
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] p-3">
+      <div className="rounded-xl border border-ink/[0.09] p-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[#787774]">
+          <div className="flex items-center gap-2 text-ink-2">
             <Hash className="h-3.5 w-3.5" />
             <span className="text-[13px]">Trabajo #</span>
           </div>
@@ -663,19 +663,19 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                 value={jobNumberInput}
                 onChange={(e) => setJobNumberInput(e.target.value)}
                 placeholder="Ej: 12345"
-                className="w-24 px-2 py-1.5 text-[13px] font-mono rounded-[4px] border border-[rgba(55,53,47,0.16)] focus:border-[#37352f] focus:outline-none text-center text-[#37352f]"
+                className="w-24 px-2 py-1.5 text-[13px] font-mono rounded-lg border border-ink/[0.16] focus:border-brand focus:outline-none text-center text-ink"
                 style={{ fontSize: '16px' }}
                 autoFocus
               />
-              <button type="button" onClick={handleSaveJobNumber} className="px-2.5 py-1.5 text-[12px] bg-[#37352f] text-white rounded-[4px] hover:bg-[#2f2d28] transition-colors">OK</button>
-              <button type="button" onClick={handleCancelEditJobNumber} className="px-2 py-1.5 text-[12px] text-[#787774] hover:text-[#37352f] rounded-[4px] hover:bg-[rgba(55,53,47,0.08)] transition-colors">✕</button>
+              <button type="button" onClick={handleSaveJobNumber} className="px-2.5 py-1.5 text-[12px] bg-brand-gradient text-white rounded-lg shadow-hero hover:brightness-110 transition-colors">OK</button>
+              <button type="button" onClick={handleCancelEditJobNumber} className="px-2 py-1.5 text-[12px] text-ink-2 hover:text-ink rounded-lg hover:bg-ink/[0.08] transition-colors">✕</button>
             </div>
           ) : (
-            <button type="button" onClick={handleEditJobNumber} className="flex items-center gap-1.5 text-[13px] text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] px-2 py-1 rounded-[4px] transition-colors">
-              <span className={jobNumber ? "font-mono font-semibold" : "text-[#787774]"}>
+            <button type="button" onClick={handleEditJobNumber} className="flex items-center gap-1.5 text-[13px] text-ink hover:bg-ink/[0.08] px-2 py-1 rounded-lg transition-colors">
+              <span className={jobNumber ? "font-mono font-semibold" : "text-ink-2"}>
                 {jobNumber || 'Asignar número'}
               </span>
-              <Pencil className="h-3 w-3 text-[#787774]" />
+              <Pencil className="h-3 w-3 text-ink-2" />
             </button>
           )}
         </div>
@@ -686,9 +686,9 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const renderObservationSection = () => {
     if (!isRunning && !isPaused) return null
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] p-3">
+      <div className="rounded-xl border border-ink/[0.09] p-3">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 text-[#787774] pt-0.5">
+          <div className="flex items-center gap-2 text-ink-2 pt-0.5">
             <MessageSquare className="h-3.5 w-3.5" />
             <span className="text-[13px]">Comentario</span>
           </div>
@@ -698,22 +698,22 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                 value={observationInput}
                 onChange={(e) => setObservationInput(e.target.value)}
                 placeholder="Ej: Pasajero especial, retraso..."
-                className="w-full px-2 py-1.5 text-[13px] rounded-[4px] border border-[rgba(55,53,47,0.16)] focus:border-[#37352f] focus:outline-none resize-none text-[#37352f]"
+                className="w-full px-2 py-1.5 text-[13px] rounded-lg border border-ink/[0.16] focus:border-brand focus:outline-none resize-none text-ink"
                 rows={2}
                 style={{ fontSize: '16px' }}
                 autoFocus
               />
               <div className="flex gap-2 justify-end">
-                <button type="button" onClick={handleSaveObservation} className="px-2.5 py-1.5 text-[12px] bg-[#37352f] text-white rounded-[4px] hover:bg-[#2f2d28] transition-colors">Guardar</button>
-                <button type="button" onClick={handleCancelEditObservation} className="px-2 py-1.5 text-[12px] text-[#787774] hover:text-[#37352f] rounded-[4px] hover:bg-[rgba(55,53,47,0.08)] transition-colors">✕</button>
+                <button type="button" onClick={handleSaveObservation} className="px-2.5 py-1.5 text-[12px] bg-brand-gradient text-white rounded-lg shadow-hero hover:brightness-110 transition-colors">Guardar</button>
+                <button type="button" onClick={handleCancelEditObservation} className="px-2 py-1.5 text-[12px] text-ink-2 hover:text-ink rounded-lg hover:bg-ink/[0.08] transition-colors">✕</button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={handleEditObservation} className="flex items-start gap-1.5 text-[13px] text-left flex-1 hover:bg-[rgba(55,53,47,0.08)] px-2 py-1 rounded-[4px] transition-colors">
-              <span className={observation ? 'text-[#37352f] whitespace-pre-wrap' : 'text-[#787774]'}>
+            <button type="button" onClick={handleEditObservation} className="flex items-start gap-1.5 text-[13px] text-left flex-1 hover:bg-ink/[0.08] px-2 py-1 rounded-lg transition-colors">
+              <span className={observation ? 'text-ink whitespace-pre-wrap' : 'text-ink-2'}>
                 {observation || 'Agregar comentario'}
               </span>
-              <Pencil className="h-3 w-3 text-[#787774] flex-shrink-0 mt-0.5" />
+              <Pencil className="h-3 w-3 text-ink-2 flex-shrink-0 mt-0.5" />
             </button>
           )}
         </div>
@@ -732,13 +732,13 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     else if (pendingBreak < full) status = `Se descontarán ${breakLabel(pendingBreak)} (lo demás ya lo pausaste)`
     else status = `Se descontarán ${breakLabel(pendingBreak)} al terminar`
     return (
-      <div className={`flex items-center gap-3 rounded-[6px] border p-3 transition-colors ${applyBreak ? 'border-[rgba(55,53,47,0.09)]' : 'border-dashed border-[rgba(55,53,47,0.2)] bg-[rgba(55,53,47,0.02)]'}`}>
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+      <div className={`flex items-center gap-3 rounded-xl border p-3 transition-colors ${applyBreak ? 'border-ink/[0.09]' : 'border-dashed border-ink/[0.2] bg-ink/[0.02]'}`}>
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
           <Coffee className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-[#37352f]">Break sin pago · {breakRule.minutes} min</div>
-          <div className="text-[12px] text-[#787774]">{status}</div>
+          <div className="text-[13px] font-semibold text-ink">Break sin pago · {breakRule.minutes} min</div>
+          <div className="text-[12px] text-ink-2">{status}</div>
         </div>
         <button
           type="button"
@@ -746,7 +746,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           aria-checked={applyBreak}
           aria-label="Descontar el break en este turno"
           onClick={handleToggleBreak}
-          className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors touch-manipulation ${applyBreak ? 'bg-[#37352f]' : 'bg-[rgba(55,53,47,0.2)]'}`}
+          className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors touch-manipulation ${applyBreak ? 'bg-brand' : 'bg-ink/[0.2]'}`}
         >
           <span className={`absolute top-0.5 left-0 h-5 w-5 rounded-full bg-white shadow transition-transform ${applyBreak ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </button>
@@ -758,8 +758,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     if (!isRunning && !isPaused) return null
     if (!activeConfig?.trackVehicle && !vehicleType) return null
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] p-3">
-        <div className="flex items-center gap-2 text-[#787774] mb-2.5">
+      <div className="rounded-xl border border-ink/[0.09] p-3">
+        <div className="flex items-center gap-2 text-ink-2 mb-2.5">
           <Bus className="h-3.5 w-3.5" />
           <span className="text-[13px]">Vehículo</span>
         </div>
@@ -769,7 +769,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
               type="button"
               key={option.value}
               onClick={() => handleSelectVehicle(option.value)}
-              className={"px-2 py-2 rounded-[4px] text-[13px] transition-colors truncate touch-manipulation " + (vehicleType === option.value ? 'bg-[#37352f] text-white' : 'bg-transparent text-[#37352f] border border-[rgba(55,53,47,0.16)] hover:bg-[rgba(55,53,47,0.06)]')}
+              className={"px-2 py-2 rounded-lg text-[13px] transition-colors truncate touch-manipulation " + (vehicleType === option.value ? 'bg-brand-gradient text-white' : 'bg-transparent text-ink border border-ink/[0.16] hover:bg-ink/[0.06]')}
             >
               {option.label}
             </button>
@@ -787,8 +787,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       { value: 'point-to-point', label: 'Point to Point' },
     ]
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] p-3">
-        <div className="flex items-center gap-2 text-[#787774] mb-2.5">
+      <div className="rounded-xl border border-ink/[0.09] p-3">
+        <div className="flex items-center gap-2 text-ink-2 mb-2.5">
           <ArrowLeftRight className="h-3.5 w-3.5" />
           <span className="text-[13px]">Tipo de servicio</span>
         </div>
@@ -798,7 +798,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
               type="button"
               key={option.value}
               onClick={() => handleSelectServiceType(option.value)}
-              className={"px-2 py-2 rounded-[4px] text-[13px] transition-colors touch-manipulation " + (serviceType === option.value ? 'bg-[#37352f] text-white' : 'bg-transparent text-[#37352f] border border-[rgba(55,53,47,0.16)] hover:bg-[rgba(55,53,47,0.06)]')}
+              className={"px-2 py-2 rounded-lg text-[13px] transition-colors touch-manipulation " + (serviceType === option.value ? 'bg-brand-gradient text-white' : 'bg-transparent text-ink border border-ink/[0.16] hover:bg-ink/[0.06]')}
             >
               {option.label}
             </button>
@@ -812,30 +812,30 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     if (!result || isRunning) return null
     if (result.company && result.company !== company) return null
     return (
-      <div className="rounded-[6px] border border-[rgba(55,53,47,0.09)] p-4">
-        <div className="flex items-center justify-center gap-2 text-[#37352f] mb-3">
+      <div className="rounded-xl border border-ink/[0.09] p-4">
+        <div className="flex items-center justify-center gap-2 text-ink mb-3">
           <Clock className="h-4 w-4" />
           <span className="text-[14px] font-medium">Turno completado</span>
         </div>
 
         {(result.jobNumber ?? result.vehicle) && (
           <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
-            {result.jobNumber && <span className="px-2 py-1 bg-[rgba(55,53,47,0.08)] text-[#37352f] text-[12px] font-mono rounded-[4px]">#{result.jobNumber}</span>}
-            {result.vehicle && <span className="px-2 py-1 bg-[rgba(55,53,47,0.08)] text-[#37352f] text-[12px] rounded-[4px] flex items-center gap-1"><Bus className="h-3 w-3" />{getVehicleLabel(result.vehicle)}</span>}
+            {result.jobNumber && <span className="px-2 py-1 bg-ink/[0.08] text-ink text-[12px] font-mono rounded-lg">#{result.jobNumber}</span>}
+            {result.vehicle && <span className="px-2 py-1 bg-ink/[0.08] text-ink text-[12px] rounded-lg flex items-center gap-1"><Bus className="h-3 w-3" />{getVehicleLabel(result.vehicle)}</span>}
           </div>
         )}
         <div className="grid grid-cols-2 gap-4 text-center">
           <div>
-            <div className="text-[12px] text-[#787774]">{result.breakSeconds > 0 ? 'Horas pagadas' : 'Duración'}</div>
-            <div className="text-[18px] font-semibold text-[#37352f]">{formatDuration(result.duration)}</div>
+            <div className="text-[12px] text-ink-2">{result.breakSeconds > 0 ? 'Horas pagadas' : 'Duración'}</div>
+            <div className="text-[18px] font-semibold text-ink">{formatDuration(result.duration)}</div>
           </div>
           <div>
-            <div className="text-[12px] text-[#787774]">Ganado</div>
-            <div className="text-[18px] font-semibold text-[#37352f]">{formatCurrency(result.earnings)}</div>
+            <div className="text-[12px] text-ink-2">Ganado</div>
+            <div className="text-[18px] font-semibold text-ink">{formatCurrency(result.earnings)}</div>
           </div>
         </div>
         {result.breakSeconds > 0 && (
-          <div className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-[#787774]">
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-ink-2">
             <Coffee className="h-3.5 w-3.5" />
             Se descontaron {breakLabel(result.breakSeconds)} de break sin pago
           </div>
@@ -850,7 +850,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       const periodSeconds = priorSeconds + (hasShift ? paidSeconds : 0)
       const remaining = thresholdSeconds - periodSeconds
       return (
-        <div className="text-[12px] text-[#787774] space-y-0.5">
+        <div className="text-[12px] text-ink-2 space-y-0.5">
           <div>{describeRule(ruleFor(activeConfig, getFloridaDateString()))}</div>
           <div className={remaining > 0 ? '' : 'font-semibold text-[#9a4a0b]'}>
             {overtime?.kind === 'day' ? 'Hoy' : 'Semana'}: {(periodSeconds / 3600).toFixed(2)} h ·{' '}
@@ -863,7 +863,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     }
     if (!isEditingRate) {
       return (
-        <button type="button" onClick={handleStartRateEdit} className="text-[12px] text-[#787774] hover:text-[#37352f] flex items-center justify-center gap-1 mx-auto py-1 hover:bg-[rgba(55,53,47,0.08)] px-2 rounded-[4px] transition-colors">
+        <button type="button" onClick={handleStartRateEdit} className="text-[12px] text-ink-2 hover:text-ink flex items-center justify-center gap-1 mx-auto py-1 hover:bg-ink/[0.08] px-2 rounded-lg transition-colors">
           <Settings className="h-3 w-3" />
           Tarifa: ${activeRate}/hora
         </button>
@@ -871,11 +871,11 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     }
     return (
       <div className="flex items-center justify-center gap-2">
-        <span className="text-[13px] text-[#787774]">$</span>
-        <input type="number" value={tempRate} onChange={(e) => setTempRate(e.target.value)} className="w-20 px-2 py-1 text-center text-[13px] border border-[rgba(55,53,47,0.16)] rounded-[4px] focus:outline-none focus:border-[#37352f]" step="0.01" min="0" />
-        <span className="text-[13px] text-[#787774]">/hora</span>
-        <button type="button" onClick={handleSaveRate} className="text-[13px] text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] px-2 py-1 rounded-[4px] transition-colors">✓</button>
-        <button type="button" onClick={handleCancelRateEdit} className="text-[13px] text-[#787774] hover:bg-[rgba(55,53,47,0.08)] px-2 py-1 rounded-[4px] transition-colors">✕</button>
+        <span className="text-[13px] text-ink-2">$</span>
+        <input type="number" value={tempRate} onChange={(e) => setTempRate(e.target.value)} className="w-20 px-2 py-1 text-center text-[13px] border border-ink/[0.16] rounded-lg focus:outline-none focus:border-brand" step="0.01" min="0" />
+        <span className="text-[13px] text-ink-2">/hora</span>
+        <button type="button" onClick={handleSaveRate} className="text-[13px] text-ink hover:bg-ink/[0.08] px-2 py-1 rounded-lg transition-colors">✓</button>
+        <button type="button" onClick={handleCancelRateEdit} className="text-[13px] text-ink-2 hover:bg-ink/[0.08] px-2 py-1 rounded-lg transition-colors">✕</button>
       </div>
     )
   }
@@ -888,7 +888,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             type="button"
             onClick={handlePause}
             disabled={isLoading}
-            className="flex-1 py-3 text-[15px] font-semibold bg-[#b45309] hover:bg-[#92400e] disabled:opacity-60 text-white rounded-[6px] transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
+            className="flex-1 py-3 text-[15px] font-semibold bg-[#b45309] hover:bg-[#92400e] disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
           >
             <Pause className="h-4 w-4" />
             {isLoading ? '...' : 'PAUSAR'}
@@ -897,7 +897,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             type="button"
             onClick={handleStop}
             disabled={isLoading}
-            className="flex-1 py-3 text-[15px] font-semibold bg-[#37352f] hover:bg-[#2f2d28] disabled:opacity-60 text-white rounded-[6px] transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
+            className="flex-1 py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
           >
             <Square className="h-4 w-4" />
             {isLoading ? 'Deteniendo...' : 'DETENER'}
@@ -912,7 +912,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             type="button"
             onClick={handleResume}
             disabled={isLoading}
-            className="flex-1 py-3 text-[15px] font-semibold bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-60 text-white rounded-[6px] transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
+            className="flex-1 py-3 text-[15px] font-semibold bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
           >
             <Play className="h-4 w-4" />
             {isLoading ? '...' : 'CONTINUAR'}
@@ -921,7 +921,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             type="button"
             onClick={handleStop}
             disabled={isLoading}
-            className="flex-1 py-3 text-[15px] font-semibold bg-[#37352f] hover:bg-[#2f2d28] disabled:opacity-60 text-white rounded-[6px] transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
+            className="flex-1 py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
           >
             <Square className="h-4 w-4" />
             {isLoading ? 'Deteniendo...' : 'DETENER'}
@@ -934,7 +934,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         type="button"
         onClick={() => handleStart()}
         disabled={isLoading}
-        className="w-full py-3 text-[15px] font-semibold bg-[#37352f] hover:bg-[#2f2d28] disabled:opacity-60 text-white rounded-[6px] transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
+        className="w-full py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
       >
         <Play className="h-4 w-4" />
         {isLoading ? 'Iniciando...' : `INICIAR · ${nameOf(company)}`}
@@ -962,11 +962,11 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       <button
         type="button"
         onClick={() => { setError(null); setPicker('start') }}
-        className="flex flex-wrap items-center justify-center gap-x-1.5 py-1 text-[12px] text-[#787774] hover:text-[#37352f] transition-colors touch-manipulation"
+        className="flex flex-wrap items-center justify-center gap-x-1.5 py-1 text-[12px] text-ink-2 hover:text-ink transition-colors touch-manipulation"
       >
         <History className="h-3.5 w-3.5" />
         ¿Se te olvidó iniciarlo?
-        <span className="font-semibold text-[#37352f] underline underline-offset-2">Empieza desde una hora anterior</span>
+        <span className="font-semibold text-ink underline underline-offset-2">Empieza desde una hora anterior</span>
       </button>
     )
   }
@@ -994,9 +994,9 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     const others = companies.filter(c => !c.archived && c.id !== activeCompany)
     if (others.length === 0) return null
     return (
-      <label className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 py-1 text-[12px] text-[#787774]">
+      <label className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 py-1 text-[12px] text-ink-2">
         ¿Lo empezaste en otra compañía?
-        <span className="relative inline-flex items-center gap-1 rounded-full border border-[rgba(55,53,47,0.16)] bg-white px-2.5 py-1 font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.06)] transition-colors">
+        <span className="relative inline-flex items-center gap-1 rounded-full border border-ink/[0.16] bg-white px-2.5 py-1 font-semibold text-ink hover:bg-ink/[0.06] transition-colors">
           <ArrowRightLeft className="h-3 w-3" />
           Mover turno a…
           <select
@@ -1019,7 +1019,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const renderNotice = () => {
     if (!notice || (!isRunning && !isPaused)) return null
     return (
-      <div className="flex items-center justify-between gap-2 rounded-[6px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 animate-fade-in">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900 animate-fade-in">
         <span className="flex items-center gap-1.5">
           <Check className="h-4 w-4 flex-shrink-0" />
           {notice.text}
@@ -1029,7 +1029,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           type="button"
           onClick={handleUndo}
           disabled={isLoading}
-          className="flex flex-shrink-0 items-center gap-1 rounded-[4px] px-2 py-1 font-semibold hover:bg-emerald-100 disabled:opacity-60 transition-colors"
+          className="flex flex-shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-emerald-100 disabled:opacity-60 transition-colors"
         >
           <Undo2 className="h-3.5 w-3.5" />
           Deshacer
@@ -1045,31 +1045,31 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     const runningName = nameOf(entryCompany)
     const viewName = nameOf(company)
     return (
-      <div className="w-full rounded-[6px] border border-[rgba(55,53,47,0.09)] bg-white overflow-hidden">
+      <div className="w-full rounded-xl border border-ink/[0.09] bg-white overflow-hidden">
         <div className="space-y-3 px-4 py-5">
-          <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{viewName}</div>
-          <div className="rounded-[6px] border border-emerald-300 bg-emerald-50 p-3">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#37352f]">
+          <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-ink-2">{viewName}</div>
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
               <span className={`h-2 w-2 rounded-full ${isPaused ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} />
               Turno de {runningName} {isPaused ? 'en pausa' : 'en curso'}
             </div>
-            <div className="mt-1 text-[13px] text-[#37352f] font-mono">
+            <div className="mt-1 text-[13px] text-ink font-mono">
               {formatDuration(elapsedSeconds)}
-              {(entryStart ?? startTime) && <span className="font-sans text-[#787774]"> · iniciado {formatTime12((entryStart ?? startTime) as Date)}</span>}
+              {(entryStart ?? startTime) && <span className="font-sans text-ink-2"> · iniciado {formatTime12((entryStart ?? startTime) as Date)}</span>}
             </div>
           </div>
-          <p className="text-[13px] text-[#787774]">
+          <p className="text-[13px] text-ink-2">
             Solo puede haber un turno a la vez. ¿Qué quieres hacer?
           </p>
           {error && (
-            <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-[4px]">{error}</div>
+            <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>
           )}
           {confirmSwitch ? (
-            <div className="rounded-[6px] border border-[#37352f] p-3 space-y-2">
-              <p className="text-[13px] text-[#37352f]">
+            <div className="rounded-xl border border-brand p-3 space-y-2">
+              <p className="text-[13px] text-ink">
                 Se cierra el turno de {runningName} con {formatDuration(elapsedSeconds)} y empieza uno nuevo de {viewName} desde cero. ¿Continuar?
               </p>
-              <p className="text-[12px] text-[#787774]">
+              <p className="text-[12px] text-ink-2">
                 Si lo empezaste en la compañía equivocada, mejor usa «Mover este turno a {viewName}».
               </p>
               <div className="flex gap-2">
@@ -1077,14 +1077,14 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                   type="button"
                   onClick={handleSwitchJob}
                   disabled={isLoading}
-                  className="flex-1 py-2.5 text-[14px] font-semibold bg-[#37352f] hover:bg-[#2f2d28] disabled:opacity-60 text-white rounded-[6px] transition-colors touch-manipulation"
+                  className="flex-1 py-2.5 text-[14px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors touch-manipulation"
                 >
                   {isLoading ? 'Cambiando...' : 'Sí, terminar y empezar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmSwitch(false)}
-                  className="px-4 py-2.5 text-[14px] text-[#787774] hover:text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] rounded-[6px] transition-colors touch-manipulation"
+                  className="px-4 py-2.5 text-[14px] text-ink-2 hover:text-ink hover:bg-ink/[0.08] rounded-xl transition-colors touch-manipulation"
                 >
                   Cancelar
                 </button>
@@ -1096,7 +1096,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                 type="button"
                 onClick={() => handleMoveEntry(company)}
                 disabled={isLoading}
-                className="w-full rounded-[6px] bg-[#37352f] px-4 py-3 text-left text-white transition-colors hover:bg-[#2f2d28] disabled:opacity-60 touch-manipulation active:scale-[0.99]"
+                className="w-full rounded-xl bg-brand px-4 py-3 text-left text-white transition-colors hover:bg-brand-dark disabled:opacity-60 touch-manipulation active:scale-[0.99]"
               >
                 <span className="flex items-center gap-2 text-[15px] font-semibold">
                   <ArrowRightLeft className="h-4 w-4 flex-shrink-0" />
@@ -1110,20 +1110,20 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                 type="button"
                 onClick={() => setConfirmSwitch(true)}
                 disabled={isLoading}
-                className="w-full rounded-[6px] border border-[rgba(55,53,47,0.16)] px-4 py-3 text-left text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-60 touch-manipulation active:scale-[0.99]"
+                className="w-full rounded-xl border border-ink/[0.16] px-4 py-3 text-left text-ink transition-colors hover:bg-ink/[0.06] disabled:opacity-60 touch-manipulation active:scale-[0.99]"
               >
                 <span className="flex items-center gap-2 text-[15px] font-semibold">
                   <Repeat className="h-4 w-4 flex-shrink-0" />
                   Terminar {runningName} y empezar {viewName}
                 </span>
-                <span className="mt-0.5 block pl-6 text-[12px] text-[#787774]">
+                <span className="mt-0.5 block pl-6 text-[12px] text-ink-2">
                   Ya acabaste con {runningName}: cierra ese turno y empieza uno nuevo.
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => onSwitchView?.(entryCompany)}
-                className="w-full py-2 text-[13px] font-semibold text-[#787774] hover:text-[#37352f] transition-colors touch-manipulation"
+                className="w-full py-2 text-[13px] font-semibold text-ink-2 hover:text-ink transition-colors touch-manipulation"
               >
                 Ver turno de {runningName}
               </button>
@@ -1135,11 +1135,11 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   }
 
   return (
-    <div className="w-full rounded-[6px] border border-[rgba(55,53,47,0.09)] bg-white overflow-hidden">
+    <div className="w-full rounded-xl border border-ink/[0.09] bg-white overflow-hidden">
       <div className="space-y-3 px-4 pt-5 pb-5">
         {/* Timer Display */}
         <div className="text-center py-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774] mb-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2 mb-1">
             {nameOf(activeCompany)}
           </div>
           <div className={`text-[56px] sm:text-[72px] font-mono font-bold tracking-tight transition-colors ${getTimerColor()}`}>
@@ -1172,7 +1172,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
 
         {/* Error Message */}
         {error && (
-          <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-[4px]">{error}</div>
+          <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>
         )}
 
         {/* Buttons */}

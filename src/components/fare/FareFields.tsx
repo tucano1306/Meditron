@@ -50,7 +50,7 @@ export function ChargeLinesInput({ lines, onChange, action }: {
   const update = (i: number, patch: Partial<ChargeDraft>) => onChange(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
 
   return (
-    <div className="space-y-2 rounded-xl border border-[rgba(55,53,47,0.16)] p-3">
+    <div className="space-y-2 rounded-xl border border-ink/[0.16] p-3">
       {lines.map((line, i) => (
         <div key={i} className="flex items-center gap-2">
           <input
@@ -60,11 +60,11 @@ export function ChargeLinesInput({ lines, onChange, action }: {
             placeholder="Ej: Flat Rate"
             aria-label="Línea de la tarifa"
             autoFocus={added && i === lines.length - 1}
-            className="min-w-0 flex-1 rounded-lg border border-[rgba(55,53,47,0.16)] px-2.5 py-2 text-[#37352f] focus:border-[#37352f] focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-ink/[0.16] px-2.5 py-2 text-ink focus:border-brand focus:outline-none"
             style={{ fontSize: '16px' }}
           />
           <span className="relative w-28 flex-shrink-0">
-            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-[#9b9a97]">$</span>
+            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">$</span>
             <input
               type="number"
               inputMode="decimal"
@@ -75,18 +75,18 @@ export function ChargeLinesInput({ lines, onChange, action }: {
               aria-label={`Monto de ${line.label || 'la línea'}`}
               // El Flat Rate: recibe el cursor al tocar el pago del trabajo
               data-base={isBaseCharge(line.label) ? '' : undefined}
-              className="w-full rounded-lg border border-[rgba(55,53,47,0.16)] py-2 pl-6 pr-2.5 text-right tabular-nums text-[#37352f] focus:border-[#37352f] focus:outline-none"
+              className="w-full rounded-lg border border-ink/[0.16] py-2 pl-6 pr-2.5 text-right tabular-nums text-ink focus:border-brand focus:outline-none"
               style={{ fontSize: '16px' }}
             />
           </span>
-          <button type="button" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-[#9b9a97] hover:bg-red-50 hover:text-red-600">
+          <button type="button" onClick={() => onChange(lines.filter((_, j) => j !== i))} aria-label={`Quitar ${line.label || 'línea'}`} className="flex-shrink-0 rounded-lg p-2 text-ink-3 hover:bg-red-50 hover:text-red-600">
             <Trash2 className="h-4 w-4" />
           </button>
         </div>
       ))}
       <div className="flex items-center justify-between">
         {lines.length < FARE_LIMITS.lines ? (
-          <button type="button" onClick={() => { setAdded(true); onChange([...lines, { label: '', amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-[rgba(46,117,204,0.06)]" style={{ color: PAY_ACCENT }}>
+          <button type="button" onClick={() => { setAdded(true); onChange([...lines, { label: '', amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
             <Plus className="h-4 w-4" /> Agregar línea
           </button>
         ) : <span />}
@@ -125,18 +125,18 @@ export function TripDetailsFields({ value, onChange, hide = [] }: {
   const filled = fields.filter(f => value[f.key]?.trim()).length
   const hint = `Opcional · ${fields.slice(0, 3).map(f => f.label.toLowerCase()).join(', ')}…`
   return (
-    <section className="rounded-xl border border-[rgba(55,53,47,0.09)]">
+    <section className="rounded-xl border border-ink/[0.09]">
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2.5 text-left touch-manipulation">
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-[#37352f]">Datos del viaje</span>
-          <span className="block truncate text-[12px] text-[#787774]">
+          <span className="block text-[13px] font-semibold text-ink">Datos del viaje</span>
+          <span className="block truncate text-[12px] text-ink-2">
             {value.pickup && value.dropoff ? `${value.pickup} → ${value.dropoff}` : filled > 0 ? `${filled} datos` : hint}
           </span>
         </span>
-        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="space-y-3 border-t border-[rgba(55,53,47,0.09)] px-3 py-3 animate-fade-in">
+        <div className="space-y-3 border-t border-ink/[0.09] px-3 py-3 animate-fade-in">
           {fields.map(field => (
             <label key={field.key} className={labelClass}>
               {field.label}

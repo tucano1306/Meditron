@@ -157,20 +157,20 @@ export function QuickMoneyTile({ label, value, state, readOnly, cheer, burst, on
   const tappable = !editing && !readOnly
   // Un solo marco para los dos estados (tocar / escribir): así el festejo no se repite
   const frame = `relative flex min-h-[76px] flex-col justify-between gap-1 rounded-xl border px-3 py-2.5 transition-colors ${
-    editing ? 'border-[#37352f] bg-white ring-2 ring-[rgba(55,53,47,0.08)]'
+    editing ? 'border-brand bg-white ring-2 ring-ink/[0.08]'
       : highlighted ? 'border-emerald-200 bg-emerald-50'
-      : 'border-[rgba(55,53,47,0.12)] bg-white'
-  } ${tappable ? 'hover:border-[rgba(55,53,47,0.3)]' : ''}`
+      : 'border-ink/[0.12] bg-white'
+  } ${tappable ? 'hover:border-ink/[0.3]' : ''}`
 
   return (
     <div className={frame}>
-      <span className={`truncate text-[11px] font-semibold uppercase tracking-wide ${highlighted ? 'text-emerald-700' : 'text-[#787774]'}`}>
+      <span className={`truncate text-[11px] font-semibold uppercase tracking-wide ${highlighted ? 'text-emerald-700' : 'text-ink-2'}`}>
         {highlighted && <span className="mr-1 inline-block animate-tip-party" aria-hidden>🎉</span>}
         {label}
       </span>
       {editing ? (
         <div className="flex h-7 items-center gap-0.5">
-          <span className="text-[18px] font-bold text-[#9b9a97]">$</span>
+          <span className="text-[18px] font-bold text-ink-3">$</span>
           <input
             autoFocus
             type="text"
@@ -182,20 +182,20 @@ export function QuickMoneyTile({ label, value, state, readOnly, cheer, burst, on
             onChange={e => { if (MONEY_TYPING.test(e.target.value)) setText(e.target.value) }}
             onBlur={stop}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-            className="w-full min-w-0 bg-transparent font-bold tabular-nums text-[#37352f] outline-none placeholder:text-[#d3d3d0]"
+            className="w-full min-w-0 bg-transparent font-bold tabular-nums text-ink outline-none placeholder:text-[#d3d3d0]"
             style={{ fontSize: '20px' }}
           />
         </div>
       ) : (
-        <span className={`flex h-7 items-center text-[20px] font-bold leading-none tabular-nums ${highlighted ? 'text-emerald-700' : value > 0 ? 'text-[#37352f]' : 'text-[#b4b4b0]'}`}>
+        <span className={`flex h-7 items-center text-[20px] font-bold leading-none tabular-nums ${highlighted ? 'text-emerald-700' : value > 0 ? 'text-ink' : 'text-ink-4'}`}>
           {formatCurrency(value)}
         </span>
       )}
       <span className="flex h-4 items-center gap-1 text-[11px]">
-        {state === 'saving' && <><Loader2 className="h-3 w-3 animate-spin text-[#9b9a97]" /><span className="text-[#9b9a97]">Guardando…</span></>}
+        {state === 'saving' && <><Loader2 className="h-3 w-3 animate-spin text-ink-3" /><span className="text-ink-3">Guardando…</span></>}
         {state === 'saved' && <><Check className="h-3 w-3 text-emerald-600" /><span className="text-emerald-700">Guardado</span></>}
         {state === 'error' && <><AlertCircle className="h-3 w-3 text-red-500" /><span className="text-red-600">No se guardó</span></>}
-        {!state && tappable && value === 0 && <span className="text-[#9b9a97]">Toca para anotar</span>}
+        {!state && tappable && value === 0 && <span className="text-ink-3">Toca para anotar</span>}
       </span>
       {tappable && (
         <button type="button" onClick={start} aria-label={`Anotar ${label}`} className="absolute inset-0 rounded-xl touch-manipulation" />

@@ -114,13 +114,13 @@ function AutoSendSwitch({ on, busy, disabled, sendWhen, words, onChange }: AutoS
   if (on) help = `Activado: ${sendWhen} se envía ${words.the} que terminó.`
   else if (disabled) help = 'Escribe primero a qué correo se envía.'
   return (
-    <div className={`mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${on ? 'border-emerald-200 bg-emerald-50/60' : 'border-[rgba(55,53,47,0.12)]'}`}>
+    <div className={`mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${on ? 'border-emerald-200 bg-emerald-50/60' : 'border-ink/[0.12]'}`}>
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+        <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
           <Repeat className="h-3.5 w-3.5 flex-shrink-0" />
           Enviar solo cada {words.noun}
         </div>
-        <div className="mt-0.5 text-[12px] text-[#787774]">{help}</div>
+        <div className="mt-0.5 text-[12px] text-ink-2">{help}</div>
       </div>
       <button
         type="button"
@@ -129,10 +129,10 @@ function AutoSendSwitch({ on, busy, disabled, sendWhen, words, onChange }: AutoS
         aria-label={`Enviar el reporte solo cada ${words.noun}`}
         onClick={() => onChange(!on)}
         disabled={busy || (disabled && !on)}
-        className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors disabled:opacity-50 touch-manipulation ${on ? 'bg-emerald-500' : 'bg-[rgba(55,53,47,0.2)]'}`}
+        className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors disabled:opacity-50 touch-manipulation ${on ? 'bg-emerald-500' : 'bg-ink/[0.2]'}`}
       >
         <span className={`absolute top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`}>
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#787774]" />}
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-2" />}
         </span>
       </button>
     </div>
@@ -179,7 +179,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
   const isLoading = loaded?.key !== requestKey
   if (!status) {
     if (variant === 'banner' || !isLoading) return null
-    return <div className="h-40 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white animate-pulse" />
+    return <div className="h-40 rounded-xl border border-ink/[0.09] bg-white animate-pulse" />
   }
 
   const week = status.week
@@ -351,11 +351,11 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
             {/* Después del primer envío se ofrece que salga solo */}
             {!autoSend && !suggestDismissed && (
               <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3 animate-fade-in">
-                <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#37352f]">
+                <div className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
                   <Repeat className="h-4 w-4 text-emerald-600" />
                   ¿Quieres que se envíe solo cada {currentWords.noun}?
                 </div>
-                <p className="mt-1 text-[12px] leading-relaxed text-[#787774]">
+                <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
                   {capitalize(sendWhen)} le llegará a {phase.to.join(', ')} el reporte {currentWords.ofThe} que terminó, sin que hagas nada. Te llega una copia y puedes quitarlo cuando quieras.
                 </p>
                 {autoSendError && <p className="mt-2 text-[12px] text-red-600">{autoSendError}</p>}
@@ -369,7 +369,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
                     {autoSendBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     Sí, enviarlo solo
                   </button>
-                  <button type="button" onClick={() => setSuggestDismissed(true)} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)] transition-colors">
+                  <button type="button" onClick={() => setSuggestDismissed(true)} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06] transition-colors">
                     Ahora no
                   </button>
                 </div>
@@ -389,24 +389,24 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
 
   return (
     <section
-      className={`relative overflow-hidden rounded-xl border bg-white p-4 sm:p-5 shadow-sm ${variant === 'banner' ? 'border-[rgba(55,53,47,0.12)] animate-card-in' : 'border-[rgba(55,53,47,0.09)]'}`}
+      className={`relative overflow-hidden rounded-xl border bg-white p-4 sm:p-5 shadow-sm ${variant === 'banner' ? 'border-ink/[0.12] animate-card-in' : 'border-ink/[0.09]'}`}
     >
       {variant === 'banner' && <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: company.color }} />}
 
       {/* Encabezado */}
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink">
           <Mail className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           {variant === 'banner' ? (
-            <div className="text-[15px] font-bold text-[#37352f]">{capitalize(words.noun)} {title} {words.ended}</div>
+            <div className="text-[15px] font-bold text-ink">{capitalize(words.noun)} {title} {words.ended}</div>
           ) : (
             <div className="flex items-center gap-1">
-              <span className="text-[15px] font-bold text-[#37352f]">Reporte por correo</span>
+              <span className="text-[15px] font-bold text-ink">Reporte por correo</span>
             </div>
           )}
-          <div className="mt-0.5 text-[13px] text-[#787774] tabular-nums">
+          <div className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
             {variant === 'card' && date && `${capitalize(words.noun)} ${title} · `}
             {week.entryCount > 0
               ? `${formatHM(week.totalSeconds)} · ${money(week.totalPay)} · ${week.entryCount} ${week.entryCount === 1 ? 'registro' : 'registros'}`
@@ -414,7 +414,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
           </div>
         </div>
         {variant === 'banner' && (
-          <button type="button" onClick={dismiss} aria-label="Ahora no" title="Ahora no" className="rounded-lg p-1.5 text-[#9b9a97] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] transition-colors">
+          <button type="button" onClick={dismiss} aria-label="Ahora no" title="Ahora no" className="rounded-lg p-1.5 text-ink-3 hover:bg-ink/[0.08] hover:text-ink transition-colors">
             <X className="h-4 w-4" />
           </button>
         )}
@@ -422,17 +422,17 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
 
       {/* Semana (tarjeta sin semana fija) */}
       {variant === 'card' && !date && (
-        <div className="mt-4 flex items-center justify-between gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-2 py-1.5">
-          <button type="button" onClick={() => changeWeek(-1)} aria-label="Periodo anterior" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] transition-colors">
+        <div className="mt-4 flex items-center justify-between gap-2 rounded-lg bg-ink/[0.04] px-2 py-1.5">
+          <button type="button" onClick={() => changeWeek(-1)} aria-label="Periodo anterior" className="rounded-md p-1.5 text-ink-2 hover:bg-white hover:text-ink transition-colors">
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#37352f]">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
             {capitalize(words.noun)} {title}
-            {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
+            {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" />}
             {week.start === status.lastCompletedStart && <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">ÚLTIMA TERMINADA</span>}
             {week.start === status.currentStart && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">EN CURSO</span>}
           </div>
-          <button type="button" onClick={() => changeWeek(1)} disabled={week.start >= status.currentStart} aria-label="Periodo siguiente" className="rounded-md p-1.5 text-[#787774] hover:bg-white hover:text-[#37352f] disabled:opacity-30 transition-colors">
+          <button type="button" onClick={() => changeWeek(1)} disabled={week.start >= status.currentStart} aria-label="Periodo siguiente" className="rounded-md p-1.5 text-ink-2 hover:bg-white hover:text-ink disabled:opacity-30 transition-colors">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -473,12 +473,12 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
 
           {/* Destinatarios */}
           <div className="mt-4">
-            <div className="mb-1.5 text-[12px] font-semibold text-[#37352f]">¿A quién se lo envías?</div>
-            <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors focus-within:border-[#37352f] ${inputError ? 'border-red-300' : 'border-[rgba(55,53,47,0.16)]'}`}>
+            <div className="mb-1.5 text-[12px] font-semibold text-ink">¿A quién se lo envías?</div>
+            <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors focus-within:border-brand ${inputError ? 'border-red-300' : 'border-ink/[0.16]'}`}>
               {recipients.map(email => (
-                <span key={email} className="inline-flex max-w-full items-center gap-1 rounded-full bg-[rgba(55,53,47,0.08)] py-1 pl-2.5 pr-1 text-[13px] text-[#37352f] animate-fade-in">
+                <span key={email} className="inline-flex max-w-full items-center gap-1 rounded-full bg-ink/[0.08] py-1 pl-2.5 pr-1 text-[13px] text-ink animate-fade-in">
                   <span className="truncate">{email}</span>
-                  <button type="button" onClick={() => setDraft(recipients.filter(r => r !== email))} aria-label={`Quitar ${email}`} className="rounded-full p-0.5 text-[#787774] hover:bg-[rgba(55,53,47,0.12)] hover:text-[#37352f]">
+                  <button type="button" onClick={() => setDraft(recipients.filter(r => r !== email))} aria-label={`Quitar ${email}`} className="rounded-full p-0.5 text-ink-2 hover:bg-ink/[0.12] hover:text-ink">
                     <X className="h-3 w-3" />
                   </button>
                 </span>
@@ -492,7 +492,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
                 onKeyDown={handleKeyDown}
                 onBlur={() => { if (input.trim()) addRecipient(input) }}
                 placeholder={recipients.length === 0 ? 'Correo de tu jefe o de nómina' : 'Agregar otro…'}
-                className="min-w-[160px] flex-1 bg-transparent px-1 py-1 text-[#37352f] placeholder:text-[#b4b4b0] focus:outline-none"
+                className="min-w-[160px] flex-1 bg-transparent px-1 py-1 text-ink placeholder:text-ink-4 focus:outline-none"
                 style={{ fontSize: '16px' }}
               />
             </div>
@@ -500,15 +500,15 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
               <div className="mt-1 text-[12px] text-red-600">{inputError}</div>
             ) : (
               recipients.length > 0 && draft !== null && status.configured && (
-                <div className="mt-1 text-[11px] text-[#9b9a97]">Se guardarán para los próximos reportes de {company.name}.</div>
+                <div className="mt-1 text-[11px] text-ink-3">Se guardarán para los próximos reportes de {company.name}.</div>
               )
             )}
           </div>
 
           {status.configured ? (
             <>
-              <label className="mt-3 flex items-center gap-2 text-[13px] text-[#787774] touch-manipulation">
-                <input type="checkbox" checked={copyMe} onChange={e => setCopyMe(e.target.checked)} className="h-4 w-4 accent-[#37352f]" />
+              <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-2 touch-manipulation">
+                <input type="checkbox" checked={copyMe} onChange={e => setCopyMe(e.target.checked)} className="h-4 w-4 accent-brand" />
                 Enviarme una copia a {status.senderEmail}
               </label>
               <AutoSendSwitch
@@ -522,7 +522,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
               {autoSendError && <div className="mt-1 text-[12px] text-red-600">{autoSendError}</div>}
             </>
           ) : (
-            <p className="mt-3 text-[12px] text-[#9b9a97]">
+            <p className="mt-3 text-[12px] text-ink-3">
               Se abrirá el menú de tu teléfono para enviarlo por correo.
             </p>
           )}
@@ -537,7 +537,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
               type="button"
               onClick={handleSend}
               disabled={!canSend}
-              className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-[8px] bg-[#37352f] px-4 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-[#2f2d28] disabled:opacity-50 touch-manipulation active:scale-[0.99]"
+              className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50 touch-manipulation active:scale-[0.99]"
             >
               {sending && <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" />}
               {!sending && (status.configured ? <Send className="h-4 w-4 flex-shrink-0" /> : <Share2 className="h-4 w-4 flex-shrink-0" />)}
@@ -547,7 +547,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
               href={pdfHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 rounded-[8px] border border-[rgba(55,53,47,0.16)] px-4 py-3 text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.06)] transition-colors touch-manipulation"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] px-4 py-3 text-[14px] font-semibold text-ink hover:bg-ink/[0.06] transition-colors touch-manipulation"
             >
               <FileText className="h-4 w-4" />
               Ver PDF

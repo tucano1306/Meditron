@@ -47,7 +47,7 @@ export function TankGallonsInput({ value, onChange }: { readonly value: string; 
         className={`${inputClass} mt-0 pr-12 tabular-nums`}
         style={{ fontSize: '16px' }}
       />
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-[#9b9a97]">gal</span>
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">gal</span>
     </div>
   )
 }

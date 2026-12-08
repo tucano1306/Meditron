@@ -72,7 +72,7 @@ function Wheel({ items, selected, label, onSelect }: WheelProps) {
         if (e.key === 'ArrowUp') { e.preventDefault(); scrollToIndex(selected - 1) }
         if (e.key === 'ArrowDown') { e.preventDefault(); scrollToIndex(selected + 1) }
       }}
-      className="relative z-10 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-xl outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-[#37352f]/30 [&::-webkit-scrollbar]:hidden"
+      className="relative z-10 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-xl outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-brand/30 [&::-webkit-scrollbar]:hidden"
       style={{ height: VISIBLE * ITEM_H, paddingTop: PAD, paddingBottom: PAD }}
     >
       {items.map((item, i) => {
@@ -86,7 +86,7 @@ function Wheel({ items, selected, label, onSelect }: WheelProps) {
             tabIndex={-1}
             onClick={() => scrollToIndex(i)}
             className={`flex w-full snap-center items-center justify-center font-mono tabular-nums transition-all duration-150 touch-manipulation ${
-              i === selected ? 'text-[24px] font-bold text-[#37352f]' : distance === 1 ? 'text-[18px] text-[#787774]' : 'text-[15px] text-[#b4b4b0]'
+              i === selected ? 'text-[24px] font-bold text-ink' : distance === 1 ? 'text-[18px] text-ink-2' : 'text-[15px] text-ink-4'
             }`}
             style={{ height: ITEM_H }}
           >
@@ -124,21 +124,21 @@ function TimeSheet({ title, value, accent, onDone, onClose }: TimeSheetProps) {
     <dialog open aria-label={title} className="fixed inset-0 z-[10000] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
       <button type="button" aria-label="Cancelar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
       <div className="relative w-full max-w-sm rounded-t-3xl bg-white px-5 pt-2 shadow-2xl animate-slide-up-modal pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-2xl sm:pt-5">
-        <div className="flex justify-center pb-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
+        <div className="flex justify-center pb-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
         <div className="text-center">
-          <div className="text-[13px] font-medium text-[#787774]">{title}</div>
-          <div className="mt-1 font-mono text-[40px] font-bold leading-none tabular-nums text-[#37352f]" aria-live="polite">
+          <div className="text-[13px] font-medium text-ink-2">{title}</div>
+          <div className="mt-1 font-mono text-[40px] font-bold leading-none tabular-nums text-ink" aria-live="polite">
             {formatTimeValue(toValue(parts))}
           </div>
         </div>
 
         <div className="relative mt-5 flex gap-1">
           {/* Franja del valor elegido y degradados arriba y abajo */}
-          <div className="pointer-events-none absolute inset-x-0 rounded-xl bg-[rgba(55,53,47,0.06)]" style={{ top: PAD, height: ITEM_H }} />
+          <div className="pointer-events-none absolute inset-x-0 rounded-xl bg-ink/[0.06]" style={{ top: PAD, height: ITEM_H }} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-16 bg-gradient-to-b from-white to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-16 bg-gradient-to-t from-white to-transparent" />
           <Wheel items={HOURS} selected={parts.hour % 12} label="Hora" onSelect={i => setParts(p => ({ ...p, hour: i || 12 }))} />
-          <div className="relative z-10 flex items-center text-[22px] font-bold text-[#37352f]" style={{ height: VISIBLE * ITEM_H }}>:</div>
+          <div className="relative z-10 flex items-center text-[22px] font-bold text-ink" style={{ height: VISIBLE * ITEM_H }}>:</div>
           <Wheel items={MINUTES} selected={parts.minute} label="Minutos" onSelect={i => setParts(p => ({ ...p, minute: i }))} />
           <Wheel items={PERIODS} selected={parts.pm ? 1 : 0} label="AM o PM" onSelect={i => setParts(p => ({ ...p, pm: i === 1 }))} />
         </div>
@@ -147,7 +147,7 @@ function TimeSheet({ title, value, accent, onDone, onClose }: TimeSheetProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-[rgba(55,53,47,0.06)] py-3 text-[15px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.12)] touch-manipulation"
+            className="rounded-xl bg-ink/[0.06] py-3 text-[15px] font-semibold text-ink transition-colors hover:bg-ink/[0.12] touch-manipulation"
           >
             Cancelar
           </button>
@@ -187,8 +187,8 @@ export function TimeField({ value, onChange, title, className = '', accent = '#3
         aria-label={`${title}: ${formatTimeValue(value) || 'sin hora'}`}
         className={`flex items-center justify-between gap-2 text-left tabular-nums touch-manipulation ${className}`}
       >
-        <span className={value ? 'text-[#37352f]' : 'text-[#b4b4b0]'}>{formatTimeValue(value) || '--:--'}</span>
-        <Clock className="h-4 w-4 flex-shrink-0 text-[#787774]" />
+        <span className={value ? 'text-ink' : 'text-ink-4'}>{formatTimeValue(value) || '--:--'}</span>
+        <Clock className="h-4 w-4 flex-shrink-0 text-ink-2" />
       </button>
       {open && (
         <TimeSheet

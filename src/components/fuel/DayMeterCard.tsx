@@ -62,9 +62,9 @@ function readingOf(draft: Draft): { ok: true; reading: MeterReading } | { ok: fa
 }
 
 const chip = 'inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-50'
-const softChip = `${chip} bg-[rgba(55,53,47,0.06)] text-[#37352f] hover:bg-[rgba(55,53,47,0.12)]`
-const fieldClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-2.5 py-2 text-[#37352f] tabular-nums placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-const dayButton = 'rounded-lg p-1.5 text-[#787774] hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-30 touch-manipulation'
+const softChip = `${chip} bg-ink/[0.06] text-ink hover:bg-ink/[0.12]`
+const fieldClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-2.5 py-2 text-ink tabular-nums placeholder:text-ink-4 focus:border-brand focus:outline-none'
+const dayButton = 'rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] disabled:opacity-30 touch-manipulation'
 
 interface DayMeterCardProps {
   /** Hoy en Florida (YYYY-MM-DD) */
@@ -170,7 +170,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
   const previousDay = !previous ? '' : previous.date !== addDaysToKey(date, -1) ? `el ${formatKeyShort(previous.date)}` : date === today ? 'ayer' : 'el día anterior'
 
   return (
-    <section className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white px-4 py-3">
+    <section className="rounded-2xl border border-ink/[0.09] bg-white px-4 py-3">
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => onPicked(e.currentTarget)} />
       <input ref={galleryInput} type="file" accept="image/*" className="hidden" onChange={e => onPicked(e.currentTarget)} />
       {camera && (
@@ -183,16 +183,16 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
       )}
 
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-[#37352f]">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
           <Gauge className="h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
           <span className="truncate">Trip del día</span>
-          <span className="font-normal text-[#9b9a97]">· opcional</span>
+          <span className="font-normal text-ink-3">· opcional</span>
         </span>
         <span className="inline-flex flex-shrink-0 items-center">
           <button type="button" onClick={() => goTo(addDaysToKey(date, -1))} aria-label="Día anterior" className={dayButton}>
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="min-w-[3.5rem] text-center text-[12px] font-semibold text-[#37352f]">{relativeDayLabel(date, today, formatKeyShort(date))}</span>
+          <span className="min-w-[3.5rem] text-center text-[12px] font-semibold text-ink">{relativeDayLabel(date, today, formatKeyShort(date))}</span>
           <button type="button" onClick={() => goTo(addDaysToKey(date, 1))} disabled={date >= today} aria-label="Día siguiente" className={dayButton}>
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -200,20 +200,20 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
       </div>
 
       {!shown ? (
-        <div className="mt-2 h-20 animate-pulse rounded-lg bg-[rgba(55,53,47,0.05)]" />
+        <div className="mt-2 h-20 animate-pulse rounded-lg bg-ink/[0.05]" />
       ) : (
         <>
-          <div className="mt-1 divide-y divide-[rgba(55,53,47,0.08)]">
+          <div className="mt-1 divide-y divide-ink/[0.08]">
             {rows.map(({ slot, value }) => (
               <div key={slot} className="py-2">
                 <div className="flex min-h-[32px] items-center gap-2">
-                  <span className="w-[5.5rem] flex-shrink-0 text-[12px] text-[#787774]">{SLOT_LABEL[slot]}</span>
+                  <span className="w-[5.5rem] flex-shrink-0 text-[12px] text-ink-2">{SLOT_LABEL[slot]}</span>
                   {reading === slot ? (
-                    <span className="inline-flex items-center gap-1.5 text-[12px] text-[#787774]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Leyendo el tablero…</span>
+                    <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Leyendo el tablero…</span>
                   ) : value ? (
                     <>
-                      <span className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums text-[#37352f]">{readingLabel(value)}</span>
-                      <button type="button" onClick={() => save(slot, null)} disabled={busy !== null} aria-label={`Quitar el Trip ${SLOT_LABEL[slot].toLowerCase()}`} className="rounded-lg p-1.5 text-[#9b9a97] hover:bg-[rgba(55,53,47,0.06)] hover:text-[#37352f] disabled:opacity-50">
+                      <span className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums text-ink">{readingLabel(value)}</span>
+                      <button type="button" onClick={() => save(slot, null)} disabled={busy !== null} aria-label={`Quitar el Trip ${SLOT_LABEL[slot].toLowerCase()}`} className="rounded-lg p-1.5 text-ink-3 hover:bg-ink/[0.06] hover:text-ink disabled:opacity-50">
                         {busy === slot ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
                       </button>
                     </>
@@ -239,12 +239,12 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                     type="button"
                     onClick={() => save('start', previous.reading)}
                     disabled={busy !== null}
-                    className="mt-1 flex w-full items-center gap-1.5 rounded-lg bg-[rgba(55,53,47,0.04)] px-2.5 py-1.5 text-left text-[12px] text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] disabled:opacity-50 touch-manipulation"
+                    className="mt-1 flex w-full items-center gap-1.5 rounded-lg bg-ink/[0.04] px-2.5 py-1.5 text-left text-[12px] text-ink hover:bg-ink/[0.08] disabled:opacity-50 touch-manipulation"
                   >
-                    <CornerDownRight className="h-3.5 w-3.5 flex-shrink-0 text-[#787774]" />
+                    <CornerDownRight className="h-3.5 w-3.5 flex-shrink-0 text-ink-2" />
                     <span className="min-w-0 flex-1 truncate">
                       <span className="font-semibold">Sigue como quedó {previousDay}</span>
-                      <span className="tabular-nums text-[#787774]"> · {readingLabel(previous.reading)}</span>
+                      <span className="tabular-nums text-ink-2"> · {readingLabel(previous.reading)}</span>
                     </span>
                   </button>
                 )}
@@ -252,19 +252,19 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                 {draft?.slot === slot && reading === null && (
                   <div className="mt-1.5 space-y-2">
                     <div className="grid grid-cols-2 gap-2">
-                      <label className="block text-[11px] font-medium text-[#787774]">
+                      <label className="block text-[11px] font-medium text-ink-2">
                         Distancia (mi)
                         <input type="text" inputMode="decimal" value={draft.miles} onChange={e => setDraft({ ...draft, miles: e.target.value })} placeholder="123.4" className={fieldClass} style={{ fontSize: '16px' }} />
                       </label>
-                      <label className="block text-[11px] font-medium text-[#787774]">
+                      <label className="block text-[11px] font-medium text-ink-2">
                         Promedio (mpg)
-                        <input type="text" inputMode="decimal" value={draft.mpg} onChange={e => setDraft({ ...draft, mpg: e.target.value })} placeholder="20.6" disabled={slot === 'start' && parseAmount(draft.miles) === 0} className={`${fieldClass} disabled:bg-[rgba(55,53,47,0.04)]`} style={{ fontSize: '16px' }} />
+                        <input type="text" inputMode="decimal" value={draft.mpg} onChange={e => setDraft({ ...draft, mpg: e.target.value })} placeholder="20.6" disabled={slot === 'start' && parseAmount(draft.miles) === 0} className={`${fieldClass} disabled:bg-ink/[0.04]`} style={{ fontSize: '16px' }} />
                       </label>
                     </div>
-                    <p className="text-[11px] text-[#787774]">
+                    <p className="text-[11px] text-ink-2">
                       {draft.fromPhoto ? 'Leído de la foto: revisa que sea igual al tablero.' : 'Como lo marca el Trip.'}
                       {!draft.fromPhoto && (
-                        <button type="button" onClick={() => pickGallery(slot)} className="ml-1 inline-flex items-center gap-1 font-semibold text-[#37352f] underline-offset-2 hover:underline">
+                        <button type="button" onClick={() => pickGallery(slot)} className="ml-1 inline-flex items-center gap-1 font-semibold text-ink underline-offset-2 hover:underline">
                           <ImageIcon className="h-3 w-3" /> Elegir foto
                         </button>
                       )}
@@ -273,7 +273,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                       <button type="button" onClick={submit} disabled={busy !== null} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold text-white disabled:opacity-60 touch-manipulation" style={{ backgroundColor: PAY_ACCENT }}>
                         {busy === slot && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar
                       </button>
-                      <button type="button" onClick={() => { setDraft(null); setError(null) }} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)]">
+                      <button type="button" onClick={() => { setDraft(null); setError(null) }} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06]">
                         Cancelar
                       </button>
                     </div>
@@ -285,20 +285,20 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
 
           {/* Lo que marcó el carro en el día y la parte de cada trabajo */}
           {measure?.status === 'ok' && (
-            <div className="mt-1 rounded-xl bg-[rgba(55,53,47,0.04)] px-3 py-2.5">
-              <div className="flex items-baseline justify-between gap-2 text-[13px] tabular-nums text-[#37352f]">
-                <span><span className="text-[#787774]">En el día:</span> <span className="font-semibold">{milesLabel(measure.miles)} · {measure.mpg} mpg</span></span>
+            <div className="mt-1 rounded-xl bg-ink/[0.04] px-3 py-2.5">
+              <div className="flex items-baseline justify-between gap-2 text-[13px] tabular-nums text-ink">
+                <span><span className="text-ink-2">En el día:</span> <span className="font-semibold">{milesLabel(measure.miles)} · {measure.mpg} mpg</span></span>
                 <span className="font-bold">{gallonsLabel(measure.gallons)}</span>
               </div>
               {shown.jobs.length > 0 && (
-                <ul className="mt-1.5 space-y-1 border-t border-[rgba(55,53,47,0.08)] pt-1.5">
+                <ul className="mt-1.5 space-y-1 border-t border-ink/[0.08] pt-1.5">
                   {shown.jobs.map(job => (
-                    <li key={`${job.kind}-${job.id}`} className="flex items-center gap-2 text-[12px] tabular-nums text-[#787774]">
+                    <li key={`${job.kind}-${job.id}`} className="flex items-center gap-2 text-[12px] tabular-nums text-ink-2">
                       <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.color ?? '#9b9a97' }} />
                       <span className="min-w-0 flex-1 truncate">
                         {job.name ?? 'Trabajo'}{job.jobNumber ? ` #${job.jobNumber}` : ''} · {formatTime12(job.startTime)}
                       </span>
-                      {job.gallons !== null && <span className="flex-shrink-0 font-semibold text-[#37352f]">{gallonsLabel(job.gallons)}</span>}
+                      {job.gallons !== null && <span className="flex-shrink-0 font-semibold text-ink">{gallonsLabel(job.gallons)}</span>}
                     </li>
                   ))}
                 </ul>
@@ -307,7 +307,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
           )}
 
           {error && <p role="alert" className="mt-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#dc2626]">{error}</p>}
-          {measure && <p className={`mt-1.5 text-[11px] ${warn ? 'text-amber-700' : 'text-[#9b9a97]'}`}>{measureNote(measure, shown.jobs.length, canContinue)}</p>}
+          {measure && <p className={`mt-1.5 text-[11px] ${warn ? 'text-amber-700' : 'text-ink-3'}`}>{measureNote(measure, shown.jobs.length, canContinue)}</p>}
         </>
       )}
     </section>

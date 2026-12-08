@@ -19,13 +19,13 @@ const lineDetail = storedChoice<'shown' | 'hidden'>('meditron_fare_line_detail',
 function Lines({ title, lines }: { readonly title: string; readonly lines: readonly { label: string; amount: number; extra?: string }[] }) {
   return (
     <div>
-      <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">{title}</div>
-      <div className="divide-y divide-[rgba(55,53,47,0.06)] rounded-lg bg-[rgba(55,53,47,0.03)] px-3">
+      <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{title}</div>
+      <div className="divide-y divide-ink/[0.06] rounded-lg bg-ink/[0.03] px-3">
         {lines.map((line, i) => (
           <div key={i} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
-            <span className="min-w-0 truncate text-[#37352f]">{line.label}</span>
-            <span className="flex-shrink-0 tabular-nums text-[#37352f]">
-              {line.extra && <span className="mr-1.5 text-[11px] text-[#9b9a97]">{line.extra}</span>}
+            <span className="min-w-0 truncate text-ink">{line.label}</span>
+            <span className="flex-shrink-0 tabular-nums text-ink">
+              {line.extra && <span className="mr-1.5 text-[11px] text-ink-3">{line.extra}</span>}
               {formatCurrency(line.amount)}
             </span>
           </div>
@@ -77,15 +77,15 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
         <button
           type="button"
           onClick={() => setSheet('read')}
-          className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-left hover:bg-[rgba(46,117,204,0.04)] touch-manipulation"
+          className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-left hover:bg-brand/[0.04] touch-manipulation"
           style={{ borderColor: `${PAY_ACCENT}88` }}
         >
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-white" style={{ backgroundColor: PAY_ACCENT }}>
             <ScanText className="h-4 w-4" />
           </span>
           <span className="min-w-0">
-            <span className="block text-[14px] font-semibold text-[#37352f]">Subir captura del trabajo</span>
-            <span className="block text-[12px] text-[#787774]">
+            <span className="block text-[14px] font-semibold text-ink">Subir captura del trabajo</span>
+            <span className="block text-[12px] text-ink-2">
               {fare?.paidTotal !== null && fare?.paidTotal !== undefined ? 'Para comparar lo pagado con lo que te tocaba' : 'La app lee la tarifa y calcula lo que te toca'}
             </span>
           </span>
@@ -107,13 +107,13 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
     : null
 
   return (
-    <section className="rounded-xl border border-[rgba(55,53,47,0.09)]">
+    <section className="rounded-xl border border-ink/[0.09]">
       <div className="space-y-3 px-4 py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">{owner ? 'Te pagan' : 'Te toca'}</div>
-            <div className="text-[20px] font-bold tabular-nums text-[#37352f]">{fare!.expectedPay === null ? '—' : formatCurrency(fare!.expectedPay)}</div>
-            <div className="text-[12px] tabular-nums text-[#787774]">de {formatCurrency(fare!.chargesTotal)} de tarifa</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">{owner ? 'Te pagan' : 'Te toca'}</div>
+            <div className="text-[20px] font-bold tabular-nums text-ink">{fare!.expectedPay === null ? '—' : formatCurrency(fare!.expectedPay)}</div>
+            <div className="text-[12px] tabular-nums text-ink-2">de {formatCurrency(fare!.chargesTotal)} de tarifa</div>
           </div>
           {state?.kind === 'paid' ? (
             <div className="text-right">
@@ -131,33 +131,33 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
         </div>
 
         {driverSplit && (
-          <div className="rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[13px]">
+          <div className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[13px]">
             <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5 text-[#37352f]"><UserRound className="h-4 w-4 text-[#787774]" />Le pagas a tu chofer</span>
+              <span className="flex items-center gap-1.5 text-ink"><UserRound className="h-4 w-4 text-ink-2" />Le pagas a tu chofer</span>
               <span className="text-right tabular-nums">
-                <span className="font-semibold text-[#37352f]">{formatCurrency(driverSplit.fromOwner)}</span>
-                {fare!.expectedPay !== null && <span className="block text-[11px] text-[#787774]">te queda {formatCurrency(round2((fare!.paidTotal ?? fare!.expectedPay) - driverSplit.fromOwner))}</span>}
+                <span className="font-semibold text-ink">{formatCurrency(driverSplit.fromOwner)}</span>
+                {fare!.expectedPay !== null && <span className="block text-[11px] text-ink-2">te queda {formatCurrency(round2((fare!.paidTotal ?? fare!.expectedPay) - driverSplit.fromOwner))}</span>}
               </span>
             </div>
             {driverSplit.fromCompany > 0 && (
-              <p className="mt-1 text-[11px] tabular-nums text-[#787774]">{company.name} le paga a él {formatCurrency(driverSplit.fromCompany)} directo (propina, gasolina, peajes)</p>
+              <p className="mt-1 text-[11px] tabular-nums text-ink-2">{company.name} le paga a él {formatCurrency(driverSplit.fromCompany)} directo (propina, gasolina, peajes)</p>
             )}
           </div>
         )}
         {hiredSplit && hiredSplit.fromCompany > 0 && (
-          <div className="grid grid-cols-2 gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[13px] tabular-nums">
+          <div className="grid grid-cols-2 gap-2 rounded-lg bg-ink/[0.04] px-3 py-2 text-[13px] tabular-nums">
             <div>
-              <div className="text-[11px] text-[#787774]">Te paga el dueño</div>
-              <div className="font-semibold text-[#37352f]">{formatCurrency(hiredSplit.fromOwner)}</div>
+              <div className="text-[11px] text-ink-2">Te paga el dueño</div>
+              <div className="font-semibold text-ink">{formatCurrency(hiredSplit.fromOwner)}</div>
             </div>
             <div>
-              <div className="truncate text-[11px] text-[#787774]">Te paga {company.name}</div>
-              <div className="font-semibold text-[#37352f]">{formatCurrency(hiredSplit.fromCompany)}</div>
+              <div className="truncate text-[11px] text-ink-2">Te paga {company.name}</div>
+              <div className="font-semibold text-ink">{formatCurrency(hiredSplit.fromCompany)}</div>
             </div>
           </div>
         )}
 
-        <button type="button" onClick={() => lineDetail.set(open ? 'hidden' : 'shown')} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[12px] font-semibold text-[#787774] hover:text-[#37352f] touch-manipulation">
+        <button type="button" onClick={() => lineDetail.set(open ? 'hidden' : 'shown')} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[12px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
           {open ? 'Ocultar detalle por línea' : 'Ver detalle por línea'}
           <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
@@ -168,15 +168,15 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
             <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: `${percentLabel(l.percent)} de ${formatCurrency(l.amount)}` }))} />
             {fare!.paidLines && <Lines title="Lo que pagaron" lines={paidRows(fare!.paidLines)} />}
             {fare!.driverPaidLines && <Lines title="Reporte de tu chofer" lines={paidRows(fare!.driverPaidLines)} />}
-            {fare!.requirements && <p className="rounded-lg bg-[rgba(55,53,47,0.03)] px-3 py-2 text-[12px] text-[#37352f]"><span className="font-semibold">Indicaciones:</span> {fare!.requirements}</p>}
+            {fare!.requirements && <p className="rounded-lg bg-ink/[0.03] px-3 py-2 text-[12px] text-ink"><span className="font-semibold">Indicaciones:</span> {fare!.requirements}</p>}
           </div>
         )}
       </div>
-      <div className="grid grid-cols-2 divide-x divide-[rgba(55,53,47,0.09)] border-t border-[rgba(55,53,47,0.09)]">
-        <button type="button" onClick={() => setSheet('manual')} className="flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.03)]">
+      <div className="grid grid-cols-2 divide-x divide-ink/[0.09] border-t border-ink/[0.09]">
+        <button type="button" onClick={() => setSheet('manual')} className="flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.03]">
           <Pencil className="h-3.5 w-3.5" /> Corregir tarifa
         </button>
-        <button type="button" onClick={() => setSheet('read')} className="flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.03)]">
+        <button type="button" onClick={() => setSheet('read')} className="flex items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.03]">
           <ScanText className="h-3.5 w-3.5" /> Subir captura
         </button>
       </div>

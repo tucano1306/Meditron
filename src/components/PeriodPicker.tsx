@@ -39,13 +39,13 @@ export function PeriodPicker({ label, period, anchor, today, onPeriodChange, onD
     <>
       <Segmented label={label} value={period} options={FUEL_PERIODS} onChange={onPeriodChange} />
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => onDayChange(shiftFuelPeriod(period, anchor, -1))} aria-label="Anterior" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.06)] touch-manipulation">
+        <button type="button" onClick={() => onDayChange(shiftFuelPeriod(period, anchor, -1))} aria-label="Anterior" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
           <ChevronLeft className="h-4 w-4" />
         </button>
         {/* Toca las fechas para ir a otro día */}
-        <label className="relative min-w-0 flex-1 cursor-pointer rounded-lg py-0.5 text-center hover:bg-[rgba(55,53,47,0.04)]">
-          <span className="block truncate text-[14px] font-semibold text-[#37352f] first-letter:uppercase">{heading.title}</span>
-          {heading.detail && <span className="block truncate text-[12px] tabular-nums text-[#787774]">{heading.detail}</span>}
+        <label className="relative min-w-0 flex-1 cursor-pointer rounded-lg py-0.5 text-center hover:bg-ink/[0.04]">
+          <span className="block truncate text-[14px] font-semibold text-ink first-letter:uppercase">{heading.title}</span>
+          {heading.detail && <span className="block truncate text-[12px] tabular-nums text-ink-2">{heading.detail}</span>}
           <input
             type="date"
             value={anchor}
@@ -56,7 +56,7 @@ export function PeriodPicker({ label, period, anchor, today, onPeriodChange, onD
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
         </label>
-        <button type="button" onClick={() => onDayChange(shiftFuelPeriod(period, anchor, 1))} disabled={range.end >= today} aria-label="Siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-30 touch-manipulation">
+        <button type="button" onClick={() => onDayChange(shiftFuelPeriod(period, anchor, 1))} disabled={range.end >= today} aria-label="Siguiente" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.06] disabled:opacity-30 touch-manipulation">
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>

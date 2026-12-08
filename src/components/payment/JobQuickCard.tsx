@@ -102,16 +102,16 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
   ].filter(tile => !closed || quick.valueOf(tile.key) > 0) // Cerrado: solo lo que se anotó
 
   return (
-    <div className={`rounded-xl border p-4 ${closed ? 'border-[rgba(55,53,47,0.14)] bg-[rgba(55,53,47,0.03)]' : 'border-emerald-200 bg-emerald-50/40'}`}>
+    <div className={`rounded-xl border p-4 ${closed ? 'border-ink/[0.14] bg-ink/[0.03]' : 'border-emerald-200 bg-emerald-50/40'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <JobStatusPill closed={closed} />
         {closed && job.closedAt && (
-          <span className="text-[12px] text-[#787774]">
+          <span className="text-[12px] text-ink-2">
             Cerrado el {formatKeyLong(floridaDateKey(job.closedAt)).toLowerCase()} · {formatTime12(job.closedAt)}
           </span>
         )}
       </div>
-      <p className="mt-2 text-[12px] text-[#787774]">
+      <p className="mt-2 text-[12px] text-ink-2">
         {!closed ? 'Toca para anotar; se guarda solo.' : tiles.length > 0 ? 'Lo anotado en el viaje:' : 'Sin propina ni gastos del viaje anotados.'}
       </p>
 
@@ -139,7 +139,7 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
           type="button"
           onClick={() => setClosed(false)}
           disabled={closing}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)] hover:text-[#37352f] disabled:opacity-60 touch-manipulation"
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06] hover:text-ink disabled:opacity-60 touch-manipulation"
         >
           {closing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
           Reabrir
@@ -155,7 +155,7 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
             {closing || quick.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
             Terminar trabajo · {formatTime12(new Date(now))}
           </button>
-          <p className="text-center text-[11px] text-[#787774]">Se guarda la hora del teléfono como salida. ¿Terminó antes? Cambia la hora en Horario.</p>
+          <p className="text-center text-[11px] text-ink-2">Se guarda la hora del teléfono como salida. ¿Terminó antes? Cambia la hora en Horario.</p>
         </div>
       ) : (
         <button

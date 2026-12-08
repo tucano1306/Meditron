@@ -104,15 +104,15 @@ function TodayHeader({ userName }: { readonly userName: string }) {
 
   return (
     <div className="animate-card-in">
-      <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(55,53,47,0.09)] bg-white/70 px-3 py-1 text-[12px] font-medium text-[#787774] shadow-[0_1px_2px_rgba(15,15,15,0.04)]">
+      <div className="inline-flex items-center gap-2 rounded-full border border-ink/[0.09] bg-white/70 px-3 py-1 text-[12px] font-medium text-ink-2 shadow-[0_1px_2px_rgba(15,15,15,0.04)]">
         <span>{date}</span>
-        <span className="h-1 w-1 rounded-full bg-[rgba(55,53,47,0.25)]" />
+        <span className="h-1 w-1 rounded-full bg-ink/[0.25]" />
         <span className="tabular-nums">{time}</span>
       </div>
-      <h1 className="mt-4 text-[30px] sm:text-[36px] font-bold leading-[1.1] tracking-tight text-[#37352f]">
+      <h1 className="mt-4 text-[30px] sm:text-[36px] font-bold leading-[1.1] tracking-tight text-ink">
         {greetingFor(hour)}{userName ? `, ${userName}` : ''}
       </h1>
-      <p className="mt-2 text-[15px] text-[#787774]">
+      <p className="mt-2 text-[15px] text-ink-2">
         Elige la compañía con la que vas a registrar horas.
       </p>
     </div>
@@ -202,16 +202,16 @@ function WeekBars({ days, today, color }: WeekBarsProps) {
         const height = day.seconds > 0 ? Math.max(10, (day.seconds / scale) * 100) : 0
         return (
           <div key={day.date} className="group/bar relative flex flex-1 flex-col items-center gap-1.5">
-            <span className="pointer-events-none absolute -top-7 z-10 whitespace-nowrap rounded-md bg-[#37352f] px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100">
+            <span className="pointer-events-none absolute -top-7 z-10 whitespace-nowrap rounded-md bg-brand px-1.5 py-0.5 text-[10px] font-medium text-white opacity-0 transition-opacity duration-150 group-hover/bar:opacity-100">
               {DAY_NAMES[weekday].slice(0, 3)} · {day.seconds > 0 ? formatHM(day.seconds) : '—'}
             </span>
-            <div className={`relative h-11 w-full overflow-hidden rounded-md ${isFuture ? 'bg-[rgba(55,53,47,0.03)]' : 'bg-[rgba(55,53,47,0.06)]'}`}>
+            <div className={`relative h-11 w-full overflow-hidden rounded-md ${isFuture ? 'bg-ink/[0.03]' : 'bg-ink/[0.06]'}`}>
               <div
                 className="absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-500 ease-out"
                 style={{ height: `${height}%`, backgroundColor: color, opacity: isToday ? 1 : 0.45 }}
               />
             </div>
-            <span className={`text-[10px] leading-none ${isToday ? 'font-bold text-[#37352f]' : 'text-[rgba(55,53,47,0.45)]'}`}>
+            <span className={`text-[10px] leading-none ${isToday ? 'font-bold text-ink' : 'text-ink/[0.45]'}`}>
               {DAY_LETTERS[weekday]}
             </span>
           </div>
@@ -259,7 +259,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
     )
   } else if (isLastUsed) {
     badge = (
-      <span className="rounded-full bg-[rgba(55,53,47,0.06)] px-2 py-0.5 text-[11px] font-medium text-[#787774]">
+      <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-2">
         Última usada
       </span>
     )
@@ -270,7 +270,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
       type="button"
       onClick={onOpen}
       aria-label={`Registrar horas en ${company.name}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-5 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-[rgba(55,53,47,0.16)] hover:shadow-[0_16px_36px_-16px_rgba(15,15,15,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 animate-card-in touch-manipulation"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border border-ink/[0.09] bg-white p-5 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-ink/[0.16] hover:shadow-[0_16px_36px_-16px_rgba(15,15,15,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 animate-card-in touch-manipulation"
       style={{ animationDelay: `${120 + index * 70}ms`, ['--tw-ring-color' as string]: color }}
     >
       <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: color }} />
@@ -290,10 +290,10 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-[16px] font-bold text-[#37352f]">{company.name}</h3>
+            <h3 className="truncate text-[16px] font-bold text-ink">{company.name}</h3>
             {badge}
           </div>
-          <p className="mt-0.5 truncate text-[12px] text-[#787774]">
+          <p className="mt-0.5 truncate text-[12px] text-ink-2">
             {frequency === 'weekly' ? 'Semana ' : ''}{scheduleShortLabel(company, today)} · {shortRule(rule)}
           </p>
         </div>
@@ -303,16 +303,16 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
       <div className="relative mb-5 mt-5">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#787774]">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-ink-2">
               {capitalize(periodWords(frequency).current)}{week ? ` · ${formatRange(week.start, week.end)}` : ''}
             </div>
-            <div className="mt-1 text-[26px] font-bold leading-none tabular-nums tracking-tight text-[#37352f]">
+            <div className="mt-1 text-[26px] font-bold leading-none tabular-nums tracking-tight text-ink">
               {week ? formatHM(week.totalSeconds) : '—'}
             </div>
           </div>
           <div className="text-right">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#787774]">Ganado</div>
-            <div className="mt-1 text-[17px] font-semibold tabular-nums text-[#0f7b6c]">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-ink-2">Ganado</div>
+            <div className="mt-1 text-[17px] font-semibold tabular-nums text-emerald-600">
               {week ? formatCurrency(week.totalPay) : '—'}
             </div>
           </div>
@@ -326,7 +326,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
 
         {week && weeklyOvertime && (
           <div className="mt-4">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[rgba(55,53,47,0.08)]">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.08]">
               <div
                 className={`h-full rounded-full transition-[width] duration-700 ease-out ${workWeekSeconds > thresholdSeconds ? 'bg-amber-500' : ''}`}
                 style={{
@@ -335,7 +335,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
                 }}
               />
             </div>
-            <div className="mt-1.5 text-[11px] text-[#787774]">
+            <div className="mt-1.5 text-[11px] text-ink-2">
               {workWeekSeconds > thresholdSeconds ? (
                 <span className="font-semibold text-amber-700">Overtime: {formatHM(workWeekSeconds - thresholdSeconds)} a {weeklyOvertime.multiplier}x</span>
               ) : (
@@ -347,10 +347,10 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
       </div>
 
       {/* Acción */}
-      <div className="relative mt-auto flex items-center justify-between gap-3 border-t border-[rgba(55,53,47,0.07)] pt-4">
-        <span className="text-[12px] text-[#787774]">{footerLabel}</span>
+      <div className="relative mt-auto flex items-center justify-between gap-3 border-t border-ink/[0.07] pt-4">
+        <span className="text-[12px] text-ink-2">{footerLabel}</span>
         <span
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[#37352f] transition-colors duration-200 bg-[rgba(55,53,47,0.06)] group-hover:text-[color:var(--cta-text)] group-hover:bg-[color:var(--cta-bg)]"
+          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors duration-200 bg-ink/[0.06] group-hover:text-[color:var(--cta-text)] group-hover:bg-[color:var(--cta-bg)]"
           style={{ ['--cta-bg' as string]: color, ['--cta-text' as string]: textOn(color) }}
         >
           {opening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
@@ -365,19 +365,19 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
 function CardSkeleton({ index }: { readonly index: number }) {
   return (
     <div
-      className="rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-5 animate-card-in"
+      className="rounded-2xl border border-ink/[0.09] bg-white p-5 animate-card-in"
       style={{ animationDelay: `${index * 70}ms` }}
     >
       <div className="flex items-center gap-3">
-        <div className="h-11 w-11 rounded-xl bg-[rgba(55,53,47,0.08)] animate-pulse" />
+        <div className="h-11 w-11 rounded-xl bg-ink/[0.08] animate-pulse" />
         <div className="flex-1 space-y-2">
-          <div className="h-3.5 w-1/2 rounded bg-[rgba(55,53,47,0.08)] animate-pulse" />
-          <div className="h-3 w-3/4 rounded bg-[rgba(55,53,47,0.06)] animate-pulse" />
+          <div className="h-3.5 w-1/2 rounded bg-ink/[0.08] animate-pulse" />
+          <div className="h-3 w-3/4 rounded bg-ink/[0.06] animate-pulse" />
         </div>
       </div>
-      <div className="mt-6 h-7 w-24 rounded bg-[rgba(55,53,47,0.08)] animate-pulse" />
-      <div className="mt-4 h-11 rounded-md bg-[rgba(55,53,47,0.05)] animate-pulse" />
-      <div className="mt-5 h-8 rounded-lg bg-[rgba(55,53,47,0.05)] animate-pulse" />
+      <div className="mt-6 h-7 w-24 rounded bg-ink/[0.08] animate-pulse" />
+      <div className="mt-4 h-11 rounded-md bg-ink/[0.05] animate-pulse" />
+      <div className="mt-5 h-8 rounded-lg bg-ink/[0.05] animate-pulse" />
     </div>
   )
 }
@@ -457,7 +457,7 @@ export default function ModeSelectPage() {
   const loading = status !== 'authenticated' || activeCompanies === null
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-[#fbfbfa] font-notion">
+    <div className="relative min-h-[100dvh] overflow-hidden bg-canvas font-notion">
       {/* Halo de fondo */}
       <div
         aria-hidden
@@ -483,8 +483,8 @@ export default function ModeSelectPage() {
           <TodayHeader userName={firstName} />
         ) : (
           <div className="space-y-3">
-            <div className="h-6 w-48 rounded-full bg-[rgba(55,53,47,0.06)] animate-pulse" />
-            <div className="h-9 w-72 rounded bg-[rgba(55,53,47,0.08)] animate-pulse" />
+            <div className="h-6 w-48 rounded-full bg-ink/[0.06] animate-pulse" />
+            <div className="h-9 w-72 rounded bg-ink/[0.08] animate-pulse" />
           </div>
         )}
 
@@ -504,12 +504,12 @@ export default function ModeSelectPage() {
         {/* Compañías */}
         <section className="mt-10">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[#787774]">Tus compañías</h2>
+            <h2 className="text-[12px] font-semibold uppercase tracking-wider text-ink-2">Tus compañías</h2>
             <button
               type="button"
               onClick={() => setManager('list')}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.08)] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-ink transition-colors hover:bg-ink/[0.08] disabled:opacity-40"
             >
               <Settings2 className="h-3.5 w-3.5" />
               Configurar
@@ -540,15 +540,15 @@ export default function ModeSelectPage() {
                 <button
                   type="button"
                   onClick={() => setManager('create')}
-                  className="group flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[rgba(55,53,47,0.14)] p-5 text-center transition-[border-color,background-color] duration-200 hover:border-[rgba(55,53,47,0.35)] hover:bg-white animate-card-in touch-manipulation"
+                  className="group flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-ink/[0.14] p-5 text-center transition-[border-color,background-color] duration-200 hover:border-ink/[0.35] hover:bg-white animate-card-in touch-manipulation"
                   style={{ animationDelay: `${120 + activeCompanies.length * 70}ms` }}
                 >
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#787774] transition-[transform,background-color,color] duration-200 group-hover:rotate-90 group-hover:bg-[#37352f] group-hover:text-white">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2 transition-[transform,background-color,color] duration-200 group-hover:rotate-90 group-hover:bg-brand group-hover:text-white">
                     <Plus className="h-5 w-5" />
                   </span>
                   <span>
-                    <span className="block text-[14px] font-semibold text-[#37352f]">Agregar compañía</span>
-                    <span className="mt-0.5 block text-[12px] text-[#787774]">Con su tarifa, overtime y frecuencia de pago</span>
+                    <span className="block text-[14px] font-semibold text-ink">Agregar compañía</span>
+                    <span className="mt-0.5 block text-[12px] text-ink-2">Con su tarifa, overtime y frecuencia de pago</span>
                   </span>
                 </button>
               </>

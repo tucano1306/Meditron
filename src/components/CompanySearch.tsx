@@ -150,22 +150,22 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-3 sm:p-4 shadow-sm">
+      <section className="rounded-xl border border-ink/[0.09] bg-white p-3 sm:p-4 shadow-sm">
         {/* Mes */}
         <div className="flex items-center justify-between gap-2">
-          <button type="button" onClick={() => changeMonth(-1)} aria-label="Mes anterior" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] transition-colors">
+          <button type="button" onClick={() => changeMonth(-1)} aria-label="Mes anterior" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink transition-colors">
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="text-center min-w-0">
-            <div className="flex items-center justify-center gap-2 text-[16px] font-bold text-[#37352f]">
+            <div className="flex items-center justify-center gap-2 text-[16px] font-bold text-ink">
               {getMonthName(view.month)} {view.year}
-              {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9b9a97]" />}
+              {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" />}
             </div>
-            <div className="text-[12px] text-[#787774] tabular-nums">
+            <div className="text-[12px] text-ink-2 tabular-nums">
               {formatHM(monthTotals.seconds)} · {formatCurrency(monthTotals.amount)} · {monthTotals.count} {monthTotals.count === 1 ? 'turno' : 'turnos'}
             </div>
           </div>
-          <button type="button" onClick={() => changeMonth(1)} aria-label="Mes siguiente" className="rounded-lg p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.08)] hover:text-[#37352f] transition-colors">
+          <button type="button" onClick={() => changeMonth(1)} aria-label="Mes siguiente" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink transition-colors">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -173,9 +173,9 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
         {/* Calendario: cada fila es una semana de pago, con su total a la derecha */}
         <div className="mt-4 grid grid-cols-[repeat(7,minmax(0,1fr))_2.75rem] gap-1 sm:gap-1.5">
           {letters.map((letter, i) => (
-            <div key={`h${i}`} className="pb-1 text-center text-[10px] font-semibold text-[#9b9a97]">{letter}</div>
+            <div key={`h${i}`} className="pb-1 text-center text-[10px] font-semibold text-ink-3">{letter}</div>
           ))}
-          <div className="pb-1 text-right text-[10px] font-semibold text-[#9b9a97]">Sem.</div>
+          <div className="pb-1 text-right text-[10px] font-semibold text-ink-3">Sem.</div>
 
           {rows.map(row => {
             const rowTotals = sumDays(byDay, row[0], row[6])
@@ -198,7 +198,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
                     onClick={() => pickDay(key)}
                     aria-pressed={isSelected}
                     aria-label={`${DAY_NAMES[dayDate.getUTCDay()]} ${dayDate.getUTCDate()}: ${seconds > 0 ? formatHM(seconds) : 'sin horas'}`}
-                    className={`relative flex h-11 sm:h-14 flex-col items-center justify-center rounded-lg transition-[transform,box-shadow,background-color] duration-150 hover:scale-[1.06] hover:shadow-sm touch-manipulation ${seconds === 0 && !isSelected ? 'hover:bg-[rgba(55,53,47,0.06)]' : ''} ${isToday && !isSelected ? 'ring-2 ring-inset ring-[rgba(55,53,47,0.45)]' : ''}`}
+                    className={`relative flex h-11 sm:h-14 flex-col items-center justify-center rounded-lg transition-[transform,box-shadow,background-color] duration-150 hover:scale-[1.06] hover:shadow-sm touch-manipulation ${seconds === 0 && !isSelected ? 'hover:bg-ink/[0.06]' : ''} ${isToday && !isSelected ? 'ring-2 ring-inset ring-ink/[0.45]' : ''}`}
                     style={{ backgroundColor: background, color: isSelected ? textOn(company.color) : '#37352f' }}
                   >
                     <span className={`text-[13px] font-semibold leading-none ${!inMonth || isFuture ? 'opacity-35' : ''}`}>{dayDate.getUTCDate()}</span>
@@ -210,7 +210,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
               }),
               <div
                 key={`t${row[0]}`}
-                className={`flex items-center justify-end rounded-md pr-0.5 text-[10px] tabular-nums transition-colors ${rowSelected ? 'font-bold text-[#37352f]' : 'text-[#9b9a97]'}`}
+                className={`flex items-center justify-end rounded-md pr-0.5 text-[10px] tabular-nums transition-colors ${rowSelected ? 'font-bold text-ink' : 'text-ink-3'}`}
                 title={`Semana ${formatRange(row[0], row[6])}: ${formatHM(rowTotals.seconds)} · ${formatCurrency(rowTotals.amount)}`}
               >
                 {rowTotals.seconds > 0 ? `${(rowTotals.seconds / 3600).toFixed(1)}h` : '—'}
@@ -219,14 +219,14 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
           })}
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-[#787774]">
+        <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-ink-2">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: withAlpha(company.color, 0.25) }} />
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: withAlpha(company.color, 0.64) }} />
             Más color = más horas
           </span>
           {(selected !== today || view.year !== Number(today.slice(0, 4)) || view.month !== Number(today.slice(5, 7))) && (
-            <button type="button" onClick={goToday} className="rounded-md px-2 py-1 font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.08)] transition-colors">
+            <button type="button" onClick={goToday} className="rounded-md px-2 py-1 font-semibold text-ink hover:bg-ink/[0.08] transition-colors">
               Ir a hoy
             </button>
           )}
@@ -236,22 +236,22 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
       {/* Día elegido */}
       {selectedVisible && (
         <section key={selected} className="space-y-3 animate-fade-in">
-          <div className="rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm">
+          <div className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[11px] font-medium uppercase tracking-wide text-[#787774]">{DAY_NAMES[selectedDate.getUTCDay()]}</div>
-                <div className="text-[18px] font-bold text-[#37352f]">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-ink-2">{DAY_NAMES[selectedDate.getUTCDay()]}</div>
+                <div className="text-[18px] font-bold text-ink">
                   {selectedDate.getUTCDate()} de {getMonthName(selectedDate.getUTCMonth() + 1).toLowerCase()}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-[18px] font-bold text-[#37352f] tabular-nums">{formatHM(selectedDay?.seconds ?? 0)}</div>
+                <div className="text-[18px] font-bold text-ink tabular-nums">{formatHM(selectedDay?.seconds ?? 0)}</div>
                 <div className="text-[13px] font-semibold text-emerald-700 tabular-nums">{formatCurrency(selectedDay?.amount ?? 0)}</div>
               </div>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-[rgba(55,53,47,0.04)] px-3 py-2 text-[12px]">
-              <span className="text-[#787774]">Semana de pago {formatRange(selectedWeek.start, selectedWeek.end)}</span>
-              <span className="font-semibold text-[#37352f] tabular-nums">{formatHM(weekTotals.seconds)} · {formatCurrency(weekTotals.amount)}</span>
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-ink/[0.04] px-3 py-2 text-[12px]">
+              <span className="text-ink-2">Semana de pago {formatRange(selectedWeek.start, selectedWeek.end)}</span>
+              <span className="font-semibold text-ink tabular-nums">{formatHM(weekTotals.seconds)} · {formatCurrency(weekTotals.amount)}</span>
             </div>
           </div>
 
@@ -266,7 +266,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
             />
           ) : (
             !isLoading && (
-              <div className="rounded-xl border border-dashed border-[rgba(55,53,47,0.16)] px-4 py-6 text-center text-[13px] text-[#787774]">
+              <div className="rounded-xl border border-dashed border-ink/[0.16] px-4 py-6 text-center text-[13px] text-ink-2">
                 {selected > today ? 'Este día aún no llega.' : 'No trabajaste este día.'}
               </div>
             )
@@ -297,7 +297,7 @@ export function CompanySearch({ company, refreshTrigger = 0, onRefresh }: Compan
   return (
     <div className="space-y-3">
       {company.trackJobNumber && (
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" role="tablist" aria-label="Buscar por">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="tablist" aria-label="Buscar por">
           {modes.map(m => (
             <button
               key={m.value}
@@ -305,7 +305,7 @@ export function CompanySearch({ company, refreshTrigger = 0, onRefresh }: Compan
               role="tab"
               aria-selected={mode === m.value}
               onClick={() => setMode(m.value)}
-              className={`flex items-center justify-center gap-2 rounded-lg py-2 text-[13px] font-semibold transition-all touch-manipulation ${mode === m.value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774] hover:text-[#37352f]'}`}
+              className={`flex items-center justify-center gap-2 rounded-lg py-2 text-[13px] font-semibold transition-all touch-manipulation ${mode === m.value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
             >
               {m.icon}
               {m.label}

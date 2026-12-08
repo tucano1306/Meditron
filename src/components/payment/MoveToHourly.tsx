@@ -86,14 +86,14 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
   }
 
   if (all === null) {
-    return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-[#9b9a97]" /></div>
+    return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-ink-3" /></div>
   }
 
   if (companies.length === 0) {
     return (
       <div className="space-y-4">
-        <p className="text-[14px] text-[#37352f]">No tienes compañías de Por Hora todavía. Crea una desde la pantalla principal y vuelve aquí.</p>
-        <button type="button" onClick={onCancel} className="w-full rounded-xl border border-[rgba(55,53,47,0.16)] py-3 text-[14px] font-semibold text-[#37352f] hover:bg-[rgba(55,53,47,0.05)]">Volver</button>
+        <p className="text-[14px] text-ink">No tienes compañías de Por Hora todavía. Crea una desde la pantalla principal y vuelve aquí.</p>
+        <button type="button" onClick={onCancel} className="w-full rounded-xl border border-ink/[0.16] py-3 text-[14px] font-semibold text-ink hover:bg-ink/[0.05]">Volver</button>
       </div>
     )
   }
@@ -123,18 +123,18 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
       </div>
 
       {/* Qué se mueve */}
-      <div className="rounded-xl border border-[rgba(55,53,47,0.09)] px-4 py-3">
+      <div className="rounded-xl border border-ink/[0.09] px-4 py-3">
         {single ? (
           <>
-            <div className="text-[14px] font-semibold text-[#37352f]">{jobTitle(single)}</div>
-            <div className="mt-0.5 text-[12px] text-[#787774] tabular-nums">
+            <div className="text-[14px] font-semibold text-ink">{jobTitle(single)}</div>
+            <div className="mt-0.5 text-[12px] text-ink-2 tabular-nums">
               {formatKeyShort(single.date)} · {formatTime12(single.startTime)} → {formatTime12(single.endTime)} · {formatHM(single.duration)} · {formatCurrency(earned)}
             </div>
           </>
         ) : (
           <>
-            <div className="text-[14px] font-semibold text-[#37352f]">{plural(jobs.length, 'trabajo', 'trabajos')}</div>
-            <div className="mt-0.5 text-[12px] text-[#787774] tabular-nums">
+            <div className="text-[14px] font-semibold text-ink">{plural(jobs.length, 'trabajo', 'trabajos')}</div>
+            <div className="mt-0.5 text-[12px] text-ink-2 tabular-nums">
               {formatHM(seconds)} · {formatCurrency(earned)} en Por Pago{pendingCount > 0 ? ` · ${pendingCount} por cobrar` : ''}
             </div>
           </>
@@ -143,7 +143,7 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
 
       {/* Compañía */}
       <fieldset>
-        <legend className="text-[12px] font-semibold text-[#37352f]">¿A qué compañía de Por Hora?</legend>
+        <legend className="text-[12px] font-semibold text-ink">¿A qué compañía de Por Hora?</legend>
         <div className="mt-2 space-y-2">
           {companies.map(c => {
             const active = c.id === company?.id
@@ -153,14 +153,14 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
                 type="button"
                 onClick={() => setPicked(c.id)}
                 aria-pressed={active}
-                className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors touch-manipulation ${active ? 'border-[#37352f] bg-[rgba(55,53,47,0.04)]' : 'border-[rgba(55,53,47,0.12)] hover:bg-[rgba(55,53,47,0.03)]'}`}
+                className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors touch-manipulation ${active ? 'border-brand bg-ink/[0.04]' : 'border-ink/[0.12] hover:bg-ink/[0.03]'}`}
               >
                 <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold text-[#37352f]">{c.name}</span>
-                  <span className="block truncate text-[12px] text-[#787774]">{describeRule(ruleFor(c, single?.date ?? jobs[jobs.length - 1].date))}</span>
+                  <span className="block truncate text-[14px] font-semibold text-ink">{c.name}</span>
+                  <span className="block truncate text-[12px] text-ink-2">{describeRule(ruleFor(c, single?.date ?? jobs[jobs.length - 1].date))}</span>
                 </span>
-                <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border ${active ? 'border-[#37352f] bg-[#37352f] text-white' : 'border-[rgba(55,53,47,0.25)]'}`}>
+                <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border ${active ? 'border-brand bg-brand-gradient text-white' : 'border-ink/[0.25]'}`}>
                   {active && <Check className="h-3 w-3" />}
                 </span>
               </button>
@@ -172,7 +172,7 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
       {/* Monto */}
       {company && (
         <fieldset>
-          <legend className="text-[12px] font-semibold text-[#37352f]">Monto en Por Hora</legend>
+          <legend className="text-[12px] font-semibold text-ink">Monto en Por Hora</legend>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <AmountOption
               active={mode === 'rate'}
@@ -188,17 +188,17 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
               onClick={() => setAmountMode('keep')}
             />
           </div>
-          {!canKeep && <p className="mt-2 text-[12px] text-[#787774]">{company.name} paga overtime: el monto lo calcula la compañía con sus horas.</p>}
+          {!canKeep && <p className="mt-2 text-[12px] text-ink-2">{company.name} paga overtime: el monto lo calcula la compañía con sus horas.</p>}
         </fieldset>
       )}
 
       {/* Lo que ya te pagaron */}
       {company && showMarkPaid && (
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[rgba(55,53,47,0.12)] px-3.5 py-3">
-          <input type="checkbox" checked={markPaid} onChange={e => setMarkPaid(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#0f7b6c]" />
-          <span className="text-[13px] text-[#37352f]">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-ink/[0.12] px-3.5 py-3">
+          <input type="checkbox" checked={markPaid} onChange={e => setMarkPaid(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+          <span className="text-[13px] text-ink">
             <span className="font-semibold">Anotar {formatCurrency(paidTotal)} como pagado por {company.name}</span>
-            <span className="block text-[12px] text-[#787774]">
+            <span className="block text-[12px] text-ink-2">
               {single ? 'Ya lo cobraste' : `${plural(paidJobs.length, 'trabajo cobrado', 'trabajos cobrados')}`}: así no sale en lo que te deben.
               {pendingCount > 0 && ` ${plural(pendingCount, 'trabajo por cobrar queda', 'trabajos por cobrar quedan')} sin pago anotado.`}
             </span>
@@ -213,12 +213,12 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
           type="button"
           onClick={() => send('stop')}
           disabled={!company || busy !== null}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#37352f] py-3 text-[14px] font-semibold text-white hover:bg-[#2f2d28] disabled:opacity-60 touch-manipulation"
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand py-3 text-[14px] font-semibold text-white hover:bg-brand-dark disabled:opacity-60 touch-manipulation"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
           {single ? `Pasar a ${company?.name ?? 'Por Hora'}` : `Pasar ${jobs.length} a ${company?.name ?? 'Por Hora'}`}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-xl px-4 py-3 text-[14px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)]">
+        <button type="button" onClick={onCancel} className="rounded-xl px-4 py-3 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.06]">
           Cancelar
         </button>
       </div>
@@ -239,10 +239,10 @@ function AmountOption({ active, disabled = false, title, amount, onClick }: {
       onClick={onClick}
       disabled={disabled}
       aria-pressed={active}
-      className={`rounded-xl border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 touch-manipulation ${active ? 'border-[#37352f] bg-[rgba(55,53,47,0.04)]' : 'border-[rgba(55,53,47,0.12)] hover:bg-[rgba(55,53,47,0.03)]'}`}
+      className={`rounded-xl border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 touch-manipulation ${active ? 'border-brand bg-ink/[0.04]' : 'border-ink/[0.12] hover:bg-ink/[0.03]'}`}
     >
-      <span className="block truncate text-[12px] text-[#787774]">{title}</span>
-      <span className="mt-0.5 block text-[17px] font-bold tabular-nums text-[#37352f]">{formatCurrency(amount)}</span>
+      <span className="block truncate text-[12px] text-ink-2">{title}</span>
+      <span className="mt-0.5 block text-[17px] font-bold tabular-nums text-ink">{formatCurrency(amount)}</span>
     </button>
   )
 }
@@ -274,13 +274,13 @@ function DuplicatesStep({ duplicates, total, busy, error, onChoose, onBack }: {
         </div>
       </div>
 
-      <ul className="divide-y divide-[rgba(55,53,47,0.08)] rounded-xl border border-[rgba(55,53,47,0.09)] px-4">
+      <ul className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">
         {shown.map(d => (
           <li key={d.jobId} className="flex items-start gap-3 py-2.5">
-            <Clock className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#9b9a97]" />
+            <Clock className="mt-0.5 h-4 w-4 flex-shrink-0 text-ink-3" />
             <div className="min-w-0 text-[13px]">
-              <div className="truncate font-semibold text-[#37352f]">{d.jobTitle}</div>
-              <div className="text-[12px] text-[#787774] tabular-nums">
+              <div className="truncate font-semibold text-ink">{d.jobTitle}</div>
+              <div className="text-[12px] text-ink-2 tabular-nums">
                 En {d.entry.companyName ?? 'Por Hora'}: {formatKeyShort(d.entry.date)} · {formatTime12(d.entry.startTime)}{d.entry.endTime ? ` → ${formatTime12(d.entry.endTime)}` : ''}
                 {d.entry.jobNumber ? ` · #${d.entry.jobNumber.replace(/^#/, '')}` : ''}
               </div>
@@ -288,30 +288,30 @@ function DuplicatesStep({ duplicates, total, busy, error, onChoose, onBack }: {
           </li>
         ))}
         {duplicates.length > shown.length && (
-          <li className="py-2.5 text-[12px] text-[#787774]">y {plural(duplicates.length - shown.length, 'más', 'más')}</li>
+          <li className="py-2.5 text-[12px] text-ink-2">y {plural(duplicates.length - shown.length, 'más', 'más')}</li>
         )}
       </ul>
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
       <div className="space-y-2">
-        <button type="button" onClick={() => onChoose('remove')} disabled={busy !== null} className={`${button} bg-[#37352f] text-white hover:bg-[#2f2d28]`}>
+        <button type="button" onClick={() => onChoose('remove')} disabled={busy !== null} className={`${button} bg-brand-gradient text-white shadow-hero hover:brightness-110`}>
           {busy === 'remove' && <Loader2 className="h-4 w-4 animate-spin" />}
           {allRepeated
             ? `Quitar${total === 1 ? 'lo' : 'los'} de Por Pago`
             : `Pasar ${plural(others, 'el otro', 'los otros')} y quitar los repetidos`}
         </button>
         {!allRepeated && (
-          <button type="button" onClick={() => onChoose('skip')} disabled={busy !== null} className={`${button} border border-[rgba(55,53,47,0.16)] text-[#37352f] hover:bg-[rgba(55,53,47,0.05)]`}>
+          <button type="button" onClick={() => onChoose('skip')} disabled={busy !== null} className={`${button} border border-ink/[0.16] text-ink hover:bg-ink/[0.05]`}>
             {busy === 'skip' && <Loader2 className="h-4 w-4 animate-spin" />}
             Pasar solo {others === 1 ? 'el que no está' : `los ${others} que no están`}
           </button>
         )}
-        <button type="button" onClick={() => onChoose('include')} disabled={busy !== null} className={`${button} text-[#787774] hover:bg-[rgba(55,53,47,0.06)]`}>
+        <button type="button" onClick={() => onChoose('include')} disabled={busy !== null} className={`${button} text-ink-2 hover:bg-ink/[0.06]`}>
           {busy === 'include' && <Loader2 className="h-4 w-4 animate-spin" />}
           No son los mismos: pasar {total === 1 ? 'igual' : 'todos'}
         </button>
-        <button type="button" onClick={onBack} disabled={busy !== null} className={`${button} text-[#787774] hover:bg-[rgba(55,53,47,0.06)]`}>
+        <button type="button" onClick={onBack} disabled={busy !== null} className={`${button} text-ink-2 hover:bg-ink/[0.06]`}>
           Volver
         </button>
       </div>

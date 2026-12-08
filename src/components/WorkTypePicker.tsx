@@ -40,7 +40,7 @@ export function WorkTypePicker({ value, onChange, accent = '#37352f' }: WorkType
             role="radio"
             aria-checked={active}
             onClick={() => onChange(profile.value)}
-            className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all touch-manipulation ${active ? 'border-transparent ring-2' : 'border-[rgba(55,53,47,0.14)] hover:bg-[rgba(55,53,47,0.03)]'}`}
+            className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all touch-manipulation ${active ? 'border-transparent ring-2' : 'border-ink/[0.14] hover:bg-ink/[0.03]'}`}
             style={active ? { ['--tw-ring-color' as string]: accent, backgroundColor: `${accent}0f` } : undefined}
           >
             <span
@@ -50,8 +50,8 @@ export function WorkTypePicker({ value, onChange, accent = '#37352f' }: WorkType
               <Icon className="h-[18px] w-[18px]" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[14px] font-semibold leading-tight text-[#37352f]">{profile.label}</span>
-              <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-[#787774]">{profile.examples}</span>
+              <span className="block text-[14px] font-semibold leading-tight text-ink">{profile.label}</span>
+              <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-ink-2">{profile.examples}</span>
             </span>
           </button>
         )
@@ -99,14 +99,14 @@ export function WorkTypeSheet({ current, onClose, onSaved }: WorkTypeSheetProps)
           type="button"
           onClick={save}
           disabled={!value || saving}
-          className="flex flex-1 items-center justify-center rounded-xl bg-[#37352f] py-3 text-[15px] font-semibold text-white transition-colors hover:bg-[#2f2d28] disabled:opacity-50 touch-manipulation"
+          className="flex flex-1 items-center justify-center rounded-xl bg-brand py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50 touch-manipulation"
         >
           {saving ? 'Guardando…' : 'Guardar'}
         </button>
       }
     >
       <WorkTypePicker value={value} onChange={setValue} />
-      <p className="mt-3 text-[12px] leading-relaxed text-[#787774]">
+      <p className="mt-3 text-[12px] leading-relaxed text-ink-2">
         Cambiarlo no borra ni mueve nada: solo ajusta las opciones que ves y los consejos.
       </p>
       {error && <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</div>}

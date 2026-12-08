@@ -34,9 +34,9 @@ interface WorkContextCardProps {
   readonly onConfigure: () => void
 }
 
-const cardClass = 'mt-6 rounded-2xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-[0_1px_2px_rgba(15,15,15,0.04)] animate-card-in'
-const secondaryButton = 'rounded-lg px-3 py-2 text-[13px] font-semibold text-[#787774] transition-colors hover:bg-[rgba(55,53,47,0.06)] hover:text-[#37352f] touch-manipulation'
-const primaryButton = 'inline-flex items-center gap-1.5 rounded-lg bg-[#37352f] px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#2f2d28] touch-manipulation'
+const cardClass = 'mt-6 rounded-2xl border border-ink/[0.09] bg-white p-4 shadow-[0_1px_2px_rgba(15,15,15,0.04)] animate-card-in'
+const secondaryButton = 'rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-ink/[0.06] hover:text-ink touch-manipulation'
+const primaryButton = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-brand-dark touch-manipulation'
 
 export function WorkContextCard({ userId, onConfigure }: WorkContextCardProps) {
   const router = useRouter()
@@ -60,12 +60,12 @@ export function WorkContextCard({ userId, onConfigure }: WorkContextCardProps) {
     return (
       <section className={cardClass}>
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[rgba(15,123,108,0.1)] text-[#0f7b6c]">
+          <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-600/[0.1] text-emerald-600">
             <Briefcase className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold text-[#37352f]">¿A qué te dedicas?</h2>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-[#787774]">
+            <h2 className="text-[15px] font-semibold text-ink">¿A qué te dedicas?</h2>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-2">
               Dinos tu oficio y la app te muestra lo que te sirve para tu trabajo.
             </p>
           </div>
@@ -93,18 +93,18 @@ export function WorkContextCard({ userId, onConfigure }: WorkContextCardProps) {
   return (
     <section className={cardClass}>
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[rgba(15,123,108,0.1)] text-[#0f7b6c]">
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-600/[0.1] text-emerald-600">
           <Icon className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">Para tu trabajo</div>
-          <h2 className="truncate text-[15px] font-semibold text-[#37352f]">{work.label}</h2>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Para tu trabajo</div>
+          <h2 className="truncate text-[15px] font-semibold text-ink">{work.label}</h2>
         </div>
       </div>
       <ul className="mt-3 space-y-2">
         {work.tips.map(tip => (
-          <li key={tip} className="flex gap-2.5 text-[13px] leading-relaxed text-[#37352f]">
-            <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#0f7b6c]" />
+          <li key={tip} className="flex gap-2.5 text-[13px] leading-relaxed text-ink">
+            <span className="mt-[7px] h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-600" />
             <span>{tip}</span>
           </li>
         ))}

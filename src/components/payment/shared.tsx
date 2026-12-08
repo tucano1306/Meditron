@@ -8,7 +8,7 @@ import { formatTime12 } from '@/lib/report-format'
 // Piezas visuales compartidas del modo "Por pago".
 
 /** Color de identidad del modo por pago */
-export const PAY_ACCENT = '#2e75cc'
+export const PAY_ACCENT = '#5b3df5'
 
 /** "8:10 AM → 10:50 AM"; si el trabajo sigue (sin salida todavía), "8:10 AM → en curso" */
 export function jobHoursLabel(job: Pick<PaymentJob, 'startTime' | 'endTime' | 'endPending' | 'closedAt'>): string {
@@ -36,7 +36,7 @@ export function PendingPill({ small = false }: { readonly small?: boolean }) {
 
 /** Color del $/h comparado con el promedio: verde si está arriba, ámbar si está abajo */
 export function RateBadge({ rate, average }: { readonly rate: number; readonly average?: number }) {
-  let tone = 'bg-[rgba(55,53,47,0.06)] text-[#37352f]'
+  let tone = 'bg-ink/[0.06] text-ink'
   if (average && average > 0) {
     if (rate >= average * 1.05) tone = 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
     else if (rate < average * 0.9) tone = 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'

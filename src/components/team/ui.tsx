@@ -6,11 +6,11 @@ import { X } from 'lucide-react'
 
 // Piezas comunes del modo empresa
 
-export const inputClass = 'mt-0.5 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-export const labelClass = 'block text-[11px] text-[#787774]'
-export const cardClass = 'rounded-xl border border-[rgba(55,53,47,0.09)] bg-white p-4 shadow-sm'
-export const primaryButton = 'flex items-center justify-center gap-1.5 rounded-xl bg-[#37352f] px-4 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-[#2f2d28] disabled:opacity-50 touch-manipulation'
-export const secondaryButton = 'flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white px-4 py-2.5 text-[14px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation'
+export const inputClass = 'mt-0.5 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
+export const labelClass = 'block text-[11px] text-ink-2'
+export const cardClass = 'rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm'
+export const primaryButton = 'flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-[14px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50 touch-manipulation'
+export const secondaryButton = 'flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] bg-white px-4 py-2.5 text-[14px] font-semibold text-ink transition-colors hover:bg-ink/[0.04] disabled:opacity-50 touch-manipulation'
 
 /** Pide JSON al servidor; devuelve los datos o el mensaje de error */
 export async function api<T = unknown>(url: string, method = 'GET', body?: unknown): Promise<{ data: T | null; error: string | null; status: number }> {
@@ -43,7 +43,7 @@ const TONES: Record<Tone, string> = {
   amber: 'border-amber-300 bg-amber-50 text-amber-800',
   red: 'border-red-300 bg-red-50 text-red-700',
   blue: 'border-blue-300 bg-blue-50 text-blue-700',
-  gray: 'border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)] text-[#787774]',
+  gray: 'border-ink/[0.16] bg-ink/[0.04] text-ink-2',
 }
 
 export function Pill({ tone, children }: { readonly tone: Tone; readonly children: ReactNode }) {
@@ -62,13 +62,13 @@ export function Sheet({ title, subtitle, onClose, children }: { readonly title: 
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
-        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-[rgba(55,53,47,0.2)]" /></div>
-        <div className="flex items-start gap-2 border-b border-[rgba(55,53,47,0.09)] px-5 pb-3 pt-3 sm:pt-5">
+        <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
+        <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-bold text-[#37352f]">{title}</h2>
-            {subtitle && <p className="truncate text-[12px] text-[#787774]">{subtitle}</p>}
+            <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
+            {subtitle && <p className="truncate text-[12px] text-ink-2">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-[rgba(55,53,47,0.06)] p-2 text-[#787774] hover:bg-[rgba(55,53,47,0.12)]">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>

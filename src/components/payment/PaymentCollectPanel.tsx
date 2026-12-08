@@ -144,7 +144,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   }
 
   if (!data && loading) {
-    return <div className="h-48 rounded-xl border border-[rgba(55,53,47,0.09)] bg-white animate-pulse" />
+    return <div className="h-48 rounded-xl border border-ink/[0.09] bg-white animate-pulse" />
   }
 
   if (jobs.length === 0) {
@@ -167,12 +167,12 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
           <Hourglass className="h-3.5 w-3.5" /> Te deben
         </div>
         <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-amber-700">{formatCurrency(totals.pending)}</div>
-        <div className="mt-2 text-[13px] text-[#787774]">
+        <div className="mt-2 text-[13px] text-ink-2">
           {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}
           {oldest && ` · el más antiguo es del ${formatKeyShort(oldest)}${daysAgo(oldest, today) > 0 ? ` (hace ${daysAgo(oldest, today)} días)` : ''}`}
         </div>
         {upcoming > 0 && (
-          <div className="mt-1 text-[12px] text-[#787774]">
+          <div className="mt-1 text-[12px] text-ink-2">
             {formatCurrency(upcoming)} son de periodos que aún no cierran
           </div>
         )}
@@ -196,10 +196,10 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
               <span key={focus.nonce} aria-hidden className="pointer-events-none absolute -inset-2 -z-10 rounded-2xl bg-amber-100/60 ring-2 ring-amber-400 animate-focus-fade" />
             )}
             <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#37352f]">
+              <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-ink">
                 {color && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
                 <span className="truncate">{label}</span>
-                <span className="flex-shrink-0 font-normal text-[#787774] tabular-nums">· {formatCurrency(subtotal)}{color ? ` · ${countLabel(units, perDay)}` : ''}</span>
+                <span className="flex-shrink-0 font-normal text-ink-2 tabular-nums">· {formatCurrency(subtotal)}{color ? ` · ${countLabel(units, perDay)}` : ''}</span>
               </div>
               <button
                 type="button"
@@ -214,7 +214,7 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
               <div key={periodKey} className="space-y-2">
                 {/* Con frecuencia de pago: cada periodo con su estado */}
                 {(period || periods.length > 1) && (
-                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-[#9b9a97]">
+                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
                     <CalendarDays className="h-3 w-3" />
                     {period ? formatRange(period.start, period.end) : 'Anteriores'}
                     {period && (period.end >= today

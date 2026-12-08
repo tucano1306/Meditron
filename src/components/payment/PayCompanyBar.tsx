@@ -26,7 +26,7 @@ interface PayCompanyBarProps {
 
 export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onEdit, running = false, disabled = false }: PayCompanyBarProps) {
   if (companies === null) {
-    return <div className="h-[58px] animate-pulse rounded-xl bg-[rgba(55,53,47,0.04)]" />
+    return <div className="h-[58px] animate-pulse rounded-xl bg-ink/[0.04]" />
   }
 
   const visible = companies.filter(c => !c.archived || c.id === value)
@@ -35,35 +35,35 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
       <button
         type="button"
         onClick={onAdd}
-        className="group flex w-full items-center gap-3 rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] px-3 py-2.5 text-left transition-colors hover:border-[rgba(46,117,204,0.5)] hover:bg-[rgba(46,117,204,0.04)] touch-manipulation"
+        className="group flex w-full items-center gap-3 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-left transition-colors hover:border-brand/[0.5] hover:bg-brand/[0.04] touch-manipulation"
       >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(46,117,204,0.1)]" style={{ color: PAY_ACCENT }}>
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand/[0.1]" style={{ color: PAY_ACCENT }}>
           <Building2 className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-[#37352f]">Agregar compañía</span>
-          <span className="block truncate text-[11px] text-[#787774]">¿Te pagan por día o por trabajo? El pago se anota solo</span>
+          <span className="block text-[13px] font-semibold text-ink">Agregar compañía</span>
+          <span className="block truncate text-[11px] text-ink-2">¿Te pagan por día o por trabajo? El pago se anota solo</span>
         </span>
-        <Plus className="h-4 w-4 flex-shrink-0 text-[#9b9a97] transition-colors group-hover:text-[#2e75cc]" />
+        <Plus className="h-4 w-4 flex-shrink-0 text-ink-3 transition-colors group-hover:text-brand" />
       </button>
     )
   }
 
   const chip = (active: boolean) =>
     `flex min-w-[118px] max-w-[190px] flex-shrink-0 snap-start flex-col items-start rounded-xl border px-3 py-2 text-left transition-all touch-manipulation active:scale-[0.98] disabled:opacity-60 ${
-      active ? 'border-transparent bg-[#37352f] text-white shadow-sm' : 'border-[rgba(55,53,47,0.14)] bg-white text-[#37352f] hover:bg-[rgba(55,53,47,0.04)]'
+      active ? 'border-transparent bg-brand-gradient text-white shadow-sm' : 'border-ink/[0.14] bg-white text-ink hover:bg-ink/[0.04]'
     }`
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#787774]">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">
           {running ? 'Trabajando para' : '¿Para quién trabajas?'}
         </span>
         <button
           type="button"
           onClick={onManage}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.08)] touch-manipulation"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold text-ink transition-colors hover:bg-ink/[0.08] touch-manipulation"
         >
           <Settings2 className="h-3.5 w-3.5" /> Compañías
         </button>
@@ -92,7 +92,7 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
                   </span>
                 )}
               </span>
-              <span className={`mt-0.5 flex w-full items-center gap-1 text-[11px] tabular-nums ${active ? 'text-white/70' : 'text-[#787774]'}`}>
+              <span className={`mt-0.5 flex w-full items-center gap-1 text-[11px] tabular-nums ${active ? 'text-white/70' : 'text-ink-2'}`}>
                 {!company.timerEnabled && <TimerOff className="h-3 w-3 flex-shrink-0" aria-label="Sin cronómetro" />}
                 <span className="truncate">{describePay(company)}</span>
               </span>
@@ -109,7 +109,7 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
           type="button"
           onClick={onAdd}
           aria-label="Agregar compañía"
-          className="flex w-12 flex-shrink-0 items-center justify-center rounded-xl border border-dashed border-[rgba(55,53,47,0.2)] text-[#9b9a97] transition-colors hover:border-[#2e75cc] hover:text-[#2e75cc] touch-manipulation"
+          className="flex w-12 flex-shrink-0 items-center justify-center rounded-xl border border-dashed border-ink/[0.2] text-ink-3 transition-colors hover:border-brand hover:text-brand touch-manipulation"
         >
           <Plus className="h-4 w-4" />
         </button>

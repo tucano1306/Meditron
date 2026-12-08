@@ -4,8 +4,8 @@
   "description": "Aplicación para calcular horas de trabajo semanales y mensuales",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#16a34a",
+  "background_color": "#f4f5fb",
+  "theme_color": "#f4f5fb",
   "orientation": "portrait",
   "icons": [
     {

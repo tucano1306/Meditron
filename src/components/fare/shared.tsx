@@ -10,10 +10,10 @@ import { CameraCapture, canUseInPageCamera } from './CameraCapture'
 // Piezas compartidas de las compañías de % del viaje y de la gasolina: elegir
 // fotos, mandarlas a leer, avisos y campos.
 
-export const inputClass = 'mt-1 w-full rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-3 py-2.5 text-[#37352f] placeholder:text-[#b4b4b0] focus:border-[#37352f] focus:outline-none'
-export const labelClass = 'block text-[12px] font-semibold text-[#37352f]'
+export const inputClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
+export const labelClass = 'block text-[12px] font-semibold text-ink'
 export const primaryButton = 'flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold text-white disabled:opacity-50 touch-manipulation active:scale-[0.99]'
-export const ghostButton = 'rounded-xl px-4 py-3 text-[14px] font-semibold text-[#787774] hover:bg-[rgba(55,53,47,0.06)] disabled:opacity-50'
+export const ghostButton = 'rounded-xl px-4 py-3 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.06] disabled:opacity-50'
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status: number }
 
@@ -59,14 +59,14 @@ export function ManualEntryButton({ title, hint, onClick }: { readonly title: st
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl border border-[rgba(55,53,47,0.16)] px-4 py-3 text-left transition-colors hover:bg-[rgba(55,53,47,0.03)] touch-manipulation"
+      className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.16] px-4 py-3 text-left transition-colors hover:bg-ink/[0.03] touch-manipulation"
     >
-      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[rgba(55,53,47,0.06)] text-[#37352f]">
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
         <PenLine className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-semibold text-[#37352f]">{title}</span>
-        <span className="block text-[12px] text-[#787774]">{hint}</span>
+        <span className="block text-[14px] font-semibold text-ink">{title}</span>
+        <span className="block text-[12px] text-ink-2">{hint}</span>
       </span>
     </button>
   )
@@ -79,7 +79,7 @@ export function ErrorBox({ text }: { readonly text: string }) {
 /** Aviso suave (azul, ámbar o verde) con ícono */
 export function Notice({ tone = 'info', icon, children }: { readonly tone?: 'info' | 'warn' | 'ok'; readonly icon: ReactNode; readonly children: ReactNode }) {
   const tones = {
-    info: 'border-[rgba(46,117,204,0.25)] bg-[rgba(46,117,204,0.06)] text-[#37352f]',
+    info: 'border-brand/[0.25] bg-brand/[0.06] text-ink',
     warn: 'border-amber-200 bg-amber-50 text-amber-900',
     ok: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   }
@@ -99,8 +99,8 @@ export function Reading({ text }: { readonly text: string }) {
         <ScanText className="h-7 w-7" />
         <Loader2 className="absolute -bottom-1.5 -right-1.5 h-5 w-5 animate-spin rounded-full bg-white p-0.5" style={{ color: PAY_ACCENT }} />
       </span>
-      <div className="text-[15px] font-semibold text-[#37352f]">{text}</div>
-      <div className="text-[12px] text-[#787774]">Tarda unos segundos</div>
+      <div className="text-[15px] font-semibold text-ink">{text}</div>
+      <div className="text-[12px] text-ink-2">Tarda unos segundos</div>
     </div>
   )
 }
@@ -113,7 +113,7 @@ function Thumbs({ files, onRemove }: { readonly files: readonly File[]; readonly
   return (
     <div className="flex flex-wrap gap-2">
       {urls.map((url, i) => (
-        <span key={url} className="relative h-20 w-16 overflow-hidden rounded-lg border border-[rgba(55,53,47,0.16)] bg-[rgba(55,53,47,0.04)]">
+        <span key={url} className="relative h-20 w-16 overflow-hidden rounded-lg border border-ink/[0.16] bg-ink/[0.04]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={url} alt={`Imagen ${i + 1}`} className="h-full w-full object-cover" />
           {onRemove && (
@@ -149,7 +149,7 @@ interface PhotoPickerProps {
   readonly onChange: (files: File[]) => void
 }
 
-const secondaryPickButton = 'flex w-full items-center justify-center gap-2 rounded-xl border border-[rgba(55,53,47,0.16)] bg-white px-2 py-3 text-[14px] font-semibold text-[#37352f] transition-colors hover:bg-[rgba(55,53,47,0.04)] disabled:opacity-50 touch-manipulation'
+const secondaryPickButton = 'flex w-full items-center justify-center gap-2 rounded-xl border border-ink/[0.16] bg-white px-2 py-3 text-[14px] font-semibold text-ink transition-colors hover:bg-ink/[0.04] disabled:opacity-50 touch-manipulation'
 
 /** Botón grande para elegir fotos o capturas (cámara o galería) */
 export function PhotoPicker({
@@ -237,20 +237,20 @@ export function PhotoPicker({
           type="button"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
-          className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-4 text-left transition-colors hover:bg-[rgba(46,117,204,0.04)] disabled:opacity-50 touch-manipulation"
+          className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-4 text-left transition-colors hover:bg-brand/[0.04] disabled:opacity-50 touch-manipulation"
           style={{ borderColor: `${PAY_ACCENT}88` }}
         >
           <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-white" style={{ backgroundColor: PAY_ACCENT }}>
             {icon ?? <ImagePlus className="h-5 w-5" />}
           </span>
           <span className="min-w-0">
-            <span className="block text-[15px] font-semibold text-[#37352f]">{files.length > 0 ? (moreTitle ?? 'Agregar otra') : title}</span>
-            <span className="block text-[12px] text-[#787774]">{hint}</span>
+            <span className="block text-[15px] font-semibold text-ink">{files.length > 0 ? (moreTitle ?? 'Agregar otra') : title}</span>
+            <span className="block text-[12px] text-ink-2">{hint}</span>
           </span>
         </button>
       )}
       <Thumbs files={files} onRemove={disabled ? undefined : i => onChange(files.filter((_, j) => j !== i))} />
-      {note && <p className="text-[11px] text-[#787774]">{note}</p>}
+      {note && <p className="text-[11px] text-ink-2">{note}</p>}
     </div>
   )
 }
@@ -263,7 +263,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   readonly label: string
 }) {
   return (
-    <div className="grid gap-1 rounded-xl bg-[rgba(55,53,47,0.06)] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+    <div className="grid gap-1 rounded-xl bg-ink/[0.06] p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
       {options.map(option => (
         <button
           key={option.value}
@@ -271,7 +271,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`rounded-lg py-2 text-[13px] font-semibold transition-all touch-manipulation ${value === option.value ? 'bg-white text-[#37352f] shadow-sm' : 'text-[#787774]'}`}
+          className={`rounded-lg py-2 text-[13px] font-semibold transition-all touch-manipulation ${value === option.value ? 'bg-white text-ink shadow-sm' : 'text-ink-2'}`}
         >
           {option.label}
         </button>

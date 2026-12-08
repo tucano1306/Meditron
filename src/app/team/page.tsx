@@ -36,8 +36,8 @@ function JoinCard({ initialCode, onJoined }: { readonly initialCode: string; rea
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><KeyRound className="h-5 w-5" /></span>
         <div>
-          <div className="text-[15px] font-semibold text-[#37352f]">Soy empleado</div>
-          <div className="text-[12px] text-[#787774]">Escribe el código que te dio tu empresa</div>
+          <div className="text-[15px] font-semibold text-ink">Soy empleado</div>
+          <div className="text-[12px] text-ink-2">Escribe el código que te dio tu empresa</div>
         </div>
       </div>
       <input
@@ -82,14 +82,14 @@ function CreateCard({ onCreated }: { readonly onCreated: (orgId: string) => void
   return (
     <section className={`${cardClass} space-y-3`}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
-        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[rgba(55,53,47,0.06)] text-[#37352f]"><ShieldCheck className="h-5 w-5" /></span>
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink"><ShieldCheck className="h-5 w-5" /></span>
         <span>
-          <span className="block text-[15px] font-semibold text-[#37352f]">Soy administrador</span>
-          <span className="block text-[12px] text-[#787774]">Crea tu empresa y controla la entrada y salida de tus empleados</span>
+          <span className="block text-[15px] font-semibold text-ink">Soy administrador</span>
+          <span className="block text-[12px] text-ink-2">Crea tu empresa y controla la entrada y salida de tus empleados</span>
         </span>
       </button>
       {open && (
-        <div className="space-y-3 border-t border-[rgba(55,53,47,0.09)] pt-3 animate-fade-in">
+        <div className="space-y-3 border-t border-ink/[0.09] pt-3 animate-fade-in">
           <label className={labelClass}>
             Nombre de la empresa
             <input type="text" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Ej: Transportes ABC" className={inputClass} style={{ fontSize: '16px' }} />
@@ -157,16 +157,16 @@ export default function TeamPage() {
   const reload = () => setVersion(v => v + 1)
 
   return (
-    <div className="min-h-[100dvh] bg-[#fbfbfa] font-notion">
-      <header className="sticky top-0 z-20 border-b border-[rgba(55,53,47,0.07)] bg-[#fbfbfa]/85 backdrop-blur-md">
+    <div className="min-h-[100dvh] bg-canvas font-notion">
+      <header className="sticky top-0 z-20 border-b border-ink/[0.07] bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3">
-          <button type="button" onClick={() => router.push('/settings')} aria-label="Volver a Configuración" title="Volver a Configuración" className="-ml-1.5 flex items-center gap-2 rounded-[6px] px-1.5 py-1 transition-colors hover:bg-[rgba(55,53,47,0.08)]">
-            <ArrowLeft className="h-4 w-4 text-[#787774]" />
-            <span className="flex h-6 w-6 items-center justify-center rounded bg-[#37352f]"><Building2 className="h-3.5 w-3.5 text-white" /></span>
-            <span className="text-[14px] font-semibold text-[#37352f]">Empresa</span>
+          <button type="button" onClick={() => router.push('/settings')} aria-label="Volver a Configuración" title="Volver a Configuración" className="-ml-1.5 flex items-center gap-2 rounded-xl px-1.5 py-1 transition-colors hover:bg-ink/[0.08]">
+            <ArrowLeft className="h-4 w-4 text-ink-2" />
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-brand"><Building2 className="h-3.5 w-3.5 text-white" /></span>
+            <span className="text-[14px] font-semibold text-ink">Empresa</span>
           </button>
           {memberships && memberships.length > 1 && (
-            <select value={selected ?? ''} onChange={e => choose(e.target.value)} aria-label="Elegir empresa" className="max-w-[55%] rounded-lg border border-[rgba(55,53,47,0.16)] bg-white px-2 py-1.5 text-[13px] font-semibold text-[#37352f]">
+            <select value={selected ?? ''} onChange={e => choose(e.target.value)} aria-label="Elegir empresa" className="max-w-[55%] rounded-lg border border-ink/[0.16] bg-white px-2 py-1.5 text-[13px] font-semibold text-ink">
               {memberships.map(m => <option key={m.org.id} value={m.org.id}>{m.org.name}{m.role === 'admin' ? ' (admin)' : ''}</option>)}
             </select>
           )}
@@ -176,13 +176,13 @@ export default function TeamPage() {
 
       <main className="mx-auto max-w-3xl space-y-4 px-4 pb-16 pt-6">
         {error && <ErrorBox>{error}</ErrorBox>}
-        {!memberships && !error && <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-[#787774]" /></div>}
+        {!memberships && !error && <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-ink-2" /></div>}
 
         {memberships && memberships.length === 0 && (
           <>
             <div className="px-1">
-              <h1 className="text-[24px] font-bold tracking-tight text-[#37352f]">Control de entrada y salida</h1>
-              <p className="mt-1 text-[14px] text-[#787774]">Los empleados marcan desde su teléfono en la oficina; el administrador ve y aprueba las horas.</p>
+              <h1 className="text-[24px] font-bold tracking-tight text-ink">Control de entrada y salida</h1>
+              <p className="mt-1 text-[14px] text-ink-2">Los empleados marcan desde su teléfono en la oficina; el administrador ve y aprueba las horas.</p>
             </div>
             <JoinCard initialCode={joinCode} onJoined={() => { try { localStorage.removeItem(PENDING_JOIN_KEY) } catch { /* sin almacenamiento */ } reload() }} />
             {/* Solo el creador de la aplicación crea empresas (el servidor también lo revisa) */}
@@ -193,26 +193,26 @@ export default function TeamPage() {
         {membership && (
           <>
             <div className="px-1">
-              <h1 className="text-[22px] font-bold tracking-tight text-[#37352f]">{membership.org.name}</h1>
-              <p className="text-[13px] text-[#787774]">{membership.role === 'admin' ? 'Eres administrador' : 'Empleado'}</p>
+              <h1 className="text-[22px] font-bold tracking-tight text-ink">{membership.org.name}</h1>
+              <p className="text-[13px] text-ink-2">{membership.role === 'admin' ? 'Eres administrador' : 'Empleado'}</p>
             </div>
 
             {membership.status === 'pending' && (
               <section className={`${cardClass} flex items-start gap-3`}>
                 <Hourglass className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
                 <div>
-                  <div className="text-[15px] font-semibold text-[#37352f]">Solicitud enviada</div>
-                  <p className="text-[13px] text-[#787774]">El administrador de {membership.org.name} debe aprobarte. Cuando lo haga podrás marcar tu entrada aquí.</p>
-                  <button type="button" onClick={reload} className="mt-2 text-[13px] font-semibold text-[#37352f] underline underline-offset-2">Revisar de nuevo</button>
+                  <div className="text-[15px] font-semibold text-ink">Solicitud enviada</div>
+                  <p className="text-[13px] text-ink-2">El administrador de {membership.org.name} debe aprobarte. Cuando lo haga podrás marcar tu entrada aquí.</p>
+                  <button type="button" onClick={reload} className="mt-2 text-[13px] font-semibold text-ink underline underline-offset-2">Revisar de nuevo</button>
                 </div>
               </section>
             )}
             {membership.status === 'inactive' && (
               <section className={`${cardClass} flex items-start gap-3`}>
-                <UserX className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#787774]" />
+                <UserX className="mt-0.5 h-5 w-5 flex-shrink-0 text-ink-2" />
                 <div>
-                  <div className="text-[15px] font-semibold text-[#37352f]">Acceso desactivado</div>
-                  <p className="text-[13px] text-[#787774]">Habla con el administrador de {membership.org.name} si crees que es un error.</p>
+                  <div className="text-[15px] font-semibold text-ink">Acceso desactivado</div>
+                  <p className="text-[13px] text-ink-2">Habla con el administrador de {membership.org.name} si crees que es un error.</p>
                 </div>
               </section>
             )}
@@ -223,7 +223,7 @@ export default function TeamPage() {
               {showJoin ? (
                 <JoinCard initialCode="" onJoined={() => { setShowJoin(false); reload() }} />
               ) : (
-                <button type="button" onClick={() => setShowJoin(true)} className="w-full py-2 text-center text-[13px] font-semibold text-[#787774] hover:text-[#37352f]">
+                <button type="button" onClick={() => setShowJoin(true)} className="w-full py-2 text-center text-[13px] font-semibold text-ink-2 hover:text-ink">
                   ¿Trabajas en otra empresa? Únete con su código
                 </button>
               )}

@@ -32,11 +32,11 @@ export function TankLevelField({ level, onChange, capacity, capacityText, onCapa
   const anyFits = capacity !== null && TANK_LEVELS.some(l => levelFits(l, capacity, gallons))
 
   return (
-    <div className="space-y-2 rounded-xl bg-[rgba(55,53,47,0.04)] p-3">
+    <div className="space-y-2 rounded-xl bg-ink/[0.04] p-3">
       {!capacitySaved && (
         <label className={labelClass}>
           ¿Cuántos galones le caben al tanque?
-          <span className="mb-1 block text-[12px] font-normal text-[#787774]">Se pide una vez; con eso la aguja dice cuánto gastaste.</span>
+          <span className="mb-1 block text-[12px] font-normal text-ink-2">Se pide una vez; con eso la aguja dice cuánto gastaste.</span>
           <TankGallonsInput value={capacityText} onChange={onCapacityText} />
         </label>
       )}
@@ -44,7 +44,7 @@ export function TankLevelField({ level, onChange, capacity, capacityText, onCapa
       <div>
         <div className={labelClass}>¿Hasta dónde quedó la aguja después de echar?</div>
         <div className="mt-1.5 flex items-center gap-1" role="radiogroup" aria-label="Aguja de la gasolina">
-          <span className="w-4 text-center text-[11px] font-bold text-[#9b9a97]">E</span>
+          <span className="w-4 text-center text-[11px] font-bold text-ink-3">E</span>
           {TANK_LEVELS.map(value => {
             const fits = capacity !== null && levelFits(value, capacity, gallons)
             const filled = level !== null && value <= level
@@ -57,18 +57,18 @@ export function TankLevelField({ level, onChange, capacity, capacityText, onCapa
                 aria-label={`Quedó en ${tankLevelLabel(value)}`}
                 disabled={!fits}
                 onClick={() => onChange(level === value ? null : value)}
-                className={`h-9 flex-1 rounded-md text-[12px] font-semibold tabular-nums transition-colors touch-manipulation disabled:opacity-30 ${filled ? 'text-white' : 'bg-white text-[#787774] ring-1 ring-[rgba(55,53,47,0.12)]'}`}
+                className={`h-9 flex-1 rounded-md text-[12px] font-semibold tabular-nums transition-colors touch-manipulation disabled:opacity-30 ${filled ? 'text-white' : 'bg-white text-ink-2 ring-1 ring-ink/[0.12]'}`}
                 style={filled ? { backgroundColor: PAY_ACCENT } : undefined}
               >
                 {tankLevelLabel(value)}
               </button>
             )
           })}
-          <span className="w-4 text-center text-[11px] font-bold text-[#9b9a97]">F</span>
+          <span className="w-4 text-center text-[11px] font-bold text-ink-3">F</span>
         </div>
       </div>
 
-      <p className="text-[12px] text-[#787774]">
+      <p className="text-[12px] text-ink-2">
         {capacity === null && 'Escribe cuántos galones le caben para marcar la aguja. '}
         {capacity !== null && !anyFits && gallons !== null && `Con ${gallonsLabel(gallons)} casi se llena un tanque de ${gallonsLabel(capacity)}: si quedó lleno, marca «Llené el tanque». `}
         {level !== null && capacity !== null

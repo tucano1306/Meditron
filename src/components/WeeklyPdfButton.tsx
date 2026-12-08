@@ -20,7 +20,7 @@ export function WeeklyPdfButton({ companyId, date, label = 'PDF', className = ''
       target="_blank"
       rel="noopener noreferrer"
       onClick={e => e.stopPropagation()}
-      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#37352f] bg-white text-[#37352f] text-xs font-semibold hover:bg-[rgba(55,53,47,0.06)] transition-colors touch-manipulation ${className}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-brand bg-white text-ink text-xs font-semibold hover:bg-ink/[0.06] transition-colors touch-manipulation ${className}`}
     >
       <FileDown className="h-3.5 w-3.5" />
       {label}

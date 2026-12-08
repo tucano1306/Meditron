@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { CalendarDays, Check, Clock, Hourglass, TrendingUp } from 'lucide-react'
+import { CalendarDays, Check, ChevronRight, Clock, Hourglass, TrendingUp } from 'lucide-react'
 import { formatCurrency, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
@@ -9,41 +9,42 @@ import { viewTotals, type JobTotals } from '@/lib/payment-jobs'
 import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
 import type { PeriodKind } from './PeriodSheet'
-import { PAY_ACCENT } from './shared'
+
+// Arriba de Por Pago: el mes en grande sobre el degradado de marca, la semana
+// con sus barras por día, y Hoy y Por cobrar en tarjetas. Cada una abre su detalle.
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+const NOTE = 'Pagos sin gastos'
 
-function Card({ icon, tint, label, note, children, onClick }: {
+function StatCard({ icon, tint, label, note, children, onClick }: {
   readonly icon: ReactNode
+  /** Fondo y color del ícono */
   readonly tint: string
   readonly label: string
   /** Debajo del título: qué cuenta la cifra */
-  readonly note?: string
+  readonly note: string
   readonly children: ReactNode
-  readonly onClick?: () => void
+  readonly onClick: () => void
 }) {
-  const body = (
-    <>
-      <div className="mb-2.5">
-        <div className="flex items-center gap-1.5 text-[#787774]">
-          <span className={`rounded-lg p-1.5 ${tint}`}>{icon}</span>
-          <span className="truncate text-[12px] font-medium uppercase tracking-wide">{label}</span>
-        </div>
-        {note && <div className="mt-1 text-[11px] leading-tight text-[#9b9a97]">{note}</div>}
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex flex-col rounded-2xl border border-ink/[0.06] bg-white p-4 text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md touch-manipulation"
+    >
+      <div className="flex w-full items-center justify-between">
+        <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${tint}`}>{icon}</span>
+        <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4 transition-transform group-hover:translate-x-0.5" />
       </div>
-      {children}
-    </>
-  )
-  const className = 'rounded-xl border border-[rgba(55,53,47,0.09)] bg-white px-4 py-4 text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md'
-  return onClick ? (
-    <button type="button" onClick={onClick} className={`${className} touch-manipulation`}>{body}</button>
-  ) : (
-    <div className={className}>{body}</div>
+      <div className="mt-2 text-[12px] font-bold uppercase tracking-wide text-ink">{label}</div>
+      <div className="text-[10px] leading-tight text-ink-3">{note}</div>
+      <div className="mt-2 w-full">{children}</div>
+    </button>
   )
 }
 
-function Sub({ children }: { readonly children: ReactNode }) {
-  return <div className="mt-1 truncate text-[11px] text-[#787774] tabular-nums">{children}</div>
+function Sub({ children, light = false }: { readonly children: ReactNode; readonly light?: boolean }) {
+  return <div className={`mt-1 truncate text-[11px] tabular-nums ${light ? 'text-white/75' : 'text-ink-2'}`}>{children}</div>
 }
 
 interface PaymentSummaryCardsProps {
@@ -66,52 +67,83 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
   const tipsLine = (t: JobTotals) => (withTips ? `Propinas ${formatCurrency(t.tips)}` : `Con propinas ${formatCurrency(t.earned)}`)
 
   const maxDay = Math.max(1, ...weekDays.map(dayValue))
+  const monthName = getMonthName(Number(month.start.slice(5, 7)))
 
   return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card icon={<Clock className="h-3.5 w-3.5 text-blue-500" />} tint="bg-blue-50" label="Hoy" note="Pagos sin gastos" onClick={() => onPeriodClick('today')}>
-          <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(today))}</div>
+    <div className="space-y-3">
+      {/* El mes y la semana sobre el degradado */}
+      <section className="relative overflow-hidden rounded-3xl bg-hero p-5 text-white shadow-hero">
+        <button type="button" onClick={() => onPeriodClick('month')} className="group block w-full text-left touch-manipulation">
+          <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
+            <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><TrendingUp className="h-3.5 w-3.5" /></span>
+            <span className="min-w-0 truncate">{monthName} · {NOTE}</span>
+            <ChevronRight className="ml-auto h-4 w-4 flex-shrink-0 text-white/70 transition-transform group-hover:translate-x-0.5" />
+          </div>
+          <div className="mt-3 text-[40px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[46px]">{formatCurrency(shown(month))}</div>
+          <Sub light>{month.count} trabajos · {formatHM(month.seconds)}</Sub>
+          <Sub light>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onPeriodClick('week')}
+          className="mt-4 block w-full rounded-2xl bg-white/[0.12] p-3 text-left ring-1 ring-white/20 transition-colors hover:bg-white/[0.18] touch-manipulation"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/75">
+                <CalendarDays className="h-3.5 w-3.5 flex-shrink-0" /> <span className="truncate">Esta semana</span>
+              </div>
+              <div className="mt-0.5 text-[22px] font-bold leading-tight tabular-nums">{formatCurrency(shown(week))}</div>
+            </div>
+            <div className="flex-shrink-0 text-right">
+              <Sub light>{week.count} trabajos · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
+              {week.tips > 0 && <Sub light>{tipsLine(week)}</Sub>}
+            </div>
+          </div>
+          {/* Lo ganado cada día de la semana (lunes a domingo) */}
+          <div className="mt-3 flex items-end gap-1.5" aria-hidden>
+            {weekDays.map((day, i) => {
+              const isToday = day.date === today.date
+              const value = dayValue(day)
+              return (
+                <div key={day.date} className="flex flex-1 flex-col items-center gap-1" title={`${formatKeyShort(day.date)}: ${formatCurrency(value)}`}>
+                  <div className="flex h-12 w-full items-end overflow-hidden rounded-md bg-white/[0.14]">
+                    <div
+                      className={`w-full rounded-md transition-[height] duration-700 ${isToday ? 'bg-white' : 'bg-white/55'}`}
+                      style={{ height: `${value > 0 ? Math.max(6, (value / maxDay) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <span className={`text-[10px] leading-none ${isToday ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
+                </div>
+              )
+            })}
+          </div>
+        </button>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <StatCard icon={<Clock className="h-4 w-4 text-sky-600" />} tint="bg-sky-100" label="Hoy" note={NOTE} onClick={() => onPeriodClick('today')}>
+          <div className="text-[24px] font-extrabold leading-tight tracking-tight tabular-nums text-ink">{formatCurrency(shown(today))}</div>
           <Sub>{today.count} {today.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(today.seconds)}</Sub>
           {today.count > 0 && <Sub>{formatCurrency(rateOf(today))}/h</Sub>}
           {today.tips > 0 && <Sub>{tipsLine(today)}</Sub>}
-        </Card>
+        </StatCard>
 
-        <Card icon={<CalendarDays className="h-3.5 w-3.5 text-emerald-500" />} tint="bg-emerald-50" label="Semana" note="Pagos sin gastos" onClick={() => onPeriodClick('week')}>
-          <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(week))}</div>
-          {/* Lo ganado cada día de la semana (lunes a domingo) */}
-          <div className="mt-2 flex h-7 items-end gap-1" aria-hidden>
-            {weekDays.map((day, i) => (
-              <div key={day.date} className="flex flex-1 flex-col items-center gap-0.5" title={`${formatKeyShort(day.date)}: ${formatCurrency(dayValue(day))}`}>
-                <div className="flex h-5 w-full items-end overflow-hidden rounded-sm bg-[rgba(55,53,47,0.06)]">
-                  <div className="w-full rounded-sm transition-[height] duration-500" style={{ height: `${(dayValue(day) / maxDay) * 100}%`, backgroundColor: day.date === today.date ? PAY_ACCENT : `${PAY_ACCENT}80` }} />
-                </div>
-                <span className={`text-[8px] leading-none ${day.date === today.date ? 'font-bold text-[#37352f]' : 'text-[#b4b4b0]'}`}>{DAY_LETTERS[i]}</span>
-              </div>
-            ))}
-          </div>
-          <Sub>{week.count} trabajos · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
-          {week.tips > 0 && <Sub>{tipsLine(week)}</Sub>}
-        </Card>
-
-        <Card icon={<TrendingUp className="h-3.5 w-3.5 text-purple-500" />} tint="bg-purple-50" label={getMonthName(Number(month.start.slice(5, 7)))} note="Pagos sin gastos" onClick={() => onPeriodClick('month')}>
-          <div className="text-[22px] font-bold leading-tight tabular-nums text-[#37352f] sm:text-[26px]">{formatCurrency(shown(month))}</div>
-          <Sub>{month.count} trabajos · {formatHM(month.seconds)}</Sub>
-          <Sub>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>
-        </Card>
-
-        <Card
-          icon={pending.count > 0 ? <Hourglass className="h-3.5 w-3.5 text-amber-600" /> : <Check className="h-3.5 w-3.5 text-emerald-600" />}
-          tint={pending.count > 0 ? 'bg-amber-50' : 'bg-emerald-50'}
+        <StatCard
+          icon={pending.count > 0 ? <Hourglass className="h-4 w-4 text-amber-600" /> : <Check className="h-4 w-4 text-emerald-600" />}
+          tint={pending.count > 0 ? 'bg-amber-100' : 'bg-emerald-100'}
           label="Por cobrar"
           note="Con gastos adicionales"
           onClick={onPendingClick}
         >
-          <div className={`text-[22px] font-bold leading-tight tabular-nums sm:text-[26px] ${pending.count > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+          <div className={`text-[24px] font-extrabold leading-tight tracking-tight tabular-nums ${pending.count > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
             {formatCurrency(pending.pending)}
           </div>
           <Sub>{pending.count > 0 ? `${pending.count} ${pending.count === 1 ? 'trabajo' : 'trabajos'}` : 'Todo cobrado'}</Sub>
           {pending.oldestDate && <Sub>Desde {formatKeyShort(pending.oldestDate)}</Sub>}
-        </Card>
+        </StatCard>
       </div>
+    </div>
   )
 }

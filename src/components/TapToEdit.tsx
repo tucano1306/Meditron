@@ -32,5 +32,5 @@ export function TapToEdit({ onEdit, label, className = '', children }: TapToEdit
 
 /** Lapicito discreto que avisa que se puede tocar para editar */
 export function EditHint({ className = '' }: { readonly className?: string }) {
-  return <Pencil aria-hidden className={`h-3 w-3 flex-shrink-0 text-[#b4b4b0] ${className}`} />
+  return <Pencil aria-hidden className={`h-3 w-3 flex-shrink-0 text-ink-4 ${className}`} />
 }
