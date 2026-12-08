@@ -3,7 +3,7 @@
 // cuánto de eso devuelven las compañías. Sirve en el servidor y en el teléfono.
 
 import { fareExtras } from './fare-share'
-import { JOB_EXTRAS, jobExtras, type JobExtraKey, type PaymentJob } from './payment-jobs'
+import { JOB_EXTRAS, jobExtras, jobRefunds, type JobExtraKey, type PaymentJob } from './payment-jobs'
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
@@ -25,9 +25,9 @@ export function tripExpensesOf(job: TripExpenseJob): Record<JobExtraKey, number>
   }
 }
 
-/** Lo que suman los gastos del viaje de un trabajo */
-export function tripExpenseTotal(job: TripExpenseJob): number {
-  const spent = tripExpensesOf(job)
+/** Lo que suman los gastos del viaje de un trabajo (con `only`, solo ese gasto) */
+export function tripExpenseTotal(job: TripExpenseJob, only?: JobExtraKey | null): number {
+  const spent = tripExpensesFor(job, only)
   return cents(spent.tolls + spent.parking + spent.misc)
 }
 
@@ -42,16 +42,22 @@ export interface TripExpenseTotals extends Record<JobExtraKey, number> {
 
 export const EMPTY_TRIP_EXPENSES: TripExpenseTotals = { tolls: 0, parking: 0, misc: 0, total: 0, refunded: 0, jobs: 0 }
 
-/** Los gastos del viaje de varios trabajos, por cada uno y en total */
-export function sumTripExpenses(jobs: readonly TripExpenseJob[]): TripExpenseTotals {
+/** Lo anotado en el trabajo: todo o solo un gasto (`only`) */
+export function tripExpensesFor(job: TripExpenseJob, only?: JobExtraKey | null): Record<JobExtraKey, number> {
+  const spent = tripExpensesOf(job)
+  return only ? { tolls: 0, parking: 0, misc: 0, [only]: spent[only] } : spent
+}
+
+/** Los gastos del viaje de varios trabajos, por cada uno y en total; con `only`, solo ese gasto */
+export function sumTripExpenses(jobs: readonly TripExpenseJob[], only?: JobExtraKey | null): TripExpenseTotals {
   const totals = { ...EMPTY_TRIP_EXPENSES }
   for (const job of jobs) {
-    const spent = tripExpensesOf(job)
+    const spent = tripExpensesFor(job, only)
     const total = spent.tolls + spent.parking + spent.misc
     if (total <= 0) continue
     for (const { key } of JOB_EXTRAS) totals[key] = cents(totals[key] + spent[key])
     totals.total = cents(totals.total + total)
-    totals.refunded = cents(totals.refunded + jobExtras(job))
+    totals.refunded = cents(totals.refunded + (only ? jobRefunds(job)[only] : jobExtras(job)))
     totals.jobs += 1
   }
   return totals
