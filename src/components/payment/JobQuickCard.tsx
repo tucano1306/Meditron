@@ -148,6 +148,7 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
         <div className="mt-3 space-y-1.5">
           <button
             type="button"
+            data-guide="job-close"
             onClick={finishNow}
             disabled={closing}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#191919] py-3 text-[14px] font-semibold text-white transition-colors hover:bg-black disabled:opacity-60 touch-manipulation"
@@ -160,6 +161,7 @@ export function JobQuickCard({ job, tipLabel, extras, onSaved }: JobQuickCardPro
       ) : (
         <button
           type="button"
+          data-guide="job-close"
           onClick={() => setClosed(true)}
           disabled={closing}
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#191919] py-3 text-[14px] font-semibold text-white transition-colors hover:bg-black disabled:opacity-60 touch-manipulation"

@@ -32,7 +32,7 @@ function companyConfigured(companies: CompanyRow[], payCompanies: boolean): bool
 const found = (row: { id: string } | null) => row !== null
 
 export async function getGuideProgress(userId: string): Promise<GuideProgress> {
-  const [companies, payCompany, vehicle, tickets, payJob, shift, paidJob, weekPayment, paidShift] = await Promise.all([
+  const [companies, payCompany, vehicle, tickets, payJob, shift, paidJob, weekPayment, paidShift, payTimer, shiftTimer, openPayJob] = await Promise.all([
     prisma.company.findMany({
       where: { userId, archived: false },
       select: { name: true, createdAt: true, updatedAt: true, payRules: { select: { createdAt: true, updatedAt: true } } },
@@ -45,10 +45,19 @@ export async function getGuideProgress(userId: string): Promise<GuideProgress> {
     prisma.paymentEntry.findFirst({ where: { userId, ...COUNTED_JOBS, paymentStatus: 'paid' }, select: { id: true } }).then(found),
     prisma.weekPayment.findFirst({ where: { company: { userId } }, select: { id: true } }).then(found),
     prisma.timeEntry.findFirst({ where: { userId, companyPaid: { gt: 0 } }, select: { id: true } }).then(found),
+    // Lo que todavía no cuenta: el cronómetro corriendo o un trabajo sin cerrar
+    prisma.paymentEntry.findFirst({ where: { userId, completed: false }, select: { id: true } }).then(found),
+    prisma.timeEntry.findFirst({ where: { userId, endTime: null }, select: { id: true } }).then(found),
+    prisma.paymentEntry.findFirst({ where: { userId, completed: true, closedAt: null }, select: { id: true } }).then(found),
   ])
+
+  let openJob: GuideProgress['openJob'] = null
+  if (payTimer || shiftTimer) openJob = 'running'
+  else if (openPayJob) openJob = 'open'
 
   return {
     payCompanies: payCompany,
+    openJob,
     done: {
       company: companyConfigured(companies, payCompany),
       vehicle,

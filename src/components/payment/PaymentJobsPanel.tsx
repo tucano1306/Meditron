@@ -35,6 +35,7 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
     <button
       type="button"
       onClick={() => onOpen(job)}
+      data-guide={job.closedAt === null ? 'job-open' : undefined}
       className="group flex w-full items-stretch gap-3 rounded-xl border border-ink/[0.09] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
     >
       <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[11px] leading-tight tabular-nums text-ink-2">

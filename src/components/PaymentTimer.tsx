@@ -720,6 +720,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         ) : isRunning ? (
           <button
             type="button"
+            data-guide="job-stop"
             onClick={() => { setFinishError(null); setFinishing(true) }}
             disabled={isLoading}
             className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 touch-manipulation active:scale-[0.99]"

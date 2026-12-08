@@ -895,6 +895,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           </button>
           <button
             type="button"
+            data-guide="job-stop"
             onClick={handleStop}
             disabled={isLoading}
             className="flex-1 py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"
@@ -919,6 +920,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           </button>
           <button
             type="button"
+            data-guide="job-stop"
             onClick={handleStop}
             disabled={isLoading}
             className="flex-1 py-3 text-[15px] font-semibold bg-brand-gradient shadow-hero hover:brightness-110 disabled:opacity-60 text-white rounded-xl transition-colors flex items-center justify-center gap-2 touch-manipulation active:scale-[0.99]"

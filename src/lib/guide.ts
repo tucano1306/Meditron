@@ -7,11 +7,18 @@ import { workProfileOf, type WorkType } from './work-profiles'
 
 export type GuideStepId = 'company' | 'vehicle' | 'fuel' | 'job' | 'fuelCycle' | 'paid'
 
+/**
+ * Un trabajo que todavía no cuenta: el cronómetro sigue corriendo ('running')
+ * o ya lo anotó pero falta cerrarlo ('open'); null si no tiene ninguno
+ */
+export type GuideOpenJob = 'running' | 'open' | null
+
 /** Lo que dice el servidor: qué niveles ya hizo */
 export interface GuideProgress {
   done: Record<GuideStepId, boolean>
   /** Tiene compañías de Por Pago: sus trabajos y cobros se hacen allá */
   payCompanies: boolean
+  openJob: GuideOpenJob
 }
 
 export interface GuideStep {
@@ -101,6 +108,19 @@ export function currentGuideStep(steps: readonly GuideStep[], done: GuideProgres
   return steps.find(step => !done[step.id]) ?? null
 }
 
+/** Qué le falta al primer trabajo para que cuente */
+const OPEN_JOB_HINTS: Record<Exclude<GuideOpenJob, null>, string> = {
+  running: 'Cuando termines, detén el cronómetro.',
+  open: 'Ciérralo cuando termines para que cuente.',
+}
+
+/** La misión que sigue, con lo que le falta si ya empezó su primer trabajo */
+export function guideMission(steps: readonly GuideStep[], progress: GuideProgress): GuideStep | null {
+  const step = currentGuideStep(steps, progress.done)
+  if (step?.id !== 'job' || !progress.openJob) return step
+  return { ...step, hint: OPEN_JOB_HINTS[progress.openJob] }
+}
+
 export function guideDoneCount(steps: readonly GuideStep[], done: GuideProgress['done']): number {
   return steps.filter(step => done[step.id]).length
 }
@@ -121,8 +141,33 @@ function fuelTargets(text: string): GuideTarget[] {
   ]
 }
 
+/** Después de anotarlo: abrir el trabajo y cerrarlo (recién entonces cuenta) */
+const CLOSE_JOB_TARGETS: readonly GuideTarget[] = [
+  { id: 'job-open', text: 'Toca tu trabajo.' },
+  { id: 'job-close', text: 'Cuando termines, ciérralo aquí: así cuenta en lo que ganaste.' },
+]
+
+/** Página y elementos que se señalan para su primer trabajo, según cómo vaya */
+function jobRoute(mode: GuideMode, openJob: GuideOpenJob): GuideRoute {
+  if (mode === 'hourly') {
+    return {
+      href: '/mode-select',
+      targets: [
+        { id: 'hourly-company', text: 'Toca tu compañía.' },
+        openJob === 'running'
+          ? { id: 'job-stop', text: 'Cuando termines tu turno, toca Detener.' }
+          : { id: 'hourly-start', text: 'Toca aquí cuando empieces tu turno.' },
+      ],
+    }
+  }
+  let first: GuideTarget = { id: 'add-job', text: 'Toca aquí para anotar tu primer trabajo.' }
+  if (openJob === 'running') first = { id: 'job-stop', text: 'Cuando termines, toca aquí y anota el pago.' }
+  else if (openJob === 'open') first = { id: 'tab-jobs', text: 'Toca Trabajos.' }
+  return { href: '/dashboard/payment', targets: [first, ...CLOSE_JOB_TARGETS] }
+}
+
 /** Página y elementos que se señalan para hacer un nivel */
-export function guideRoute(step: GuideStepId, mode: GuideMode): GuideRoute {
+export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpenJob = null): GuideRoute {
   switch (step) {
     case 'company':
       return mode === 'payment'
@@ -135,15 +180,7 @@ export function guideRoute(step: GuideStepId, mode: GuideMode): GuideRoute {
     case 'fuelCycle':
       return { href: '/dashboard/payment', targets: fuelTargets('La próxima vez que llenes, escanea el ticket: la app reparte la gasolina entre tus trabajos.') }
     case 'job':
-      return mode === 'payment'
-        ? { href: '/dashboard/payment', targets: [{ id: 'add-job', text: 'Toca aquí para anotar tu primer trabajo.' }] }
-        : {
-            href: '/mode-select',
-            targets: [
-              { id: 'hourly-company', text: 'Toca tu compañía.' },
-              { id: 'hourly-start', text: 'Toca aquí cuando empieces tu turno.' },
-            ],
-          }
+      return jobRoute(mode, openJob)
     case 'paid':
       return mode === 'payment'
         ? {

@@ -9,6 +9,7 @@ import {
   EMPTY_GUIDE_STORE,
   GUIDE_MISSION_TARGET,
   guideDoneCount,
+  guideMission,
   guideModeOf,
   guideRoute,
   guideStepsFor,
@@ -192,6 +193,7 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
   }, [userId])
 
   const mode = guideModeOf(progress, workType)
+  const openJob = progress?.openJob ?? null
 
   const launch = useCallback((route: GuideRoute) => {
     setWelcome(false)
@@ -209,15 +211,15 @@ export function GuideProvider({ children }: { readonly children: ReactNode }) {
     updateStore({ hidden: false })
     // La compañía depende de cómo le pagan: lo elige en la tarjeta de la misión
     if (step === 'company' && !chosen) pointToMission('Elige cómo te pagan.')
-    else launch(guideRoute(step, chosen ?? mode))
-  }, [updateStore, pointToMission, launch, mode])
+    else launch(guideRoute(step, chosen ?? mode, openJob))
+  }, [updateStore, pointToMission, launch, mode, openJob])
 
   const value = useMemo<GuideContextValue | null>(() => {
     if (!enabled || !steps || !progress || !store) return null
     return {
       steps,
       done: progress.done,
-      current: currentGuideStep(steps, progress.done),
+      current: guideMission(steps, progress),
       doneCount: guideDoneCount(steps, progress.done),
       mode,
       hidden: store.hidden,

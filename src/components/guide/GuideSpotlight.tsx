@@ -11,10 +11,10 @@ import type { GuideRoute } from '@/lib/guide'
 // (p. ej. la pestaña y luego el botón), señala el más adelantado que ya esté a
 // la vista. Termina al tocar el último, al cerrarlo, o si no encuentra qué señalar.
 
-/** Sin nada que señalar este tiempo (otra pantalla, una hoja encima), se rinde */
+/** Sin nada que señalar este tiempo (otra pantalla) y sin hoja abierta, se rinde */
 const GIVE_UP_MS = 12_000
-/** Después de tocar un elemento, cuánto espera a que aparezca el siguiente */
-const NEXT_TARGET_MS = 1_500
+/** Después de tocar un elemento (o de cerrarse la hoja que abrió), cuánto espera a que aparezca el siguiente */
+const NEXT_TARGET_MS = 2_500
 /** Tiempo en que la pantalla puede seguir acomodándose después de llegar */
 const SETTLE_MS = 4_000
 /** Entre un desplazamiento y otro (el suave tarda un poco) */
@@ -44,9 +44,12 @@ function findTarget(id: string): HTMLElement | null {
   return null
 }
 
+/** Hojas y pantallas encima (la cámara, el visor de fotos) */
+const OPEN_SHEETS = 'dialog[open], [role="dialog"]'
+
 /** Una hoja abierta que no lo contiene lo tapa: se espera a que se cierre */
 function coveredByDialog(el: HTMLElement): boolean {
-  for (const dialog of document.querySelectorAll('dialog[open]')) {
+  for (const dialog of document.querySelectorAll(OPEN_SHEETS)) {
     if (!dialog.contains(el)) return true
   }
   return false
@@ -111,9 +114,12 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
         const el = findTarget(route.targets[i].id)
         if (el) found = { index: i, el }
       }
+      // Con una hoja abierta (p. ej. llenando el trabajo) se espera sin apuro
+      const sheetOpen = document.querySelector(OPEN_SHEETS) !== null
       // Ya tocó este paso: se espera el siguiente un momento
       if (clicked && found && found.index <= clicked.index) {
-        if (now - clicked.at > NEXT_TARGET_MS) return finish()
+        if (sheetOpen) clicked.at = now
+        else if (now - clicked.at > NEXT_TARGET_MS) return finish()
         found = null
       }
       if (found && coveredByDialog(found.el)) found = null
@@ -121,7 +127,8 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
       current = found
       if (!found) {
         show(null)
-        if (now - lastSeen > GIVE_UP_MS) finish()
+        if (sheetOpen) lastSeen = now
+        else if (now - lastSeen > GIVE_UP_MS) finish()
         return
       }
       lastSeen = now
@@ -165,7 +172,8 @@ export function GuideSpotlight({ route, onDone }: GuideSpotlightProps) {
   const centerX = box.left + box.width / 2
 
   return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-[9000]">
+    // Encima de las hojas (lo señalado puede estar dentro de una) y debajo de los festejos de la guía
+    <div className="pointer-events-none fixed inset-0 z-[10020]">
       <div className="absolute rounded-2xl" style={{ ...hole, boxShadow: '0 0 0 200vmax rgb(17 12 46 / 0.5)' }} />
       <div className="absolute rounded-2xl ring-2 ring-white" style={hole} />
       <div className="absolute rounded-2xl ring-[3px] ring-white animate-guide-ring" style={hole} />
