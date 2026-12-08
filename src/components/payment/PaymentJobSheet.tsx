@@ -382,7 +382,14 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             value={<span className="inline-flex items-center gap-1.5">{METHOD_ICONS[job.paymentMethod]}{methodLabel(job.paymentMethod)}</span>}
           />
         )}
-        {job.notes && <DetailRow icon={<NotebookPen className="h-4 w-4" />} label="Notas" value={<span className="whitespace-pre-wrap">{job.notes}</span>} onEdit={() => onEdit('notes')} />}
+        <DetailRow
+          icon={<NotebookPen className="h-4 w-4" />}
+          label="Notas"
+          onEdit={() => onEdit('notes')}
+          value={job.notes
+            ? <span className="whitespace-pre-wrap">{job.notes}</span>
+            : <span className="text-ink-3">Toca para agregar una nota</span>}
+        />
       </div>
 
       {/* Tarifa del viaje y lo que pagaron (compañías de % del viaje) */}
