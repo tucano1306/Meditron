@@ -10,10 +10,10 @@ import { formatHM } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
-import { PAY_ACCENT } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
 import { SubsidyCompare, WITH_FUEL_PAY, WITHOUT_FUEL_PAY } from './SubsidyCompare'
 import { VehicleRow } from './VehicleRow'
+import { FUEL_BADGE, FUEL_CARD } from './theme'
 
 // Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
@@ -79,7 +79,7 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
         aria-checked={on}
         disabled={busy !== null}
         onClick={() => toggle(source, !on)}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
       >
         {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: source.color }} />}
         {source.name}
@@ -285,7 +285,7 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
   } else if (!data.hasFills) {
     body = (
       <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><Fuel className="h-5 w-5" /></span>
+        <span className={`h-11 w-11 ${FUEL_BADGE}`}><Fuel className="h-5 w-5" /></span>
         <p className="text-[13px] text-ink-2">Cada vez que eches gasolina, anótala: «Llené el tanque», o hasta dónde quedó la aguja. Desde la segunda vez verás cuánto se llevó la gasolina de cada trabajo.</p>
       </div>
     )
@@ -302,11 +302,11 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-ink/[0.09] bg-white">
-      <div className="space-y-3 border-b border-ink/[0.09] p-3">
+    <section className={FUEL_CARD}>
+      <div className="space-y-3 border-b border-ink/[0.08] p-3">
         <div>
-          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-            <Fuel className="h-4 w-4" style={{ color: PAY_ACCENT }} /> Gasolina por trabajo
+          <div className="flex items-center gap-2 text-[15px] font-bold text-ink">
+            <span className={`h-8 w-8 ${FUEL_BADGE}`}><Fuel className="h-4 w-4" /></span> Gasolina por trabajo
           </div>
           <p className="mt-0.5 text-[12px] text-ink-2">Lo que gastaste de un llenado al siguiente se reparte entre los trabajos que hiciste con esa gasolina.</p>
         </div>

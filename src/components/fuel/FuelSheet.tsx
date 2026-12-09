@@ -9,7 +9,7 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField } from '../TimeField'
 import { useFetchData } from '../payment/data'
-import { PAY_ACCENT } from '../payment/shared'
+import { FUEL_BUTTON, FUEL_COLOR } from './theme'
 import {
   ErrorBox, ghostButton, inputClass, labelClass, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from '../fare/shared'
@@ -215,7 +215,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   const footer = step === 'form' ? (
     <>
       <button type="button" onClick={onClose} disabled={busy !== null} className={ghostButton}>Cancelar</button>
-      <button type="button" onClick={save} disabled={!canSave} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+      <button type="button" onClick={save} disabled={!canSave} className={`${primaryButton} ${FUEL_BUTTON}`}>
         {busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
         {busy === 'save' ? 'Guardando…' : 'Guardar'}
       </button>
@@ -282,7 +282,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
                 {vehicleChoices.map(choice => {
                   const active = choice.id === vehicleId
                   return (
-                    <button key={choice.id} type="button" role="radio" aria-checked={active} onClick={() => setPickedVehicle(choice.id)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
+                    <button key={choice.id} type="button" role="radio" aria-checked={active} onClick={() => setPickedVehicle(choice.id)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
                       {vehicleName(choice) ?? 'Sin nombre'}{choice.plate ? ` · ${choice.plate}` : ''}
                     </button>
                   )
@@ -326,7 +326,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
             </label>
             <div className={labelClass}>
               Hora <span className="font-normal text-ink-3">(opcional)</span>
-              <TimeField value={draft.time} onChange={time => set({ time })} title="¿A qué hora echaste gasolina?" accent={PAY_ACCENT} className={inputClass} />
+              <TimeField value={draft.time} onChange={time => set({ time })} title="¿A qué hora echaste gasolina?" accent={FUEL_COLOR} className={inputClass} />
             </div>
           </div>
           {draft.fullTank && !draft.time && (
@@ -344,13 +344,13 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               {FUEL_TYPES.map(type => {
                 const active = draft.fuelType.toLowerCase() === type.toLowerCase()
                 return (
-                  <button key={type} type="button" onClick={() => set({ fuelType: active ? '' : type })} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
+                  <button key={type} type="button" onClick={() => set({ fuelType: active ? '' : type })} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
                     {type}
                   </button>
                 )
               })}
               {draft.fuelType && !FUEL_TYPES.some(t => t.toLowerCase() === draft.fuelType.toLowerCase()) && (
-                <span className="rounded-full bg-brand px-3 py-1.5 text-[12px] font-semibold text-white">{draft.fuelType}</span>
+                <span className="rounded-full bg-fuel-gradient px-3 py-1.5 text-[12px] font-semibold text-white">{draft.fuelType}</span>
               )}
             </div>
           </div>
@@ -362,7 +362,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
 
           {receipt && !editing && <p className="text-[12px] text-ink-2">Se guarda con la foto del ticket.</p>}
           {editing?.hasReceipt && (
-            <a href={`/api/fuel/${editing.id}/receipt`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: PAY_ACCENT }}>
+            <a href={`/api/fuel/${editing.id}/receipt`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] font-semibold text-orange-700">
               <ExternalLink className="h-4 w-4" /> Ver la foto del ticket
             </a>
           )}

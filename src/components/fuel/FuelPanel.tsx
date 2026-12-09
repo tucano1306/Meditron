@@ -9,12 +9,13 @@ import {
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useFetchData } from '../payment/data'
-import { PAY_ACCENT, relativeDayLabel } from '../payment/shared'
+import { relativeDayLabel } from '../payment/shared'
 import { formatTimeValue } from '../TimeField'
 import { PeriodPicker } from '../PeriodPicker'
 import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
 import { DayMeterCard } from './DayMeterCard'
+import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
 
 // Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes (menos lo
 // que las compañías te pagan para ella), y los tickets de cada periodo. Se
@@ -48,8 +49,7 @@ function Tile({ label, balance, active, onClick }: {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-xl px-3 py-2.5 text-left transition-colors touch-manipulation ${active ? 'text-white' : 'border border-ink/[0.09] bg-white hover:bg-ink/[0.03]'}`}
-      style={active ? { backgroundColor: PAY_ACCENT } : undefined}
+      className={`rounded-xl px-3 py-2.5 text-left transition-colors touch-manipulation ${active ? FUEL_BUTTON : 'border border-ink/[0.06] bg-white shadow-sm hover:bg-ink/[0.03]'}`}
     >
       <div className={`text-[10px] font-semibold uppercase tracking-wide ${active ? 'text-white/80' : 'text-ink-3'}`}>{label}</div>
       <div className={`mt-0.5 text-[17px] font-bold tabular-nums ${active ? '' : 'text-ink'}`}>{balance ? formatCurrency(fuelBalanceNet(balance).net) : '—'}</div>
@@ -58,19 +58,37 @@ function Tile({ label, balance, active, onClick }: {
   )
 }
 
-/** Lo gastado en gasolina en el periodo elegido (menos lo que te pagan para ella) */
+/** Una de las dos partes del gasto real, sobre la portada naranja */
+function BalancePart({ label, amount, sub }: { readonly label: string; readonly amount: string; readonly sub: string }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-white/[0.16] px-3 py-2 ring-1 ring-white/25">
+      <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</div>
+      <div className="truncate text-[17px] font-bold leading-tight tabular-nums">{amount}</div>
+      <div className="truncate text-[11px] tabular-nums text-white/80">{sub}</div>
+    </div>
+  )
+}
+
+/** Lo gastado en gasolina en el periodo elegido (menos lo que te pagan para ella), en grande */
 function Balance({ totals }: { readonly totals: FuelBalance }) {
   const { fuelBack, net } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-ink/[0.04] px-2 py-2.5 text-center">
-        <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</div>
-        <div className="mt-0.5 truncate text-[18px] font-bold tabular-nums text-ink">{formatCurrency(net)}</div>
-        <div className="truncate text-[11px] tabular-nums text-ink-2">
-          {fuelBack > 0
-            ? `${formatCurrency(totals.total)} − ${formatCurrency(fuelBack)}`
-            : totals.gallons > 0 ? gallonsLabel(totals.gallons) : `${totals.count} ${totals.count === 1 ? 'ticket' : 'tickets'}`}
+      <div className="relative overflow-hidden rounded-2xl bg-fuel-hero p-4 text-white shadow-fuel">
+        <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/90">
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Fuel className="h-3.5 w-3.5" /></span>
+          <span className="min-w-0 truncate">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</span>
         </div>
+        <div className="mt-3 truncate text-[40px] font-extrabold leading-none tracking-tight tabular-nums">{formatCurrency(net)}</div>
+        <div className="mt-1.5 truncate text-[12px] tabular-nums text-white/85">
+          {fuelBack > 0 ? 'Lo que salió de tu bolsillo' : boughtText(totals)}
+        </div>
+        {fuelBack > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <BalancePart label="Gastaste" amount={formatCurrency(totals.total)} sub={boughtText(totals)} />
+            <BalancePart label="Te cubrieron" amount={`−${formatCurrency(fuelBack)}`} sub="Fuel Surcharge y TMP" />
+          </div>
+        )}
       </div>
       {fuelBack > 0 && (
         <p className="text-[12px] text-ink-2">
@@ -130,8 +148,7 @@ export function FuelPanel() {
           type="button"
           data-guide="fuel-scan"
           onClick={() => setSheet({ kind: 'scan' })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold text-white active:scale-[0.99] touch-manipulation"
-          style={{ backgroundColor: PAY_ACCENT }}
+          className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold active:scale-[0.99] touch-manipulation ${FUEL_BUTTON}`}
         >
           <ScanLine className="h-5 w-5" /> Escanear ticket
         </button>
@@ -139,7 +156,7 @@ export function FuelPanel() {
           type="button"
           onClick={() => setSheet({ kind: 'manual' })}
           aria-label="Agregar gasolina a mano"
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.16] px-4 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation"
+          className="flex items-center justify-center gap-1.5 rounded-xl border border-ink/[0.1] bg-white px-4 text-[13px] font-semibold text-ink shadow-sm hover:bg-ink/[0.04] touch-manipulation"
         >
           <PenLine className="h-4 w-4" /> A mano
         </button>
@@ -149,8 +166,8 @@ export function FuelPanel() {
       {/* Trip del tablero de la jornada (opcional): reparte mejor la gasolina del día */}
       <DayMeterCard today={today} onChanged={message => { setRefresh(r => r + 1); setToast(message) }} />
 
-      <section className="rounded-2xl border border-ink/[0.09] bg-white">
-        <div className="space-y-3 border-b border-ink/[0.09] p-3">
+      <section className={FUEL_CARD}>
+        <div className="space-y-3 border-b border-ink/[0.08] p-3">
           <PeriodPicker label="Ver el gasto por" period={period} anchor={anchor} today={today} onPeriodChange={setPeriod} onDayChange={setDay} />
           {data ? <Balance totals={data.totals} /> : <div className="h-20 animate-pulse rounded-xl bg-ink/[0.05]" />}
         </div>
@@ -159,7 +176,7 @@ export function FuelPanel() {
           <div className="space-y-2 p-3">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
         ) : days.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-2"><Fuel className="h-5 w-5" /></span>
+            <span className={`h-11 w-11 ${FUEL_BADGE}`}><Fuel className="h-5 w-5" /></span>
             <p className="text-[13px] text-ink-2">{isCurrent && period === 'month' ? 'Escanea tu primer ticket y verás aquí lo que gastas.' : 'No hay tickets en estas fechas.'}</p>
           </div>
         ) : (
@@ -172,7 +189,7 @@ export function FuelPanel() {
                 </div>
                 {group.items.map(item => (
                   <button key={item.id} type="button" onClick={() => setSheet({ kind: 'edit', expense: item })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
-                    <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand/[0.08]" style={{ color: PAY_ACCENT }}>
+                    <span className={`h-9 w-9 ${FUEL_BADGE}`}>
                       <Fuel className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">

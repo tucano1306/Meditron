@@ -9,7 +9,7 @@ import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
-import { PAY_ACCENT } from '../payment/shared'
+import { FUEL_ICON } from './theme'
 
 // Lo que le queda al chofer de un trabajo después de la gasolina (de tanque
 // lleno a tanque lleno; ver la pestaña Gasolina), con lo que la compañía paga
@@ -79,7 +79,7 @@ export function JobFuelView({ data, showLeft = true }: { readonly data: JobFuelR
   if (!fuel) {
     return (
       <div className="flex items-start gap-2.5 rounded-2xl border border-ink/[0.06] bg-white px-4 py-3 text-[12px] text-ink-2 shadow-sm">
-        <Fuel className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
+        <Fuel className={`mt-0.5 h-4 w-4 flex-shrink-0 ${FUEL_ICON}`} />
         <span>
           {cycle
             ? 'La gasolina de este trabajo se calcula cuando llenes el tanque o marques la aguja al echar.'

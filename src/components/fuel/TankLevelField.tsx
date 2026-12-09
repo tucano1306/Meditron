@@ -1,7 +1,7 @@
 'use client'
 
 import { gallonsLabel, TANK_LEVELS, tankLevelLabel } from '@/lib/fuel'
-import { PAY_ACCENT } from '../payment/shared'
+import { FUEL_COLOR } from './theme'
 import { labelClass } from '../fare/shared'
 import { TankGallonsInput } from './TankGallons'
 
@@ -58,7 +58,7 @@ export function TankLevelField({ level, onChange, capacity, capacityText, onCapa
                 disabled={!fits}
                 onClick={() => onChange(level === value ? null : value)}
                 className={`h-9 flex-1 rounded-md text-[12px] font-semibold tabular-nums transition-colors touch-manipulation disabled:opacity-30 ${filled ? 'text-white' : 'bg-white text-ink-2 ring-1 ring-ink/[0.12]'}`}
-                style={filled ? { backgroundColor: PAY_ACCENT } : undefined}
+                style={filled ? { backgroundColor: FUEL_COLOR } : undefined}
               >
                 {tankLevelLabel(value)}
               </button>

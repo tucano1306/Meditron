@@ -10,7 +10,8 @@ import {
 } from '@/lib/trip-meter'
 import { CameraCapture, canUseInPageCamera } from '../fare/CameraCapture'
 import { parseAmount, sendImages, sendJson } from '../fare/shared'
-import { PAY_ACCENT, relativeDayLabel } from '../payment/shared'
+import { relativeDayLabel } from '../payment/shared'
+import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
 
 // Trip del tablero de la jornada (opcional): el chofer lo pone en cero al
 // empezar el día (o sigue como quedó el día anterior) y le toma foto al
@@ -170,7 +171,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
   const previousDay = !previous ? '' : previous.date !== addDaysToKey(date, -1) ? `el ${formatKeyShort(previous.date)}` : date === today ? 'ayer' : 'el día anterior'
 
   return (
-    <section className="rounded-2xl border border-ink/[0.09] bg-white px-4 py-3">
+    <section className={`${FUEL_CARD} px-4 py-3`}>
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => onPicked(e.currentTarget)} />
       <input ref={galleryInput} type="file" accept="image/*" className="hidden" onChange={e => onPicked(e.currentTarget)} />
       {camera && (
@@ -183,10 +184,10 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
       )}
 
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
-          <Gauge className="h-4 w-4 flex-shrink-0" style={{ color: PAY_ACCENT }} />
+        <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-ink">
+          <span className={`h-8 w-8 ${FUEL_BADGE}`}><Gauge className="h-4 w-4" /></span>
           <span className="truncate">Trip del día</span>
-          <span className="font-normal text-ink-3">· opcional</span>
+          <span className="text-[13px] font-normal text-ink-3">· opcional</span>
         </span>
         <span className="inline-flex flex-shrink-0 items-center">
           <button type="button" onClick={() => goTo(addDaysToKey(date, -1))} aria-label="Día anterior" className={dayButton}>
@@ -224,7 +225,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                           {busy === 'start' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />} En cero
                         </button>
                       )}
-                      <button type="button" onClick={() => takePhoto(slot)} disabled={busy !== null || reading !== null} className={`${chip} text-white`} style={{ backgroundColor: PAY_ACCENT }}>
+                      <button type="button" onClick={() => takePhoto(slot)} disabled={busy !== null || reading !== null} className={`${chip} ${FUEL_BUTTON}`}>
                         <Camera className="h-3.5 w-3.5" /> Foto
                       </button>
                       <button type="button" onClick={() => { setError(null); setDraft({ slot, miles: '', mpg: '', fromPhoto: false }) }} disabled={busy !== null} aria-label="Escribir a mano" className={softChip}>
@@ -270,7 +271,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                       )}
                     </p>
                     <div className="flex gap-2">
-                      <button type="button" onClick={submit} disabled={busy !== null} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold text-white disabled:opacity-60 touch-manipulation" style={{ backgroundColor: PAY_ACCENT }}>
+                      <button type="button" onClick={submit} disabled={busy !== null} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold disabled:opacity-60 touch-manipulation ${FUEL_BUTTON}`}>
                         {busy === slot && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar
                       </button>
                       <button type="button" onClick={() => { setDraft(null); setError(null) }} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06]">
@@ -285,13 +286,13 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
 
           {/* Lo que marcó el carro en el día y la parte de cada trabajo */}
           {measure?.status === 'ok' && (
-            <div className="mt-1 rounded-xl bg-ink/[0.04] px-3 py-2.5">
+            <div className="mt-1 rounded-xl bg-orange-50 px-3 py-2.5 ring-1 ring-orange-100">
               <div className="flex items-baseline justify-between gap-2 text-[13px] tabular-nums text-ink">
                 <span><span className="text-ink-2">En el día:</span> <span className="font-semibold">{milesLabel(measure.miles)} · {measure.mpg} mpg</span></span>
                 <span className="font-bold">{gallonsLabel(measure.gallons)}</span>
               </div>
               {shown.jobs.length > 0 && (
-                <ul className="mt-1.5 space-y-1 border-t border-ink/[0.08] pt-1.5">
+                <ul className="mt-1.5 space-y-1 border-t border-orange-200/70 pt-1.5">
                   {shown.jobs.map(job => (
                     <li key={`${job.kind}-${job.id}`} className="flex items-center gap-2 text-[12px] tabular-nums text-ink-2">
                       <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.color ?? '#9b9a97' }} />
