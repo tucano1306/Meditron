@@ -1,10 +1,10 @@
-const CACHE_NAME = 'meditron-v3';
+const CACHE_NAME = 'meditron-v4';
 const STATIC_CACHE = 'meditron-static-v1';
 
 // Assets estáticos que se cachean durante instalación
 const urlsToCache = [
   '/manifest.json',
-  '/logo.png'
+  '/icons/icon-192.png'
 ];
 
 // Install event - cache minimal assets

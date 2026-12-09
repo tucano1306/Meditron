@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft, Clock, DollarSign, Settings } from 'lucide-react'
 import { PAY_ACCENT } from './payment/shared'
 import { AppUpdateNotice } from './AppUpdateNotice'
+import { BrandLogo } from './brand/BrandLogo'
 
 // Barra de arriba de la app: el logo (lleva al inicio), el interruptor entre
 // Por Hora y Por Pago, y el botón de Configuración.
@@ -185,9 +186,7 @@ export function AppTopBar({ mode, surface = 'canvas', title, onBack }: AppTopBar
             title="Inicio"
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-ink/[0.08] touch-manipulation"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-gradient shadow-hero">
-              <Clock className="h-4 w-4 text-white" strokeWidth={2.4} />
-            </span>
+            <BrandLogo className="h-8 w-8 rounded-xl" />
             <span className={`text-[16px] font-bold tracking-tight text-ink ${title ? 'hidden md:inline' : 'hidden sm:inline'}`}>Meditron</span>
           </Link>
         </div>

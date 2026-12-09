@@ -82,7 +82,7 @@ export function InstallPWA() {
       <div className="max-w-md mx-auto flex items-center gap-3 sm:gap-4">
         <div className="flex-shrink-0">
           <Image 
-            src="/logo.png" 
+            src="/icons/icon-192.png" 
             alt="Meditron" 
             width={48} 
             height={48} 
