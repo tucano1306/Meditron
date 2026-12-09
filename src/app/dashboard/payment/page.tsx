@@ -10,6 +10,7 @@ import { InstallPWA } from '@/components/InstallPWA'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
 import { CollectSummaryCard } from '@/components/payment/CollectSummaryCard'
+import { TripReminderCard } from '@/components/fuel/TripReminderCard'
 import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import type { SheetMode } from '@/components/payment/PaymentJobSheet'
@@ -206,6 +207,9 @@ export default function PaymentDashboardPage() {
         {/* Guía para empezar: la misión que sigue */}
         <GuideCard compact companyMode="payment" />
 
+        {/* La foto del Trip del día: al terminar un trabajo o la que faltó ayer */}
+        {showFuel && <TripReminderCard refreshKey={refreshKey} onChanged={handleChanged} />}
+
         <PaymentTimer
           onComplete={handleTimerComplete}
           companies={companies}
@@ -307,7 +311,7 @@ export default function PaymentDashboardPage() {
             )}
             {showFuel && (
               <TabsContent value="fuel">
-                {tab === 'fuel' && <FuelPanel />}
+                {tab === 'fuel' && <FuelPanel onMeterChanged={refresh} />}
               </TabsContent>
             )}
             {/* Tolls, parking y misceláneos que anotas en los trabajos */}

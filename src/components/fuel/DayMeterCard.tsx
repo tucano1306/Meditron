@@ -1,16 +1,17 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { Camera, ChevronLeft, ChevronRight, CornerDownRight, Gauge, ImageIcon, Loader2, PenLine, RotateCcw, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Camera, ChevronLeft, ChevronRight, CornerDownRight, Gauge, Loader2, PenLine, RotateCcw, X } from 'lucide-react'
 import { gallonsLabel } from '@/lib/fuel'
 import { addDaysToKey } from '@/lib/date-keys'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
-import {
-  endReading, METER_LIMITS, startReading, type DayMeterSummary, type MeterReading, type TripMeasure,
-} from '@/lib/trip-meter'
-import { CameraCapture, canUseInPageCamera } from '../fare/CameraCapture'
-import { parseAmount, sendImages, sendJson } from '../fare/shared'
+import { endReading, startReading, type DayMeterSummary, type MeterReading, type TripMeasure } from '@/lib/trip-meter'
+import { sendJson } from '../fare/shared'
 import { relativeDayLabel } from '../payment/shared'
+import {
+  draftFromPhoto, emptyDraft, MeterDraftForm, milesLabel, readingLabel, readingOf, SLOT_LABEL, useMeterPhoto,
+  type Draft, type Slot,
+} from './meter-input'
 import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
 
 // Trip del tablero de la jornada (opcional): el chofer lo pone en cero al
@@ -18,18 +19,6 @@ import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
 // terminarlo; la IA lee la distancia y el promedio, el chofer los revisa y se
 // guardan (la foto no). Lo que gastó el carro ese día se reparte entre los
 // trabajos del día. Sin las dos lecturas, la gasolina se reparte como siempre.
-
-type Slot = 'start' | 'end'
-
-type Draft = { slot: Slot; miles: string; mpg: string; fromPhoto: boolean }
-
-const SLOT_LABEL: Record<Slot, string> = { start: 'Al empezar', end: 'Al terminar' }
-
-const milesLabel = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`
-
-function readingLabel(reading: MeterReading): string {
-  return reading.mpg === null ? 'En cero' : `${milesLabel(reading.miles)} · ${reading.mpg} mpg`
-}
 
 /** `canContinue`: hay cómo quedó el Trip el día anterior para seguir desde ahí */
 function measureNote(measure: TripMeasure, jobs: number, canContinue: boolean): string {
@@ -49,22 +38,8 @@ function measureNote(measure: TripMeasure, jobs: number, canContinue: boolean): 
   }
 }
 
-/** Lo que se manda a guardar de lo escrito, o el error */
-function readingOf(draft: Draft): { ok: true; reading: MeterReading } | { ok: false; error: string } {
-  const distance = parseAmount(draft.miles)
-  const atStart = draft.slot === 'start'
-  if (distance === null || distance < 0 || distance > METER_LIMITS.miles || (distance === 0 && !atStart)) {
-    return { ok: false, error: 'Escribe la distancia que marca el Trip' }
-  }
-  if (distance === 0) return { ok: true, reading: { miles: 0, mpg: null } }
-  const mpg = parseAmount(draft.mpg)
-  if (mpg === null || mpg < METER_LIMITS.mpgMin || mpg > METER_LIMITS.mpgMax) return { ok: false, error: 'Escribe el promedio (mpg) que marca el Trip' }
-  return { ok: true, reading: { miles: distance, mpg } }
-}
-
 const chip = 'inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation disabled:opacity-50'
 const softChip = `${chip} bg-ink/[0.06] text-ink hover:bg-ink/[0.12]`
-const fieldClass = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-2.5 py-2 text-ink tabular-nums placeholder:text-ink-4 focus:border-brand focus:outline-none'
 const dayButton = 'rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] disabled:opacity-30 touch-manipulation'
 
 interface DayMeterCardProps {
@@ -80,11 +55,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState<Slot | null>(null)
   const [reading, setReading] = useState<Slot | null>(null)
-  const [camera, setCamera] = useState<Slot | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const cameraInput = useRef<HTMLInputElement>(null)
-  const galleryInput = useRef<HTMLInputElement>(null)
-  const photoSlot = useRef<Slot>('end')
 
   useEffect(() => {
     let cancelled = false
@@ -122,32 +93,17 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
   const read = async (slot: Slot, file: File) => {
     setReading(slot)
     setError(null)
-    const result = await sendImages<{ miles: number | null; mpg: number | null }>('/api/fuel/meter/read', 'photo', [file], {})
+    const result = await draftFromPhoto(slot, file)
     setReading(null)
-    if (!result.ok) {
-      setError(result.error)
-      setDraft({ slot, miles: '', mpg: '', fromPhoto: false })
-      return
-    }
-    setDraft({ slot, miles: result.data.miles === null ? '' : String(result.data.miles), mpg: result.data.mpg === null ? '' : String(result.data.mpg), fromPhoto: true })
+    setError(result.error)
+    setDraft(result.draft)
   }
+
+  const photo = useMeterPhoto((slot, file) => { void read(slot, file) })
 
   const takePhoto = (slot: Slot) => {
-    photoSlot.current = slot
     setError(null)
-    if (canUseInPageCamera()) setCamera(slot)
-    else cameraInput.current?.click()
-  }
-
-  const pickGallery = (slot: Slot) => {
-    photoSlot.current = slot
-    galleryInput.current?.click()
-  }
-
-  const onPicked = (input: HTMLInputElement) => {
-    const file = input.files?.[0]
-    input.value = ''
-    if (file) void read(photoSlot.current, file)
+    photo.takePhoto(slot)
   }
 
   const submit = () => {
@@ -172,16 +128,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
 
   return (
     <section className={`${FUEL_CARD} px-4 py-3`}>
-      <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => onPicked(e.currentTarget)} />
-      <input ref={galleryInput} type="file" accept="image/*" className="hidden" onChange={e => onPicked(e.currentTarget)} />
-      {camera && (
-        <CameraCapture
-          hint="Que se lean la distancia y el promedio (mpg)"
-          onCapture={file => { setCamera(null); void read(camera, file) }}
-          onFallback={() => { setCamera(null); cameraInput.current?.click() }}
-          onClose={() => setCamera(null)}
-        />
-      )}
+      {photo.elements}
 
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-ink">
@@ -228,7 +175,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                       <button type="button" onClick={() => takePhoto(slot)} disabled={busy !== null || reading !== null} className={`${chip} ${FUEL_BUTTON}`}>
                         <Camera className="h-3.5 w-3.5" /> Foto
                       </button>
-                      <button type="button" onClick={() => { setError(null); setDraft({ slot, miles: '', mpg: '', fromPhoto: false }) }} disabled={busy !== null} aria-label="Escribir a mano" className={softChip}>
+                      <button type="button" onClick={() => { setError(null); setDraft(emptyDraft(slot)) }} disabled={busy !== null} aria-label="Escribir a mano" className={softChip}>
                         <PenLine className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -251,34 +198,15 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                 )}
 
                 {draft?.slot === slot && reading === null && (
-                  <div className="mt-1.5 space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block text-[11px] font-medium text-ink-2">
-                        Distancia (mi)
-                        <input type="text" inputMode="decimal" value={draft.miles} onChange={e => setDraft({ ...draft, miles: e.target.value })} placeholder="123.4" className={fieldClass} style={{ fontSize: '16px' }} />
-                      </label>
-                      <label className="block text-[11px] font-medium text-ink-2">
-                        Promedio (mpg)
-                        <input type="text" inputMode="decimal" value={draft.mpg} onChange={e => setDraft({ ...draft, mpg: e.target.value })} placeholder="20.6" disabled={slot === 'start' && parseAmount(draft.miles) === 0} className={`${fieldClass} disabled:bg-ink/[0.04]`} style={{ fontSize: '16px' }} />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-ink-2">
-                      {draft.fromPhoto ? 'Leído de la foto: revisa que sea igual al tablero.' : 'Como lo marca el Trip.'}
-                      {!draft.fromPhoto && (
-                        <button type="button" onClick={() => pickGallery(slot)} className="ml-1 inline-flex items-center gap-1 font-semibold text-ink underline-offset-2 hover:underline">
-                          <ImageIcon className="h-3 w-3" /> Elegir foto
-                        </button>
-                      )}
-                    </p>
-                    <div className="flex gap-2">
-                      <button type="button" onClick={submit} disabled={busy !== null} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold disabled:opacity-60 touch-manipulation ${FUEL_BUTTON}`}>
-                        {busy === slot && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar
-                      </button>
-                      <button type="button" onClick={() => { setDraft(null); setError(null) }} className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06]">
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
+                  <MeterDraftForm
+                    draft={draft}
+                    onChange={setDraft}
+                    saving={busy === slot}
+                    disabled={busy !== null}
+                    onSubmit={submit}
+                    onCancel={() => { setDraft(null); setError(null) }}
+                    onPickGallery={() => photo.pickGallery(slot)}
+                  />
                 )}
               </div>
             ))}
