@@ -83,6 +83,18 @@ export function scopeParam(scope: string | null): string {
   return scope ? `&companyId=${encodeURIComponent(scope)}` : ''
 }
 
+/** Cambia solo los campos que vienen de un trabajo terminado; devuelve cómo quedó */
+export async function patchPaymentJob(id: string, body: Record<string, unknown>): Promise<PaymentJob> {
+  const res = await fetch(`/api/payment/jobs/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok || !json?.success) throw new Error(json?.error || 'No se pudo guardar')
+  return json.data as PaymentJob
+}
+
 /** "YYYY-MM-DD" del día en Florida de un instante */
 export function floridaDateKey(iso: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(iso))

@@ -49,28 +49,79 @@ function fuelDetail(fuel: JobFuel, data: Extract<JobFuelResult, { usesVehicle: t
 const cents = (n: number) => Math.round(n * 100) / 100
 
 /** Una fila del desglose: lo que es a la izquierda y el monto a la derecha */
-function Row({ label, amount, sub = false, strong = false, tone = 'text-ink' }: {
+function Row({ label, amount, strong = false, tone = 'text-ink' }: {
   readonly label: string
   readonly amount: string
-  /** Detalle de la fila de arriba (con sangría, más chico) */
-  readonly sub?: boolean
   readonly strong?: boolean
   readonly tone?: string
 }) {
   return (
-    <div className={`flex items-baseline justify-between gap-3 tabular-nums ${sub ? 'pl-3 text-[12px]' : 'text-[13px]'}`}>
-      <span className={`min-w-0 truncate ${sub ? 'text-ink-2' : strong ? 'font-semibold text-ink' : 'text-ink'}`}>{sub ? `· ${label}` : label}</span>
+    <div className="flex items-baseline justify-between gap-3 text-[13px] tabular-nums">
+      <span className={`min-w-0 truncate text-ink ${strong ? 'font-semibold' : ''}`}>{label}</span>
       <span className={`flex-shrink-0 ${strong ? 'font-bold' : 'font-medium'} ${tone}`}>{amount}</span>
     </div>
   )
 }
 
+/** Un color de la barra con lo que es y cuánto */
+function Legend({ dot, label, amount }: { readonly dot: string; readonly label: string; readonly amount: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-2">
+        <span className={`h-2 w-2 flex-shrink-0 rounded-full ${dot}`} />
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="flex-shrink-0 font-medium text-ink">{amount}</span>
+    </div>
+  )
+}
+
 /**
- * El trabajo con su gasolina: el pago, lo que viene para gasolina dentro de él
- * (Fuel Surcharge, TMP Fuel), la gasolina que se llevó, cuánto puso el chofer y
- * lo que le queda. Lo que queda es el pago menos toda la gasolina (lo de
- * gasolina ya viene en el pago), o sea su ganancia menos lo que puso él.
- * `showLeft` en false (el pago del día va en otro registro) muestra solo la gasolina.
+ * Quién pagó la gasolina del viaje: el Fuel Surcharge que viene dentro del
+ * pago y, si no alcanzó, la ganancia del chofer (un gasto, no una pérdida).
+ * Si sobró, lo que sobró se queda con él.
+ */
+function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
+  readonly cost: number
+  /** Lo que cubrió el Fuel Surcharge de la gasolina */
+  readonly covered: number
+  /** El Fuel Surcharge que viene en el pago */
+  readonly fuelPay: number
+  readonly pay: number
+  readonly approx: string
+}) {
+  const mine = cents(cost - covered)
+  const surplus = cents(fuelPay - covered)
+  const share = cost > 0 ? Math.min(100, (covered / cost) * 100) : 100
+  return (
+    <div className="mt-3 rounded-xl bg-ink/[0.03] px-3 py-2.5 text-[12px] tabular-nums">
+      <div className="flex items-baseline justify-between gap-3 font-semibold text-ink">
+        <span>¿Quién pagó la gasolina?</span>
+        <span>{approx}{formatCurrency(cost)}</span>
+      </div>
+      <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-ink/[0.15]" aria-hidden>
+        <div className="h-full rounded-full bg-brand" style={{ width: `${share}%` }} />
+      </div>
+      <div className="mt-2 space-y-1">
+        <Legend dot="bg-brand" label="El Fuel Surcharge de tu pago" amount={formatCurrency(covered)} />
+        {mine > 0 && <Legend dot="bg-ink/[0.3]" label="Salió de tu ganancia" amount={`${approx}${formatCurrency(mine)}`} />}
+      </div>
+      {surplus > 0 && <p className="mt-1.5 font-medium text-emerald-700">Te sobraron {formatCurrency(surplus)} del Fuel Surcharge: son tuyos.</p>}
+      {pay > 0 && (
+        <p className="mt-1.5 text-[11px] leading-snug text-ink-3">
+          El Fuel Surcharge ({formatCurrency(fuelPay)}) ya viene dentro del pago de {formatCurrency(pay)}: no es dinero aparte.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * El trabajo con su gasolina, como una cuenta: el pago (+ la propina cash)
+ * − la gasolina del viaje = lo que te queda. Abajo, quién pagó esa gasolina:
+ * el Fuel Surcharge (TMP Fuel) que ya viene dentro del pago y, si no alcanzó,
+ * la ganancia del chofer. `showLeft` en false (el pago del día va en otro
+ * registro) muestra solo la gasolina.
  */
 export function JobFuelView({ data, showLeft = true }: { readonly data: JobFuelResult | null; readonly showLeft?: boolean }) {
   if (!data?.usesVehicle) return null
@@ -93,10 +144,8 @@ export function JobFuelView({ data, showLeft = true }: { readonly data: JobFuelR
   const payer = fuel.job.companyName ?? 'la compañía'
   const tip = fuel.job.tip
   const pay = cents(fuel.job.earned - tip)
-  // Lo que viene para gasolina dentro del pago, lo que cubrió de la gasolina y lo que sobró
+  // Lo que viene para gasolina dentro del pago
   const fuelPay = fuel.job.fuelBack
-  const covered = fuel.fuelBack
-  const surplus = cents(fuelPay - covered)
   const left = cents(pay - fuel.cost + tip)
 
   return (
@@ -110,40 +159,21 @@ export function JobFuelView({ data, showLeft = true }: { readonly data: JobFuelR
         {fuel.gallons !== null && <span className="text-[12px] tabular-nums text-ink-2">{gallonsLabel(fuel.gallons)}</span>}
       </div>
 
+      {/* La cuenta: pago (+ propina cash) − gasolina = lo que te queda */}
       <div className="space-y-1.5">
-        {showLeft && (
-          <>
-            <Row label={`Pago de ${payer}`} amount={formatCurrency(pay)} strong />
-            {fuelPay > 0 && (
-              <>
-                <Row label="Para gasolina (Fuel Surcharge)" amount={`−${formatCurrency(fuelPay)}`} sub />
-                <Row label="Tu ganancia" amount={formatCurrency(cents(pay - fuelPay))} strong />
-              </>
-            )}
-            <div className="!my-2.5 border-t border-dashed border-ink/[0.1]" />
-          </>
-        )}
-
-        {fuelPay > 0 ? (
-          <>
-            <Row label="Gasolina del viaje" amount={`${approx}${formatCurrency(fuel.cost)}`} />
-            <Row label={`La cubre ${payer}`} amount={formatCurrency(covered)} sub />
-            <Row label="De tu bolsillo" amount={fuel.net > 0 ? `${approx}−${formatCurrency(fuel.net)}` : formatCurrency(0)} sub tone={fuel.net > 0 ? 'text-red-600' : 'text-ink'} />
-            {surplus > 0 && <Row label="Te sobra del Fuel Surcharge" amount={`+${formatCurrency(surplus)}`} sub tone="text-emerald-600" />}
-          </>
-        ) : (
-          <Row label="Gasolina del viaje" amount={`${approx}−${formatCurrency(fuel.cost)}`} tone="text-red-600" />
-        )}
-
+        {showLeft && <Row label={`Pago de ${payer}`} amount={formatCurrency(pay)} strong />}
         {showLeft && tip > 0 && <Row label="Propina cash" amount={`+${formatCurrency(tip)}`} tone="text-emerald-600" />}
+        <Row label="Gasolina de este viaje" amount={`${approx}${showLeft ? '−' : ''}${formatCurrency(fuel.cost)}`} strong={!showLeft} />
       </div>
 
       {showLeft && (
-        <div className={`mt-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${left < 0 ? 'bg-red-50' : 'bg-emerald-50'}`}>
+        <div className={`mt-2.5 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${left < 0 ? 'bg-red-50' : 'bg-emerald-50'}`}>
           <span className="text-[13px] font-semibold text-ink">Te queda después de gasolina</span>
           <span className={`flex-shrink-0 text-[20px] font-extrabold tabular-nums ${left < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{approx}{formatCurrency(left)}</span>
         </div>
       )}
+
+      {fuelPay > 0 && <FuelPaidBy cost={fuel.cost} covered={fuel.fuelBack} fuelPay={fuelPay} pay={pay} approx={approx} />}
       <p className="mt-2 text-[11px] text-ink-3">{fuelDetail(fuel, data)}</p>
     </div>
   )

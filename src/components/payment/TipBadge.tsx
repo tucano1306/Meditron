@@ -3,9 +3,10 @@
 import type { CSSProperties } from 'react'
 import { formatCurrency } from '@/lib/utils'
 
-// La propina del trabajo: en verde y con un festejo si hubo, en rojo y con
-// una carita triste si no. La animación se ve una vez al abrir el trabajo
-// (y de nuevo si la propina aparece o se quita).
+// La propina cash del trabajo (lo extra que regala el cliente, aparte del
+// pago): en verde y con un festejo si hubo, en rojo y con una carita triste si
+// no. La animación se ve una vez al abrir el trabajo (y de nuevo si la propina
+// aparece o se quita).
 
 /** Papelitos del festejo: hacia dónde vuelan, cómo giran, color y retraso */
 const CONFETTI = [
@@ -64,7 +65,7 @@ export function TipBadge({ tip, label }: { readonly tip: number; readonly label:
         <span className="animate-tip-sad inline-block">😞</span>
         <span className="animate-tear absolute left-[3px] top-[9px] h-[5px] w-[3px] rounded-full bg-sky-400" />
       </span>
-      Sin propina incluida
+      Sin {label.charAt(0).toLowerCase()}{label.slice(1)}
     </span>
   )
 }

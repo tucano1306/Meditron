@@ -9,7 +9,7 @@ import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
 import { useNow } from '@/hooks/useNow'
 import { QuickMoneyTile, useQuickSave } from '../QuickMoneyTile'
-import { floridaDateKey } from './data'
+import { floridaDateKey, patchPaymentJob as patchJob } from './data'
 import { JobStatusPill } from './JobStatus'
 
 // Lo que el chofer anota al terminar el viaje: la propina en cash, tolls,
@@ -21,17 +21,6 @@ type QuickKey = 'tip' | JobExtraKey
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 3600_000
-
-async function patchJob(id: string, body: Record<string, unknown>): Promise<PaymentJob> {
-  const res = await fetch(`/api/payment/jobs/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  const json = await res.json().catch(() => null)
-  if (!res.ok || !json?.success) throw new Error(json?.error || 'No se pudo guardar')
-  return json.data as PaymentJob
-}
 
 interface JobQuickCardProps {
   readonly job: PaymentJob

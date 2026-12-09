@@ -78,6 +78,29 @@ export function vehicleLabel(value: string | null | undefined): string | null {
   return VEHICLES.find(v => v.value === value)?.label ?? value
 }
 
+/** Tipo de vehículo escrito a mano: sin espacios de más; el de la lista si es uno de ellos */
+export function vehicleValueOf(text: string): string {
+  const clean = text.trim().replace(/\s+/g, ' ')
+  const known = VEHICLES.find(v => v.value === clean.toLowerCase() || v.label.toLowerCase() === clean.toLowerCase())
+  return known?.value ?? clean
+}
+
+/**
+ * Los tipos de vehículo para elegir: los de la lista, los que el chofer
+ * escribió antes y el del trabajo (si no está en ninguno), sin repetir.
+ */
+export function vehicleOptions(custom: readonly string[], current?: string | null): { value: string; label: string }[] {
+  const options = [...VEHICLES]
+  const seen = new Set(options.map(o => o.label.toLowerCase()))
+  for (const value of [...custom, current ?? '']) {
+    const label = vehicleLabel(value)
+    if (!label || seen.has(label.toLowerCase())) continue
+    seen.add(label.toLowerCase())
+    options.push({ value, label })
+  }
+  return options
+}
+
 /** Trabajo terminado, como lo devuelve la API */
 export interface PaymentJob {
   id: string

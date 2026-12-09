@@ -9,7 +9,7 @@ import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFlorida
 import { formatKeyLong } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import {
-  isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, vehicleOptions,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
 import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
@@ -26,6 +26,9 @@ import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
+import { VehicleRow, useVehicleTypes } from './VehicleRow'
+import { useProfile } from '@/hooks/useProfile'
+import { offersDrivingTools } from '@/lib/work-profiles'
 import { JobQuickCard } from './JobQuickCard'
 import { CollectDetail } from './CollectDetail'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
@@ -253,6 +256,8 @@ interface JobDetailProps {
 function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
+  const profile = useProfile()
+  const drives = !profile || offersDrivingTools(profile.workType)
   // Con propina el interruptor decide si se suma (sin ella: solo el pago)
   const { withTips, noun } = useTipsSwitch()
   const hasTip = job.tip > 0
@@ -262,10 +267,13 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
   // Sigue sin salida: las horas todavía no se saben
   const running = isEndPending(job)
   const covered = isCoveredByDayPay(job)
-  const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
+  // En las de % del viaje la propina ya viene en la tarifa: la cash es aparte
+  const tipLabel = job.company?.payType === 'fare_share' ? 'Propina cash' : 'Propina'
   // La gasolina del trabajo y lo que queda; se vuelve a pedir si cambia el pago
   // (trae lo que pagan para gasolina) o la propina, o al cerrarlo (en curso no se calcula)
   const fuel = useJobFuel('payment', job.id, `${jobPay(job)}-${job.tip}${job.closedAt ? '' : '-open'}`)
+  // Se ve "Te queda después de gasolina" en la tarjeta de la gasolina
+  const fuelShown = !covered && fuel?.usesVehicle === true && fuel.fuel !== null
   // % del viaje: el Flat Rate del trabajo (de él sale el pago)
   const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
 
@@ -280,6 +288,8 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
                 {withoutTip ? 'Ganado sin propina' : 'Total ganado'} <EditHint />
               </div>
               <div className="mt-1 text-[32px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(earned)}</div>
+              {/* Abajo está lo que queda: aquí es antes de la gasolina */}
+              {fuelShown && <div className="mt-1 text-[12px] font-medium text-ink-2">Antes de gasolina</div>}
             </div>
             <div className="text-right">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Por hora</div>
@@ -339,7 +349,8 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
         <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={jobHoursLabel(job)} onEdit={() => onEdit('when')} />
         {job.client && <DetailRow icon={<User className="h-4 w-4" />} label={job.company ? 'Descripción' : 'Cliente'} value={job.client} onEdit={() => onEdit('details')} />}
         {job.jobNumber && <DetailRow icon={<Hash className="h-4 w-4" />} label="Trabajo #" value={<span className="font-mono font-semibold">{job.jobNumber}</span>} onEdit={() => onEdit('details')} />}
-        {job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} onEdit={() => onEdit('details')} />}
+        {/* Quien maneja lo elige aquí mismo; los demás solo lo ven si lo anotaron */}
+        {drives ? <VehicleRow job={job} onSaved={onQuickSaved} /> : job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} onEdit={() => onEdit('details')} />}
         {job.paymentMethod && (
           <DetailRow
             icon={<Wallet className="h-4 w-4" />}
@@ -507,6 +518,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const [draft, setDraft] = useState(initial)
   const bodyRef = useEditFocus(focus)
   const clients = useClientSuggestions()
+  const vehicleTypes = useVehicleTypes()
   const set = (patch: Partial<JobDraft>) => setDraft(d => ({ ...d, ...patch }))
   const setTrip = (update: TripValues | ((current: TripValues) => TripValues)) => {
     setDraft(d => ({ ...d, trip: typeof update === 'function' ? update(d.trip) : update }))
@@ -788,7 +800,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         <div>
           <div className={labelClass}>Vehículo <span className="font-normal text-ink-3">(opcional)</span></div>
           <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {VEHICLES.map(v => (
+            {vehicleOptions(vehicleTypes, draft.vehicle).map(v => (
               <button
                 key={v.value}
                 type="button"
