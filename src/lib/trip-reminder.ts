@@ -1,5 +1,6 @@
-// Cuándo pedir la foto del Trip del tablero (solo servidor). Dos momentos:
-// - Al terminar un trabajo: hoy el Trip empezó, un trabajo con el vehículo
+// Cuándo pedir la foto del Trip del tablero (solo servidor), y solo a quien
+// lo registra con alguna compañía (opción "Registrar Trip del día"). Dos momentos:
+// - Al terminar un trabajo: hoy el Trip empezó, un trabajo de esas compañías
 //   terminó después de la última foto del final y no hay otro corriendo. Cada
 //   foto reemplaza la anterior, así que la última del día es la que vale.
 // - Al día siguiente: la última jornada empezó el Trip y le faltó la foto del
@@ -20,12 +21,14 @@ export type TripReminder =
 /** Días hacia atrás en que todavía se pide la foto que faltó */
 const MISSED_DAYS = 7
 
-/** Trabajos que reparten la gasolina del Trip: con una compañía que usa el vehículo o sin compañía */
-const VEHICLE_JOBS = { OR: [{ companyId: null }, { company: { usesVehicle: true } }] } satisfies Prisma.PaymentEntryWhereInput
+/** Trabajos de las compañías con las que se registra el Trip del día */
+const TRIP_JOBS = { company: { tripMeter: true, archived: false } } satisfies Prisma.PaymentEntryWhereInput
 
 const valuesSelect = { startMiles: true, startMpg: true, endMiles: true, endMpg: true } as const
 
 export async function tripReminder(userId: string, today: string): Promise<TripReminder | null> {
+  const registers = await prisma.payCompany.count({ where: { userId, tripMeter: true, archived: false } })
+  if (registers === 0) return null
   const todayUTC = dateKeyToUTC(today)
   const [row, last, jobs] = await Promise.all([
     prisma.dayMeter.findUnique({ where: { userId_date: { userId, date: todayUTC } }, select: { ...valuesSelect, updatedAt: true } }),
@@ -36,7 +39,7 @@ export async function tripReminder(userId: string, today: string): Promise<TripR
     }),
     // Desde ayer: un cronómetro que pasó la medianoche sigue corriendo
     prisma.paymentEntry.findMany({
-      where: { userId, date: { gte: dateKeyToUTC(addDaysToKey(today, -1)), lte: todayUTC }, ...VEHICLE_JOBS },
+      where: { userId, date: { gte: dateKeyToUTC(addDaysToKey(today, -1)), lte: todayUTC }, ...TRIP_JOBS },
       select: { date: true, completed: true, endPending: true, endTime: true },
     }),
   ])

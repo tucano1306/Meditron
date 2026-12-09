@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { PanelSkeleton } from '@/components/ui/PanelSkeleton'
+import { loadDutyCelebration } from '@/components/duty/lazy'
 
 // Pestañas, hojas y ventanas de Por Hora que no se ven al abrir: su código se
 // baja aparte para que la primera pantalla cargue rápido, y se precarga cuando
@@ -33,5 +34,5 @@ export const CompanyManager = dynamic(load.companyManager, { ssr: false, loading
 /** Lo que más se toca primero: un turno y las semanas */
 export const HOURLY_PRELOADS = [
   load.entryModal, load.payWeeksList, load.weekHistory, load.weeklySummary, load.exportCard,
-  load.rateCalculator, load.companySearch, load.companyManager,
+  load.rateCalculator, load.companySearch, load.companyManager, loadDutyCelebration,
 ] as const

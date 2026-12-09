@@ -20,6 +20,8 @@ model User {
   /// Creador de la aplicación: el único que crea empresas (modo Empresa) y es
   /// administrador. No se cambia desde la app, solo en la base de datos
   isAppOwner   Boolean  @default(false)
+  /// Desde cuándo está on duty (null: off duty)
+  onDutySince  DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -505,6 +507,9 @@ model PayCompany {
   jobEmails     String?
   /// Los trabajos se hacen con el vehículo del usuario: cuentan en la gasolina por trabajo
   usesVehicle   Boolean  @default(true)
+  /// El chofer anota el Trip del tablero de cada jornada (paga su gasolina): al
+  /// ponerse on duty y off duty se le pide. Opcional, apagado por defecto
+  tripMeter     Boolean  @default(false)
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

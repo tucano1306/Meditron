@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Loader2, Percent, Plus, Route, Shuffle, Timer, Trash2, X,
+  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, Loader2, Percent, Plus, Route, Shuffle, Timer, Trash2, X,
 } from 'lucide-react'
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
 import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
@@ -42,6 +42,7 @@ interface Draft {
   paysLater: boolean
   paymentMethod: PaymentMethod | ''
   trackTrip: boolean
+  tripMeter: boolean
   /** Cronómetro para cada trabajo (apagado: se anotan a mano) */
   timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso y los porcentajes */
@@ -73,6 +74,7 @@ function draftOf(company?: PayCompany): Draft {
     paysLater: company?.paysLater ?? true,
     paymentMethod: company?.paymentMethod ?? '',
     trackTrip: company?.trackTrip ?? false,
+    tripMeter: company?.tripMeter ?? false,
     timerEnabled: company?.timerEnabled ?? true,
     fare: company?.fare ?? defaultFareSettings(),
   }
@@ -150,6 +152,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
   const driving = !profile || offersDrivingTools(profile.workType)
   const payTypes = PAY_COMPANY_TYPES.filter(t => driving || t.value !== 'fare_share' || opened.payType === 'fare_share')
   const showTrip = driving || opened.trackTrip
+  const showTripMeter = driving || opened.tripMeter
   const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes López'
 
   return (
@@ -334,6 +337,28 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
         </button>
       )}
 
+      {/* Trip del tablero por jornada: solo si el chofer paga su gasolina con esta compañía */}
+      {showTripMeter && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={draft.tripMeter}
+          onClick={() => set({ tripMeter: !draft.tripMeter })}
+          className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors touch-manipulation ${draft.tripMeter ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}
+        >
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
+            <Gauge className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold text-ink">Registrar Trip del día</span>
+            <span className="block text-[12px] text-ink-2">Si tú pagas la gasolina: al ponerte on duty y off duty te pide el Trip del tablero</span>
+          </span>
+          <span className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors ${draft.tripMeter ? 'bg-brand' : 'bg-ink/[0.2]'}`}>
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.tripMeter ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+          </span>
+        </button>
+      )}
+
       <Preview draft={draft} />
     </div>
   )
@@ -350,6 +375,7 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
     paysLater: draft.paysLater,
     paymentMethod: draft.paymentMethod || null,
     trackTrip: draft.trackTrip,
+    tripMeter: draft.tripMeter,
     timerEnabled: draft.timerEnabled,
     ...(draft.payType === 'fare_share' ? { fare: draft.fare } : {}),
   }

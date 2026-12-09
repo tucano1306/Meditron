@@ -27,6 +27,9 @@ import { getFloridaDateString } from '@/lib/utils'
 import { refreshCompanies, useCompanies } from '@/hooks/useCompanies'
 import { AppTopBar } from '@/components/AppTopBar'
 import { GuideCard } from '@/components/guide/GuideCard'
+import { DutyButton } from '@/components/duty/DutyButton'
+import { useProfile } from '@/hooks/useProfile'
+import { offersDrivingTools } from '@/lib/work-profiles'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
 
@@ -160,6 +163,9 @@ export default function HourlyDashboardPage() {
   const router = useRouter()
   const { status } = useSession()
   usePreloadOnIdle(HOURLY_PRELOADS)
+  const profile = useProfile()
+  // On duty / off duty es para quien maneja; sin tipo de trabajo (cuentas de antes) se ve
+  const showDuty = !profile || offersDrivingTools(profile.workType)
   const [data, setData] = useState<DashboardData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -315,6 +321,13 @@ export default function HourlyDashboardPage() {
       <AppTopBar mode="hourly" />
 
       <div className="max-w-3xl mx-auto px-4 py-6">
+        {/* On duty / off duty (el Trip del día con la bomba ⛽ es de Por Pago) */}
+        {showDuty && (
+          <div className="mb-4">
+            <DutyButton tripCompany={null} />
+          </div>
+        )}
+
         {/* Guía para empezar: la misión que sigue (vacío si no hay) */}
         <div className="mb-4 empty:hidden">
           <GuideCard compact companyMode="hourly" />

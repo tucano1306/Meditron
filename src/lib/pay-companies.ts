@@ -32,6 +32,8 @@ export interface PayCompany {
   paySchedules: PayScheduleVersion[]
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
+  /** El chofer anota el Trip del tablero de cada jornada (paga su gasolina); se pide al ponerse on/off duty */
+  tripMeter: boolean
   /** Usa el cronómetro; apagado, cada trabajo se anota a mano (hora y pago) */
   timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes; null en los demás tipos */

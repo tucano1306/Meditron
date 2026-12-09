@@ -106,11 +106,13 @@ function groupByDay(items: readonly FuelExpense[]): { date: string; total: numbe
 }
 
 interface FuelPanelProps {
+  /** Alguna compañía registra el Trip del día (opción de la compañía) */
+  readonly tripMeter?: boolean
   /** Se guardó una lectura del Trip del día (el recordatorio de arriba se pone al día) */
   readonly onMeterChanged?: () => void
 }
 
-export function FuelPanel({ onMeterChanged }: FuelPanelProps = {}) {
+export function FuelPanel({ tripMeter = false, onMeterChanged }: FuelPanelProps = {}) {
   const today = getFloridaDateString()
   const [period, setPeriod] = useState<FuelPeriod>('month')
   /** Un día dentro del periodo que se ve (null: el periodo de hoy) */
@@ -168,8 +170,8 @@ export function FuelPanel({ onMeterChanged }: FuelPanelProps = {}) {
       </div>
       {toast && <p className="text-center text-[12px] font-semibold text-emerald-700 animate-fade-in" role="status">{toast}</p>}
 
-      {/* Trip del tablero de la jornada (opcional): reparte mejor la gasolina del día */}
-      <DayMeterCard today={today} onChanged={message => { setRefresh(r => r + 1); setToast(message); onMeterChanged?.() }} />
+      {/* Trip del tablero de la jornada (si alguna compañía lo registra): reparte mejor la gasolina del día */}
+      {tripMeter && <DayMeterCard today={today} onChanged={message => { setRefresh(r => r + 1); setToast(message); onMeterChanged?.() }} />}
 
       <section className={FUEL_CARD}>
         <div className="space-y-3 border-b border-ink/[0.08] p-3">

@@ -11,6 +11,7 @@ import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, Tabs
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
 import { CollectSummaryCard } from '@/components/payment/CollectSummaryCard'
 import { TripReminderCard } from '@/components/fuel/TripReminderCard'
+import { DutyButton } from '@/components/duty/DutyButton'
 import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import type { SheetMode } from '@/components/payment/PaymentJobSheet'
@@ -194,6 +195,9 @@ export default function PaymentDashboardPage() {
   const pendingCount = summary?.pending.count ?? 0
   // Compañía elegida que paga un % del viaje: sus acciones van arriba
   const fareCompany = companies?.find(c => c.id === companyId && c.payType === 'fare_share' && c.fare && !c.archived) ?? null
+  // Trip del día: solo con las compañías que lo registran (el chofer paga su gasolina)
+  const hasTripCompany = companies?.some(c => c.tripMeter && !c.archived) ?? false
+  const tripCompany = companies?.find(c => c.id === companyId && c.tripMeter && !c.archived) ?? null
   // Sin cronómetro, "Agregar trabajo" va en el lugar del cronómetro
   const timerOff = companies?.find(c => c.id === companyId)?.timerEnabled === false
   const companyOfJob = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.fare) ?? null
@@ -205,10 +209,13 @@ export default function PaymentDashboardPage() {
 
       <main className="mx-auto max-w-3xl space-y-5 px-4 pb-16 pt-6">
         {/* Guía para empezar: la misión que sigue */}
+        {/* On duty / off duty: con la compañía que registra el Trip, la bomba ⛽ y el Trip */}
+        {showFuel && <DutyButton tripCompany={tripCompany} onChanged={handleChanged} />}
+
         <GuideCard compact companyMode="payment" />
 
         {/* La foto del Trip del día: al terminar un trabajo o la que faltó ayer */}
-        {showFuel && <TripReminderCard refreshKey={refreshKey} onChanged={handleChanged} />}
+        {showFuel && hasTripCompany && <TripReminderCard refreshKey={refreshKey} onChanged={handleChanged} />}
 
         <PaymentTimer
           onComplete={handleTimerComplete}
@@ -311,7 +318,7 @@ export default function PaymentDashboardPage() {
             )}
             {showFuel && (
               <TabsContent value="fuel">
-                {tab === 'fuel' && <FuelPanel onMeterChanged={refresh} />}
+                {tab === 'fuel' && <FuelPanel tripMeter={hasTripCompany} onMeterChanged={refresh} />}
               </TabsContent>
             )}
             {/* Tolls, parking y misceláneos que anotas en los trabajos */}

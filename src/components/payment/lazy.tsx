@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { PanelSkeleton } from '@/components/ui/PanelSkeleton'
+import { loadDutyCelebration } from '@/components/duty/lazy'
 
 // Pestañas y hojas de Por Pago que no se ven al abrir: su código se baja
 // aparte para que la primera pantalla cargue rápido, y se precarga cuando el
@@ -34,5 +35,5 @@ export const PayrollImportSheet = dynamic(load.payrollImport, { ssr: false, load
 /** Lo que más se toca primero: la hoja del trabajo y Cobros */
 export const PAYMENT_PRELOADS = [
   load.jobSheet, load.collect, load.insights, load.search, load.fuel, load.expenses, load.tips,
-  load.companies, load.fareImport, load.payrollImport,
+  load.companies, load.fareImport, load.payrollImport, loadDutyCelebration,
 ] as const

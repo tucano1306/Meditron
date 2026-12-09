@@ -1,0 +1,230 @@
+'use client'
+
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { CarFront, Check, Moon } from 'lucide-react'
+import { getFloridaDateString } from '@/lib/utils'
+import { formatHM } from '@/lib/display'
+import { formatKeyShort, formatTime12 } from '@/lib/report-format'
+import { addDaysToKey } from '@/lib/date-keys'
+import { gallonsLabel } from '@/lib/fuel'
+import { dutySeconds, type DutyChange } from '@/lib/duty'
+import { endReading, startReading, type DayMeterSummary, type MeterReading } from '@/lib/trip-meter'
+import type { TripReminder } from '@/lib/trip-reminder'
+import { floridaDateKey } from '../payment/data'
+import { Confetti } from '../guide/Confetti'
+import { GUIDE_BACKDROP, GUIDE_DIALOG, GuideCta, GuideRays, GuideSparks } from '../guide/GuideFx'
+import { milesLabel, readingLabel } from '../fuel/meter-input'
+import { missedDayLabel } from '../fuel/TripReminderCard'
+import { TRIP_PLAIN_CHIP, TripReadingCapture, ZERO_READING, type QuickReading } from '../fuel/TripReadingCapture'
+import { GasPump } from './GasPump'
+
+// Festejo al ponerse on duty u off duty: papelitos, rayos y el estado en
+// grande. Si la compañía registra el Trip del día, la bomba de gasolina y el
+// Trip a un toque: al empezar cómo está (en cero o como quedó) y al terminar
+// la foto. Si no, solo el festejo.
+
+interface DutyCelebrationProps {
+  readonly change: DutyChange
+  /** Compañía elegida que registra el Trip del día (null: sin Trip) */
+  readonly tripCompany: { readonly name: string } | null
+  /** Se guardó una lectura del Trip */
+  readonly onChanged?: (message: string) => void
+  readonly onClose: () => void
+}
+
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const json = await fetch(url).then(res => res.json())
+    return json.success ? (json.data as T) : null
+  } catch {
+    return null
+  }
+}
+
+function Done({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
+      <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
+      <span className="min-w-0">{children}</span>
+    </p>
+  )
+}
+
+/** Al ponerse on duty: cómo empieza el Trip hoy (antes, la foto que faltó de la jornada anterior) */
+function OnDutyTrip({ onChanged }: { readonly onChanged?: (message: string) => void }) {
+  const today = getFloridaDateString()
+  const [loaded, setLoaded] = useState<{ summary: DayMeterSummary | null; reminder: TripReminder | null } | null>(null)
+  /** Lo que faltó de la jornada anterior ya se tomó: hoy puede seguir desde ahí */
+  const [carry, setCarry] = useState<MeterReading | null>(null)
+  const [done, setDone] = useState<MeterReading | null>(null)
+  const [skipMissed, setSkipMissed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([getJson<DayMeterSummary>(`/api/fuel/meter?date=${today}`), getJson<TripReminder | null>('/api/fuel/meter/reminder')])
+      .then(([summary, reminder]) => { if (!cancelled) setLoaded({ summary, reminder }) })
+    return () => { cancelled = true }
+  }, [today])
+
+  if (!loaded) return <div className="h-16 animate-pulse rounded-xl bg-ink/[0.05]" />
+
+  const started = done ?? (loaded.summary ? startReading(loaded.summary.values) : null)
+  if (started) return <Done>Trip de hoy: {readingLabel(started)}</Done>
+
+  const missed = loaded.reminder?.kind === 'missed' && !carry && !skipMissed ? loaded.reminder : null
+  if (missed) {
+    return (
+      <div className="space-y-2">
+        <p className="text-[13px] font-semibold text-ink">Te faltó la foto del Trip {missedDayLabel(missed.date, today)}: tómala antes de ponerlo en cero.</p>
+        <TripReadingCapture
+          date={missed.date}
+          slot="end"
+          extra={<button type="button" onClick={() => setSkipMissed(true)} className={TRIP_PLAIN_CHIP}>Ya lo puse en cero</button>}
+          onSaved={reading => {
+            setCarry(reading)
+            onChanged?.(`Trip guardado · ${readingLabel(reading)}`)
+          }}
+        />
+      </div>
+    )
+  }
+
+  // Si no se pone en cero, hoy sigue como quedó (la foto de recién o la última del final)
+  const previous = loaded.summary?.previous ?? null
+  const from = carry ?? (skipMissed ? null : previous?.reading ?? null)
+  const fromLabel = carry ? '' : previous && previous.date !== addDaysToKey(today, -1) ? ` el ${formatKeyShort(previous.date)}` : ' ayer'
+  const quick: QuickReading[] = [
+    ...(from ? [{ key: 'carry', label: `Sigue como quedó${fromLabel}`, reading: from, primary: true }] : []),
+    { key: 'zero', label: 'En cero', reading: ZERO_READING, primary: !from },
+  ]
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] font-semibold text-ink">¿Cómo está el Trip al salir?</p>
+      <TripReadingCapture
+        date={today}
+        slot="start"
+        quick={quick}
+        onSaved={reading => {
+          setDone(reading)
+          onChanged?.(reading.mpg === null ? 'Trip de hoy en cero' : `Trip de hoy · ${readingLabel(reading)}`)
+        }}
+      />
+    </div>
+  )
+}
+
+/** Al ponerse off duty: la foto del Trip de la jornada que termina */
+function OffDutyTrip({ date, onChanged }: { readonly date: string; readonly onChanged?: (message: string) => void }) {
+  const [summary, setSummary] = useState<DayMeterSummary | null>(null)
+  const [saved, setSaved] = useState<{ reading: MeterReading; summary: DayMeterSummary } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void getJson<DayMeterSummary>(`/api/fuel/meter?date=${date}`).then(data => { if (!cancelled) setSummary(data) })
+    return () => { cancelled = true }
+  }, [date])
+
+  if (saved) {
+    const { measure } = saved.summary
+    return (
+      <Done>
+        {measure.status === 'ok'
+          ? `En el día: ${milesLabel(measure.miles)} · ${measure.mpg} mpg · ${gallonsLabel(measure.gallons)}`
+          : `Trip guardado · ${readingLabel(saved.reading)}`}
+      </Done>
+    )
+  }
+
+  const end = summary ? endReading(summary.values) : null
+  const noStart = summary !== null && startReading(summary.values) === null
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] font-semibold text-ink">
+        Tómale foto al Trip{date !== getFloridaDateString() ? ` del ${formatKeyShort(date)}` : ''} antes de apagar el carro.
+      </p>
+      {end && <p className="text-[12px] text-ink-2">Ya tiene una foto ({readingLabel(end)}): la nueva la reemplaza.</p>}
+      {noStart && <p className="text-[12px] text-amber-700">No anotaste cómo empezó el Trip: complétalo en Gasolina.</p>}
+      <TripReadingCapture
+        date={date}
+        slot="end"
+        onSaved={(reading, next) => {
+          setSaved({ reading, summary: next })
+          onChanged?.(`Trip guardado · ${readingLabel(reading)}`)
+        }}
+      />
+    </div>
+  )
+}
+
+export function DutyCelebration({ change, tripCompany, onChanged, onClose }: DutyCelebrationProps) {
+  const onDuty = change.onDutySince !== null
+  const worked = !onDuty && change.previousSince ? dutySeconds(change.previousSince, change.at) : null
+  // La jornada del Trip al terminar es la del día en que se puso on duty
+  const tripDate = change.previousSince ? floridaDateKey(change.previousSince) : getFloridaDateString()
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const header = onDuty
+    ? 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700'
+    : 'bg-gradient-to-br from-[#1f1b4d] via-[#33287a] to-[#5b3df5]'
+  const Icon = onDuty ? CarFront : Moon
+  let kicker = onDuty ? `On duty · desde las ${formatTime12(change.onDutySince!)}` : 'Off duty'
+  if (worked !== null) kicker = `Off duty · ${formatHM(worked)} on duty`
+  let text = onDuty ? 'Que tengas un buen día. Cuando termines, ponte OFF DUTY.' : 'Descansa. Cuando vuelvas a trabajar, ponte ON DUTY.'
+  if (tripCompany) text = onDuty ? `Trip del día con ${tripCompany.name}: anota cómo está antes de salir.` : `Trip del día con ${tripCompany.name}: la foto del final.`
+
+  return createPortal(
+    <dialog open aria-label={onDuty ? 'Estás on duty' : 'Estás off duty'} className={GUIDE_DIALOG}>
+      <div className={GUIDE_BACKDROP} />
+      <Confetti count={onDuty ? 36 : 24} />
+
+      <div className="relative w-full max-w-sm animate-guide-pop">
+        <div className="max-h-[88dvh] overflow-y-auto rounded-[28px] bg-white shadow-2xl">
+          <div className={`relative flex h-44 items-center justify-center overflow-hidden ${header}`}>
+            <GuideRays />
+            <GuideSparks />
+            <span className="absolute left-4 top-4 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/30">
+              {onDuty ? 'On duty' : 'Off duty'}
+            </span>
+            {tripCompany ? (
+              <GasPump />
+            ) : (
+              <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-white shadow-xl animate-guide-badge">
+                <Icon className={`h-11 w-11 ${onDuty ? 'text-emerald-600' : 'text-[#33287a]'}`} strokeWidth={2} />
+                {onDuty && (
+                  <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white ring-4 ring-white">
+                    <Check className="h-4 w-4" strokeWidth={3} />
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+
+          <div className="px-6 pb-6 pt-5 text-center">
+            <div className={`text-[12px] font-extrabold uppercase tracking-wider ${onDuty ? 'text-emerald-600' : 'text-brand'}`}>{kicker}</div>
+            <h2 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-ink">
+              {onDuty ? '¡Estás ON DUTY!' : '¡Buen trabajo!'}
+            </h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{text}</p>
+
+            {tripCompany && (
+              <div className="mt-4 rounded-2xl bg-brand/[0.05] p-3 text-left ring-1 ring-brand/10">
+                {onDuty ? <OnDutyTrip onChanged={onChanged} /> : <OffDutyTrip date={tripDate} onChanged={onChanged} />}
+              </div>
+            )}
+
+            <div className="mt-5">
+              <GuideCta onClick={onClose}>{onDuty ? '¡A trabajar!' : 'Listo'}</GuideCta>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>,
+    document.body,
+  )
+}

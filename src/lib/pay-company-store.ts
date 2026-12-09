@@ -44,6 +44,7 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     paysLater: row.paysLater,
     paySchedules: readSchedules(row.paySchedules),
     trackTrip: row.trackTrip,
+    tripMeter: row.tripMeter,
     timerEnabled: row.timerEnabled,
     fare: fareSettingsOf(row),
     archived: row.archived,
@@ -163,7 +164,7 @@ export function parsePayCompanyInput(
     }
     data.paymentMethod = body.paymentMethod || null
   }
-  for (const key of ['paysLater', 'trackTrip', 'timerEnabled', 'archived'] as const) {
+  for (const key of ['paysLater', 'trackTrip', 'tripMeter', 'timerEnabled', 'archived'] as const) {
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]

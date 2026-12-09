@@ -736,6 +736,87 @@ html, body {
   }
 }
 
+/* On duty / off duty con el Trip del día: la bomba de gasolina del festejo
+   (la pistola se mece, caen gotas, la pantalla se llena y titila). */
+@keyframes duty-nozzle {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes duty-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px) scale(1);
+  }
+}
+
+@keyframes duty-fill {
+  0% {
+    transform: scaleX(0.08);
+  }
+  70%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes duty-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.duty-nozzle {
+  transform-box: fill-box;
+  transform-origin: 30% 0%;
+  animation: duty-nozzle 1.6s ease-in-out infinite;
+}
+
+.duty-drop {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duty-drop 1.5s ease-in infinite both;
+}
+
+.duty-fill {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: duty-fill 2.4s ease-out infinite;
+}
+
+.duty-blink {
+  animation: duty-blink 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duty-nozzle,
+  .duty-fill,
+  .duty-blink {
+    animation: none;
+  }
+
+  .duty-drop {
+    display: none;
+  }
+}
+
 /* ── Presentación al abrir la app instalada (AppSplash) ───────────────────
    Blanco con luces de colores que se mueven despacio y una trama de puntos;
    el logo entra con un rebote y una onda. Solo en la app instalada. */
