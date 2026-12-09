@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
 import { Fuel } from 'lucide-react'
 import { gallonsLabel, tipsParam } from '@/lib/fuel'
 import { basisLabel, type JobFuel, type JobFuelResult, type TankFill } from '@/lib/fuel-tanks'
@@ -63,15 +64,70 @@ function Row({ label, amount, strong = false, tone = 'text-ink' }: {
   )
 }
 
-/** Un color de la barra con lo que es y cuánto */
-function Legend({ dot, label, amount }: { readonly dot: string; readonly label: string; readonly amount: string }) {
+/** Cada cuánto se enciende la siguiente palabra del karaoke */
+const KARAOKE_WORD_MS = 90
+/** Espera antes de la primera palabra, cuando la sección ya se ve */
+const KARAOKE_START_MS = 250
+
+const wordsOf = (text: string) => text.split(' ')
+
+/**
+ * Cuándo empieza cada texto del karaoke: uno detrás del otro, palabra por
+ * palabra. Los textos en null no salen y no cuentan.
+ */
+function karaokeSchedule<K extends string>(parts: readonly (readonly [K, string | null])[]): Partial<Record<K, number>> {
+  const starts: Partial<Record<K, number>> = {}
+  let at = KARAOKE_START_MS
+  for (const [key, text] of parts) {
+    if (text === null) continue
+    starts[key] = at
+    at += wordsOf(text).length * KARAOKE_WORD_MS
+  }
+  return starts
+}
+
+/** Texto que se enciende palabra por palabra desde `start` (ms) */
+function Karaoke({ text, start = 0 }: { readonly text: string; readonly start?: number }) {
+  return wordsOf(text).map((word, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' '}
+      <span className="animate-karaoke" style={{ animationDelay: `${start + i * KARAOKE_WORD_MS}ms` }}>{word}</span>
+    </Fragment>
+  ))
+}
+
+/** true desde que el elemento se ve en la pantalla (para empezar la animación ahí) */
+function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null)
+  // Sin IntersectionObserver (teléfonos muy viejos) se ve de una vez
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const el = ref.current
+    if (seen || !el) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setSeen(true)
+    }, { threshold: 0.35 })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [seen])
+  return [ref, seen]
+}
+
+/** Un color de la barra con lo que es y cuánto, encendiéndose desde `start` */
+function Legend({ dot, label, amount, start = 0, amountStart = 0 }: {
+  readonly dot: string
+  readonly label: string
+  readonly amount: string
+  readonly start?: number
+  readonly amountStart?: number
+}) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-2">
-        <span className={`h-2 w-2 flex-shrink-0 rounded-full ${dot}`} />
-        <span className="truncate">{label}</span>
+      <span className="inline-flex min-w-0 items-center gap-2">
+        <span className={`animate-karaoke h-2.5 w-2.5 flex-shrink-0 self-center rounded-full ${dot}`} style={{ animationDelay: `${start}ms` }} />
+        <span className="min-w-0"><Karaoke text={label} start={start} /></span>
       </span>
-      <span className="flex-shrink-0 font-medium text-ink">{amount}</span>
+      <span className="flex-shrink-0 font-bold"><Karaoke text={amount} start={amountStart} /></span>
     </div>
   )
 }
@@ -79,7 +135,8 @@ function Legend({ dot, label, amount }: { readonly dot: string; readonly label: 
 /**
  * Quién pagó la gasolina del viaje: el Fuel Surcharge que viene dentro del
  * pago y, si no alcanzó, la ganancia del chofer (un gasto, no una pérdida).
- * Si sobró, lo que sobró se queda con él.
+ * Si sobró, lo que sobró se queda con él. Al verse, se va leyendo como un
+ * karaoke: palabra por palabra, con la barra llenándose.
  */
 function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
   readonly cost: number
@@ -90,28 +147,43 @@ function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
   readonly pay: number
   readonly approx: string
 }) {
+  const [ref, seen] = useSeen<HTMLDivElement>()
   const mine = cents(cost - covered)
   const surplus = cents(fuelPay - covered)
   const share = cost > 0 ? Math.min(100, (covered / cost) * 100) : 100
+
+  const text = {
+    title: '¿Quién pagó la gasolina?',
+    cost: `${approx}${formatCurrency(cost)}`,
+    surcharge: 'El Fuel Surcharge de tu pago',
+    covered: formatCurrency(covered),
+    mine: mine > 0 ? 'Salió de tu ganancia' : null,
+    mineAmount: mine > 0 ? `${approx}${formatCurrency(mine)}` : null,
+    surplus: surplus > 0 ? `Te sobraron ${formatCurrency(surplus)} del Fuel Surcharge: son tuyos.` : null,
+    note: pay > 0 ? `El Fuel Surcharge (${formatCurrency(fuelPay)}) ya viene dentro del pago de ${formatCurrency(pay)}: no es dinero aparte.` : null,
+  }
+  const at = karaokeSchedule([
+    ['title', text.title], ['cost', text.cost], ['surcharge', text.surcharge], ['covered', text.covered],
+    ['mine', text.mine], ['mineAmount', text.mineAmount], ['surplus', text.surplus], ['note', text.note],
+  ])
+
   return (
-    <div className="mt-3 rounded-xl bg-ink/[0.03] px-3 py-2.5 text-[12px] tabular-nums">
-      <div className="flex items-baseline justify-between gap-3 font-semibold text-ink">
-        <span>¿Quién pagó la gasolina?</span>
-        <span>{approx}{formatCurrency(cost)}</span>
+    <div ref={ref} className={`mt-3 rounded-xl bg-ink/[0.03] px-3.5 py-3 text-[14px] text-ink tabular-nums ${seen ? '' : 'karaoke-wait'}`}>
+      <div className="flex items-baseline justify-between gap-3 text-[15px] font-bold">
+        <span><Karaoke text={text.title} start={at.title} /></span>
+        <span className="flex-shrink-0"><Karaoke text={text.cost} start={at.cost} /></span>
       </div>
-      <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-ink/[0.15]" aria-hidden>
-        <div className="h-full rounded-full bg-brand" style={{ width: `${share}%` }} />
+      <div className="mt-2.5 flex h-2.5 overflow-hidden rounded-full bg-ink/[0.15]" aria-hidden>
+        <div className="animate-karaoke-bar h-full rounded-full bg-brand" style={{ width: `${share}%`, animationDelay: `${at.surcharge}ms` }} />
       </div>
-      <div className="mt-2 space-y-1">
-        <Legend dot="bg-brand" label="El Fuel Surcharge de tu pago" amount={formatCurrency(covered)} />
-        {mine > 0 && <Legend dot="bg-ink/[0.3]" label="Salió de tu ganancia" amount={`${approx}${formatCurrency(mine)}`} />}
+      <div className="mt-2.5 space-y-1.5 font-medium">
+        <Legend dot="bg-brand" label={text.surcharge} amount={text.covered} start={at.surcharge} amountStart={at.covered} />
+        {text.mine && text.mineAmount && (
+          <Legend dot="bg-ink/[0.35]" label={text.mine} amount={text.mineAmount} start={at.mine} amountStart={at.mineAmount} />
+        )}
       </div>
-      {surplus > 0 && <p className="mt-1.5 font-medium text-emerald-700">Te sobraron {formatCurrency(surplus)} del Fuel Surcharge: son tuyos.</p>}
-      {pay > 0 && (
-        <p className="mt-1.5 text-[11px] leading-snug text-ink-3">
-          El Fuel Surcharge ({formatCurrency(fuelPay)}) ya viene dentro del pago de {formatCurrency(pay)}: no es dinero aparte.
-        </p>
-      )}
+      {text.surplus && <p className="mt-2 font-semibold text-emerald-700"><Karaoke text={text.surplus} start={at.surplus} /></p>}
+      {text.note && <p className="mt-2 text-[13px] leading-snug"><Karaoke text={text.note} start={at.note} /></p>}
     </div>
   )
 }

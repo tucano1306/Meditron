@@ -561,6 +561,52 @@ html, body {
   }
 }
 
+/* Karaoke: las palabras se van encendiendo una tras otra (pasan por el morado
+   y quedan en su color), como la letra de una canción; la barra se llena con
+   ellas. Esperan (karaoke-wait) hasta que la sección se ve en la pantalla. */
+@keyframes karaoke-word {
+  0% {
+    opacity: 0.15;
+  }
+  45% {
+    opacity: 1;
+    color: rgb(var(--brand));
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes karaoke-bar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-karaoke {
+  animation: karaoke-word 0.55s ease-out both;
+}
+
+.animate-karaoke-bar {
+  transform-origin: left;
+  animation: karaoke-bar 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.karaoke-wait .animate-karaoke,
+.karaoke-wait .animate-karaoke-bar {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-karaoke,
+  .animate-karaoke-bar {
+    animation: none;
+  }
+}
+
 /* Guía para empezar: bienvenida y festejos con papelitos, rayos que giran,
    brillo en el botón, y el círculo con la manito que señala dónde tocar. */
 @keyframes guide-pop {
