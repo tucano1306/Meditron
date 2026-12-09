@@ -6,8 +6,8 @@ import { FARE_ROLE_SHORT } from '@/lib/fare-share'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { PAY_ACCENT } from '../payment/shared'
-import { FareImportSheet } from './FareImportSheet'
-import { PayrollImportSheet } from './PayrollImportSheet'
+// Las hojas se abren al tocar: su código se baja aparte
+import { FareImportSheet, PayrollImportSheet } from '@/components/payment/lazy'
 
 // Las dos cosas que se hacen con una compañía de % del viaje: subir cada
 // trabajo (la captura) y, cuando pagan, subir el reporte de pago. Solo se ve

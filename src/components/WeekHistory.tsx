@@ -6,7 +6,7 @@ import { formatCurrency, formatDuration, getMonthName, parseLocalDate, formatTim
 import { Calendar, ChevronDown, ChevronRight, ChevronLeft, Printer, CheckCircle2, AlertTriangle, BadgeCheck, Hourglass } from 'lucide-react'
 import { getPayPeriod, toDateKey } from '@/lib/companies'
 import { weekPayStatus, type WeekPayStatus } from '@/lib/week-payments'
-import type { PayFilter } from './PayWeeks'
+import type { PayFilter } from '@/lib/pay-period-page'
 import { Button } from '@/components/ui/button'
 import { EntryList } from './EntryList'
 import { WeeklyPdfButton } from './WeeklyPdfButton'

@@ -11,17 +11,14 @@ import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, Tabs
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
 import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
-import { PaymentCollectPanel, type CollectFocus } from '@/components/payment/PaymentCollectPanel'
-import { PayCompanyOwed } from '@/components/payment/PayCompanyOwed'
-import { PaymentInsightsPanel } from '@/components/payment/PaymentInsightsPanel'
-import { PaymentSearchPanel } from '@/components/payment/PaymentSearchPanel'
-import { PaymentJobSheet, type SheetMode } from '@/components/payment/PaymentJobSheet'
-import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
+import type { SheetMode } from '@/components/payment/PaymentJobSheet'
 import { FareActions } from '@/components/fare/FareActions'
-import { FareImportSheet } from '@/components/fare/FareImportSheet'
-import { FuelPanel } from '@/components/fuel/FuelPanel'
-import { TripExpensesPanel } from '@/components/payment/TripExpensesPanel'
-import { CashTipsPanel } from '@/components/payment/CashTipsPanel'
+// Lo que no se ve al abrir se baja aparte y se precarga después
+import {
+  CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PaymentCollectPanel, PaymentInsightsPanel,
+  PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, TripExpensesPanel,
+} from '@/components/payment/lazy'
+import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
 import { GuideCard } from '@/components/guide/GuideCard'
 import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
 import { isCoveredByDayPay, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
@@ -82,6 +79,7 @@ const TABS: readonly { value: Tab; label: string; Icon: typeof Briefcase; drivin
 export default function PaymentDashboardPage() {
   const router = useRouter()
   const { status } = useSession()
+  usePreloadOnIdle(PAYMENT_PRELOADS)
   const [refreshKey, setRefreshKey] = useState(0)
   const [tab, setTab] = useState<Tab>('jobs')
   const profile = useProfile()
@@ -94,8 +92,6 @@ export default function PaymentDashboardPage() {
   const [companiesKey, setCompaniesKey] = useState(0)
   const [selectedCompany, setSelectedCompany] = useState<string | null>(savedCompanyId)
   const [manager, setManager] = useState<{ create: boolean; editId?: string } | null>(null)
-  // Compañía cuyo aviso "te debe" se tocó: Cobros baja hasta ella
-  const [collectFocus, setCollectFocus] = useState<CollectFocus | null>(null)
   // Texto con el que se abre Buscar desde la búsqueda rápida de Trabajos
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
@@ -178,11 +174,6 @@ export default function PaymentDashboardPage() {
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const reviewCompany = (id: string) => {
-    setCollectFocus(prev => ({ companyId: id, nonce: (prev?.nonce ?? 0) + 1 }))
-    goToCollect()
-  }
-
   if (status !== 'authenticated') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
@@ -251,9 +242,6 @@ export default function PaymentDashboardPage() {
           </div>
         )}
 
-        {/* Lo que te debe la compañía elegida, como en Por Hora */}
-        <PayCompanyOwed companies={scope ? companies?.filter(c => c.id === scope) : companies} onReview={reviewCompany} />
-
         <div ref={tabsRef} className="scroll-mt-20">
           <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="w-full">
             <TabsList className={APP_TABS_LIST}>
@@ -283,7 +271,7 @@ export default function PaymentDashboardPage() {
                   />
                 </TabsContent>
                 <TabsContent value="collect">
-                  <PaymentCollectPanel key={scopeKey} scope={scope} refreshKey={refreshKey} focus={collectFocus} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />
+                  <PaymentCollectPanel key={scopeKey} scope={scope} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />
                 </TabsContent>
                 <TabsContent value="insights">
                   {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}

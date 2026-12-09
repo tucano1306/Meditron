@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { CalendarDays, CheckCircle2, Hourglass } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort } from '@/lib/report-format'
@@ -75,23 +75,16 @@ function daysAgo(dateKey: string, today: string): number {
   return days
 }
 
-/** Compañía a mostrar al abrir Cobros desde su aviso; `nonce` cambia en cada toque */
-export interface CollectFocus {
-  companyId: string
-  nonce: number
-}
-
 interface PaymentCollectPanelProps {
   /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
   readonly scope: string | null
   readonly refreshKey: number
-  readonly focus?: CollectFocus | null
   readonly onOpen: (job: PaymentJob) => void
   /** Se cobraron (o se deshizo el cobro de) trabajos; `undo` revierte */
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
-export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, onChanged }: PaymentCollectPanelProps) {
+export function PaymentCollectPanel({ scope, refreshKey, onOpen, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
   const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?status=pending&r=${refreshKey}${scopeParam(scope)}`)
   const [busy, setBusy] = useState(false)
@@ -104,18 +97,6 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
   const upcoming = jobs.filter(j => isOpen(j, today)).reduce((sum, j) => sum + jobOwed(j), 0)
 
   const groups = groupPending(jobs)
-  const focusKey = focus ? `company:${focus.companyId}` : null
-
-  // Al llegar desde el aviso de una compañía, se baja hasta su grupo (una vez por toque)
-  const sections = useRef(new Map<string, HTMLElement>())
-  const scrolledFor = useRef<number | null>(null)
-  useEffect(() => {
-    if (!focus || !data || scrolledFor.current === focus.nonce) return
-    const section = sections.current.get(`company:${focus.companyId}`)
-    if (!section) return
-    scrolledFor.current = focus.nonce
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [focus, data])
 
   const setStatus = async (ids: string[], status: 'paid' | 'pending') => {
     const res = await fetch('/api/payment/jobs/collect', {
@@ -185,19 +166,8 @@ export function PaymentCollectPanel({ scope, refreshKey, focus = null, onOpen, o
       {groups.map(({ key, label, color, perDay, jobs: list }) => {
         const subtotal = list.reduce((sum, j) => sum + jobOwed(j), 0)
         const units = perDay ? new Set(list.map(j => j.date)).size : list.length
-        const focused = key === focusKey
         return (
-          <section
-            key={key}
-            ref={el => {
-              if (el) sections.current.set(key, el)
-              else sections.current.delete(key)
-            }}
-            className="relative isolate scroll-mt-24 space-y-2"
-          >
-            {focused && focus && (
-              <span key={focus.nonce} aria-hidden className="pointer-events-none absolute -inset-2 -z-10 rounded-2xl bg-amber-100/60 ring-2 ring-amber-400 animate-focus-fade" />
-            )}
+          <section key={key} className="space-y-2">
             <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-ink">
                 {color && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}

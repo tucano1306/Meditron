@@ -6,16 +6,17 @@ import { useSession } from 'next-auth/react'
 import { Timer } from '@/components/Timer'
 import { SummaryCards } from '@/components/SummaryCards'
 import { EntryList } from '@/components/EntryList'
-import { WeekHistory } from '@/components/WeekHistory'
-import { WeeklySummaryCard } from '@/components/WeeklySummaryCard'
-import { RateCalculator } from '@/components/RateCalculator'
-import { CompanySearch } from '@/components/CompanySearch'
 import { InstallPWA } from '@/components/InstallPWA'
-import { AddHoursForm, PayWeeksList, PayWeeksSummary, type PayFilter } from '@/components/PayWeeks'
+import { AddHoursForm } from '@/components/AddHoursForm'
+import type { PayFilter } from '@/lib/pay-period-page'
 import { PaymentsBanner } from '@/components/WeekPayment'
-import { CompanyManager } from '@/components/CompanyManager'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
-import { ExportCard } from '@/components/ExportCard'
+// Lo que no se ve al abrir se baja aparte y se precarga después
+import {
+  CompanyManager, CompanySearch, ExportCard, HOURLY_PRELOADS, PayWeeksList, PayWeeksSummary, RateCalculator,
+  WeekHistory, WeeklySummaryCard,
+} from '@/components/lazy'
+import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Calendar, BarChart3, Calculator, Clock, Plus, Search, Settings2, TimerOff } from 'lucide-react'
 // Semanas, Resumen y Calc cambian con usesJobsView; Hoy y Buscar son iguales para todas
@@ -158,6 +159,7 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
 export default function HourlyDashboardPage() {
   const router = useRouter()
   const { status } = useSession()
+  usePreloadOnIdle(HOURLY_PRELOADS)
   const [data, setData] = useState<DashboardData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

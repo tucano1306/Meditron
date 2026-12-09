@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatCurrency, formatDateInFlorida, formatDuration, formatShortDateFlorida } from '@/lib/utils'
 import { Calendar, TrendingUp, TrendingDown, DollarSign, Clock, Briefcase, AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react'
-import { EntryDetailModal, type ModalEntry } from '@/components/EntryDetailModal'
+import type { ModalEntry } from '@/components/EntryDetailModal'
+// La ventana se baja aparte: se abre al tocar un turno
+import { EntryDetailModal } from '@/components/lazy'
 
 interface HourlyEntry {
   id: string

@@ -37,11 +37,8 @@ globalThis.addEventListener('activate', (event) => {
 globalThis.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   
-  // Skip API calls - always network
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
+  // La API va directo a la red: sin respondWith el navegador no espera al worker
+  if (url.pathname.startsWith('/api/')) return;
   
   // Cache-first para assets estáticos (imágenes, fuentes)
   if (event.request.destination === 'image' || 

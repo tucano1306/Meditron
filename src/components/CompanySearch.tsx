@@ -7,7 +7,7 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange, textOn, withAlpha } from '@/lib/display'
 import { EntryList } from './EntryList'
 import { JobSearch } from './JobSearch'
-import { AddHoursForm } from './PayWeeks'
+import { AddHoursForm } from './AddHoursForm'
 
 // Búsqueda de la pestaña "Buscar": por día (calendario con las horas de cada
 // día, ordenado por la semana de pago de la compañía) y, si la compañía registra

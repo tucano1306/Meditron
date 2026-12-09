@@ -12,7 +12,9 @@ import {
   Clock, ChevronDown, ChevronRight, AlertTriangle, BadgeCheck,
   Pencil, Car, Wrench, FileText, Coffee,
 } from 'lucide-react'
-import { EntryDetailModal, type ModalEntry } from './EntryDetailModal'
+import type { ModalEntry } from './EntryDetailModal'
+// La ventana se baja aparte: se abre al tocar un turno
+import { EntryDetailModal } from './lazy'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripBadge } from './TripSection'
 

@@ -5,7 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { formatCurrency, formatShortDateFlorida, formatDuration, getMonthName, parseLocalDate } from '@/lib/utils'
 import { BarChart3, ChevronLeft, ChevronRight, ChevronDown, CheckCircle2, TrendingUp, TrendingDown, DollarSign, Clock, AlertTriangle, X, BadgeCheck, Plus, Trash2, ExternalLink, Pencil } from 'lucide-react'
-import { EntryDetailModal, type ModalEntry } from './EntryDetailModal'
+import type { ModalEntry } from './EntryDetailModal'
+// La ventana se baja aparte: se abre al tocar un turno
+import { EntryDetailModal } from './lazy'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
 
 const ITEMS_PER_PAGE = 5
