@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, newestJobFirst, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useJobPages } from '@/hooks/useJobPages'
 import { LoadMore } from '@/components/ui/LoadMore'
@@ -124,8 +124,9 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   // Los totales son del mes (o la búsqueda) entero, aunque falten páginas
   const totals = pages.totals ?? summarizeJobs(jobs)
   const shown = viewTotals(totals, withTips)
+  // Del más nuevo al más viejo, también al juntar las páginas que se van cargando
   const byDay = new Map<string, PaymentJob[]>()
-  for (const job of jobs) byDay.set(job.date, [...(byDay.get(job.date) ?? []), job])
+  for (const job of [...jobs].sort(newestJobFirst)) byDay.set(job.date, [...(byDay.get(job.date) ?? []), job])
   const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]))
   const isCurrentMonth = view.year === Number(today.slice(0, 4)) && view.month === Number(today.slice(5, 7))
 

@@ -8,7 +8,7 @@ import { addDaysToKey } from '@/lib/companies'
 import type { DateRange } from '@/lib/date-keys'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { isJobCounted, jobOwed, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
+import { isJobCounted, jobOwed, newestJobFirst, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { scopeParam, useFetchData, type JobsResult } from './data'
 import { JobCard } from './PaymentJobsPanel'
 import { countLabel } from '@/lib/pay-companies'
@@ -21,10 +21,13 @@ interface CollectGroup {
   jobs: PaymentJob[]
 }
 
-/** Lo que falta por cobrar, agrupado por compañía (o por cliente si no tiene) */
+/**
+ * Lo que falta por cobrar, agrupado por compañía (o por cliente si no tiene),
+ * con el trabajo más nuevo primero: así el periodo en curso queda arriba
+ */
 function groupPending(jobs: PaymentJob[]): CollectGroup[] {
   const groups = new Map<string, CollectGroup>()
-  for (const job of [...jobs].sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const job of [...jobs].sort(newestJobFirst)) {
     const key = job.companyId ? `company:${job.companyId}` : `client:${job.client ?? ''}`
     const group = groups.get(key) ?? {
       key,
@@ -47,7 +50,7 @@ interface PeriodGroup {
   jobs: PaymentJob[]
 }
 
-/** Trabajos de una compañía repartidos en sus periodos de pago (ya vienen por fecha) */
+/** Trabajos de una compañía repartidos en sus periodos de pago (ya vienen del más nuevo al más viejo) */
 function groupByPeriod(jobs: PaymentJob[]): PeriodGroup[] {
   const groups: PeriodGroup[] = []
   for (const job of jobs) {

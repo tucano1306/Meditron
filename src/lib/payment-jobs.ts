@@ -129,6 +129,13 @@ export function isEndPending(job: Pick<PaymentJob, 'endPending' | 'closedAt'>): 
   return job.endPending && job.closedAt === null
 }
 
+/** Del trabajo más nuevo al más viejo: por día y, el mismo día, por la hora en que empezó */
+export function newestJobFirst(a: Pick<PaymentJob, 'id' | 'date' | 'startTime'>, b: Pick<PaymentJob, 'id' | 'date' | 'startTime'>): number {
+  return b.date.localeCompare(a.date)
+    || (Date.parse(b.startTime) || 0) - (Date.parse(a.startTime) || 0)
+    || b.id.localeCompare(a.id)
+}
+
 /** Solo los trabajos cerrados entran en las cuentas (ganado, por cobrar, gastos, gasolina) */
 export function isJobCounted(job: Pick<PaymentJob, 'closedAt'>): boolean {
   return job.closedAt !== null
