@@ -27,7 +27,7 @@ export function VehicleRow({ info, onSaved }: { readonly info: TankInfo; readonl
           <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
         </button>
       ) : (
-        <div className="space-y-2 rounded-xl bg-orange-50 p-3 ring-1 ring-orange-100">
+        <div className="space-y-2 rounded-xl bg-brand-soft p-3 ring-1 ring-brand/10">
           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
             <Car className={`h-4 w-4 ${FUEL_ICON}`} /> Registra tu vehículo
           </div>

@@ -79,7 +79,7 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
         aria-checked={on}
         disabled={busy !== null}
         onClick={() => toggle(source, !on)}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
       >
         {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: source.color }} />}
         {source.name}

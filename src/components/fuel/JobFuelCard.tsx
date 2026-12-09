@@ -9,7 +9,7 @@ import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
-import { FUEL_ICON } from './theme'
+import { FUEL_BADGE, FUEL_ICON } from './theme'
 
 // Lo que le queda al chofer de un trabajo después de la gasolina (de tanque
 // lleno a tanque lleno; ver la pestaña Gasolina), con lo que la compañía paga
@@ -103,7 +103,7 @@ export function JobFuelView({ data, showLeft = true }: { readonly data: JobFuelR
     <div className="rounded-2xl border border-ink/[0.06] bg-white p-4 shadow-sm">
       <div className="mb-3 flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-100"><Fuel className="h-4 w-4 text-orange-600" /></span>
+          <span className={`h-8 w-8 ${FUEL_BADGE}`}><Fuel className="h-4 w-4" /></span>
           {showLeft ? 'Lo que te queda' : 'Gasolina'}
           {fuel.estimated && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">ESTIMADO</span>}
         </span>

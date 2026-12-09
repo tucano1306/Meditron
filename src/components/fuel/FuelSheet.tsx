@@ -282,7 +282,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
                 {vehicleChoices.map(choice => {
                   const active = choice.id === vehicleId
                   return (
-                    <button key={choice.id} type="button" role="radio" aria-checked={active} onClick={() => setPickedVehicle(choice.id)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
+                    <button key={choice.id} type="button" role="radio" aria-checked={active} onClick={() => setPickedVehicle(choice.id)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
                       {vehicleName(choice) ?? 'Sin nombre'}{choice.plate ? ` · ${choice.plate}` : ''}
                     </button>
                   )
@@ -344,13 +344,13 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
               {FUEL_TYPES.map(type => {
                 const active = draft.fuelType.toLowerCase() === type.toLowerCase()
                 return (
-                  <button key={type} type="button" onClick={() => set({ fuelType: active ? '' : type })} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-fuel-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
+                  <button key={type} type="button" onClick={() => set({ fuelType: active ? '' : type })} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}>
                     {type}
                   </button>
                 )
               })}
               {draft.fuelType && !FUEL_TYPES.some(t => t.toLowerCase() === draft.fuelType.toLowerCase()) && (
-                <span className="rounded-full bg-fuel-gradient px-3 py-1.5 text-[12px] font-semibold text-white">{draft.fuelType}</span>
+                <span className="rounded-full bg-brand-gradient px-3 py-1.5 text-[12px] font-semibold text-white">{draft.fuelType}</span>
               )}
             </div>
           </div>
@@ -362,7 +362,7 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
 
           {receipt && !editing && <p className="text-[12px] text-ink-2">Se guarda con la foto del ticket.</p>}
           {editing?.hasReceipt && (
-            <a href={`/api/fuel/${editing.id}/receipt`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] font-semibold text-orange-700">
+            <a href={`/api/fuel/${editing.id}/receipt`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-[13px] font-semibold text-brand">
               <ExternalLink className="h-4 w-4" /> Ver la foto del ticket
             </a>
           )}

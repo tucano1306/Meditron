@@ -17,8 +17,6 @@
   --brand-soft: 238 235 255;
   /* Degradado de marca: portadas, botón principal y pestaña elegida */
   --brand-gradient: linear-gradient(135deg, #6d5cff 0%, #5b3df5 45%, #7c3aed 100%);
-  /* Degradado de Gasolina (el naranja de su pestaña): su portada y sus botones */
-  --fuel-gradient: linear-gradient(135deg, #fb923c 0%, #f97316 40%, #ea580c 100%);
 
   /* Notion design tokens – light */
   --notion-bg: #ffffff;
@@ -69,19 +67,6 @@ body {
       radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.18) 0%, transparent 55%),
       radial-gradient(90% 80% at 0% 100%, rgb(56 189 248 / 0.28) 0%, transparent 60%),
       var(--brand-gradient);
-  }
-
-  /* Degradado de Gasolina */
-  .bg-fuel-gradient {
-    background-image: var(--fuel-gradient);
-  }
-
-  /* Portada de Gasolina: el degradado naranja con brillos cálidos */
-  .bg-fuel-hero {
-    background-image:
-      radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.22) 0%, transparent 55%),
-      radial-gradient(90% 80% at 0% 100%, rgb(250 204 21 / 0.30) 0%, transparent 60%),
-      var(--fuel-gradient);
   }
 }
 

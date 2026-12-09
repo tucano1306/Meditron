@@ -79,7 +79,6 @@ export default {
         sm: "0 1px 2px rgb(20 20 43 / 0.04), 0 6px 16px -8px rgb(20 20 43 / 0.10)",
         md: "0 2px 4px rgb(20 20 43 / 0.05), 0 12px 28px -10px rgb(20 20 43 / 0.16)",
         hero: "0 18px 40px -18px rgb(76 48 230 / 0.55)",
-        fuel: "0 18px 40px -18px rgb(234 88 12 / 0.6)",
         "notion-sm":
           "rgba(15,15,15,0.1) 0px 0px 0px 1px, rgba(15,15,15,0.1) 0px 2px 4px",
         notion:

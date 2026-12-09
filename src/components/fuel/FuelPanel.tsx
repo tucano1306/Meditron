@@ -74,7 +74,7 @@ function Balance({ totals }: { readonly totals: FuelBalance }) {
   const { fuelBack, net } = fuelBalanceNet(totals)
   return (
     <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-2xl bg-fuel-hero p-4 text-white shadow-fuel">
+      <div className="relative overflow-hidden rounded-2xl bg-hero p-4 text-white shadow-hero">
         <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/90">
           <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Fuel className="h-3.5 w-3.5" /></span>
           <span className="min-w-0 truncate">{fuelBack > 0 ? 'Gasto real' : 'Gasolina'}</span>

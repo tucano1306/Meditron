@@ -286,13 +286,13 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
 
           {/* Lo que marcó el carro en el día y la parte de cada trabajo */}
           {measure?.status === 'ok' && (
-            <div className="mt-1 rounded-xl bg-orange-50 px-3 py-2.5 ring-1 ring-orange-100">
+            <div className="mt-1 rounded-xl bg-brand-soft px-3 py-2.5 ring-1 ring-brand/10">
               <div className="flex items-baseline justify-between gap-2 text-[13px] tabular-nums text-ink">
                 <span><span className="text-ink-2">En el día:</span> <span className="font-semibold">{milesLabel(measure.miles)} · {measure.mpg} mpg</span></span>
                 <span className="font-bold">{gallonsLabel(measure.gallons)}</span>
               </div>
               {shown.jobs.length > 0 && (
-                <ul className="mt-1.5 space-y-1 border-t border-orange-200/70 pt-1.5">
+                <ul className="mt-1.5 space-y-1 border-t border-brand/15 pt-1.5">
                   {shown.jobs.map(job => (
                     <li key={`${job.kind}-${job.id}`} className="flex items-center gap-2 text-[12px] tabular-nums text-ink-2">
                       <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.color ?? '#9b9a97' }} />
