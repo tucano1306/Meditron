@@ -20,8 +20,9 @@ export async function GET() {
   }
 }
 
-// PUT { onDuty: boolean } - Ponerse on duty (desde ahora) u off duty. Si ya
-// estaba así, no cambia nada (on duty conserva su hora de inicio).
+// PUT { onDuty: boolean } - Ponerse on duty (desde ahora) u off duty (desde
+// ahora). Si ya estaba así, no cambia nada (on duty conserva su hora de inicio).
+// Devuelve desde cuándo estaba en el estado anterior: cuánto trabajó o descansó.
 export async function PUT(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -31,13 +32,24 @@ export async function PUT(request: NextRequest) {
 
     const userId = authResult.user.id
     const now = new Date()
-    const current = await prisma.user.findUnique({ where: { id: userId }, select: { onDutySince: true } })
+    const current = await prisma.user.findUnique({ where: { id: userId }, select: { onDutySince: true, offDutySince: true } })
     const previous = current?.onDutySince ?? null
+    const changed = body.onDuty === (previous === null)
     const next = body.onDuty ? previous ?? now : null
-    if (next?.getTime() !== previous?.getTime()) {
-      await prisma.user.update({ where: { id: userId }, data: { onDutySince: next } })
+    // Lo que descansó solo cuenta al pasar de off duty a on duty
+    const previousOff = changed && body.onDuty ? current?.offDutySince ?? null : null
+    if (changed) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { onDutySince: next, offDutySince: body.onDuty ? null : now },
+      })
     }
-    const data: DutyChange = { onDutySince: next?.toISOString() ?? null, previousSince: previous?.toISOString() ?? null, at: now.toISOString() }
+    const data: DutyChange = {
+      onDutySince: next?.toISOString() ?? null,
+      previousSince: previous?.toISOString() ?? null,
+      previousOffSince: previousOff?.toISOString() ?? null,
+      at: now.toISOString(),
+    }
     return NextResponse.json({ success: true, data })
   } catch (error) {
     console.error('Error saving duty status:', error)

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { CarFront, Check, Moon } from 'lucide-react'
+import { CarFront, Check, Clock, Moon } from 'lucide-react'
 import { getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
@@ -157,9 +157,28 @@ function OffDutyTrip({ date, onChanged }: { readonly date: string; readonly onCh
   )
 }
 
+/** Cuánto estuvo en el estado anterior: on duty al terminar, off duty al volver */
+function DutySpan({ onDuty, since, until }: { readonly onDuty: boolean; readonly since: string; readonly until: string }) {
+  const fromDay = floridaDateKey(since)
+  const range = fromDay === floridaDateKey(until)
+    ? `De ${formatTime12(since)} a ${formatTime12(until)}`
+    : `Desde el ${formatKeyShort(fromDay)}, ${formatTime12(since)}`
+  return (
+    <div className={`mt-4 rounded-2xl px-4 py-3 ring-1 ${onDuty ? 'bg-emerald-50 ring-emerald-100' : 'bg-brand/[0.06] ring-brand/10'}`}>
+      <div className={`flex items-center justify-center gap-1.5 text-[12px] font-bold uppercase tracking-wider ${onDuty ? 'text-emerald-700' : 'text-brand'}`}>
+        <Clock className="h-3.5 w-3.5" strokeWidth={2.5} />
+        {onDuty ? 'Estuviste off duty' : 'Estuviste on duty'}
+      </div>
+      <div className="mt-0.5 text-[30px] font-extrabold leading-tight tabular-nums text-ink">{formatHM(dutySeconds(since, until))}</div>
+      <div className="text-[12px] text-ink-2">{range}</div>
+    </div>
+  )
+}
+
 export function DutyCelebration({ change, tripCompany, onChanged, onClose }: DutyCelebrationProps) {
   const onDuty = change.onDutySince !== null
-  const worked = !onDuty && change.previousSince ? dutySeconds(change.previousSince, change.at) : null
+  // Desde cuándo estaba en el estado que deja (null: no se sabe o no cambió)
+  const spanSince = onDuty ? change.previousOffSince : change.previousSince
   // La jornada del Trip al terminar es la del día en que se puso on duty
   const tripDate = change.previousSince ? floridaDateKey(change.previousSince) : getFloridaDateString()
 
@@ -173,8 +192,7 @@ export function DutyCelebration({ change, tripCompany, onChanged, onClose }: Dut
     ? 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700'
     : 'bg-gradient-to-br from-[#1f1b4d] via-[#33287a] to-[#5b3df5]'
   const Icon = onDuty ? CarFront : Moon
-  let kicker = onDuty ? `On duty · desde las ${formatTime12(change.onDutySince!)}` : 'Off duty'
-  if (worked !== null) kicker = `Off duty · ${formatHM(worked)} on duty`
+  const kicker = onDuty ? `On duty · desde las ${formatTime12(change.onDutySince!)}` : `Off duty · desde las ${formatTime12(change.at)}`
   let text = onDuty ? 'Que tengas un buen día. Cuando termines, ponte OFF DUTY.' : 'Descansa. Cuando vuelvas a trabajar, ponte ON DUTY.'
   if (tripCompany) text = onDuty ? `Trip del día con ${tripCompany.name}: anota cómo está antes de salir.` : `Trip del día con ${tripCompany.name}: la foto del final.`
 
@@ -211,6 +229,8 @@ export function DutyCelebration({ change, tripCompany, onChanged, onClose }: Dut
               {onDuty ? '¡Estás ON DUTY!' : '¡Buen trabajo!'}
             </h2>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{text}</p>
+
+            {spanSince && <DutySpan onDuty={onDuty} since={spanSince} until={change.at} />}
 
             {tripCompany && (
               <div className="mt-4 rounded-2xl bg-brand/[0.05] p-3 text-left ring-1 ring-brand/10">

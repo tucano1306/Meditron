@@ -22,6 +22,8 @@ model User {
   isAppOwner   Boolean  @default(false)
   /// Desde cuándo está on duty (null: off duty)
   onDutySince  DateTime?
+  /// Desde cuándo está off duty (null: on duty o nunca se ha puesto off duty)
+  offDutySince DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

@@ -9,11 +9,13 @@ export interface DutyState {
 export interface DutyChange extends DutyState {
   /** Desde cuándo estaba on duty antes del cambio (al pasar a off duty: cuánto trabajó) */
   previousSince: string | null
+  /** Desde cuándo estaba off duty antes del cambio (al pasar a on duty: cuánto descansó) */
+  previousOffSince: string | null
   /** Momento del cambio (hora del servidor) */
   at: string
 }
 
-/** Segundos on duty entre `since` y `until` */
+/** Segundos entre `since` y `until` (on duty u off duty) */
 export function dutySeconds(since: string, until: string | number): number {
   const end = typeof until === 'number' ? until : Date.parse(until)
   return Math.max(0, Math.floor((end - Date.parse(since)) / 1000))
