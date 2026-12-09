@@ -1,18 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2, Power } from 'lucide-react'
+import { Loader2, Pause, Play, Power } from 'lucide-react'
 import { getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
-import { dutySeconds, type DutyChange } from '@/lib/duty'
+import { dutySeconds, workedSecondsOf, type DutyAction, type DutyChange } from '@/lib/duty'
 import { useDuty } from '@/hooks/useDuty'
 import { floridaDateKey } from '../payment/data'
 import { DutyCelebration } from './lazy'
 
-// Botón grande de on duty / off duty (Por Hora y Por Pago). Cada cambio abre
-// un festejo; si la compañía elegida registra el Trip del día, con la bomba
-// de gasolina y el Trip a un toque.
+// Botón grande de on duty / off duty (Por Hora y Por Pago), con la pausa del
+// reloj (en casa entre dos trabajos: el tiempo no cuenta hasta que siga).
+// Cada cambio abre un festejo; al empezar o terminar el día, si la compañía
+// elegida registra el Trip del día, con la bomba de gasolina y el Trip.
 
 interface DutyButtonProps {
   /** Compañía elegida que registra el Trip del día (null: sin Trip) */
@@ -21,84 +22,132 @@ interface DutyButtonProps {
   readonly onChanged?: (message: string) => void
 }
 
+/** "Desde las 8:31 AM", o con el día si no es hoy */
+function sinceLabel(iso: string, today: string): string {
+  const day = floridaDateKey(iso)
+  return day === today ? `Desde las ${formatTime12(iso)}` : `Desde el ${formatKeyShort(day)} · ${formatTime12(iso)}`
+}
+
+const LOOKS = {
+  off: 'bg-gradient-to-r from-[#171433] to-[#2d2569] shadow-[0_12px_28px_-14px_rgba(45,37,105,0.9)]',
+  on: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-[0_12px_28px_-12px_rgba(16,185,129,0.8)]',
+  paused: 'bg-gradient-to-r from-amber-600 to-orange-600 shadow-[0_12px_28px_-12px_rgba(234,88,12,0.75)]',
+} as const
+
 export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {
-  const { since, busy, error, toggle } = useDuty(true)
+  const { state, busy, error, act } = useDuty(true)
   const [shown, setShown] = useState<{ change: DutyChange; tripCompany: DutyButtonProps['tripCompany'] } | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const since = state?.onDutySince ?? null
 
-  // El tiempo on duty se pone al día cada medio minuto
+  // El tiempo on duty y en pausa se pone al día cada medio minuto
   useEffect(() => {
     if (!since) return
     const id = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(id)
   }, [since])
 
-  if (since === undefined) return <div className="h-[84px] animate-pulse rounded-2xl bg-ink/[0.08]" />
+  if (!state) return <div className="h-[84px] animate-pulse rounded-2xl bg-ink/[0.08]" />
 
   const onDuty = since !== null
+  const pausedAt = onDuty ? state.pausedAt : null
   const today = getFloridaDateString()
-  const sinceDay = since ? floridaDateKey(since) : today
   // On duty desde otro día: quizá se le olvidó ponerse off duty
-  const stale = onDuty && sinceDay !== today
+  const stale = since !== null && floridaDateKey(since) !== today
+  const worked = workedSecondsOf(state, now)
+  const look = pausedAt ? 'paused' : onDuty ? 'on' : 'off'
 
-  const change = async () => {
-    const result = await toggle()
+  const run = async (action: DutyAction) => {
+    const result = await act(action)
     if (!result) return
     setNow(Date.now())
-    setShown({ change: result, tripCompany })
+    // Si ya estaba así (otro teléfono), solo se pone al día el botón
+    if (result.action) setShown({ change: result, tripCompany })
   }
 
+  let kicker = 'Off duty'
   let headline = 'Ponte ON DUTY'
   let detail = 'Toca cuando empieces tu día'
-  if (since) {
-    headline = stale ? `Desde el ${formatKeyShort(sinceDay)} · ${formatTime12(since)}` : `Desde las ${formatTime12(since)}`
-    detail = stale ? '¿Se te olvidó ponerte OFF DUTY? Toca aquí' : `${formatHM(dutySeconds(since, now))} trabajando · toca para OFF DUTY`
+  if (since && pausedAt) {
+    kicker = 'En pausa'
+    headline = sinceLabel(pausedAt, today)
+    detail = `Reloj parado · ${formatHM(worked)} trabajado`
+  } else if (since) {
+    kicker = 'On duty'
+    headline = sinceLabel(since, today)
+    detail = stale ? '¿Se te olvidó ponerte OFF DUTY? Toca aquí' : `${formatHM(worked)} trabajando · toca para OFF DUTY`
   }
+  const pausedNow = pausedAt ? dutySeconds(pausedAt, now) : 0
+  let pauseNote = '¿En casa entre trabajos?'
+  if (pausedAt) pauseNote = `${formatHM(pausedNow)} en pausa`
+  else if (state.pausedSeconds > 0) pauseNote = `${formatHM(state.pausedSeconds)} en pausa hoy`
 
   return (
     <div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={onDuty}
-        aria-label={onDuty ? 'Estás on duty: toca para ponerte off duty' : 'Estás off duty: toca para ponerte on duty'}
-        onClick={change}
-        disabled={busy}
-        className={`relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-4 py-3.5 text-left text-white transition-transform active:scale-[0.99] disabled:opacity-90 touch-manipulation ${
-          onDuty
-            ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-[0_12px_28px_-12px_rgba(16,185,129,0.8)]'
-            : 'bg-gradient-to-r from-[#171433] to-[#2d2569] shadow-[0_12px_28px_-14px_rgba(45,37,105,0.9)]'
-        }`}
-      >
-        <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-guide-shine" />
+      <div className={`relative overflow-hidden rounded-2xl text-white ${LOOKS[look]}`}>
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-guide-shine" />
 
-        <span className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${onDuty ? 'bg-white/20' : 'bg-brand-gradient animate-guide-glow'}`}>
-          {onDuty ? (
-            <>
-              <span aria-hidden className="absolute inset-0 rounded-full bg-white/30 animate-guide-ring" />
-              <span className="h-3.5 w-3.5 rounded-full bg-white" />
-            </>
-          ) : (
-            <Power className="h-5 w-5" strokeWidth={2.5} />
-          )}
-        </span>
-
-        <span className="relative min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/70">
-            {onDuty ? 'On duty' : 'Off duty'}
-            {tripCompany && <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-white">⛽ Trip del día</span>}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={onDuty}
+          aria-label={onDuty ? `Estás ${pausedAt ? 'en pausa' : 'on duty'}: toca para ponerte off duty` : 'Estás off duty: toca para ponerte on duty'}
+          onClick={() => run(onDuty ? 'off' : 'on')}
+          disabled={busy !== null}
+          className="relative flex w-full items-center gap-3 px-4 py-3.5 text-left transition-transform active:scale-[0.99] disabled:opacity-90 touch-manipulation"
+        >
+          <span className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${onDuty ? 'bg-white/20' : 'bg-brand-gradient animate-guide-glow'}`}>
+            {pausedAt && <Pause className="h-5 w-5" strokeWidth={2.5} fill="currentColor" />}
+            {onDuty && !pausedAt && (
+              <>
+                <span aria-hidden className="absolute inset-0 rounded-full bg-white/30 animate-guide-ring" />
+                <span className="h-3.5 w-3.5 rounded-full bg-white" />
+              </>
+            )}
+            {!onDuty && <Power className="h-5 w-5" strokeWidth={2.5} />}
           </span>
-          <span className="block truncate text-[17px] font-extrabold leading-tight">{headline}</span>
-          <span className={`block truncate text-[12px] ${stale ? 'font-semibold text-amber-100' : 'text-white/75'}`}>{detail}</span>
-        </span>
 
-        {/* Interruptor */}
-        <span className={`relative h-8 w-14 flex-shrink-0 rounded-full transition-colors ${onDuty ? 'bg-white/35' : 'bg-white/15'}`}>
-          <span className={`absolute top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform ${onDuty ? 'translate-x-7' : 'translate-x-1'}`}>
-            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-2" />}
+          <span className="relative min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/75">
+              {kicker}
+              {tripCompany && <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-white">⛽ Trip del día</span>}
+            </span>
+            <span className="block truncate text-[17px] font-extrabold leading-tight">{headline}</span>
+            <span className={`block truncate text-[12px] ${stale && !pausedAt ? 'font-semibold text-amber-100' : 'text-white/80'}`}>{detail}</span>
           </span>
-        </span>
-      </button>
+
+          {/* Interruptor on / off duty */}
+          <span className={`relative h-8 w-14 flex-shrink-0 rounded-full transition-colors ${onDuty ? 'bg-white/35' : 'bg-white/15'}`}>
+            <span className={`absolute top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow transition-transform ${onDuty ? 'translate-x-7' : 'translate-x-1'}`}>
+              {(busy === 'on' || busy === 'off') && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-2" />}
+            </span>
+          </span>
+        </button>
+
+        {/* Pausa del reloj: solo on duty */}
+        {onDuty && (
+          <div className="relative flex items-center gap-3 border-t border-white/15 px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => run(pausedAt ? 'resume' : 'pause')}
+              disabled={busy !== null}
+              className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold transition-transform active:scale-95 disabled:opacity-80 touch-manipulation ${
+                pausedAt ? 'bg-white text-orange-700 shadow-md' : 'bg-white/20 text-white ring-1 ring-white/30'
+              }`}
+            >
+              {busy === 'pause' || busy === 'resume' ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : pausedAt ? (
+                <Play className="h-4 w-4" strokeWidth={2.5} fill="currentColor" />
+              ) : (
+                <Pause className="h-4 w-4" strokeWidth={2.5} fill="currentColor" />
+              )}
+              {pausedAt ? 'Seguir trabajando' : 'Pausar el reloj'}
+            </button>
+            <span className="min-w-0 flex-1 truncate text-right text-[12px] text-white/80">{pauseNote}</span>
+          </div>
+        )}
+      </div>
       {error && <p role="alert" className="mt-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12px] text-[#dc2626]">{error}</p>}
 
       {shown && (

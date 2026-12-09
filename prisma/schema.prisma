@@ -24,6 +24,10 @@ model User {
   onDutySince  DateTime?
   /// Desde cuándo está off duty (null: on duty o nunca se ha puesto off duty)
   offDutySince DateTime?
+  /// En pausa desde (null: no está en pausa); el reloj del on duty se para
+  dutyPausedAt      DateTime?
+  /// Segundos de las pausas ya terminadas del on duty actual
+  dutyPausedSeconds Int       @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

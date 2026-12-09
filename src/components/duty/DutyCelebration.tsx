@@ -2,13 +2,13 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { CarFront, Check, Clock, Moon } from 'lucide-react'
+import { CarFront, Check, Clock, Moon, Pause, Play, type LucideIcon } from 'lucide-react'
 import { getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/date-keys'
 import { gallonsLabel } from '@/lib/fuel'
-import { dutySeconds, type DutyChange } from '@/lib/duty'
+import { dutySeconds, type DutyAction, type DutyChange } from '@/lib/duty'
 import { endReading, startReading, type DayMeterSummary, type MeterReading } from '@/lib/trip-meter'
 import type { TripReminder } from '@/lib/trip-reminder'
 import { floridaDateKey } from '../payment/data'
@@ -19,10 +19,11 @@ import { missedDayLabel } from '../fuel/TripReminderCard'
 import { TRIP_PLAIN_CHIP, TripReadingCapture, ZERO_READING, type QuickReading } from '../fuel/TripReadingCapture'
 import { GasPump } from './GasPump'
 
-// Festejo al ponerse on duty u off duty: papelitos, rayos y el estado en
-// grande. Si la compañía registra el Trip del día, la bomba de gasolina y el
-// Trip a un toque: al empezar cómo está (en cero o como quedó) y al terminar
-// la foto. Si no, solo el festejo.
+// Festejo al ponerse on duty u off duty, al pausar el reloj y al seguir:
+// papelitos, rayos, el estado en grande y cuánto estuvo en lo que deja. Al
+// empezar o terminar el día, si la compañía registra el Trip del día, la bomba
+// de gasolina y el Trip a un toque: al empezar cómo está (en cero o como
+// quedó) y al terminar la foto.
 
 interface DutyCelebrationProps {
   readonly change: DutyChange
@@ -157,28 +158,119 @@ function OffDutyTrip({ date, onChanged }: { readonly date: string; readonly onCh
   )
 }
 
-/** Cuánto estuvo en el estado anterior: on duty al terminar, off duty al volver */
-function DutySpan({ onDuty, since, until }: { readonly onDuty: boolean; readonly since: string; readonly until: string }) {
+type Tone = 'on' | 'off' | 'pause'
+
+const SPAN_TONES: Record<Tone, { box: string; label: string }> = {
+  on: { box: 'bg-emerald-50 ring-emerald-100', label: 'text-emerald-700' },
+  off: { box: 'bg-brand/[0.06] ring-brand/10', label: 'text-brand' },
+  pause: { box: 'bg-amber-50 ring-amber-100', label: 'text-amber-700' },
+}
+
+interface Span {
+  readonly label: string
+  readonly seconds: number
+  /** "De 6:57 AM a 9:19 AM" */
+  readonly range: string
+  readonly note?: string | null
+}
+
+/** "De X a Y", o desde qué día si empezó otro día */
+function rangeLabel(since: string, until: string): string {
   const fromDay = floridaDateKey(since)
-  const range = fromDay === floridaDateKey(until)
+  return fromDay === floridaDateKey(until)
     ? `De ${formatTime12(since)} a ${formatTime12(until)}`
     : `Desde el ${formatKeyShort(fromDay)}, ${formatTime12(since)}`
+}
+
+/** Cuánto estuvo en lo que deja: on duty al terminar, off duty al volver, en pausa al seguir */
+function DutySpan({ tone, span }: { readonly tone: Tone; readonly span: Span }) {
+  const colors = SPAN_TONES[tone]
   return (
-    <div className={`mt-4 rounded-2xl px-4 py-3 ring-1 ${onDuty ? 'bg-emerald-50 ring-emerald-100' : 'bg-brand/[0.06] ring-brand/10'}`}>
-      <div className={`flex items-center justify-center gap-1.5 text-[12px] font-bold uppercase tracking-wider ${onDuty ? 'text-emerald-700' : 'text-brand'}`}>
+    <div className={`mt-4 rounded-2xl px-4 py-3 ring-1 ${colors.box}`}>
+      <div className={`flex items-center justify-center gap-1.5 text-[12px] font-bold uppercase tracking-wider ${colors.label}`}>
         <Clock className="h-3.5 w-3.5" strokeWidth={2.5} />
-        {onDuty ? 'Estuviste off duty' : 'Estuviste on duty'}
+        {span.label}
       </div>
-      <div className="mt-0.5 text-[30px] font-extrabold leading-tight tabular-nums text-ink">{formatHM(dutySeconds(since, until))}</div>
-      <div className="text-[12px] text-ink-2">{range}</div>
+      <div className="mt-0.5 text-[30px] font-extrabold leading-tight tabular-nums text-ink">{formatHM(span.seconds)}</div>
+      <div className="text-[12px] text-ink-2">{span.range}</div>
+      {span.note && <div className="mt-1 text-[12px] font-semibold text-ink">{span.note}</div>}
     </div>
   )
 }
 
+interface Look {
+  readonly tone: Tone
+  readonly tag: string
+  readonly header: string
+  readonly Icon: LucideIcon
+  readonly iconColor: string
+  readonly kickerColor: string
+  readonly kicker: string
+  readonly title: string
+  readonly text: string
+  readonly cta: string
+  readonly confetti: number
+  readonly span: Span | null
+}
+
+/** Lo que dice el festejo según lo que cambió */
+function lookOf(change: DutyChange, action: DutyAction): Look {
+  const t = formatTime12
+  const pausedNote = change.paused > 0 ? `Sin contar ${formatHM(change.paused)} en pausa` : null
+  switch (action) {
+    case 'on':
+      return {
+        tone: 'on', tag: 'On duty', header: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700',
+        Icon: CarFront, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
+        kicker: `On duty · desde las ${t(change.at)}`, title: '¡Estás ON DUTY!',
+        text: 'Que tengas un buen día. Cuando termines, ponte OFF DUTY.', cta: '¡A trabajar!', confetti: 36,
+        span: change.previousOffSince
+          ? { label: 'Estuviste off duty', seconds: dutySeconds(change.previousOffSince, change.at), range: rangeLabel(change.previousOffSince, change.at) }
+          : null,
+      }
+    case 'off':
+      return {
+        tone: 'off', tag: 'Off duty', header: 'bg-gradient-to-br from-[#1f1b4d] via-[#33287a] to-[#5b3df5]',
+        Icon: Moon, iconColor: 'text-[#33287a]', kickerColor: 'text-brand',
+        kicker: `Off duty · desde las ${t(change.workEnd)}`, title: '¡Buen trabajo!',
+        text: 'Descansa. Cuando vuelvas a trabajar, ponte ON DUTY.', cta: 'Listo', confetti: 24,
+        span: change.previousSince
+          ? { label: 'Estuviste on duty', seconds: change.worked, range: rangeLabel(change.previousSince, change.workEnd), note: pausedNote }
+          : null,
+      }
+    case 'pause':
+      return {
+        tone: 'pause', tag: 'En pausa', header: 'bg-gradient-to-br from-amber-500 via-orange-500 to-orange-600',
+        Icon: Pause, iconColor: 'text-orange-600', kickerColor: 'text-orange-600',
+        kicker: `En pausa · desde las ${t(change.at)}`, title: 'Reloj en pausa',
+        text: 'Descansa entre trabajos: este tiempo no cuenta. Cuando salgas al próximo, toca "Seguir trabajando".', cta: 'Listo', confetti: 16,
+        span: change.previousSince
+          ? { label: 'Llevas trabajando', seconds: change.worked, range: rangeLabel(change.previousSince, change.at), note: pausedNote }
+          : null,
+      }
+    case 'resume':
+      return {
+        tone: 'on', tag: 'On duty', header: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700',
+        Icon: Play, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
+        kicker: `On duty · de vuelta a las ${t(change.at)}`, title: '¡De vuelta al trabajo!',
+        text: 'El reloj sigue desde donde lo dejaste.', cta: '¡A trabajar!', confetti: 30,
+        span: change.previousPausedAt
+          ? {
+              label: 'Estuviste en pausa',
+              seconds: dutySeconds(change.previousPausedAt, change.at),
+              range: rangeLabel(change.previousPausedAt, change.at),
+              note: `Llevas ${formatHM(change.worked)} trabajando`,
+            }
+          : null,
+      }
+  }
+}
+
 export function DutyCelebration({ change, tripCompany, onChanged, onClose }: DutyCelebrationProps) {
-  const onDuty = change.onDutySince !== null
-  // Desde cuándo estaba en el estado que deja (null: no se sabe o no cambió)
-  const spanSince = onDuty ? change.previousOffSince : change.previousSince
+  const action = change.action ?? (change.onDutySince ? 'on' : 'off')
+  const look = lookOf(change, action)
+  // El Trip va solo al empezar y al terminar el día
+  const trip = action === 'on' || action === 'off' ? tripCompany : null
   // La jornada del Trip al terminar es la del día en que se puso on duty
   const tripDate = change.previousSince ? floridaDateKey(change.previousSince) : getFloridaDateString()
 
@@ -188,33 +280,29 @@ export function DutyCelebration({ change, tripCompany, onChanged, onClose }: Dut
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const header = onDuty
-    ? 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700'
-    : 'bg-gradient-to-br from-[#1f1b4d] via-[#33287a] to-[#5b3df5]'
-  const Icon = onDuty ? CarFront : Moon
-  const kicker = onDuty ? `On duty · desde las ${formatTime12(change.onDutySince!)}` : `Off duty · desde las ${formatTime12(change.at)}`
-  let text = onDuty ? 'Que tengas un buen día. Cuando termines, ponte OFF DUTY.' : 'Descansa. Cuando vuelvas a trabajar, ponte ON DUTY.'
-  if (tripCompany) text = onDuty ? `Trip del día con ${tripCompany.name}: anota cómo está antes de salir.` : `Trip del día con ${tripCompany.name}: la foto del final.`
+  let text = look.text
+  if (trip) text = action === 'on' ? `Trip del día con ${trip.name}: anota cómo está antes de salir.` : `Trip del día con ${trip.name}: la foto del final.`
+  const { Icon } = look
 
   return createPortal(
-    <dialog open aria-label={onDuty ? 'Estás on duty' : 'Estás off duty'} className={GUIDE_DIALOG}>
+    <dialog open aria-label={look.title} className={GUIDE_DIALOG}>
       <div className={GUIDE_BACKDROP} />
-      <Confetti count={onDuty ? 36 : 24} />
+      <Confetti count={look.confetti} />
 
       <div className="relative w-full max-w-sm animate-guide-pop">
         <div className="max-h-[88dvh] overflow-y-auto rounded-[28px] bg-white shadow-2xl">
-          <div className={`relative flex h-44 items-center justify-center overflow-hidden ${header}`}>
+          <div className={`relative flex h-44 items-center justify-center overflow-hidden ${look.header}`}>
             <GuideRays />
             <GuideSparks />
             <span className="absolute left-4 top-4 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/30">
-              {onDuty ? 'On duty' : 'Off duty'}
+              {look.tag}
             </span>
-            {tripCompany ? (
+            {trip ? (
               <GasPump />
             ) : (
               <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-white shadow-xl animate-guide-badge">
-                <Icon className={`h-11 w-11 ${onDuty ? 'text-emerald-600' : 'text-[#33287a]'}`} strokeWidth={2} />
-                {onDuty && (
+                <Icon className={`h-11 w-11 ${look.iconColor}`} strokeWidth={2} fill={action === 'pause' || action === 'resume' ? 'currentColor' : 'none'} />
+                {action === 'on' && (
                   <span className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white ring-4 ring-white">
                     <Check className="h-4 w-4" strokeWidth={3} />
                   </span>
@@ -224,22 +312,20 @@ export function DutyCelebration({ change, tripCompany, onChanged, onClose }: Dut
           </div>
 
           <div className="px-6 pb-6 pt-5 text-center">
-            <div className={`text-[12px] font-extrabold uppercase tracking-wider ${onDuty ? 'text-emerald-600' : 'text-brand'}`}>{kicker}</div>
-            <h2 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-ink">
-              {onDuty ? '¡Estás ON DUTY!' : '¡Buen trabajo!'}
-            </h2>
+            <div className={`text-[12px] font-extrabold uppercase tracking-wider ${look.kickerColor}`}>{look.kicker}</div>
+            <h2 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight text-ink">{look.title}</h2>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{text}</p>
 
-            {spanSince && <DutySpan onDuty={onDuty} since={spanSince} until={change.at} />}
+            {look.span && <DutySpan tone={look.tone} span={look.span} />}
 
-            {tripCompany && (
+            {trip && (
               <div className="mt-4 rounded-2xl bg-brand/[0.05] p-3 text-left ring-1 ring-brand/10">
-                {onDuty ? <OnDutyTrip onChanged={onChanged} /> : <OffDutyTrip date={tripDate} onChanged={onChanged} />}
+                {action === 'on' ? <OnDutyTrip onChanged={onChanged} /> : <OffDutyTrip date={tripDate} onChanged={onChanged} />}
               </div>
             )}
 
             <div className="mt-5">
-              <GuideCta onClick={onClose}>{onDuty ? '¡A trabajar!' : 'Listo'}</GuideCta>
+              <GuideCta onClick={onClose}>{look.cta}</GuideCta>
             </div>
           </div>
         </div>

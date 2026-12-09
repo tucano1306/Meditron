@@ -1,15 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import type { DutyChange, DutyState } from '@/lib/duty'
+import type { DutyAction, DutyChange, DutyState } from '@/lib/duty'
 
-// Estado on duty / off duty del chofer (guardado en el servidor, el mismo en
-// Por Hora y Por Pago y en cualquier teléfono).
+// Estado on duty / off duty / en pausa del chofer (guardado en el servidor, el
+// mismo en Por Hora y Por Pago y en cualquier teléfono).
 
 export function useDuty(enabled: boolean) {
   /** undefined: todavía no se sabe */
-  const [since, setSince] = useState<string | null | undefined>(undefined)
-  const [busy, setBusy] = useState(false)
+  const [state, setState] = useState<DutyState | undefined>(undefined)
+  /** La acción que se está guardando */
+  const [busy, setBusy] = useState<DutyAction | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -17,33 +18,33 @@ export function useDuty(enabled: boolean) {
     let cancelled = false
     fetch('/api/duty')
       .then(res => res.json())
-      .then(json => { if (!cancelled && json.success) setSince((json.data as DutyState).onDutySince) })
+      .then(json => { if (!cancelled && json.success) setState(json.data as DutyState) })
       .catch(() => undefined)
     return () => { cancelled = true }
   }, [enabled])
 
-  /** Cambia al otro estado; devuelve el cambio (o null si falló) */
-  const toggle = useCallback(async (): Promise<DutyChange | null> => {
-    setBusy(true)
+  /** Guarda la acción; devuelve el cambio (o null si falló) */
+  const act = useCallback(async (action: DutyAction): Promise<DutyChange | null> => {
+    setBusy(action)
     setError(null)
     try {
       const res = await fetch('/api/duty', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ onDuty: !since }),
+        body: JSON.stringify({ action }),
       })
       const json = await res.json()
       if (!json.success) throw new Error(json.error || 'No se pudo cambiar tu estado')
       const change = json.data as DutyChange
-      setSince(change.onDutySince)
+      setState({ onDutySince: change.onDutySince, pausedAt: change.pausedAt, pausedSeconds: change.pausedSeconds })
       return change
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de conexión')
       return null
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
-  }, [since])
+  }, [])
 
-  return { since, busy, error, toggle }
+  return { state, busy, error, act }
 }
