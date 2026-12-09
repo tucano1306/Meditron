@@ -9,6 +9,7 @@ import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
+import { CollectSummaryCard } from '@/components/payment/CollectSummaryCard'
 import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/PeriodSheet'
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import type { SheetMode } from '@/components/payment/PaymentJobSheet'
@@ -20,8 +21,8 @@ import {
 } from '@/components/payment/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
 import { GuideCard } from '@/components/guide/GuideCard'
-import { scopeParam, useFetchData, type PaymentSummary } from '@/components/payment/data'
-import { isCoveredByDayPay, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
+import { scopeParam, useFetchData, type JobsResult, type PaymentSummary } from '@/components/payment/data'
+import { isCoveredByDayPay, isJobCounted, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import type { PayCompany } from '@/lib/pay-companies'
 import { NO_COMPANY } from '@/lib/payment-search'
@@ -113,6 +114,13 @@ export default function PaymentDashboardPage() {
     status === 'authenticated' && scopeReady ? `/api/payment/summary?r=${refreshKey}${scopeParam(scope)}` : null,
     scopeKey,
   )
+  // Lo por cobrar (con gastos) se pide al abrir Cobros: lo usan la tarjeta de arriba y la lista.
+  // Uno en curso no se debe todavía: aparece cuando se cierre.
+  const { data: pendingData } = useFetchData<JobsResult>(
+    status === 'authenticated' && scopeReady && tab === 'collect' ? `/api/payment/jobs?status=pending&r=${refreshKey}${scopeParam(scope)}` : null,
+    scopeKey,
+  )
+  const pendingJobs = pendingData ? pendingData.jobs.filter(isJobCounted) : null
   // El promedio por hora con que se compara cada trabajo, con o sin la propina cash (como el interruptor)
   const withTips = useTipsView() === 'with'
   const averageRate = summary ? viewTotals(summary.month, withTips).rate : undefined
@@ -233,8 +241,15 @@ export default function PaymentDashboardPage() {
           </button>
         )}
 
-        {summary ? (
-          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} />
+        {/* En Cobros, arriba va lo que te deben con gastos; en lo demás, lo ganado sin gastos */}
+        {tab === 'collect' && summary ? (
+          <CollectSummaryCard
+            jobs={pendingJobs}
+            weekDates={summary.weekDays.map(day => day.date)}
+            today={summary.today.date}
+          />
+        ) : summary ? (
+          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} showStats={tab === 'jobs'} />
         ) : (
           <div className="space-y-3">
             <div className="h-[232px] animate-pulse rounded-3xl bg-brand/[0.15]" />
@@ -271,7 +286,7 @@ export default function PaymentDashboardPage() {
                   />
                 </TabsContent>
                 <TabsContent value="collect">
-                  <PaymentCollectPanel key={scopeKey} scope={scope} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />
+                  <PaymentCollectPanel key={scopeKey} jobs={pendingJobs} onOpen={job => setSheet({ kind: 'collect', job })} onChanged={handleChanged} />
                 </TabsContent>
                 <TabsContent value="insights">
                   {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}

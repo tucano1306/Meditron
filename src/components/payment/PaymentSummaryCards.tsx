@@ -17,6 +17,44 @@ import { relativeDayLabel } from './shared'
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const NOTE = 'Pagos sin gastos'
 
+/** Barras de lunes a domingo sobre el degradado; tocar una la elige (otra vez, la suelta) */
+export function WeekBars({ days, today, selected, onSelect }: {
+  readonly days: readonly { date: string; value: number }[]
+  readonly today: string
+  readonly selected: string | null
+  readonly onSelect: (date: string | null) => void
+}) {
+  const max = Math.max(1, ...days.map(day => day.value))
+  return (
+    <div className="mt-3 flex items-end gap-1.5">
+      {days.map((day, i) => {
+        const isToday = day.date === today
+        const isSelected = day.date === selected
+        let fill = isToday ? 'bg-white' : 'bg-white/55'
+        if (selected) fill = isSelected ? 'bg-white' : 'bg-white/35'
+        return (
+          <button
+            key={day.date}
+            type="button"
+            onClick={() => onSelect(isSelected ? null : day.date)}
+            aria-pressed={isSelected}
+            aria-label={`${formatKeyShort(day.date)}: ${formatCurrency(day.value)}`}
+            className="flex flex-1 flex-col items-center gap-1 touch-manipulation"
+          >
+            <div className={`flex h-12 w-full items-end overflow-hidden rounded-md bg-white/[0.14] ${isSelected ? 'ring-2 ring-white' : ''}`}>
+              <div
+                className={`w-full rounded-md transition-[height] duration-700 ${fill}`}
+                style={{ height: `${day.value > 0 ? Math.max(6, (day.value / max) * 100) : 0}%` }}
+              />
+            </div>
+            <span className={`text-[10px] leading-none ${isToday || isSelected ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function StatCard({ icon, tint, label, note, children, onClick }: {
   readonly icon: ReactNode
   /** Fondo y color del ícono */
@@ -44,7 +82,7 @@ function StatCard({ icon, tint, label, note, children, onClick }: {
   )
 }
 
-function Sub({ children, light = false }: { readonly children: ReactNode; readonly light?: boolean }) {
+export function Sub({ children, light = false }: { readonly children: ReactNode; readonly light?: boolean }) {
   return <div className={`mt-1 truncate text-[11px] tabular-nums ${light ? 'text-white/75' : 'text-ink-2'}`}>{children}</div>
 }
 
@@ -53,9 +91,11 @@ interface PaymentSummaryCardsProps {
   readonly onPendingClick: () => void
   /** Abre lo que hay detrás de Hoy, Semana o el Mes */
   readonly onPeriodClick: (kind: PeriodKind) => void
+  /** Las tarjetas Hoy y Por cobrar (solo en Trabajos) */
+  readonly showStats?: boolean
 }
 
-export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: PaymentSummaryCardsProps) {
+export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, showStats = true }: PaymentSummaryCardsProps) {
   const { today, week, month, pending, weekDays } = summary
   // Con o sin propinas lo elige el interruptor de cada trabajo
   const { withTips } = useTipsSwitch()
@@ -72,7 +112,6 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
   const selected = weekDays.find(day => day.date === dayKey) ?? null
   const openWeek = () => onPeriodClick(selected ? { day: selected.date } : 'week')
 
-  const maxDay = Math.max(1, ...weekDays.map(dayValue))
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
 
   return (
@@ -121,36 +160,16 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
             )}
           </button>
           {/* Lo ganado cada día de la semana (lunes a domingo); al tocar uno se ve ese día */}
-          <div className="mt-3 flex items-end gap-1.5">
-            {weekDays.map((day, i) => {
-              const isToday = day.date === today.date
-              const isSelected = day.date === selected?.date
-              const value = dayValue(day)
-              let fill = isToday ? 'bg-white' : 'bg-white/55'
-              if (selected) fill = isSelected ? 'bg-white' : 'bg-white/35'
-              return (
-                <button
-                  key={day.date}
-                  type="button"
-                  onClick={() => setDayKey(isSelected ? null : day.date)}
-                  aria-pressed={isSelected}
-                  aria-label={`${formatKeyShort(day.date)}: ${formatCurrency(value)}`}
-                  className="flex flex-1 flex-col items-center gap-1 touch-manipulation"
-                >
-                  <div className={`flex h-12 w-full items-end overflow-hidden rounded-md bg-white/[0.14] ${isSelected ? 'ring-2 ring-white' : ''}`}>
-                    <div
-                      className={`w-full rounded-md transition-[height] duration-700 ${fill}`}
-                      style={{ height: `${value > 0 ? Math.max(6, (value / maxDay) * 100) : 0}%` }}
-                    />
-                  </div>
-                  <span className={`text-[10px] leading-none ${isToday || isSelected ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
-                </button>
-              )
-            })}
-          </div>
+          <WeekBars
+            days={weekDays.map(day => ({ date: day.date, value: dayValue(day) }))}
+            today={today.date}
+            selected={selected?.date ?? null}
+            onSelect={setDayKey}
+          />
         </div>
       </section>
 
+      {showStats && (
       <div className="grid grid-cols-2 gap-3">
         <StatCard icon={<Clock className="h-4 w-4 text-sky-600" />} tint="bg-sky-100" label="Hoy" note={NOTE} onClick={() => onPeriodClick('today')}>
           <div className="text-[24px] font-extrabold leading-tight tracking-tight tabular-nums text-ink">{formatCurrency(shown(today))}</div>
@@ -173,6 +192,7 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick }: 
           {pending.oldestDate && <Sub>Desde {formatKeyShort(pending.oldestDate)}</Sub>}
         </StatCard>
       </div>
+      )}
     </div>
   )
 }

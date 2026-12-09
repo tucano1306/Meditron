@@ -9,15 +9,14 @@ import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFlorida
 import { formatKeyLong } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import {
-  isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobExtras, jobPay, jobRefunds, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
+  isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, VEHICLES,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
 } from '@/lib/payment-jobs'
 import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, withFareExtras, type FareCharge, type JobFareInfo } from '@/lib/fare-share'
 import { tripExpensesOf } from '@/lib/trip-expenses'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
-import { jobHoursLabel, METHOD_ICONS, PAY_ACCENT, PendingPill } from './shared'
-import { floridaDateKey } from './data'
+import { jobHoursLabel, METHOD_ICONS, PAY_ACCENT } from './shared'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
@@ -28,6 +27,7 @@ import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
 import { JobQuickCard } from './JobQuickCard'
+import { CollectDetail } from './CollectDetail'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import {
@@ -42,8 +42,12 @@ import {
 export type EditFocus = 'company' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes'
 
 export type SheetMode =
-  | { kind: 'view'; job: PaymentJob }
-  | { kind: 'edit'; job: PaymentJob; focus?: EditFocus }
+  /** El trabajo; `back` = la vista de la que se vino (el cobro) */
+  | { kind: 'view'; job: PaymentJob; back?: SheetMode }
+  /** Solo el cobro del trabajo, con sus gastos (se abre desde Cobros) */
+  | { kind: 'collect'; job: PaymentJob }
+  /** `back` = a dónde vuelve la flecha (por defecto, el trabajo) */
+  | { kind: 'edit'; job: PaymentJob; focus?: EditFocus; back?: SheetMode }
   | { kind: 'create'; prefill?: Partial<JobDraft> }
   /** Pasar a Por Hora (uno o varios); `back` = el trabajo que se estaba viendo */
   | { kind: 'move'; jobs: PaymentJob[]; back?: PaymentJob }
@@ -232,7 +236,6 @@ interface JobDetailProps {
   /** Abre el formulario; con `focus`, en la parte que se tocó */
   readonly onEdit: (focus?: EditFocus) => void
   readonly onDuplicate: () => void
-  readonly onToggleStatus: () => void
   readonly onDelete: () => void
   readonly onMove: () => void
   /** Se subió o borró una captura o se calcularon las millas */
@@ -247,7 +250,7 @@ interface JobDetailProps {
   readonly onQuickSaved: (job: PaymentJob, message: string) => void
 }
 
-function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
   // Con propina el interruptor decide si se suma (sin ella: solo el pago)
@@ -258,10 +261,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
   const rate = ratePerHour(earned, job.duration)
   // Sigue sin salida: las horas todavía no se saben
   const running = isEndPending(job)
-  const pending = job.paymentStatus === 'pending'
   const covered = isCoveredByDayPay(job)
-  const refunds = jobRefunds(job)
-  const refunded = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const tipLabel = job.company?.payType === 'fare_share' ? 'Propina en cash' : 'Propina'
   // La gasolina del trabajo y lo que queda; se vuelve a pedir si cambia el pago
   // (trae lo que pagan para gasolina) o la propina, o al cerrarlo (en curso no se calcula)
@@ -301,18 +301,6 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
             <TipsToggle withTips={withTips} noun={noun} />
           </div>
         )}
-        {/* Lo que pagaste tú y te devuelven: no cuenta como ganancia ni por hora */}
-        {refunded.length > 0 && (
-          <TapToEdit
-            onEdit={() => onEdit('extras')}
-            label="Editar tolls, parking y misceláneos"
-            className="mt-2.5 block border-t border-ink/[0.08] pt-2.5 text-[12px] text-ink-2 tabular-nums"
-          >
-            <span className="font-semibold text-ink">Te devuelven {formatCurrency(jobExtras(job))}</span>
-            {' · '}{refunded.map(e => `${e.label} ${formatCurrency(refunds[e.key])}`).join(' · ')}
-            <span className="block text-[11px] text-ink-3">No cuenta como ganancia ni en el pago por hora.</span>
-          </TapToEdit>
-        )}
       </div>
 
       {/* El pago, la gasolina (con lo que la compañía paga para ella) y lo que queda */}
@@ -320,28 +308,6 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onToggleStatus,
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
-
-      {/* Cobro */}
-      <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${pending ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-        <div className="min-w-0">
-          {pending ? <PendingPill /> : (
-            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-emerald-800">
-              <Check className="h-4 w-4" /> Cobrado
-            </span>
-          )}
-          <div className="mt-1 text-[12px] text-ink-2">
-            {pending ? 'Todavía no te pagan este trabajo.' : job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onToggleStatus}
-          disabled={busy !== null}
-          className={`flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${pending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'text-ink-2 hover:bg-white'}`}
-        >
-          {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}
-        </button>
-      </div>
 
       {/* Datos: cada fila abre su parte del formulario */}
       <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">
@@ -951,7 +917,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const refreshJob = async (id: string, message: string) => {
     try {
       const job = await request(`/api/payment/jobs/${encodeURIComponent(id)}`, 'GET')
-      if (job) setMode(m => ((m.kind === 'view' || m.kind === 'edit') && m.job.id === id ? { ...m, job } : m))
+      if (job) setMode(m => ((m.kind === 'view' || m.kind === 'edit' || m.kind === 'collect') && m.job.id === id ? { ...m, job } : m))
     } catch { /* la lista se refresca igual */ }
     onChanged(message)
   }
@@ -990,7 +956,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
       const next: PaymentStatus = job.paymentStatus === 'pending' ? 'paid' : 'pending'
       const updated = await request(`/api/payment/jobs/${job.id}`, 'PATCH', { paymentStatus: next })
       onChanged(next === 'paid' ? 'Marcado como cobrado' : 'Marcado como por cobrar')
-      if (updated) setMode({ kind: 'view', job: updated })
+      if (updated) setMode({ kind: 'collect', job: updated })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de conexión')
     } finally {
@@ -1012,7 +978,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
 
   let title = 'Agregar trabajo'
   let subtitle = 'Un trabajo que hiciste sin el cronómetro'
-  if (mode.kind === 'view') {
+  if (mode.kind === 'view' || mode.kind === 'collect') {
     title = jobTitle(mode.job)
     subtitle = `${formatKeyLong(mode.job.date)} · ${jobHoursLabel(mode.job)}`
   } else if (mode.kind === 'edit') {
@@ -1026,14 +992,29 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     subtitle = 'Revisa la fecha y las horas'
   }
 
+  // La flecha vuelve a lo que se estaba viendo (el trabajo o su cobro)
+  let back: SheetMode | null = null
+  if (mode.kind === 'edit') back = mode.back ?? { kind: 'view', job: mode.job }
+  else if (mode.kind === 'view') back = mode.back ?? null
+  else if (mode.kind === 'move' && mode.back) back = { kind: 'view', job: mode.back }
+  // Al volver se lleva el trabajo como está ahora (lo anotado en el viaje cambia lo que te deben)
+  const goBack = (target: SheetMode) => {
+    const current = mode.kind === 'view' || mode.kind === 'edit' || mode.kind === 'collect' ? mode.job : null
+    if (current && (target.kind === 'view' || target.kind === 'edit' || target.kind === 'collect') && target.job.id === current.id) {
+      setMode({ ...target, job: current })
+    } else {
+      setMode(target)
+    }
+  }
+
   return createPortal(
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
         <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
         <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
-          {(mode.kind === 'edit' || (mode.kind === 'move' && mode.back)) && (
-            <button type="button" onClick={() => setMode({ kind: 'view', job: mode.kind === 'edit' ? mode.job : mode.back! })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
+          {back && (
+            <button type="button" onClick={() => goBack(back)} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
@@ -1046,8 +1027,20 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
           </button>
         </div>
 
-        {(mode.kind === 'view' || mode.kind === 'move') && (
+        {(mode.kind === 'view' || mode.kind === 'move' || mode.kind === 'collect') && (
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 pb-safe">
+          {mode.kind === 'collect' && (
+            <>
+              <CollectDetail
+                job={mode.job}
+                busy={busy}
+                onToggleStatus={() => toggleStatus(mode.job)}
+                onEditExtras={() => { setError(null); setMode({ kind: 'edit', job: mode.job, focus: 'extras', back: mode }) }}
+                onViewJob={() => setMode({ kind: 'view', job: mode.job, back: mode })}
+              />
+              {error && <div className="mt-3 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
+            </>
+          )}
           {mode.kind === 'view' && (
             <>
               <JobDetail
@@ -1060,16 +1053,15 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 fareCompany={fareCompanyOf(mode.job)}
                 onFareChanged={message => refreshJob(mode.job.id, message)}
                 onQuickSaved={(job, message) => {
-                  setMode(m => (m.kind === 'view' && m.job.id === job.id ? { kind: 'view', job } : m))
+                  setMode(m => (m.kind === 'view' && m.job.id === job.id ? { ...m, job } : m))
                   onChanged(message)
                 }}
-                onEdit={focus => { setError(null); setMode({ kind: 'edit', job: mode.job, focus }) }}
+                onEdit={focus => { setError(null); setMode({ kind: 'edit', job: mode.job, focus, back: mode }) }}
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)
                   setError(null)
                   setMode({ kind: 'create', prefill: { ...draft, date: getFloridaDateString(), paymentStatus: 'paid' } })
                 }}
-                onToggleStatus={() => toggleStatus(mode.job)}
                 onDelete={() => remove(mode.job)}
                 onMove={() => { setError(null); setMode({ kind: 'move', jobs: [mode.job], back: mode.job }) }}
               />

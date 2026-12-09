@@ -1,17 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarDays, CheckCircle2, Hourglass } from 'lucide-react'
+import { CalendarDays, CheckCircle2 } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
-import { formatKeyShort } from '@/lib/report-format'
-import { addDaysToKey } from '@/lib/companies'
+import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { isJobCounted, jobOwed, newestJobFirst, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
-import { scopeParam, useFetchData, type JobsResult } from './data'
-import { JobCard } from './PaymentJobsPanel'
+import { jobOwed, jobPay, jobTitle, methodLabel, newestJobFirst, type PaymentJob } from '@/lib/payment-jobs'
+import { METHOD_ICONS } from './shared'
 import { countLabel } from '@/lib/pay-companies'
+
+// Cobros: lo que te deben, gastos incluidos (el total está arriba, en la
+// tarjeta morada). Aquí, por compañía y por periodo de pago, para cobrarlo.
 
 interface CollectGroup {
   key: string
@@ -63,40 +64,58 @@ function groupByPeriod(jobs: PaymentJob[]): PeriodGroup[] {
   return groups
 }
 
-/** El periodo todavía no termina: lo de ahí aún no se debe */
-function isOpen(job: PaymentJob, today: string): boolean {
-  const period = scheduledPeriod(job.company?.paySchedules ?? [], job.date)
-  return period !== null && period.end >= today
-}
-
-function daysAgo(dateKey: string, today: string): number {
-  let days = 0
-  for (let key = dateKey; key < today && days < 3650; key = addDaysToKey(key, 1)) days += 1
-  return days
+/** Un trabajo en Cobros: lo que te deben por él, gastos incluidos */
+function CollectJobCard({ job, onOpen }: { readonly job: PaymentJob; readonly onOpen: (job: PaymentJob) => void }) {
+  const owed = jobOwed(job)
+  const extras = owed - jobPay(job)
+  const title = jobTitle(job)
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(job)}
+      className="group flex w-full items-center gap-3 rounded-xl border border-ink/[0.09] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
+    >
+      <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[11px] leading-tight tabular-nums text-ink-2">
+        <span className="font-semibold text-ink">{formatKeyShort(job.date)}</span>
+        <span>{formatTime12(job.startTime)}</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+          <span className="truncate text-[14px] font-semibold text-ink">{title}</span>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {job.jobNumber && title !== `Trabajo #${job.jobNumber}` && (
+            <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{job.jobNumber}</span>
+          )}
+          {job.paymentMethod && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">
+              {METHOD_ICONS[job.paymentMethod]}
+              {methodLabel(job.paymentMethod)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-shrink-0 flex-col items-end gap-0.5">
+        <span className="text-[16px] font-bold tabular-nums text-amber-700">{formatCurrency(owed)}</span>
+        {extras > 0.004 && <span className="text-[10px] tabular-nums text-ink-2">incl. {formatCurrency(extras)} de gastos</span>}
+      </div>
+    </button>
+  )
 }
 
 interface PaymentCollectPanelProps {
-  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
-  readonly scope: string | null
-  readonly refreshKey: number
+  /** Trabajos por cobrar que ya cuentan (cerrados); null mientras llegan */
+  readonly jobs: PaymentJob[] | null
   readonly onOpen: (job: PaymentJob) => void
   /** Se cobraron (o se deshizo el cobro de) trabajos; `undo` revierte */
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
-export function PaymentCollectPanel({ scope, refreshKey, onOpen, onChanged }: PaymentCollectPanelProps) {
+export function PaymentCollectPanel({ jobs, onOpen, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
-  const { data, loading } = useFetchData<JobsResult>(`/api/payment/jobs?status=pending&r=${refreshKey}${scopeParam(scope)}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  // Uno en curso no se debe todavía: aparece cuando se cierre
-  const jobs = (data?.jobs ?? []).filter(isJobCounted)
-  const totals = summarizeJobs(jobs)
-  const oldest = jobs.reduce<string | null>((min, j) => (!min || j.date < min ? j.date : min), null)
-  const upcoming = jobs.filter(j => isOpen(j, today)).reduce((sum, j) => sum + jobOwed(j), 0)
-
-  const groups = groupPending(jobs)
 
   const setStatus = async (ids: string[], status: 'paid' | 'pending') => {
     const res = await fetch('/api/payment/jobs/collect', {
@@ -127,7 +146,7 @@ export function PaymentCollectPanel({ scope, refreshKey, onOpen, onChanged }: Pa
     }
   }
 
-  if (!data && loading) {
+  if (!jobs) {
     return <div className="h-48 rounded-xl border border-ink/[0.09] bg-white animate-pulse" />
   }
 
@@ -145,25 +164,8 @@ export function PaymentCollectPanel({ scope, refreshKey, onOpen, onChanged }: Pa
 
   return (
     <div className="space-y-4">
-      {/* Total por cobrar */}
-      <section className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 shadow-sm">
-        <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wide text-amber-800">
-          <Hourglass className="h-3.5 w-3.5" /> Te deben
-        </div>
-        <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-amber-700">{formatCurrency(totals.pending)}</div>
-        <div className="mt-2 text-[13px] text-ink-2">
-          {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}
-          {oldest && ` · el más antiguo es del ${formatKeyShort(oldest)}${daysAgo(oldest, today) > 0 ? ` (hace ${daysAgo(oldest, today)} días)` : ''}`}
-        </div>
-        {upcoming > 0 && (
-          <div className="mt-1 text-[12px] text-ink-2">
-            {formatCurrency(upcoming)} son de periodos que aún no cierran
-          </div>
-        )}
-      </section>
-
       {/* Por compañía o cliente */}
-      {groups.map(({ key, label, color, perDay, jobs: list }) => {
+      {groupPending(jobs).map(({ key, label, color, perDay, jobs: list }) => {
         const subtotal = list.reduce((sum, j) => sum + jobOwed(j), 0)
         const units = perDay ? new Set(list.map(j => j.date)).size : list.length
         return (
@@ -196,7 +198,7 @@ export function PaymentCollectPanel({ scope, refreshKey, onOpen, onChanged }: Pa
                       : <span className="normal-case tracking-normal">· cerrado</span>)}
                   </div>
                 )}
-                {periodJobs.map(job => <JobCard key={job.id} job={job} onOpen={onOpen} />)}
+                {periodJobs.map(job => <CollectJobCard key={job.id} job={job} onOpen={onOpen} />)}
               </div>
             ))}
           </section>
