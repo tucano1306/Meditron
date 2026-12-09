@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, BadgeCheck, Banknote, Check, ChevronRight, Hourglass, Pencil, Trash2, TrendingUp } from 'lucide-react'
 import type { Company } from '@/lib/companies'
 import type { PayPeriodSummary } from '@/lib/pay-periods'
+import type { OwedPeriod } from '@/lib/pay-period-page'
 import { formatKeyShort, hoursDecimal, money } from '@/lib/report-format'
 import { getFloridaDateString } from '@/lib/utils'
 import { weekPayStatus, type PaySummary, type WeekPayStatus } from '@/lib/week-payments'
@@ -337,7 +338,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
 interface BulkProps {
   readonly company: Company
   /** Semanas terminadas sin pago, de la más reciente a la más antigua */
-  readonly owed: PayPeriodSummary[]
+  readonly owed: OwedPeriod[]
   readonly onChanged: () => void
 }
 

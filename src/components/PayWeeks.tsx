@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, ChevronLeft, Clock, Plus, Flame, FileText, X, Check, Coffee } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Clock, Plus, Flame, FileText, X, Check, Coffee, Loader2 } from 'lucide-react'
 import { breakRuleOf, breakToDeduct, overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
 import { floridaShiftToUTC, getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort, formatTime12, hoursDecimal, money, noteText } from '@/lib/report-format'
@@ -14,14 +14,18 @@ import { TimeField } from './TimeField'
 import { WeeklyReportSender } from './WeeklyReportSender'
 import { MarkOlderPaid, PayStatusPill, WeekPaymentPanel } from './WeekPayment'
 import { weekPayStatus, type WeekPayState } from '@/lib/week-payments'
-import { capitalize, payFrequencyOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
+import { capitalize, payFrequencyOf, payPeriodOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
 import { isSingleWeek, type DateRange } from '@/lib/date-keys'
+import type { PayFilter } from '@/lib/pay-period-page'
+import { usePayPeriodPages } from '@/hooks/usePayPeriodPages'
+import { LoadMore } from '@/components/ui/LoadMore'
 
 // Vistas de una compañía agrupadas por su semana de pago (el día de inicio que
 // configuró, con overtime si aplica): lista de semanas, resumen con gráfica y
 // registro manual de entrada y salida.
 
-const ITEMS_PER_PAGE = 5
+/** Periodos por página en la lista: más al bajar */
+const PAGE_SIZE = 8
 const CHART_WEEKS = 8
 
 interface PayWeeksProps {
@@ -30,20 +34,20 @@ interface PayWeeksProps {
   readonly onRefresh?: () => void
 }
 
-/** Filtro de la lista de semanas según si ya se cobraron */
-export type PayFilter = 'all' | 'owed' | 'paid'
+export type { PayFilter } from '@/lib/pay-period-page'
 
 interface PeriodsData {
   current: PayPeriodSummary
   periods: PayPeriodSummary[]
 }
 
-function usePayPeriods(company: Company, refreshTrigger: number) {
+/** Periodos desde `from` (YYYY-MM-DD) y el actual */
+function usePayPeriods(company: Company, refreshTrigger: number, from: string) {
   const [data, setData] = useState<PeriodsData | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => {
-    fetch(`/api/pay-periods?companyId=${encodeURIComponent(company.id)}`)
+    fetch(`/api/pay-periods?companyId=${encodeURIComponent(company.id)}&from=${from}`)
       .then(res => res.json())
       .then(result => {
         if (result.success) {
@@ -54,7 +58,7 @@ function usePayPeriods(company: Company, refreshTrigger: number) {
         }
       })
       .catch(() => setError('Error de conexión'))
-  }, [company.id, company.name])
+  }, [company.id, company.name, from])
 
   useEffect(() => {
     load()
@@ -271,37 +275,29 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
   )
 }
 
-/** Pestaña "Semanas": todas las semanas de pago con sus turnos */
+/** Pestaña "Semanas": las semanas de pago con sus turnos, de la más reciente a la más antigua y más al bajar */
 export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFilter = 'all' }: PayWeeksProps & { readonly initialFilter?: PayFilter }) {
-  const { data, error, reload } = usePayPeriods(company, refreshTrigger)
-  const [expanded, setExpanded] = useState<string | null>(null)
-  const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<PayFilter>(initialFilter)
+  const pages = usePayPeriodPages(company.id, filter, PAGE_SIZE, refreshTrigger)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const [selectedEntry, setSelectedEntry] = useState<ModalEntry | null>(null)
 
-  if (error) return <div className="py-8 text-center text-[13px] text-[#dc2626]">{error}</div>
-  if (!data) return <Loading company={company} />
+  const { data, periods } = pages
+  if (!data) {
+    return pages.error
+      ? <div className="py-8 text-center text-[13px] text-[#dc2626]">{pages.error}</div>
+      : <Loading company={company} />
+  }
 
   const today = getFloridaDateString()
   const frequency = payFrequencyOf(company, today)
   const words = periodWords(frequency)
-  const stateOf = (period: PayPeriodSummary) => weekPayStatus(period, today).state
-  // Por cobrar: periodos sin ningún pago (lo pagado de menos no cuenta, como en el aviso)
-  const isOwed = (period: PayPeriodSummary) => stateOf(period) === 'owed'
-  const isPaid = (period: PayPeriodSummary) => ['paid', 'short', 'over'].includes(stateOf(period))
-  const owedPeriods = data.periods.filter(isOwed)
-  const paidCount = data.periods.filter(isPaid).length
-  const filtered = data.periods.filter(p => (filter === 'owed' ? isOwed(p) : filter === 'paid' ? isPaid(p) : true))
-  const owedTotal = owedPeriods.reduce((sum, p) => sum + weekPayStatus(p, today).unpaid, 0)
-  const showFilter = owedPeriods.length > 0 || paidCount > 0
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE))
-  const currentPage = Math.min(page, totalPages)
-  const visible = filtered.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE)
-  const paymentChanged = () => { reload(); onRefresh?.() }
+  // Las cuentas son de todos los periodos, no solo de los que se ven
+  const showFilter = data.owedCount > 0 || data.paidCount > 0
+  const paymentChanged = () => { pages.reload(); onRefresh?.() }
   const filters: { value: PayFilter; label: string }[] = [
     { value: 'all', label: capitalize(words.all) },
-    { value: 'owed', label: owedPeriods.length > 0 ? `Por cobrar (${owedPeriods.length})` : 'Por cobrar' },
+    { value: 'owed', label: data.owedCount > 0 ? `Por cobrar (${data.owedCount})` : 'Por cobrar' },
     { value: 'paid', label: capitalize(words.paidPlural) },
   ]
   const emptyText = {
@@ -309,6 +305,41 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
     owed: `¡Todo cobrado! No hay ${words.plural} pendientes de pago.`,
     paid: 'Todavía no marcas ningún periodo como pagado.',
   }[filter]
+
+  let list: ReactNode
+  if (periods === null) {
+    // Llegando otro filtro
+    list = pages.error
+      ? <div className="py-6 text-center text-[13px] text-[#dc2626]">{pages.error}</div>
+      : <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-ink-3" aria-label="Cargando" /></div>
+  } else if (periods.length === 0) {
+    list = <div className="py-6 text-center text-[13px] text-ink-2">{emptyText}</div>
+  } else {
+    list = (
+      <div className="space-y-2">
+        {periods.map(period => (
+          <PeriodCard
+            key={period.start}
+            period={period}
+            company={company}
+            today={today}
+            expanded={expanded === period.start}
+            onToggle={() => setExpanded(prev => (prev === period.start ? null : period.start))}
+            onOpenEntry={entry => setSelectedEntry(entry)}
+            onPaymentChanged={paymentChanged}
+          />
+        ))}
+        <LoadMore
+          hasMore={pages.hasMore}
+          loading={pages.loadingMore}
+          failed={pages.moreFailed}
+          count={periods.length}
+          onLoadMore={pages.loadMore}
+          label={`Ver ${words.plural} anteriores`}
+        />
+      </div>
+    )
+  }
 
   return (
     <section className="rounded-xl border border-ink/[0.09] bg-white p-3 sm:p-4 shadow-sm">
@@ -326,60 +357,32 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
                 type="button"
                 role="tab"
                 aria-selected={filter === f.value}
-                onClick={() => { setFilter(f.value); setPage(1) }}
+                onClick={() => setFilter(f.value)}
                 className={`rounded-lg py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${filter === f.value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
               >
                 {f.label}
               </button>
             ))}
           </div>
-          {filter === 'owed' && owedPeriods.length > 0 && (
+          {filter === 'owed' && data.owedCount > 0 && (
             <div className="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
               <span>Falta cobrar</span>
-              <span className="font-bold tabular-nums">{money(owedTotal)}</span>
+              <span className="font-bold tabular-nums">{money(data.owedTotal)}</span>
             </div>
           )}
           {filter !== 'paid' && (
-            <MarkOlderPaid company={company} owed={data.periods.filter(p => stateOf(p) === 'owed')} onChanged={paymentChanged} />
+            <MarkOlderPaid company={company} owed={data.owed} onChanged={paymentChanged} />
           )}
         </div>
       )}
-      {visible.length === 0 ? (
-        <div className="py-6 text-center text-[13px] text-ink-2">{emptyText}</div>
-      ) : (
-        <div className="space-y-2">
-          {visible.map(period => (
-            <PeriodCard
-              key={period.start}
-              period={period}
-              company={company}
-              today={today}
-              expanded={expanded === period.start}
-              onToggle={() => setExpanded(prev => (prev === period.start ? null : period.start))}
-              onOpenEntry={entry => setSelectedEntry(entry)}
-              onPaymentChanged={paymentChanged}
-            />
-          ))}
-        </div>
-      )}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-3 pt-3 border-t">
-          <button type="button" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage === 1} aria-label="Anterior" className="h-8 px-2 rounded-md border border-gray-300 disabled:opacity-40">
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="text-xs text-gray-500">{currentPage} / {totalPages}</span>
-          <button type="button" onClick={() => setPage(Math.min(totalPages, currentPage + 1))} disabled={currentPage === totalPages} aria-label="Siguiente" className="h-8 px-2 rounded-md border border-gray-300 disabled:opacity-40">
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {list}
 
       {selectedEntry && (
         <EntryDetailModal
           entry={selectedEntry}
           hourlyRate={latestRate(company)}
           onClose={() => setSelectedEntry(null)}
-          onUpdate={() => { reload(); onRefresh?.() }}
+          onUpdate={paymentChanged}
         />
       )}
     </section>
@@ -501,9 +504,18 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
   )
 }
 
+/** Los últimos periodos según la frecuencia de pago (semanas, quincenas o meses), hasta el actual */
+function chartRanges(company: Company, current: DateRange): DateRange[] {
+  const ranges: DateRange[] = [current]
+  while (ranges.length < CHART_WEEKS) ranges.unshift(previousPayPeriod(company, ranges[0]))
+  return ranges
+}
+
 /** Pestaña "Resumen": las últimas semanas en una gráfica y el detalle de la elegida */
 export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayWeeksProps) {
-  const { data, error, reload } = usePayPeriods(company, refreshTrigger)
+  // Solo los periodos de la gráfica: no hace falta bajar toda la historia
+  const from = chartRanges(company, payPeriodOf(company, getFloridaDateString()))[0].start
+  const { data, error, reload } = usePayPeriods(company, refreshTrigger, from)
   const [selected, setSelected] = useState<string | null>(null)
   const [showEntries, setShowEntries] = useState(false)
   const [selectedEntry, setSelectedEntry] = useState<ModalEntry | null>(null)
@@ -522,9 +534,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
   if (error) return <div className="py-8 text-center text-[13px] text-[#dc2626]">{error}</div>
   if (!data) return <Loading company={company} />
 
-  // Los últimos periodos según la frecuencia de pago (semanas, quincenas o meses)
-  const ranges: DateRange[] = [data.current]
-  while (ranges.length < CHART_WEEKS) ranges.unshift(previousPayPeriod(company, ranges[0]))
+  const ranges = chartRanges(company, data.current)
   const weeks = ranges.map(range => {
     if (range.start === data.current.start) return data.current
     return data.periods.find(p => p.start === range.start) ?? emptyPeriod(data.current, range)
