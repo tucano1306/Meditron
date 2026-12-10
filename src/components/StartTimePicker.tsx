@@ -5,6 +5,7 @@ import { AlertTriangle, History, Play, X, Check } from 'lucide-react'
 import { formatCurrency, formatDuration, floridaWallTimeToUTC, getFloridaDateComponents } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
+import { moveShiftStart, shiftWorkedSeconds, type ShiftClock } from '@/lib/shift-clock'
 import { TimeField } from './TimeField'
 
 // Elegir a qué hora empezó el turno: para cuando se olvidó iniciar el cronómetro
@@ -19,6 +20,8 @@ interface StartTimePickerProps {
   readonly currentStart?: Date | null
   /** Tiempo trabajado ahora mismo (al ajustar; descuenta pausas) */
   readonly currentElapsed?: number
+  /** Reloj del turno con sus pausas (Por Hora): la vista previa da lo mismo que guardará el servidor */
+  readonly clock?: ShiftClock | null
   /** Fin del último turno: el nuevo no puede empezar antes */
   readonly minStart: Date | null
   /** $/hora para el monto aproximado (sin tarifa no se muestra, p. ej. por pago) */
@@ -75,7 +78,7 @@ const TONES = {
   blue: { border: 'border-blue-300', chip: 'bg-blue-600 text-white', button: 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700', accent: '#2563eb' },
 }
 
-export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minStart, rate, companyName, tone = 'neutral', busy, error, onConfirm, onCancel }: StartTimePickerProps) {
+export function StartTimePicker({ mode, currentStart, currentElapsed = 0, clock, minStart, rate, companyName, tone = 'neutral', busy, error, onConfirm, onCancel }: StartTimePickerProps) {
   const colors = TONES[tone]
   const now = useNow()
   const [selection, setSelection] = useState<Selection>(() => (mode === 'adjust' && currentStart ? { at: currentStart } : { minutes: 15 }))
@@ -88,13 +91,19 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
     : [10, 15, 30, 45, 60, 120].map(m => ({ minutes: m, label: m >= 60 ? `Hace ${m / 60} h` : `Hace ${m} min` }))
 
   const added = mode === 'adjust' && currentStart ? Math.round((currentStart.getTime() - choice.getTime()) / 1000) : 0
-  const previewSeconds = mode === 'adjust'
-    ? Math.max(0, currentElapsed + added)
-    : Math.max(0, Math.floor((now - choice.getTime()) / 1000))
+  // Con el reloj del turno (Por Hora), igual que lo guardará el servidor: con sus pausas
+  const moved = mode === 'adjust' && clock ? moveShiftStart(clock, choice) : null
+  let previewSeconds = Math.max(0, Math.floor((now - choice.getTime()) / 1000))
+  if (moved) previewSeconds = moved.ok ? shiftWorkedSeconds(moved.clock, now) : 0
+  else if (mode === 'adjust') previewSeconds = Math.max(0, currentElapsed + added)
+  // Cuánto cambia lo trabajado
+  const change = mode === 'adjust' && added !== 0 ? previewSeconds - currentElapsed : 0
 
   let problem: string | null = null
   if (choice.getTime() > now + 60 * 1000) problem = 'Esa hora todavía no llega.'
   else if (choice.getTime() < now - MAX_BACKDATE_MS) problem = 'Solo puedes ir hasta 24 horas atrás.'
+  else if (moved && !moved.ok) problem = `Estás en pausa desde las ${formatTime12(moved.pausedAt)}: el inicio tiene que ser antes.`
+  const dropsPauses = moved?.ok === true && moved.dropsPauses
   const overlaps = minStart !== null && choice.getTime() < minStart.getTime() - 60 * 1000
   const unchanged = mode === 'adjust' && added === 0
   const canConfirm = !problem && !overlaps && !unchanged && !busy
@@ -167,14 +176,19 @@ export function StartTimePicker({ mode, currentStart, currentElapsed = 0, minSta
         <div className="mt-1 font-mono text-[30px] font-bold leading-none tabular-nums text-ink">
           {formatDuration(previewSeconds)}
         </div>
-        {(rate !== undefined || (mode === 'adjust' && added !== 0)) && (
+        {(rate !== undefined || change !== 0) && (
           <div className="mt-1.5 text-[12px] text-ink-2 tabular-nums">
             {rate !== undefined && `≈ ${formatCurrency((previewSeconds / 3600) * rate)}`}
-            {mode === 'adjust' && added !== 0 && (
-              <span className={`ml-2 font-semibold ${added > 0 ? 'text-emerald-700' : 'text-[#9a4a0b]'}`}>
-                {added > 0 ? '+' : '−'}{formatHM(Math.abs(added))}
+            {change !== 0 && (
+              <span className={`ml-2 font-semibold ${change > 0 ? 'text-emerald-700' : 'text-[#9a4a0b]'}`}>
+                {change > 0 ? '+' : '−'}{formatHM(Math.abs(change))}
               </span>
             )}
+          </div>
+        )}
+        {dropsPauses && !problem && (
+          <div className="mt-1.5 text-[12px] font-medium text-ink">
+            Cuenta seguido desde las {choiceLabel}, sin la pausa que tenía.
           </div>
         )}
       </div>

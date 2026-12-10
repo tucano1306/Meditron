@@ -7,6 +7,7 @@ import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
+import { moveShiftStart, shiftWorkedSeconds } from '@/lib/shift-clock'
 import { parseEntryTexts, parseTripFields, type TripFieldValues } from '@/lib/input'
 
 export const runtime = 'nodejs'
@@ -300,6 +301,9 @@ export async function GET() {
           serviceType: activeEntry.serviceType,
           companyId: activeEntry.companyId,
           accumulatedSeconds: activeEntry.accumulatedSeconds,
+          // Para la vista previa al ajustar la hora de inicio
+          pausedAt: activeEntry.pausedAt,
+          lastResumeTime: activeEntry.lastResumeTime,
           // false = en este turno no se descuenta el break de la compañía
           applyBreak: activeEntry.breakSeconds !== 0,
           elapsedSeconds: Math.max(0, elapsedSeconds),
@@ -378,26 +382,29 @@ export async function PATCH(request: NextRequest) {
       if (startError) {
         return NextResponse.json({ success: false, error: startError }, { status: 400 })
       }
-      // Segundos que se agregan (positivo) o quitan (negativo) al turno
-      const delta = Math.round((activeEntry.startTime.getTime() - newStart.getTime()) / 1000)
-      // Con pausas, el primer tramo ya está sumado en accumulatedSeconds
-      const hadPauses = activeEntry.pausedAt !== null || activeEntry.lastResumeTime !== null
-      const accumulated = hadPauses ? activeEntry.accumulatedSeconds + delta : activeEntry.accumulatedSeconds
-      if (accumulated < 0) {
-        return NextResponse.json({ success: false, error: 'La hora de inicio no puede ser después de tu primera pausa' }, { status: 400 })
+      // Con pausas: antes de la primera pausa se suma o se quita la diferencia;
+      // después, cuenta seguido desde la hora nueva (ver moveShiftStart)
+      const moved = moveShiftStart(activeEntry, newStart)
+      if (!moved.ok) {
+        return NextResponse.json({ success: false, error: 'Estás en pausa: la hora de inicio tiene que ser antes de que empezó la pausa' }, { status: 400 })
       }
       const updated = await prisma.timeEntry.update({
         where: { id: activeEntry.id },
-        data: { startTime: newStart, accumulatedSeconds: accumulated }
+        data: {
+          startTime: moved.clock.startTime,
+          accumulatedSeconds: moved.clock.accumulatedSeconds,
+          lastResumeTime: moved.clock.lastResumeTime,
+        }
       })
-      const isPaused = updated.pausedAt !== null
-      const resumeRef = updated.lastResumeTime ?? updated.startTime
-      const elapsedSeconds = isPaused
-        ? updated.accumulatedSeconds
-        : updated.accumulatedSeconds + Math.floor((Date.now() - resumeRef.getTime()) / 1000)
       return NextResponse.json({
         success: true,
-        data: { entry: updated, startTime: updated.startTime, isPaused, elapsedSeconds: Math.max(0, elapsedSeconds) }
+        data: {
+          entry: updated,
+          startTime: updated.startTime,
+          isPaused: updated.pausedAt !== null,
+          elapsedSeconds: shiftWorkedSeconds(updated, Date.now()),
+          dropsPauses: moved.dropsPauses,
+        }
       })
     }
 

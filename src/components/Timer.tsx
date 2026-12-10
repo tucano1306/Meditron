@@ -9,6 +9,7 @@ import { useWakeLock } from '@/hooks/useWakeLock'
 import type { TimerState } from '@/types'
 import { breakLabel, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
+import { parseShiftClock, type ShiftClock } from '@/lib/shift-clock'
 import { StartTimePicker } from './StartTimePicker'
 import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
 
@@ -80,6 +81,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [entryStart, setEntryStart] = useState<Date | null>(
     initialState?.startTime ? new Date(initialState.startTime) : null
   )
+  // Reloj del turno en curso con sus pausas (para la vista previa al ajustar el inicio)
+  const [clock, setClock] = useState<ShiftClock | null>(null)
   // Fin del último turno: el siguiente no puede empezar antes
   const [lastEnd, setLastEnd] = useState<Date | null>(null)
   // ¿Se descuenta el break sin pago de la compañía en este turno?
@@ -125,6 +128,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         
         if (typeof data.data.companyId === 'string') setEntryCompany(data.data.companyId)
         setEntryStart((running || paused) && data.data.startTime ? new Date(data.data.startTime) : null)
+        setClock(running || paused ? parseShiftClock(data.data) : null)
         setLastEnd(data.data.lastEndTime ? new Date(data.data.lastEndTime) : null)
         setApplyBreak(data.data.applyBreak !== false)
         if (job) setJobNumber(job)
@@ -174,6 +178,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     setObservation('')
     setEntryCompany(null)
     setEntryStart(null)
+    setClock(null)
     setPicker(null)
     setApplyBreak(true)
     setShiftSeconds(0)
@@ -223,6 +228,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       setIsPaused(false)
       setStartTime(newStartTime)
       setEntryStart(newStartTime)
+      setClock(parseShiftClock(data.data?.entry) ?? { startTime: newStartTime, pausedAt: null, lastResumeTime: null, accumulatedSeconds: 0 })
       setElapsedSeconds(elapsed)
       setPicker(null)
       setNotice(startAt ? { text: `Iniciado desde las ${formatTime12(newStartTime)}: ya llevas ${formatHM(elapsed)}` } : null)
@@ -315,6 +321,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       if (data.success) {
         setIsPaused(true)
         setIsRunning(false)
+        setClock(parseShiftClock(data.data?.entry))
         // freeze elapsed at accumulated seconds returned from server
         if (data.data?.accumulatedSeconds !== undefined) {
           setElapsedSeconds(data.data.accumulatedSeconds)
@@ -347,6 +354,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         setIsPaused(false)
         setIsRunning(true)
         setStartTime(newStartTime)
+        setClock(parseShiftClock(data.data?.entry))
       } else {
         setError(data.error || 'Error al reanudar')
       }
@@ -503,10 +511,13 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         startBackgroundTimer(virtualStart.toISOString())
       }
       setEntryStart(new Date(data.data.startTime))
+      setClock(parseShiftClock(data.data.entry))
       setPicker(null)
+      // Sin la pausa no se puede volver atrás (la pausa ya no está guardada)
+      const dropped = data.data.dropsPauses === true
       setNotice(isUndo || !previous ? null : {
-        text: `Inicio ajustado a las ${formatTime12(newStart)}: llevas ${formatHM(elapsed)}`,
-        undo: { kind: 'start', start: previous },
+        text: `Inicio ajustado a las ${formatTime12(newStart)}${dropped ? ', sin la pausa' : ''}: llevas ${formatHM(elapsed)}`,
+        undo: dropped ? undefined : { kind: 'start', start: previous },
       })
       onCompanyChange?.()
     } catch (err) {
@@ -981,6 +992,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         mode="adjust"
         currentStart={entryStart ?? startTime}
         currentElapsed={elapsedSeconds}
+        clock={clock}
         minStart={lastEnd}
         rate={activeRate}
         companyName={nameOf(activeCompany)}
