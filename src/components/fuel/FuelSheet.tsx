@@ -16,6 +16,9 @@ import {
 import { compressImage } from '@/lib/image-client'
 import { levelFits, TankLevelField } from './TankLevelField'
 import { putTankGallons, tankGallonsOf, TankOverflow } from './TankGallons'
+import { AutoSaveBar } from '../ui/AutoSaveBar'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 
 // Un ticket de gasolina: escanearlo (la IA lee la fecha, galones, precio y
 // total), escribirlo a mano o corregirlo y borrarlo.
@@ -85,7 +88,28 @@ function bodyOf(draft: Draft) {
   }
 }
 
-export type FuelSheetMode = { kind: 'scan' } | { kind: 'manual' } | { kind: 'edit'; expense: FuelExpense }
+const FUEL_CHANGE_FIELDS: readonly ChangeField<ReturnType<typeof bodyOf>>[] = [
+  ['total', 'total'],
+  ['gallons', 'galones'],
+  ['pricePerGallon', 'precio por galón'],
+  [['fullTank', 'tankLevel'], 'tanque'],
+  ['date', 'día'],
+  ['time', 'hora'],
+  ['station', 'estación'],
+  ['fuelType', 'tipo'],
+  ['note', 'nota'],
+]
+
+/** Lo que se manda al cerrar un ticket editado */
+interface FuelPatch {
+  readonly id: string
+  readonly body: ReturnType<typeof bodyOf> & { readonly vehicleId?: string }
+  /** Tamaño del tanque escrito aquí (se guarda antes que el ticket) */
+  readonly capacity: number | null
+  readonly capacityVehicleId: string | null
+}
+
+export type FuelSheetMode ={ kind: 'scan' } | { kind: 'manual' } | { kind: 'edit'; expense: FuelExpense }
 
 interface FuelSheetProps {
   readonly mode: FuelSheetMode
@@ -129,6 +153,54 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
   else if (level !== null && !levelFits(level, capacity, bought)) levelProblem = 'La aguja no puede quedar más abajo de lo que echaste: revisa la aguja o los galones.'
 
   const canSave = total !== null && total > 0 && total <= FUEL_LIMITS.total && Boolean(draft.date) && levelProblem === null && busy === null
+
+  // Corregir un ticket no tiene botón Guardar: se guarda al cerrar
+  const [initial] = useState(draft)
+  const newCapacity = !capacitySaved ? tankGallonsOf(capacityText) : null
+  const changes = editing
+    ? [
+        ...changedParts(bodyOf(initial), bodyOf(draft), FUEL_CHANGE_FIELDS),
+        ...(pickedVehicle !== null && pickedVehicle !== (editing.vehicleId ?? null) ? ['vehículo'] : []),
+        ...(newCapacity !== null ? ['tamaño del tanque'] : []),
+      ]
+    : []
+  let blocked: string | null = levelProblem
+  if (total === null || total <= 0 || total > FUEL_LIMITS.total) blocked = 'Escribe el total pagado'
+  else if (!draft.date) blocked = 'Revisa el día'
+  const editExit = useSaveOnExit<FuelPatch, string>({
+    save: async (patch, parts) => {
+      // El tamaño del tanque escrito aquí se guarda primero (lo usa la aguja)
+      if (patch.capacity !== null) {
+        const saved = await putTankGallons(patch.capacity, patch.capacityVehicleId)
+        if (!saved.ok) throw new Error(saved.error)
+      }
+      const result = await sendJson<FuelExpense>(`/api/fuel/${patch.id}`, 'PATCH', patch.body)
+      if (!result.ok) throw new Error(result.error)
+      return savedMessage(parts)
+    },
+    onHide: patch => {
+      fetch(`/api/fuel/${patch.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch.body),
+        keepalive: true,
+      }).catch(() => { /* al volver se guarda al cerrar */ })
+    },
+  })
+  usePublishExit(editing ? editExit.exitRef : undefined, {
+    changes,
+    blocked,
+    draft: {
+      id: editing?.id ?? '',
+      body: { ...bodyOf(draft), ...(vehicle ? { vehicleId: vehicle.id } : {}) },
+      capacity: newCapacity,
+      capacityVehicleId: vehicle?.id ?? null,
+    },
+  })
+  const close = () => {
+    if (!editing) { onClose(); return }
+    void editExit.leave(message => (message ? onSaved(message) : onClose()))
+  }
 
   const read = async (files: File[]) => {
     const file = files[0]
@@ -212,7 +284,17 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
     onSaved('Ticket borrado')
   }
 
-  const footer = step === 'form' ? (
+  const editFooter = editing ? (
+    <AutoSaveBar
+      changes={changes}
+      saving={editExit.saving}
+      blocked={blocked}
+      problem={editExit.problem}
+      onDiscard={() => editExit.discard(onClose)}
+      onKeepEditing={editExit.dismiss}
+    />
+  ) : null
+  const footer = step === 'form' ? editFooter ?? (
     <>
       <button type="button" onClick={onClose} disabled={busy !== null} className={ghostButton}>Cancelar</button>
       <button type="button" onClick={save} disabled={!canSave} className={`${primaryButton} ${FUEL_BUTTON}`}>
@@ -226,9 +308,9 @@ export function FuelSheet({ mode, onClose, onSaved }: FuelSheetProps) {
     <BottomSheet
       title={editing ? 'Ticket de gasolina' : mode.kind === 'scan' ? 'Escanear ticket' : 'Agregar gasolina'}
       subtitle={editing?.station ?? undefined}
-      onClose={onClose}
+      onClose={close}
       footer={footer}
-      locked={busy !== null || step === 'reading'}
+      locked={busy !== null || step === 'reading' || editExit.saving}
     >
       {step === 'pick' && (
         <div className="space-y-4">

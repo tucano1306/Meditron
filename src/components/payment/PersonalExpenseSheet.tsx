@@ -7,6 +7,9 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { ErrorBox, ghostButton, inputClass, labelClass, parseAmount, primaryButton, sendJson } from '../fare/shared'
 import { PERSONAL_LOOK } from './personal-look'
+import { AutoSaveBar } from '../ui/AutoSaveBar'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 
 // Anotar o corregir un gasto personal: cuánto, en qué, qué día y una nota.
 
@@ -25,6 +28,26 @@ interface Draft {
 }
 
 const NOTE_MAX = 120
+
+interface ExpenseBody {
+  readonly amount: number
+  readonly category: PersonalCategory
+  readonly date: string
+  readonly note: string | null
+}
+
+/** Para comparar: "12" y "12.00" son lo mismo */
+function comparable(draft: Draft) {
+  const amount = parseAmount(draft.amount)
+  return { ...draft, amount: amount === null ? draft.amount : amount.toFixed(2) }
+}
+
+const EXPENSE_CHANGE_FIELDS: readonly ChangeField<Draft>[] = [
+  ['amount', 'monto'],
+  ['category', 'en qué'],
+  ['date', 'día'],
+  ['note', 'nota'],
+]
 
 function draftOf(expense: PersonalExpense | null): Draft {
   return {
@@ -46,6 +69,37 @@ export function PersonalExpenseSheet({ editing, onClose, onSaved }: PersonalExpe
   const amount = parseAmount(draft.amount)
   const valid = amount !== null && amount > 0 && amount <= 100_000 && Boolean(draft.date) && draft.date <= today
   const canSave = valid && busy === null
+
+  // Corregir un gasto no tiene botón Guardar: se guarda al cerrar
+  const [initial] = useState(draft)
+  const changes = editing ? changedParts(comparable(initial), comparable(draft), EXPENSE_CHANGE_FIELDS) : []
+  let blocked: string | null = null
+  if (amount === null || amount <= 0 || amount > 100_000) blocked = 'Escribe cuánto gastaste'
+  else if (!draft.date || draft.date > today) blocked = 'Revisa el día'
+  const editExit = useSaveOnExit<{ id: string; body: ExpenseBody }, string>({
+    save: async ({ id, body }, parts) => {
+      const result = await sendJson<PersonalExpense>(`/api/personal-expenses/${encodeURIComponent(id)}`, 'PATCH', body)
+      if (!result.ok) throw new Error(result.error)
+      return savedMessage(parts)
+    },
+    onHide: ({ id, body }) => {
+      fetch(`/api/personal-expenses/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        keepalive: true,
+      }).catch(() => { /* al volver se guarda al cerrar */ })
+    },
+  })
+  usePublishExit(editing ? editExit.exitRef : undefined, {
+    changes,
+    blocked,
+    draft: { id: editing?.id ?? '', body: { amount: amount ?? 0, category: draft.category, date: draft.date, note: draft.note.trim() || null } },
+  })
+  const close = () => {
+    if (!editing) { onClose(); return }
+    void editExit.leave(message => (message ? onSaved(message) : onClose()))
+  }
 
   const save = async () => {
     if (!canSave || amount === null) return
@@ -81,9 +135,18 @@ export function PersonalExpenseSheet({ editing, onClose, onSaved }: PersonalExpe
     <BottomSheet
       title={editing ? 'Gasto personal' : 'Anotar gasto personal'}
       subtitle="Lo que gastas tú, fuera de los trabajos"
-      onClose={onClose}
-      locked={busy !== null}
-      footer={(
+      onClose={close}
+      locked={busy !== null || editExit.saving}
+      footer={editing ? (
+        <AutoSaveBar
+          changes={changes}
+          saving={editExit.saving}
+          blocked={blocked}
+          problem={editExit.problem}
+          onDiscard={() => editExit.discard(onClose)}
+          onKeepEditing={editExit.dismiss}
+        />
+      ) : (
         <>
           <button type="button" onClick={onClose} disabled={busy !== null} className={ghostButton}>Cancelar</button>
           <button type="button" onClick={save} disabled={!canSave} className={`${primaryButton} bg-brand-gradient shadow-hero`}>

@@ -13,6 +13,9 @@ import { PAY_ACCENT } from './payment/shared'
 import { TimeField } from './TimeField'
 import { ErrorBox, ghostButton, inputClass, labelClass, primaryButton, Segmented, sendJson } from './fare/shared'
 import { TankGallonsInput, tankGallonsOf } from './fuel/TankGallons'
+import { AutoSaveBar } from './ui/AutoSaveBar'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 
 // Los vehículos del driver: registrar uno o varios (marca, modelo, año, chapa y
 // los galones que le caben al tanque), cuál usa desde cuándo, cambiar de
@@ -191,18 +194,63 @@ function SinceForm({ list, view, onClose, onBack, onDone }: StepProps & { readon
     onDone(result.data, view.kind === 'use' ? `Ahora usas el ${name}` : 'Fecha guardada')
   }
 
+  // Corregir desde cuándo lo usa no tiene botón Guardar: se guarda al volver o cerrar
+  const correcting = view.kind === 'since'
+  const [initial] = useState(since)
+  const changes = correcting && JSON.stringify(sinceBody(initial)) !== JSON.stringify(sinceBody(since)) ? ['desde cuándo lo usas'] : []
+  const editExit = useSaveOnExit<Since, VehicleList>({
+    save: async value => {
+      const result = await sendJson<VehicleList>(`/api/vehicles/${vehicle.id}`, 'PATCH', { action: 'since', since: sinceBody(value) })
+      if (!result.ok) throw new Error(result.error)
+      return result.data
+    },
+  })
+  usePublishExit(correcting ? editExit.exitRef : undefined, { changes, blocked: since.date ? null : 'Elige el día', draft: since })
+  const back = onBack ?? onClose
+  const leave = () => {
+    void editExit.leave(saved => (saved ? onDone(saved, savedMessage(changes)) : back()))
+  }
+
+  if (correcting) {
+    return (
+      <BottomSheet
+        title={`Desde cuándo usas el ${name}`}
+        onClose={leave}
+        onBack={leave}
+        locked={editExit.saving}
+        footer={(
+          <AutoSaveBar
+            changes={changes}
+            saving={editExit.saving}
+            blocked={since.date ? null : 'Elige el día'}
+            problem={editExit.problem}
+            onDiscard={() => editExit.discard(back)}
+            onKeepEditing={editExit.dismiss}
+          />
+        )}
+      >
+        <div className="space-y-4">
+          <p className="text-[13px] text-ink-2">
+            Los trabajos desde ese momento cuentan con este vehículo y sus tanques; los de antes se quedan con el que usabas.
+          </p>
+          <SinceFields value={since} onChange={setSince} />
+        </div>
+      </BottomSheet>
+    )
+  }
+
   const footer = (
     <>
       <button type="button" onClick={onBack} disabled={busy} className={ghostButton}>Atrás</button>
       <button type="button" onClick={save} disabled={busy || !since.date} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-        {view.kind === 'use' ? 'Usar este vehículo' : 'Guardar'}
+        Usar este vehículo
       </button>
     </>
   )
 
   return (
-    <BottomSheet title={view.kind === 'use' ? `Usar el ${name}` : `Desde cuándo usas el ${name}`} onClose={onClose} onBack={onBack} footer={footer} locked={busy}>
+    <BottomSheet title={`Usar el ${name}`} onClose={onClose} onBack={onBack} footer={footer} locked={busy}>
       <div className="space-y-4">
         {error && <ErrorBox text={error} />}
         <p className="text-[13px] text-ink-2">
@@ -236,6 +284,19 @@ function yearOf(text: string): number | null | 'bad' {
   const n = Number(text)
   return Number.isInteger(n) && n >= VEHICLE_LIMITS.yearMin && n <= maxVehicleYear() ? n : 'bad'
 }
+
+/** Para comparar: "2021" y " 2021" o "28" y "28.0" son lo mismo */
+function comparableVehicle(draft: Draft) {
+  return { ...draft, year: yearOf(draft.year), tankGallons: tankGallonsOf(draft.tankGallons) ?? draft.tankGallons }
+}
+
+const VEHICLE_CHANGE_FIELDS: readonly ChangeField<ReturnType<typeof comparableVehicle>>[] = [
+  ['make', 'marca'],
+  ['model', 'modelo'],
+  ['year', 'año'],
+  ['plate', 'chapa'],
+  ['tankGallons', 'tanque'],
+]
 
 const USE_OPTIONS = [
   { value: 'now', label: 'Sí, lo uso' },
@@ -293,7 +354,42 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
     onDone(result.data, action === 'delete' ? `${name} borrado` : action === 'archive' ? `${name}: ya no lo usas` : `${name} volvió a tu lista`)
   }
 
-  const footer = (
+  // Corregir un vehículo no tiene botón Guardar: se guarda al volver o cerrar
+  const [initial] = useState(draft)
+  const changes = vehicle ? changedParts(comparableVehicle(initial), comparableVehicle(draft), VEHICLE_CHANGE_FIELDS) : []
+  let blocked: string | null = null
+  if (!draft.make.trim()) blocked = 'Escribe la marca'
+  else if (!draft.model.trim()) blocked = 'Escribe el modelo'
+  else if (year === 'bad') blocked = 'Revisa el año'
+  else if (tank === null) blocked = 'Escribe los galones que le caben al tanque'
+  const editExit = useSaveOnExit<{ id: string; fields: Record<string, unknown> }, VehicleList>({
+    save: async ({ id, fields }) => {
+      const result = await sendJson<VehicleList>(`/api/vehicles/${id}`, 'PATCH', { action: 'edit', ...fields })
+      if (!result.ok) throw new Error(result.error)
+      return result.data
+    },
+  })
+  usePublishExit(vehicle ? editExit.exitRef : undefined, {
+    changes,
+    blocked,
+    draft: { id: vehicle?.id ?? '', fields: { make: draft.make, model: draft.model, year: year === 'bad' ? null : year, plate: draft.plate, tankGallons: tank } },
+  })
+  // Desde la lista, la X y la flecha vuelven a la lista
+  const back = onBack ?? onClose
+  const leave = () => {
+    void editExit.leave(saved => (saved ? onDone(saved, savedMessage(changes)) : back()))
+  }
+
+  const footer = vehicle ? (
+    <AutoSaveBar
+      changes={changes}
+      saving={editExit.saving}
+      blocked={blocked}
+      problem={editExit.problem}
+      onDiscard={() => editExit.discard(back)}
+      onKeepEditing={editExit.dismiss}
+    />
+  ) : (
     <>
       <button type="button" onClick={onBack ?? onClose} disabled={busy !== null} className={ghostButton}>{onBack ? 'Atrás' : 'Cancelar'}</button>
       <button type="button" onClick={save} disabled={!canSave} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
@@ -308,7 +404,14 @@ function VehicleForm({ list, vehicle, onClose, onBack, onDone }: StepProps & { r
   else if (list.vehicles.length > 0) title = 'Otro vehículo'
 
   return (
-    <BottomSheet title={title} subtitle={vehicle ? undefined : 'Con el que haces los trabajos'} onClose={onClose} onBack={onBack} footer={footer} locked={busy !== null}>
+    <BottomSheet
+      title={title}
+      subtitle={vehicle ? undefined : 'Con el que haces los trabajos'}
+      onClose={vehicle ? leave : onClose}
+      onBack={vehicle && onBack ? leave : onBack}
+      footer={footer}
+      locked={busy !== null || editExit.saving}
+    >
       <div className="space-y-4">
         {error && <ErrorBox text={error} />}
 
