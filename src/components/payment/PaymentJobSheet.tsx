@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
@@ -33,6 +33,9 @@ import { JobQuickCard } from './JobQuickCard'
 import { CollectDetail } from './CollectDetail'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { EditHint, TapToEdit } from '../TapToEdit'
+import { AutoSaveBar } from '../ui/AutoSaveBar'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
   type TripEntry, type TripValues,
@@ -447,7 +450,35 @@ interface JobFormProps {
   readonly focus?: EditFocus
   /** El trabajo está cerrado: solo así se puede marcar cobrado (uno nuevo nace en curso) */
   readonly closed?: boolean
+  /** Editar sin botón Guardar: lo cambiado lo guarda la hoja al salir */
+  readonly autoSave?: {
+    readonly exitRef: RefObject<ExitState<JobDraft> | null>
+    readonly saving: boolean
+    readonly problem: string | null
+    readonly onDiscard: () => void
+    readonly onKeepEditing: () => void
+  }
 }
+
+/** Partes del trabajo, como se nombran en el aviso de lo que se guardó */
+const JOB_CHANGE_FIELDS: readonly ChangeField<JobDraft>[] = [
+  ['companyId', 'compañía'],
+  ['date', 'fecha'],
+  [['start', 'end'], 'horario'],
+  [['amount', 'autoPay'], 'pago'],
+  ['fare', 'tarifa'],
+  ['tip', 'propina'],
+  ['tolls', 'tolls'],
+  ['parking', 'parking'],
+  ['misc', 'misceláneos'],
+  ['paymentStatus', 'cobro'],
+  ['paymentMethod', 'método de pago'],
+  ['client', 'descripción'],
+  ['jobNumber', 'número de trabajo'],
+  ['vehicle', 'vehículo'],
+  ['trip', 'ruta'],
+  ['notes', 'notas'],
+]
 
 /**
  * Lleva a la vista la parte marcada con `data-edit` y pone el cursor en su
@@ -516,7 +547,7 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   )
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, closed = false }: JobFormProps) {
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, closed = false, autoSave }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const bodyRef = useEditFocus(focus)
   const clients = useClientSuggestions()
@@ -589,6 +620,10 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   else if (fareBlocked) blocked = fareBlocked
   else if (!payReady) blocked = perDayAuto ? 'Buscando el pago del día…' : 'Escribe cuánto te pagaron para poder guardar'
 
+  // Al editar: lo que cambió se guarda al salir
+  const changes = autoSave ? changedParts(initial, draft, JOB_CHANGE_FIELDS) : []
+  usePublishExit(autoSave?.exitRef, { changes, blocked, draft })
+
   // Datos del viaje: recogida y destino son la ruta del trabajo; lo demás va en la tarifa
   const tripDetailsChange = (patch: Partial<Record<TripDetailKey, string>> & { collect?: boolean | null }) => {
     const { pickup, dropoff, passenger, account, requirements, billing, serviceType, collect } = patch
@@ -611,7 +646,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
-      onSubmit={e => { e.preventDefault(); if (canSave) onSubmit(draft) }}
+      onSubmit={e => { e.preventDefault(); if (canSave && !autoSave) onSubmit(draft) }}
     >
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
       {/* Para quién */}
@@ -851,16 +886,29 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Siempre a la vista y por encima de la barra del teléfono */}
       <div className="border-t border-ink/[0.09] bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {blocked && !busy && <p className="mb-2 text-center text-[12px] text-ink-2">{blocked}</p>}
-        <button
-          type="submit"
-          disabled={!canSave}
-          className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white transition-opacity disabled:opacity-50 touch-manipulation active:scale-[0.99]"
-          style={{ backgroundColor: PAY_ACCENT }}
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          {busy ? 'Guardando…' : submitLabel}
-        </button>
+        {autoSave ? (
+          <AutoSaveBar
+            changes={changes}
+            saving={autoSave.saving}
+            blocked={blocked}
+            problem={autoSave.problem}
+            onDiscard={autoSave.onDiscard}
+            onKeepEditing={autoSave.onKeepEditing}
+          />
+        ) : (
+          <>
+            {blocked && !busy && <p className="mb-2 text-center text-[12px] text-ink-2">{blocked}</p>}
+            <button
+              type="submit"
+              disabled={!canSave}
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white transition-opacity disabled:opacity-50 touch-manipulation active:scale-[0.99]"
+              style={{ backgroundColor: PAY_ACCENT }}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              {busy ? 'Guardando…' : submitLabel}
+            </button>
+          </>
+        )}
       </div>
     </form>
   )
@@ -917,12 +965,14 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // Escape hace lo mismo que la X (al editar, vuelve guardando)
+  const dismissRef = useRef<() => void>(onClose)
   // Se abre solo al tocar algo (nunca en el servidor), así que ya hay document
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissRef.current() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
 
   const request = async (url: string, method: string, body?: unknown) => {
     const res = await fetch(url, {
@@ -947,30 +997,50 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const tracksTrip = (job: PaymentJob) => Boolean(companies?.find(c => c.id === job.companyId)?.trackTrip)
   const fareCompanyOf = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.payType === 'fare_share' && c.fare)
 
+  // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
+  const readyDraft = async (formDraft: JobDraft) => {
+    const draft = { ...formDraft, trip: await withRouteEstimate(formDraft.trip) }
+    if (draft.paymentMethod) {
+      try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
+    }
+    return draft
+  }
+  const editBody = (draft: JobDraft) => ({ ...draftToBody(draft, companies), ...fareBodyOf(draft, companies) })
+
+  // Agregar uno nuevo: con su botón (cerrar no crea nada)
   const save = async (formDraft: JobDraft) => {
     setBusy('save')
     setError(null)
     try {
-      // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
-      const draft = { ...formDraft, trip: await withRouteEstimate(formDraft.trip) }
-      if (draft.paymentMethod) {
-        try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
-      }
-      if (mode.kind === 'edit') {
-        await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', { ...draftToBody(draft, companies), ...fareBodyOf(draft, companies) })
-        onChanged('Trabajo actualizado')
-        onClose()
-      } else {
-        await request('/api/payment/jobs', 'POST', draftToBody(draft, companies))
-        onChanged(draft.paymentStatus === 'pending' ? 'Trabajo agregado como por cobrar' : 'Trabajo agregado')
-        onClose()
-      }
+      const draft = await readyDraft(formDraft)
+      await request('/api/payment/jobs', 'POST', draftToBody(draft, companies))
+      onChanged(draft.paymentStatus === 'pending' ? 'Trabajo agregado como por cobrar' : 'Trabajo agregado')
+      onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de conexión')
     } finally {
       setBusy(null)
     }
   }
+
+  // Editar: sin botón Guardar; lo cambiado se guarda al volver o cerrar
+  const editExit = useSaveOnExit<JobDraft, PaymentJob | undefined>({
+    save: async (formDraft, changes) => {
+      if (mode.kind !== 'edit') return undefined
+      const updated = await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', editBody(await readyDraft(formDraft)))
+      onChanged(savedMessage(changes))
+      return updated
+    },
+    onHide: draft => {
+      if (mode.kind !== 'edit') return
+      fetch(`/api/payment/jobs/${mode.job.id}`, {
+        method: 'PATCH',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editBody(draft)),
+      }).catch(() => { /* al volver se guarda otra vez */ })
+    },
+  })
 
   const toggleStatus = async (job: PaymentJob) => {
     setBusy('status')
@@ -1020,8 +1090,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   else if (mode.kind === 'view') back = mode.back ?? null
   else if (mode.kind === 'move' && mode.back) back = { kind: 'view', job: mode.back }
   // Al volver se lleva el trabajo como está ahora (lo anotado en el viaje cambia lo que te deben)
-  const goBack = (target: SheetMode) => {
-    const current = mode.kind === 'view' || mode.kind === 'edit' || mode.kind === 'collect' ? mode.job : null
+  const goBack = (target: SheetMode, saved?: PaymentJob) => {
+    const current = saved ?? (mode.kind === 'view' || mode.kind === 'edit' || mode.kind === 'collect' ? mode.job : null)
     if (current && (target.kind === 'view' || target.kind === 'edit' || target.kind === 'collect') && target.job.id === current.id) {
       setMode({ ...target, job: current })
     } else {
@@ -1029,14 +1099,28 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     }
   }
 
+  // Al editar, la X, la flecha, tocar fuera y Escape vuelven a lo de antes guardando lo cambiado
+  const leaveEdit = () => {
+    if (mode.kind !== 'edit') return
+    const target = mode.back ?? { kind: 'view', job: mode.job }
+    void editExit.leave(saved => goBack(target, saved ?? undefined))
+  }
+  const discardEdit = () => {
+    if (mode.kind !== 'edit') return
+    const target = mode.back ?? { kind: 'view', job: mode.job }
+    editExit.discard(() => goBack(target))
+  }
+  const dismiss = mode.kind === 'edit' ? leaveEdit : onClose
+  useEffect(() => { dismissRef.current = dismiss })
+
   return createPortal(
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
-      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
+      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={dismiss} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
         <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
         <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {back && (
-            <button type="button" onClick={() => goBack(back)} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
+            <button type="button" onClick={() => (mode.kind === 'edit' ? leaveEdit() : goBack(back))} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
@@ -1044,7 +1128,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
             <p className="truncate text-[12px] text-ink-2">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
+          <button type="button" onClick={dismiss} disabled={editExit.saving} aria-label={mode.kind === 'edit' ? 'Volver' : 'Cerrar'} className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12] disabled:opacity-40">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1106,15 +1190,22 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             initial={draftFromJob(mode.job)}
             companies={companies}
             jobId={mode.job.id}
-            busy={busy === 'save'}
+            busy={editExit.saving}
             error={error}
-            submitLabel="Guardar cambios"
-            onSubmit={save}
+            submitLabel=""
+            onSubmit={() => { /* se guarda al salir */ }}
             tripEntry={mode.job}
             onTripChanged={message => refreshJob(mode.job.id, message)}
             fare={mode.job.fare}
             focus={mode.focus}
             closed={mode.job.closedAt !== null}
+            autoSave={{
+              exitRef: editExit.exitRef,
+              saving: editExit.saving,
+              problem: editExit.problem,
+              onDiscard: discardEdit,
+              onKeepEditing: editExit.dismiss,
+            }}
           />
         )}
         {mode.kind === 'create' && (
@@ -1124,7 +1215,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             companies={companies}
             busy={busy === 'save'}
             error={error}
-            submitLabel="Guardar trabajo"
+            submitLabel="Agregar trabajo"
             onSubmit={save}
             tripEntry={{ id: '' }}
             onTripChanged={onChanged}
