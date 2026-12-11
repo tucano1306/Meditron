@@ -382,13 +382,13 @@ export default function PaymentDashboardPage() {
         />
       )}
 
-      {/* Aviso de la última acción (con la hoja de un trabajo abierta, arriba y por encima de ella) */}
+      {/* Aviso de la última acción (con una hoja abierta, arriba y por encima de ella) */}
       {toast && (
         <div
           role="status"
-          className={`pointer-events-none fixed inset-x-0 flex justify-center px-4 ${sheet ? 'top-0 z-[10001] pt-[max(0.75rem,env(safe-area-inset-top))]' : 'bottom-0 z-40 pb-6'}`}
+          className={`pointer-events-none fixed inset-x-0 flex justify-center px-4 ${sheet || manager ? 'top-0 z-[10001] pt-[max(0.75rem,env(safe-area-inset-top))]' : 'bottom-0 z-40 pb-6'}`}
         >
-          <div className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white shadow-xl ${sheet ? 'animate-fade-in' : 'animate-slide-up'}`}>
+          <div className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white shadow-xl ${sheet || manager ? 'animate-fade-in' : 'animate-slide-up'}`}>
             <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
             <span className="min-w-0 flex-1">{toast.text}</span>
             {toast.uploadFor && (

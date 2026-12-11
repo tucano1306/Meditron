@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, Loader2, Percent, Plus, Route, Shuffle, SquareParking, Timer, Trash2, X,
@@ -17,6 +17,9 @@ import { PAY_COMPANY_TYPES, countLabel, describePay, shortMoney, type PayCompany
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
+import { AutoSaveBar } from '../ui/AutoSaveBar'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 
 // Hoja para crear y configurar las compañías del modo "Por pago": quién te
 // paga, cuánto (por día, por trabajo o variable) y cuándo.
@@ -432,11 +435,57 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
   }
 }
 
+/** Por qué no se puede guardar como está; null = se puede */
+function blockedReason(draft: Draft): string | null {
+  if (!draft.name.trim()) return 'Escribe el nombre de la compañía'
+  if (Number.isNaN(parkingOf(draft))) return 'Revisa el parking fijo'
+  if (draft.payType === 'fare_share') return fareSettingsValid(draft.fare) ? null : 'Revisa los % del viaje'
+  return draft.payType === 'variable' || rateOf(draft) > 0 ? null : 'Escribe cuánto te paga'
+}
+
 function canSave(draft: Draft): boolean {
-  if (!draft.name.trim()) return false
-  if (Number.isNaN(parkingOf(draft))) return false
-  if (draft.payType === 'fare_share') return fareSettingsValid(draft.fare)
-  return draft.payType === 'variable' || rateOf(draft) > 0
+  return blockedReason(draft) === null
+}
+
+type CompanyBody = ReturnType<typeof bodyOf>
+
+const COMPANY_CHANGE_FIELDS: readonly ChangeField<CompanyBody>[] = [
+  ['name', 'nombre'],
+  ['color', 'color'],
+  ['payType', 'cómo te paga'],
+  ['rate', 'pago'],
+  ['fare', '% del viaje'],
+  ['paysLater', 'cuándo te paga'],
+  ['paySchedule', 'cada cuánto te paga'],
+  ['paymentMethod', 'método de pago'],
+  ['timerEnabled', 'cronómetro'],
+  ['trackTrip', 'ruta del viaje'],
+  ['tripMeter', 'Trip del día'],
+  ['parkingAllowance', 'parking fijo'],
+]
+
+/** Lo que se manda al salir de editar una compañía */
+interface CompanyPatch {
+  readonly id: string
+  readonly body: CompanyBody & { readonly applyFrom?: string }
+}
+
+/** La hoja guarda al salir; el formulario de editar solo cuenta cómo está */
+interface CompanyAutoSave {
+  readonly exitRef: RefObject<ExitState<CompanyPatch> | null>
+  readonly saving: boolean
+  readonly problem: string | null
+  readonly onDiscard: () => void
+  readonly onKeepEditing: () => void
+}
+
+function patchCompany(patch: CompanyPatch, keepalive = false) {
+  return fetch(`/api/payment/companies/${patch.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch.body),
+    keepalive,
+  })
 }
 
 function ErrorBox({ text }: { readonly text: string }) {
@@ -479,11 +528,11 @@ function CreateCompany({ onCreated }: { readonly onCreated: (company: PayCompany
 
 // ── Editar ────────────────────────────────────────────────────────────────────
 
-function EditCompany({ company, onChanged, onSaved, onGone }: {
+function EditCompany({ company, autoSave, onChanged, onGone }: {
   readonly company: PayCompany
+  /** Sin botón Guardar: lo cambiado se guarda al salir (volver o cerrar) */
+  readonly autoSave: CompanyAutoSave
   readonly onChanged: (message: string) => void
-  /** Se guardaron los cambios: la hoja se cierra */
-  readonly onSaved: (message: string) => void
   readonly onGone: () => void
 }) {
   const today = getFloridaDateString()
@@ -498,23 +547,14 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
   const rateChanged = draft.payType === 'per_day' && company.payType === 'per_day' && rateOf(draft) > 0 && rateOf(draft) !== company.rate
   const saved = draftOf(company)
   const currentPeriod = scheduledPeriod(company.paySchedules, today)
-  const dirty = JSON.stringify(bodyOf(draft, saved.schedule)) !== JSON.stringify(bodyOf(saved, saved.schedule))
-
-  const save = async () => {
-    setBusy('save')
-    setError(null)
-    const result = await sendJson(`/api/payment/companies/${company.id}`, 'PATCH', {
-      ...bodyOf(draft, saved.schedule),
-      applyFrom: rateChanged && applyPast ? applyFrom : undefined,
-    })
-    setBusy(null)
-    if (!result.ok) {
-      setError(result.error ?? 'No se pudo guardar')
-      return
-    }
-    const updatedDays = (result.data as { updatedDays: number }).updatedDays
-    onSaved(updatedDays > 0 ? `Compañía guardada · ${countLabel(updatedDays, true)} actualizados` : 'Compañía guardada')
-  }
+  const body = bodyOf(draft, saved.schedule)
+  const changes = changedParts(bodyOf(saved, saved.schedule), body, COMPANY_CHANGE_FIELDS)
+  const blocked = blockedReason(draft)
+  usePublishExit(autoSave.exitRef, {
+    changes,
+    blocked,
+    draft: { id: company.id, body: { ...body, applyFrom: rateChanged && applyPast ? applyFrom : undefined } },
+  })
 
   const toggleArchived = async () => {
     setBusy('archive')
@@ -564,7 +604,7 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
         </p>
       )}
 
-      <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (canSave(draft) && dirty && !busy) save() }}>
+      <form className="space-y-4" onSubmit={e => e.preventDefault()}>
         <CompanyFields draft={draft} onChange={setDraft} autoFocus={false} owner={company} />
 
         {rateChanged && company.jobCount > 0 && (
@@ -586,15 +626,6 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
         )}
 
         {error && <ErrorBox text={error} />}
-        <button
-          type="submit"
-          disabled={!canSave(draft) || !dirty || busy !== null}
-          className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-semibold text-white disabled:opacity-50 touch-manipulation active:scale-[0.99]"
-          style={{ backgroundColor: PAY_ACCENT }}
-        >
-          {busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          {busy === 'save' ? 'Guardando…' : dirty ? 'Guardar cambios' : 'Sin cambios'}
-        </button>
       </form>
 
       <section className="space-y-2 border-t border-ink/[0.09] pt-4">
@@ -630,6 +661,18 @@ function EditCompany({ company, onChanged, onSaved, onGone }: {
           </button>
         ))}
       </section>
+
+      {/* Pegada abajo: qué se guarda al salir, o por qué no se guardó */}
+      <div className="sticky bottom-0 -mx-5 -mb-5 border-t border-ink/[0.09] bg-white px-5 pb-4 pt-2">
+        <AutoSaveBar
+          changes={changes}
+          saving={autoSave.saving}
+          blocked={blocked}
+          problem={autoSave.problem}
+          onDiscard={autoSave.onDiscard}
+          onKeepEditing={autoSave.onKeepEditing}
+        />
+      </div>
     </div>
   )
 }
@@ -674,14 +717,49 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
     return { mode: startCreating || companies.length === 0 ? 'create' : 'list' }
   })
 
-  // Escape cierra la hoja
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
   const editing = view.mode === 'edit' ? companies.find(c => c.id === view.id) : undefined
   const profile = useProfile()
+
+  // Editar una compañía no tiene botón Guardar: al volver o cerrar se guarda lo cambiado
+  const editExit = useSaveOnExit<CompanyPatch, string>({
+    save: async (patch, parts) => {
+      let json: { success?: boolean; error?: string; data?: { updatedDays?: number } }
+      try {
+        json = await (await patchCompany(patch)).json()
+      } catch {
+        throw new Error('Error de conexión. Intenta de nuevo.')
+      }
+      if (!json.success) throw new Error(json.error || 'No se pudo guardar')
+      const updatedDays = json.data?.updatedDays ?? 0
+      const message = savedMessage(parts)
+      return updatedDays > 0 ? `${message} · ${countLabel(updatedDays, true)} actualizados` : message
+    },
+    onHide: patch => { patchCompany(patch, true).catch(() => { /* al volver se guarda al salir */ }) },
+  })
+  // Lo que pidió salir (volver a la lista o cerrar), para "Salir sin guardar"
+  const pendingRef = useRef<(() => void) | null>(null)
+  const leaveEdit = (next: () => void) => {
+    if (view.mode !== 'edit') { next(); return }
+    pendingRef.current = next
+    void editExit.leave(message => {
+      if (message) onChanged(message)
+      next()
+    })
+  }
+  const discardEdit = () => editExit.discard(() => pendingRef.current?.())
+  const backToList = () => leaveEdit(() => setView({ mode: 'list' }))
+  // Se abrió desde la lista: la X vuelve a la lista (no cierra todo)
+  const [fromList, setFromList] = useState(false)
+  const dismiss = () => (view.mode === 'edit' && fromList ? backToList() : leaveEdit(onClose))
+
+  // Escape cierra la hoja (guardando lo editado)
+  const dismissRef = useRef(dismiss)
+  useEffect(() => { dismissRef.current = dismiss })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissRef.current() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   let title = 'Compañías'
   let subtitle = 'Quién te paga y cuánto'
@@ -696,12 +774,12 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
 
   return createPortal(
     <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
-      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
+      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={dismiss} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
         <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
         <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {canGoBack && (
-            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
+            <button type="button" onClick={backToList} disabled={editExit.saving} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
@@ -709,7 +787,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
             <h2 className="truncate text-[17px] font-bold text-ink">{title}</h2>
             <p className="truncate text-[12px] text-ink-2">{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
+          <button type="button" onClick={dismiss} disabled={editExit.saving} aria-label="Cerrar" className="rounded-xl bg-ink/[0.06] p-2 text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -722,7 +800,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
               </p>
               <div className="divide-y divide-ink/[0.09] overflow-hidden rounded-xl border border-ink/[0.09]">
                 {companies.map(company => (
-                  <CompanyRow key={company.id} company={company} onOpen={() => setView({ mode: 'edit', id: company.id })} />
+                  <CompanyRow key={company.id} company={company} onOpen={() => { setFromList(true); setView({ mode: 'edit', id: company.id }) }} />
                 ))}
               </div>
               <button
@@ -755,9 +833,15 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
             <EditCompany
               key={editing.id}
               company={editing}
+              autoSave={{
+                exitRef: editExit.exitRef,
+                saving: editExit.saving,
+                problem: editExit.problem,
+                onDiscard: discardEdit,
+                onKeepEditing: editExit.dismiss,
+              }}
               onChanged={message => onChanged(message)}
-              onSaved={message => { onChanged(message); onClose() }}
-              onGone={() => setView({ mode: 'list' })}
+              onGone={() => { editExit.discard(() => setView({ mode: 'list' })) }}
             />
           )}
         </div>

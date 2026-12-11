@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Plus, ChevronRight, ArrowLeft, Archive, ArchiveRestore, Trash2, Check, Coffee, Timer } from 'lucide-react'
 import {
@@ -15,6 +15,10 @@ import { formatKeyLong } from '@/lib/report-format'
 import { refreshCompanies } from '@/hooks/useCompanies'
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
+import { AutoSaveBar } from './ui/AutoSaveBar'
+import { notify } from './ui/SaveNotice'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 
 interface CompanyManagerProps {
   readonly companies: Company[]
@@ -170,6 +174,58 @@ function draftFromCompany(company: Company | undefined, today: string): DetailsD
 function detailsBody(draft: DetailsDraft, saved: ScheduleDraft) {
   const { schedule, ...fields } = draft
   return { ...fields, paySchedule: sameScheduleDraft(schedule, saved) ? undefined : scheduleBody(schedule) }
+}
+
+// ── Guardar al salir de editar ──────────────────────────────────────────────
+
+type DetailsBody = ReturnType<typeof detailsBody>
+
+const DETAILS_CHANGE_FIELDS: readonly ChangeField<DetailsBody>[] = [
+  ['name', 'nombre'],
+  ['color', 'color'],
+  ['paySchedule', 'frecuencia de pago'],
+  ['weekStartsOn', 'semana de trabajo'],
+  ['timerEnabled', 'cronómetro'],
+  [['trackJobNumber', 'trackVehicle', 'trackServiceType', 'trackCompanyPaid', 'trackTrip'], 'qué registras'],
+  [['breakMinutes', 'breakAfterHours'], 'break'],
+  ['reportEmails', 'correos del reporte'],
+  ['autoSendReport', 'envío del reporte'],
+]
+
+/** El esquema para comparar: "30" y "30.00" son lo mismo; sin overtime no cuentan sus campos */
+function ruleShape(rule: RuleDraft) {
+  const num = (value: string) => {
+    const n = Number.parseFloat(value)
+    return Number.isFinite(n) ? n : null
+  }
+  const overtime = rule.payType !== 'hourly'
+  return {
+    payType: rule.payType,
+    hourlyRate: num(rule.hourlyRate),
+    overtimeAfterHours: overtime ? num(rule.overtimeAfterHours) : null,
+    overtimeMultiplier: overtime ? num(rule.overtimeMultiplier) : null,
+  }
+}
+
+const RULE_CHANGE_FIELDS: readonly ChangeField<ReturnType<typeof ruleShape>>[] = [
+  ['payType', 'esquema de pago'],
+  ['hourlyRate', 'tarifa'],
+  [['overtimeAfterHours', 'overtimeMultiplier'], 'overtime'],
+]
+
+/** Lo que se manda al salir: los datos y/o una versión nueva de la tarifa */
+interface CompanyPatch {
+  readonly id: string
+  readonly details: DetailsBody | null
+  readonly rule: (RuleDraft & { readonly effectiveFrom: string }) | null
+}
+
+interface CompanyAutoSave {
+  readonly exitRef: RefObject<ExitState<CompanyPatch> | null>
+  readonly saving: boolean
+  readonly problem: string | null
+  readonly onDiscard: () => void
+  readonly onKeepEditing: () => void
 }
 
 const chipClass = (active: boolean) =>
@@ -403,7 +459,13 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
 
 // ── Editar ────────────────────────────────────────────────────────────────────
 
-function EditCompany({ company, onChanged, onDeleted }: { readonly company: Company; readonly onChanged: () => void; readonly onDeleted: () => void }) {
+function EditCompany({ company, autoSave, onChanged, onDeleted }: {
+  readonly company: Company
+  /** Sin botones Guardar: los datos y la tarifa se guardan al salir (volver o cerrar) */
+  readonly autoSave: CompanyAutoSave
+  readonly onChanged: () => void
+  readonly onDeleted: () => void
+}) {
   const today = getFloridaDateString()
   const currentRule = ruleFor(company, today)
   const savedSchedule = scheduleDraftOf(company, today)
@@ -415,12 +477,21 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
   // Break en turnos ya registrados: desde qué día y el resultado
   const [breakFrom, setBreakFrom] = useState(() => payPeriodOf(company, today).start)
   const [breakMessage, setBreakMessage] = useState<{ error: boolean; text: string } | null>(null)
-  const savedBreak = breakRuleOf(company)
+  // El break de arriba (aunque todavía no se haya guardado): se guarda antes de aplicarlo
+  const savedBreak = breakRuleOf(details)
+  const breakUnsaved = details.breakMinutes !== company.breakMinutes || details.breakAfterHours !== company.breakAfterHours
 
   const changeBreaks = async (apply: boolean) => {
     setBusy('breaks')
     setBreakMessage(null)
     try {
+      if (breakUnsaved) {
+        const error = await sendJson(`/api/companies/${company.id}`, 'PATCH', { breakMinutes: details.breakMinutes, breakAfterHours: details.breakAfterHours })
+        if (error) {
+          setBreakMessage({ error: true, text: error })
+          return
+        }
+      }
       const res = await fetch(`/api/companies/${company.id}/breaks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -456,12 +527,32 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
     return error
   }
 
-  const saveDetails = () => run(
-    'details',
-    () => sendJson(`/api/companies/${company.id}`, 'PATCH', detailsBody(details, savedSchedule)),
-    sameScheduleDraft(details.schedule, savedSchedule) ? 'Datos guardados' : 'Datos guardados · periodos de pago actualizados',
-  )
-  const saveRule = () => run('rule', () => sendJson(`/api/companies/${company.id}/rules`, 'PUT', { ...rule, effectiveFrom }), 'Esquema de pago guardado y trabajos recalculados')
+  // Cambió la tarifa vigente (se borró una versión): si no la estabas editando, se toma la nueva
+  const ruleKey = JSON.stringify(ruleShape(draftFromRule(currentRule)))
+  const [baseRuleKey, setBaseRuleKey] = useState(ruleKey)
+  if (baseRuleKey !== ruleKey) {
+    setBaseRuleKey(ruleKey)
+    if (JSON.stringify(ruleShape(rule)) === baseRuleKey) setRule(draftFromRule(currentRule))
+  }
+
+  // Qué cambió (datos y tarifa) y si se puede guardar al salir
+  const body = detailsBody(details, savedSchedule)
+  const detailChanges = changedParts(detailsBody(draftFromCompany(company, today), savedSchedule), body, DETAILS_CHANGE_FIELDS)
+  const ruleChanges = changedParts(ruleShape(draftFromRule(currentRule)), ruleShape(rule), RULE_CHANGE_FIELDS)
+  let blocked: string | null = null
+  if (!details.name.trim()) blocked = 'Escribe el nombre de la compañía'
+  else if (ruleChanges.length > 0 && !(Number.parseFloat(rule.hourlyRate) > 0)) blocked = 'Escribe la tarifa por hora'
+  else if (ruleChanges.length > 0 && !effectiveFrom) blocked = 'Elige desde cuándo aplica la tarifa'
+  usePublishExit(autoSave.exitRef, {
+    changes: [...detailChanges, ...ruleChanges],
+    blocked,
+    draft: {
+      id: company.id,
+      details: detailChanges.length > 0 ? body : null,
+      rule: ruleChanges.length > 0 ? { ...rule, effectiveFrom } : null,
+    },
+  })
+
   const deleteRule = (ruleId: string) => run('rule', () => sendJson(`/api/companies/${company.id}/rules?ruleId=${ruleId}`, 'DELETE'), 'Versión eliminada y trabajos recalculados')
   const toggleArchived = () => run('archive', () => sendJson(`/api/companies/${company.id}`, 'PATCH', { archived: !company.archived }), company.archived ? 'Compañía restaurada' : 'Compañía archivada')
   const deleteCompany = async () => {
@@ -476,9 +567,6 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
       <section className="space-y-2">
         <div className={sectionTitle}>Datos</div>
         <DetailsFields draft={details} onChange={setDetails} owner={company} />
-        <button type="button" onClick={saveDetails} disabled={busy !== null} className="w-full py-2.5 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
-          {busy === 'details' ? 'Guardando...' : 'Guardar datos'}
-        </button>
       </section>
 
       <section className="space-y-2">
@@ -487,7 +575,7 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
           <p className="text-[12px] leading-relaxed text-ink-2">
             {savedBreak
               ? `Descuenta ${describeBreak(savedBreak)} a los turnos que ya registraste, o quítaselo.`
-              : 'Activa y guarda el break arriba para descontarlo de turnos anteriores. También puedes quitárselo a turnos que ya lo tienen.'}
+              : 'Activa el break arriba para descontarlo de turnos anteriores. También puedes quitárselo a turnos que ya lo tienen.'}
           </p>
           <label className="block text-[11px] text-ink-2">
             Desde
@@ -548,11 +636,8 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
             <input type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
           </label>
           <p className="text-[11px] text-ink-2">
-            Los trabajos desde esa fecha se recalculan; las semanas anteriores conservan su tarifa. Si eliges una fecha que ya tiene versión, se reemplaza.
+            Al salir se guarda y los trabajos desde esa fecha se recalculan; las semanas anteriores conservan su tarifa. Si eliges una fecha que ya tiene versión, se reemplaza.
           </p>
-          <button type="button" onClick={saveRule} disabled={busy !== null || !effectiveFrom} className="w-full py-2.5 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
-            {busy === 'rule' ? 'Guardando...' : 'Guardar esquema de pago'}
-          </button>
         </div>
       </section>
 
@@ -572,6 +657,18 @@ function EditCompany({ company, onChanged, onDeleted }: { readonly company: Comp
           Borrar (solo si no tiene trabajos)
         </button>
       </section>
+
+      {/* Pegada abajo: qué se guarda al salir, o por qué no se guardó */}
+      <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-ink/[0.09] bg-white px-4 pb-4 pt-2">
+        <AutoSaveBar
+          changes={[...detailChanges, ...ruleChanges]}
+          saving={autoSave.saving}
+          blocked={blocked}
+          problem={autoSave.problem}
+          onDiscard={autoSave.onDiscard}
+          onKeepEditing={autoSave.onKeepEditing}
+        />
+      </div>
     </div>
   )
 }
@@ -605,17 +702,62 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
     return { mode: startCreating ? 'create' : 'list' }
   })
 
-  // Escape cierra la hoja
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const afterChange = async () => {
     await refreshCompanies()
     onChanged()
   }
+
+  // Editar una compañía no tiene botones Guardar: al volver o cerrar se guarda lo cambiado
+  const editExit = useSaveOnExit<CompanyPatch, string>({
+    save: async (patch, parts) => {
+      if (patch.details) {
+        const error = await sendJson(`/api/companies/${patch.id}`, 'PATCH', patch.details)
+        if (error) throw new Error(error)
+      }
+      if (patch.rule) {
+        const error = await sendJson(`/api/companies/${patch.id}/rules`, 'PUT', patch.rule)
+        if (error) {
+          // Los datos sí quedaron: que se vean guardados
+          if (patch.details) await afterChange()
+          throw new Error(error)
+        }
+      }
+      await afterChange()
+      return patch.rule ? `${savedMessage(parts)} · trabajos recalculados` : savedMessage(parts)
+    },
+    onHide: patch => {
+      const send = (url: string, method: string, body: unknown) => {
+        fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
+          .catch(() => { /* al volver se guarda al salir */ })
+      }
+      if (patch.details) send(`/api/companies/${patch.id}`, 'PATCH', patch.details)
+      if (patch.rule) send(`/api/companies/${patch.id}/rules`, 'PUT', patch.rule)
+    },
+  })
+  // Lo que pidió salir (volver a la lista o cerrar), para "Salir sin guardar"
+  const pendingRef = useRef<(() => void) | null>(null)
+  const leaveEdit = (next: () => void) => {
+    if (view.mode !== 'edit') { next(); return }
+    pendingRef.current = next
+    void editExit.leave(message => {
+      if (message) notify(message)
+      next()
+    })
+  }
+  const discardEdit = () => editExit.discard(() => pendingRef.current?.())
+  const backToList = () => leaveEdit(() => setView({ mode: 'list' }))
+  // Se abrió desde la lista: la X vuelve a la lista (no cierra todo)
+  const [fromList, setFromList] = useState(false)
+  const dismiss = () => (view.mode === 'edit' && fromList ? backToList() : leaveEdit(onClose))
+
+  // Escape cierra la hoja (guardando lo editado)
+  const dismissRef = useRef(dismiss)
+  useEffect(() => { dismissRef.current = dismiss })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissRef.current() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const editing = view.mode === 'edit' ? companies.find(c => c.id === view.id) : undefined
   let title = 'Compañías'
@@ -624,16 +766,16 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
 
   return createPortal(
     <dialog open aria-label="Compañías" className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center w-full h-full max-w-none max-h-none m-0 p-0 bg-transparent border-0">
-      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50" onClick={dismiss} />
       <div className="relative bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh]">
         <div className="flex items-center gap-2 px-4 pt-4 pb-3 border-b border-ink/[0.09]">
           {view.mode !== 'list' && (
-            <button type="button" onClick={() => setView({ mode: 'list' })} aria-label="Volver" className="p-1.5 rounded-lg text-ink-2 hover:bg-ink/[0.08]">
+            <button type="button" onClick={backToList} disabled={editExit.saving} aria-label="Volver" className="p-1.5 rounded-lg text-ink-2 hover:bg-ink/[0.08]">
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <h2 className="flex-1 text-[16px] font-bold text-ink truncate">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-xl bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.12]">
+          <button type="button" onClick={dismiss} disabled={editExit.saving} aria-label="Cerrar" className="p-2 rounded-xl bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.12]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -646,7 +788,7 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
               </p>
               <div data-guide="company-edit" className="rounded-xl border border-ink/[0.09] divide-y divide-ink/[0.09] overflow-hidden">
                 {companies.map(company => (
-                  <CompanyRow key={company.id} company={company} onOpen={() => setView({ mode: 'edit', id: company.id })} />
+                  <CompanyRow key={company.id} company={company} onOpen={() => { setFromList(true); setView({ mode: 'edit', id: company.id }) }} />
                 ))}
               </div>
               <button type="button" onClick={() => setView({ mode: 'create' })} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-brand text-[14px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation">
@@ -659,7 +801,19 @@ export function CompanyManager({ companies, onClose, onChanged, startCreating = 
             <CreateCompany onDone={async () => { await afterChange(); setView({ mode: 'list' }) }} />
           )}
           {view.mode === 'edit' && editing && (
-            <EditCompany key={editing.id} company={editing} onChanged={afterChange} onDeleted={() => setView({ mode: 'list' })} />
+            <EditCompany
+              key={editing.id}
+              company={editing}
+              autoSave={{
+                exitRef: editExit.exitRef,
+                saving: editExit.saving,
+                problem: editExit.problem,
+                onDiscard: discardEdit,
+                onKeepEditing: editExit.dismiss,
+              }}
+              onChanged={afterChange}
+              onDeleted={() => { editExit.discard(() => setView({ mode: 'list' })) }}
+            />
           )}
         </div>
       </div>

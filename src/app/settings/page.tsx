@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Car, Check, ChevronRight, Clock, DollarSign, Loader2, LogOut, Rocket, UserPlus } from 'lucide-react'
+import { Building2, Car, ChevronRight, Clock, DollarSign, Loader2, LogOut, Rocket, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { useGuide } from '@/components/guide/GuideProvider'
@@ -12,6 +12,7 @@ import { VehiclesSheet } from '@/components/VehiclesSheet'
 import { WORK_ICONS, WorkTypeSheet } from '@/components/WorkTypePicker'
 import { PayCompanyManager } from '@/components/payment/PayCompanyManager'
 import { PAY_ACCENT } from '@/components/payment/shared'
+import { notify } from '@/components/ui/SaveNotice'
 import { useFetchData } from '@/components/payment/data'
 import { resetCompanies, useCompanies } from '@/hooks/useCompanies'
 import { resetProfile, useProfile } from '@/hooks/useProfile'
@@ -120,19 +121,12 @@ export default function SettingsPage() {
   const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | null>(null)
   const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
-  const [toast, setToast] = useState<{ text: string; id: number } | null>(null)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
 
   useEffect(() => { rememberSettingsOrigin() }, [])
-
-  useEffect(() => {
-    if (!toast) return
-    const id = setTimeout(() => setToast(null), 2600)
-    return () => clearTimeout(id)
-  }, [toast])
 
   // Vuelve a la pantalla desde la que se abrió (Por Hora o Por Pago); si no se sabe, al inicio
   const goBack = () => router.push(settingsReturnPath())
@@ -146,7 +140,6 @@ export default function SettingsPage() {
     router.push('/login')
   }
 
-  const notify = (text: string) => setToast({ text, id: Date.now() })
   const name = session?.user?.name || session?.user?.email?.split('@')[0] || ''
   const email = session?.user?.email ?? ''
   const hourly = companies?.filter(c => !c.archived) ?? null
@@ -295,15 +288,6 @@ export default function SettingsPage() {
           onClose={() => setManager(null)}
           onChanged={text => { setPayKey(k => k + 1); notify(text) }}
         />
-      )}
-
-      {toast && (
-        <div key={toast.id} className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-6">
-          <div className="flex max-w-md items-center gap-3 rounded-xl bg-brand px-4 py-3 text-[13px] text-white shadow-xl animate-slide-up">
-            <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" />
-            <span>{toast.text}</span>
-          </div>
-        </div>
       )}
     </div>
   )
