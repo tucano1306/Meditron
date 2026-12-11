@@ -41,6 +41,8 @@ export interface WeekReport {
   /** Propinas cash */
   tips: number
   lines: Record<JobExtraKey, ExpenseLine>
+  /** Misceláneos del negocio anotados aparte (ya van en lines.misc.spent) */
+  miscOutside: number
   parking: ParkingDeal[]
   personal: PersonalTotals
   /** Gastos personales de la semana anterior */
@@ -59,13 +61,16 @@ type ReportJob = Pick<PaymentJob, JobExtraKey | 'amount' | 'tip' | 'fare' | 'com
 /**
  * Los gastos del viaje de unos trabajos: lo gastado y lo que te pagan. En las
  * compañías con parking fijo, cada trabajo con parking te paga ese fijo
- * (gastes más o menos) en vez de lo que gastaste.
+ * (gastes más o menos) en vez de lo que gastaste. `miscOutside`: misceláneos
+ * del negocio anotados aparte (gastados, nadie los paga).
  */
 export function tripLinesOf(
   jobs: readonly ReportJob[],
   allowances: ReadonlyMap<string, ParkingAllowance>,
-): { lines: Record<JobExtraKey, ExpenseLine>; parking: ParkingDeal[] } {
+  miscOutside = 0,
+): { lines: Record<JobExtraKey, ExpenseLine>; parking: ParkingDeal[]; miscOutside: number } {
   const lines = Object.fromEntries(JOB_EXTRAS.map(({ key }) => [key, { spent: 0, back: 0 }])) as Record<JobExtraKey, ExpenseLine>
+  lines.misc.spent = cents(miscOutside)
   const deals = new Map<string, ParkingDeal>()
   for (const job of jobs) {
     if (!isJobCounted(job)) continue
@@ -85,7 +90,7 @@ export function tripLinesOf(
       lines[key].back = cents(lines[key].back + back[key])
     }
   }
-  return { lines, parking: [...deals.values()] }
+  return { lines, parking: [...deals.values()], miscOutside: cents(miscOutside) }
 }
 
 /** Lo ganado de unos trabajos cerrados: pagos (sin lo que te devuelven) y propinas */

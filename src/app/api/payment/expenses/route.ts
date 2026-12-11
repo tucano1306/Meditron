@@ -8,8 +8,9 @@ import { tripExpenseSummary, tripExpensesBetween } from '@/lib/trip-expenses-sto
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// GET - Tolls, parking y misceláneos que anotaste en tus trabajos: lo de hoy,
-// la semana y el mes, y los trabajos del periodo pedido
+// GET - Tolls, parking y misceláneos que anotaste en tus trabajos (y los
+// misceláneos del negocio anotados aparte): lo de hoy, la semana y el mes, y
+// los trabajos y misceláneos del periodo pedido
 // (?period=day|week|month&date=YYYY-MM-DD; por defecto el mes en curso)
 export async function GET(request: NextRequest) {
   try {

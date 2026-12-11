@@ -28,7 +28,7 @@ export function ExpensesTab({ refreshKey, onOpen, onChanged }: ExpensesTabProps)
     <div className="space-y-4">
       <Segmented label="Qué gastos ver" value={kind} options={KINDS} onChange={setKind} />
       {kind === 'trip'
-        ? <TripExpensesPanel refreshKey={refreshKey} onOpen={onOpen} />
+        ? <TripExpensesPanel refreshKey={refreshKey} onOpen={onOpen} onChanged={onChanged} />
         : <PersonalExpensesPanel refreshKey={refreshKey} onChanged={onChanged} />}
     </div>
   )

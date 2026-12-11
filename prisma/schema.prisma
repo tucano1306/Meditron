@@ -45,6 +45,7 @@ model User {
   vehicleUses    VehicleUse[]
   dayMeters      DayMeter[]
   personalExpenses PersonalExpense[]
+  miscExpenses     MiscExpense[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -57,6 +58,25 @@ model PersonalExpense {
   /// food, shopping, other
   category  String
   note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+/// Misceláneo del negocio que no es de un trabajo (lavado del carro, accesorios,
+/// agua para los clientes…): suma en los misceláneos de Gastos y se resta en
+/// las cuentas de la semana. Sale del bolsillo: ninguna compañía lo devuelve
+model MiscExpense {
+  id        String   @id @default(cuid())
+  /// Día del gasto (Florida)
+  date      DateTime @db.Date
+  amount    Float
+  /// En qué fue
+  note      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

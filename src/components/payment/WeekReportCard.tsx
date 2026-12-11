@@ -166,7 +166,7 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
                   key={key}
                   icon={ICONS[key]}
                   label={label}
-                  detail={`Gastaste ${formatCurrency(line.spent)} · te pagan ${formatCurrency(line.back)}`}
+                  detail={`Gastaste ${formatCurrency(line.spent)}${key === 'misc' && shown.miscOutside > 0 ? ` (${formatCurrency(shown.miscOutside)} aparte)` : ''} · te pagan ${formatCurrency(line.back)}`}
                   value={signed(result)}
                   tone={toneOf(result)}
                 >

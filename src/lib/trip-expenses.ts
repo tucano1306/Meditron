@@ -4,6 +4,7 @@
 
 import { fareExtras } from './fare-share'
 import { JOB_EXTRAS, jobExtras, jobRefunds, type JobExtraKey, type PaymentJob } from './payment-jobs'
+import { miscTotal, type MiscExpense } from './misc-expenses'
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
@@ -38,9 +39,11 @@ export interface TripExpenseTotals extends Record<JobExtraKey, number> {
   refunded: number
   /** Trabajos con algún gasto del viaje */
   jobs: number
+  /** Misceláneos del negocio anotados aparte (no son de un trabajo) */
+  miscItems: number
 }
 
-export const EMPTY_TRIP_EXPENSES: TripExpenseTotals = { tolls: 0, parking: 0, misc: 0, total: 0, refunded: 0, jobs: 0 }
+export const EMPTY_TRIP_EXPENSES: TripExpenseTotals = { tolls: 0, parking: 0, misc: 0, total: 0, refunded: 0, jobs: 0, miscItems: 0 }
 
 /** Lo anotado en el trabajo: todo o solo un gasto (`only`) */
 export function tripExpensesFor(job: TripExpenseJob, only?: JobExtraKey | null): Record<JobExtraKey, number> {
@@ -48,8 +51,16 @@ export function tripExpensesFor(job: TripExpenseJob, only?: JobExtraKey | null):
   return only ? { tolls: 0, parking: 0, misc: 0, [only]: spent[only] } : spent
 }
 
-/** Los gastos del viaje de varios trabajos, por cada uno y en total; con `only`, solo ese gasto */
-export function sumTripExpenses(jobs: readonly TripExpenseJob[], only?: JobExtraKey | null): TripExpenseTotals {
+/**
+ * Los gastos del viaje de varios trabajos, por cada uno y en total; con `only`,
+ * solo ese gasto. `outside`: misceláneos del negocio anotados aparte (suman en
+ * misceláneos y nadie los devuelve)
+ */
+export function sumTripExpenses(
+  jobs: readonly TripExpenseJob[],
+  only?: JobExtraKey | null,
+  outside: readonly Pick<MiscExpense, 'amount'>[] = [],
+): TripExpenseTotals {
   const totals = { ...EMPTY_TRIP_EXPENSES }
   for (const job of jobs) {
     const spent = tripExpensesFor(job, only)
@@ -59,6 +70,12 @@ export function sumTripExpenses(jobs: readonly TripExpenseJob[], only?: JobExtra
     totals.total = cents(totals.total + total)
     totals.refunded = cents(totals.refunded + (only ? jobRefunds(job)[only] : jobExtras(job)))
     totals.jobs += 1
+  }
+  if (!only || only === 'misc') {
+    const amount = miscTotal(outside)
+    totals.misc = cents(totals.misc + amount)
+    totals.total = cents(totals.total + amount)
+    totals.miscItems = outside.length
   }
   return totals
 }
