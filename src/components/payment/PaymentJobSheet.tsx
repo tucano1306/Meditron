@@ -16,7 +16,7 @@ import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, w
 import { tripExpensesOf } from '@/lib/trip-expenses'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
-import { jobHoursLabel, METHOD_ICONS, PAY_ACCENT } from './shared'
+import { CollectOnClose, jobHoursLabel, METHOD_ICONS, PAY_ACCENT } from './shared'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
@@ -445,6 +445,8 @@ interface JobFormProps {
   readonly fare?: JobFareInfo | null
   /** Parte del formulario que se muestra (y su primer campo de texto) al abrirlo */
   readonly focus?: EditFocus
+  /** El trabajo está cerrado: solo así se puede marcar cobrado (uno nuevo nace en curso) */
+  readonly closed?: boolean
 }
 
 /**
@@ -514,7 +516,7 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   )
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus }: JobFormProps) {
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, closed = false }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const bodyRef = useEditFocus(focus)
   const clients = useClientSuggestions()
@@ -751,6 +753,13 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Cobro */}
       <section data-edit="cobro" className="space-y-2">
+        {/* Solo se cobra cerrado (uno nuevo nace en curso); uno en curso que ya estaba cobrado (de antes) puede volver a por cobrar */}
+        {!closed && !(jobId && initial.paymentStatus === 'paid') ? (
+          <>
+            <div className={labelClass}>Cobro</div>
+            <CollectOnClose paidOnClose={!company?.paysLater} />
+          </>
+        ) : (<>
         <div className={labelClass}>¿Ya te pagaron?</div>
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup">
           {([['paid', 'Sí, ya cobré'], ['pending', 'No, por cobrar']] as const).map(([value, label]) => (
@@ -766,6 +775,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             </button>
           ))}
         </div>
+        </>)}
         <div className="flex flex-wrap gap-1.5 pt-1">
           {PAYMENT_METHODS.map(m => {
             const active = draft.paymentMethod === m.value
@@ -1104,6 +1114,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             onTripChanged={message => refreshJob(mode.job.id, message)}
             fare={mode.job.fare}
             focus={mode.focus}
+            closed={mode.job.closedAt !== null}
           />
         )}
         {mode.kind === 'create' && (

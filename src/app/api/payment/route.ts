@@ -128,7 +128,8 @@ export async function PUT(request: Request) {
       )
     }
 
-    // Detalles del trabajo al terminarlo: pago, propina, cliente, notas, método y si ya se cobró
+    // Detalles del trabajo al terminarlo: pago, propina, cliente, notas y método.
+    // Queda en curso, así que por cobrar: se cobra al cerrarlo
     const details = parseJobInput({
       autoPay,
       amount: fareLater ? undefined : body.amount,
@@ -138,7 +139,7 @@ export async function PUT(request: Request) {
       client: body.client,
       notes: body.notes,
       paymentMethod: body.paymentMethod,
-      paymentStatus: fareLater ? 'pending' : body.paymentStatus ?? 'paid',
+      paymentStatus: 'pending',
     }, true)
     if (!details.ok) {
       return NextResponse.json({ success: false, error: details.error }, { status: 400 })

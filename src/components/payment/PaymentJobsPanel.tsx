@@ -36,49 +36,49 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
       type="button"
       onClick={() => onOpen(job)}
       data-guide={job.closedAt === null ? 'job-open' : undefined}
-      className="group flex w-full items-stretch gap-3 rounded-xl border border-ink/[0.09] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
+      className="group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.09] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
     >
-      <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[11px] leading-tight tabular-nums text-ink-2">
-        <span className="font-semibold text-ink">{formatTime12(job.startTime)}</span>
+      <div className="flex w-[68px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[12px] leading-snug tabular-nums text-ink-2">
+        <span className="text-[13px] font-semibold text-ink">{formatTime12(job.startTime)}</span>
         {isEndPending(job) ? (
           <span>en curso</span>
         ) : (
           <>
             <span>{formatTime12(job.endTime)}</span>
-            <span className="mt-1 text-[10px]">{formatHM(job.duration)}</span>
+            <span className="mt-1 text-[11px]">{formatHM(job.duration)}</span>
           </>
         )}
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
-          <span className="truncate text-[14px] font-semibold text-ink">{title}</span>
-          {job.paymentStatus === 'pending' && <PendingPill small />}
+      <div className="min-w-0 flex-1 self-center">
+        <div className="flex items-start gap-1.5">
+          {job.company && <span className="mt-[5px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+          <span className="line-clamp-2 min-w-0 break-words text-[16px] font-semibold leading-snug text-ink">{title}</span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <JobStatusPill closed={job.closedAt !== null} small />
+          {job.paymentStatus === 'pending' && <PendingPill small />}
           {job.company && job.company.name !== title && (
-            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
+            <span className="rounded-md px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
           )}
           {job.jobNumber && title !== `Trabajo #${job.jobNumber}` && (
-            <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{job.jobNumber}</span>
+            <span className="rounded-md bg-brand px-2 py-0.5 font-mono text-[11px] font-semibold text-white">#{job.jobNumber}</span>
           )}
-          {job.vehicle && <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">{vehicleLabel(job.vehicle)}</span>}
+          {job.vehicle && <span className="rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] text-ink-2">{vehicleLabel(job.vehicle)}</span>}
           {job.paymentMethod && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">
+            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] text-ink-2">
               {METHOD_ICONS[job.paymentMethod]}
               {methodLabel(job.paymentMethod)}
             </span>
           )}
-          <TripBadge trip={job} className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink" />
-          {job.notes && <span className="truncate text-[11px] text-ink-3">{job.notes}</span>}
+          <TripBadge trip={job} className="rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] text-ink" />
+          {job.notes && <span className="truncate text-[12px] text-ink-3">{job.notes}</span>}
         </div>
       </div>
       <div className="flex flex-shrink-0 flex-col items-end justify-center gap-1">
-        <span className={`text-[16px] font-bold tabular-nums ${earned > 0 ? 'text-emerald-600' : 'text-ink-3'}`}>{formatCurrency(earned)}</span>
-        {job.tip > 0 && <span className="text-[10px] text-ink-2 tabular-nums">{withTips ? `incl. ${formatCurrency(job.tip)} propina` : `+ ${formatCurrency(job.tip)} propina aparte`}</span>}
+        <span className={`text-[19px] font-bold tabular-nums ${earned > 0 ? 'text-emerald-600' : 'text-ink-3'}`}>{formatCurrency(earned)}</span>
+        {job.tip > 0 && <span className="text-[11px] text-ink-2 tabular-nums">{withTips ? `incl. ${formatCurrency(job.tip)} propina` : `+ ${formatCurrency(job.tip)} propina aparte`}</span>}
         {earned === 0 ? (
-          <span className="rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
+          <span className="rounded-md bg-ink/[0.06] px-2 py-0.5 text-[11px] font-semibold text-ink-2">{covered ? 'Día ya pagado' : 'Sin pago'}</span>
         ) : !isEndPending(job) && (
           <RateBadge rate={ratePerHour(earned, job.duration)} average={averageRate} />
         )}

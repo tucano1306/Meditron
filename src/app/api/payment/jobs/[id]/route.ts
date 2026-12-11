@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { jobInclude, keepPendingEnd, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
+import {
+  COLLECT_NEEDS_CLOSE, jobInclude, keepPendingEnd, paidWhenClosed, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields,
+} from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
@@ -60,6 +62,24 @@ export async function PATCH(request: NextRequest, context: Context) {
     // Al cerrarlo, la salida que tenga queda como la de verdad
     if (body.closed === true) closedAt = { closedAt: current.closedAt ?? new Date(), endPending: false }
     else if (body.closed === false) closedAt = { closedAt: null }
+
+    // Solo se cobra cerrado: uno en curso no pasa a cobrado, y uno cobrado no se reabre
+    const willBeClosed = closedAt ? closedAt.closedAt !== null : current.closedAt !== null
+    if (body.paymentStatus === 'paid' && current.paymentStatus !== 'paid' && !willBeClosed) {
+      return NextResponse.json({ success: false, error: COLLECT_NEEDS_CLOSE }, { status: 400 })
+    }
+    const paidOnClose = paidWhenClosed(choice.value.company)
+    if (current.closedAt !== null && !willBeClosed && (body.paymentStatus ?? current.paymentStatus) === 'paid') {
+      // Se cobró solo al cerrarlo: al reabrirlo vuelve a por cobrar. Si lo cobraste tú, primero se deshace el cobro
+      if (body.paymentStatus === 'paid' || !paidOnClose) {
+        return NextResponse.json({ success: false, error: 'Este trabajo ya está cobrado: márcalo por cobrar antes de reabrirlo' }, { status: 400 })
+      }
+      parsed.value.paymentStatus = 'pending'
+    }
+    // Al cerrarlo, si la compañía paga al terminar (o no tiene compañía), queda cobrado
+    if (current.closedAt === null && willBeClosed && body.paymentStatus === undefined && current.paymentStatus === 'pending' && paidOnClose) {
+      parsed.value.paymentStatus = 'paid'
+    }
 
     // «Terminar trabajo»: la salida es la hora del teléfono
     let finish: { endTime: Date; duration: number; endPending: false } | null = null

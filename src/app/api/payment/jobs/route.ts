@@ -69,7 +69,8 @@ export async function POST(request: NextRequest) {
     if (!choice.ok) return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
     // Compañía de % del viaje: el pago y los gastos del viaje van en la tarifa
     const fare = choice.value.company ? fareSettingsOf(choice.value.company) : null
-    const parsed = parseJobInput(body, false, fare !== null)
+    // Nace en curso: queda por cobrar hasta que se cierre
+    const parsed = parseJobInput({ ...body, paymentStatus: 'pending' }, false, fare !== null)
     if (!parsed.ok) return NextResponse.json({ success: false, error: parsed.error }, { status: 400 })
     const extras = parseJobExtras(body)
     if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })

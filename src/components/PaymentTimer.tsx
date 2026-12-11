@@ -6,9 +6,9 @@ import { Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play,
 import { formatDuration, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
-import { PAYMENT_METHODS, ratePerHour, VEHICLES, type PaymentJob, type PaymentMethod, type PaymentStatus } from '@/lib/payment-jobs'
+import { PAYMENT_METHODS, ratePerHour, VEHICLES, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { StartTimePicker } from './StartTimePicker'
-import { METHOD_ICONS, PAY_ACCENT } from './payment/shared'
+import { CollectOnClose, METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
 import { JobStatusPill } from './payment/JobStatus'
 import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmountField'
@@ -52,7 +52,6 @@ interface FinishDraft {
   client: string
   notes: string
   paymentMethod: PaymentMethod | ''
-  paymentStatus: PaymentStatus
 }
 
 function toNumber(value: string): number {
@@ -202,7 +201,6 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
       client: initialClient,
       notes: initialNotes,
       paymentMethod: company?.paymentMethod ?? lastMethod,
-      paymentStatus: company?.paysLater ? 'pending' : 'paid',
     }
   })
   const set = (patch: Partial<FinishDraft>) => setDraft(d => ({ ...d, ...patch }))
@@ -267,21 +265,8 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
           </div>
 
           <div className="space-y-2">
-            <div className="text-[12px] font-semibold text-ink">¿Ya te pagaron?</div>
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup">
-              {([['paid', 'Sí, ya cobré'], ['pending', 'No, por cobrar']] as const).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.paymentStatus === value}
-                  onClick={() => set({ paymentStatus: value })}
-                  className={`rounded-lg py-2.5 text-[13px] font-semibold transition-all touch-manipulation ${draft.paymentStatus === value ? (value === 'paid' ? 'bg-white text-emerald-700 shadow-sm' : 'bg-white text-amber-700 shadow-sm') : 'text-ink-2'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <div className="text-[12px] font-semibold text-ink">Cobro</div>
+            <CollectOnClose paidOnClose={!company?.paysLater} />
             <div className="flex flex-wrap gap-1.5 pt-1">
               {PAYMENT_METHODS.map(m => {
                 const active = draft.paymentMethod === m.value
@@ -465,7 +450,6 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
           client: draft.client,
           notes: draft.notes,
           paymentMethod: draft.paymentMethod || null,
-          paymentStatus: draft.paymentStatus,
           jobNumber,
           vehicle: vehicleType,
         }),

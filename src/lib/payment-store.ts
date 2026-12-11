@@ -19,6 +19,14 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 /** Trabajos que entran en las cuentas: terminados y cerrados (los en curso, hasta que se cierren, no) */
 export const COUNTED_JOBS = { completed: true, closedAt: { not: null } } satisfies Prisma.PaymentEntryWhereInput
 
+/** Un trabajo se cobra solo cerrado: mientras sigue en curso queda por cobrar */
+export const COLLECT_NEEDS_CLOSE = 'Cierra el trabajo antes de cobrarlo'
+
+/** Al cerrarlo, con la compañía que paga al terminar (o sin compañía) queda cobrado; si paga después, por cobrar */
+export function paidWhenClosed(company: { readonly paysLater: boolean } | null): boolean {
+  return !company?.paysLater
+}
+
 /** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
 export const jobInclude = {
   company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true } },

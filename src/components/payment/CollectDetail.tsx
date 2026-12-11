@@ -5,7 +5,7 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { isCoveredByDayPay, JOB_EXTRAS, jobOwed, jobPay, jobRefunds, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, isJobCounted, JOB_EXTRAS, jobOwed, jobPay, jobRefunds, type PaymentJob } from '@/lib/payment-jobs'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import { floridaDateKey } from './data'
 import { PendingPill } from './shared'
@@ -35,6 +35,8 @@ function Line({ label, value }: { readonly label: string; readonly value: number
 export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJob }: CollectDetailProps) {
   const today = getFloridaDateString()
   const pending = job.paymentStatus === 'pending'
+  // Solo se cobra cerrado: uno en curso no se puede marcar cobrado
+  const open = !isJobCounted(job)
   const refunds = jobRefunds(job)
   const extras = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const period = scheduledPeriod(job.company?.paySchedules ?? [], job.date)
@@ -84,13 +86,15 @@ export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJ
             </span>
           )}
           <div className="mt-1 text-[12px] text-ink-2">
-            {pending ? 'Todavía no te pagan este trabajo.' : job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
+            {pending
+              ? (open ? 'Sigue en curso: ciérralo para cobrarlo.' : 'Todavía no te pagan este trabajo.')
+              : job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
           </div>
         </div>
         <button
           type="button"
           onClick={onToggleStatus}
-          disabled={busy !== null}
+          disabled={busy !== null || (pending && open)}
           className={`flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${pending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'text-ink-2 hover:bg-ink/[0.05]'}`}
         >
           {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}

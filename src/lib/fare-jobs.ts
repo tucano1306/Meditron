@@ -186,7 +186,8 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
     tripTo: input.dropoff,
     tip: input.tip,
     paymentMethod: company.row.paymentMethod,
-    paymentStatus: company.row.paysLater ? 'pending' : 'paid',
+    // Nace en curso: se cobra al cerrarlo
+    paymentStatus: 'pending',
   }, true)
   if (!parsed.ok) return parsed
   const data = withDerivedFields({ ...parsed.value, amount: Math.max(0, fare.expectedPay) }, null)
@@ -389,6 +390,8 @@ export async function applyPayroll(
             ...payColumns(paid, entry.duration),
             paymentStatus: 'paid',
             paidAt: entry.paymentStatus === 'paid' && entry.paidAt ? entry.paidAt : now,
+            // Si te lo pagaron ya está hecho: se cierra (solo se cobra cerrado)
+            ...(entry.closedAt ? {} : { closedAt: now, endPending: false }),
             jobNumber: entry.jobNumber || item.conf,
           },
         })

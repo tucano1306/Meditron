@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { isPaymentMethod } from '@/lib/payment-jobs'
+import { COLLECT_NEEDS_CLOSE, COUNTED_JOBS } from '@/lib/payment-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,12 +25,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Método de pago inválido' }, { status: 400 })
     }
 
+    // Solo se cobran los cerrados: uno en curso sigue por cobrar
     const result = await prisma.paymentEntry.updateMany({
-      where: { id: { in: ids }, userId: authResult.user.id, completed: true },
+      where: { id: { in: ids }, userId: authResult.user.id, ...(status === 'paid' ? COUNTED_JOBS : { completed: true }) },
       data: status === 'paid'
         ? { paymentStatus: 'paid', paidAt: new Date(), ...(paymentMethod ? { paymentMethod } : {}) }
         : { paymentStatus: 'pending', paidAt: null },
     })
+    if (status === 'paid' && result.count === 0) return NextResponse.json({ success: false, error: COLLECT_NEEDS_CLOSE }, { status: 400 })
     return NextResponse.json({ success: true, data: { updated: result.count } })
   } catch (error) {
     console.error('Error collecting payment jobs:', error)
