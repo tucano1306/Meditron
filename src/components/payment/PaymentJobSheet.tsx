@@ -1166,7 +1166,9 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)
                   setError(null)
-                  setMode({ kind: 'create', prefill: { ...draft, date: getFloridaDateString(), paymentStatus: 'paid' } })
+                  // La copia es un trabajo nuevo: el cobro como en uno nuevo de esa compañía, no el del original
+                  const company = companies?.find(c => c.id === draft.companyId) ?? null
+                  setMode({ kind: 'create', prefill: { ...draft, date: getFloridaDateString(), paymentStatus: company?.paysLater ? 'pending' : 'paid' } })
                 }}
                 onDelete={() => remove(mode.job)}
                 onMove={() => { setError(null); setMode({ kind: 'move', jobs: [mode.job], back: mode.job }) }}
