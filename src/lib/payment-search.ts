@@ -22,6 +22,8 @@ export const NO_COMPANY = 'none'
 
 export interface JobSearch {
   q: string
+  /** El texto busca solo el # de trabajo (no el cliente, las notas…) */
+  qNumber: boolean
   /** YYYY-MM-DD; vacío = sin límite */
   from: string
   to: string
@@ -41,7 +43,7 @@ export interface JobSearch {
 }
 
 export const EMPTY_SEARCH: JobSearch = {
-  q: '', from: '', to: '', status: 'all', companyIds: [], methods: [], vehicles: [],
+  q: '', qNumber: false, from: '', to: '', status: 'all', companyIds: [], methods: [], vehicles: [],
   withTip: false, withJobNumber: false, min: null, max: null, sort: 'recent',
 }
 
@@ -81,6 +83,7 @@ export function parseJobSearch(params: URLSearchParams): JobSearch {
   const sort = params.get('sort')
   return {
     q: (params.get('q') ?? '').trim().slice(0, 80),
+    qNumber: params.get('by') === 'number',
     // Solo fechas que existen (2026-13-01 no)
     from: isDateKey(from) ? from : '',
     to: isDateKey(to) ? to : '',
@@ -100,6 +103,7 @@ export function parseJobSearch(params: URLSearchParams): JobSearch {
 export function jobSearchParams(search: JobSearch): URLSearchParams {
   const params = new URLSearchParams()
   if (search.q.trim()) params.set('q', search.q.trim())
+  if (search.qNumber) params.set('by', 'number')
   if (search.from) params.set('from', search.from)
   if (search.to) params.set('to', search.to)
   if (search.status !== 'all') params.set('status', search.status)
@@ -148,7 +152,7 @@ export function jobSearchWhere(userId: string, search: JobSearch): Prisma.Paymen
   if (search.q) {
     // "#123" busca el número de trabajo 123
     const text = search.q.replace(/^#/, '')
-    and.push({
+    and.push(search.qNumber ? { jobNumber: { contains: text, mode: 'insensitive' } } : {
       OR: [
         { client: { contains: text, mode: 'insensitive' } },
         { jobNumber: { contains: text, mode: 'insensitive' } },

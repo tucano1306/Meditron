@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { isPaymentMethod } from '@/lib/payment-jobs'
 import { COLLECT_NEEDS_CLOSE, COUNTED_JOBS } from '@/lib/payment-store'
+import { clearPayrollPaid } from '@/lib/fare-jobs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -25,13 +26,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Método de pago inválido' }, { status: 400 })
     }
 
+    const userId = authResult.user.id
     // Solo se cobran los cerrados: uno en curso sigue por cobrar
-    const result = await prisma.paymentEntry.updateMany({
-      where: { id: { in: ids }, userId: authResult.user.id, ...(status === 'paid' ? COUNTED_JOBS : { completed: true }) },
-      data: status === 'paid'
-        ? { paymentStatus: 'paid', paidAt: new Date(), ...(paymentMethod ? { paymentMethod } : {}) }
-        : { paymentStatus: 'pending', paidAt: null },
-    })
+    const result = await prisma.$transaction(async tx => {
+      const updated = await tx.paymentEntry.updateMany({
+        where: { id: { in: ids }, userId, ...(status === 'paid' ? COUNTED_JOBS : { completed: true }) },
+        data: status === 'paid'
+          ? { paymentStatus: 'paid', paidAt: new Date(), ...(paymentMethod ? { paymentMethod } : {}) }
+          : { paymentStatus: 'pending', paidAt: null },
+      })
+      // Por cobrar otra vez: lo que anotaste que te pagaron se borra
+      if (status === 'pending') await clearPayrollPaid(tx, userId, ids)
+      return updated
+    }, { maxWait: 10_000, timeout: 30_000 })
     if (status === 'paid' && result.count === 0) return NextResponse.json({ success: false, error: COLLECT_NEEDS_CLOSE }, { status: 400 })
     return NextResponse.json({ success: true, data: { updated: result.count } })
   } catch (error) {

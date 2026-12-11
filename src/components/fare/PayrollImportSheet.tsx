@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Search, Trash2, X } from 'lucide-react'
 import {
   applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
@@ -10,10 +10,12 @@ import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
+import type { JobPage } from '@/lib/job-page'
 import { BottomSheet } from '../ui/BottomSheet'
 import { TimeField, formatTimeValue } from '../TimeField'
-import { PAY_ACCENT } from '../payment/shared'
-import { useFetchData, type JobsResult } from '../payment/data'
+import { PAY_ACCENT, PendingPill } from '../payment/shared'
+import { JobStatusPill } from '../payment/JobStatus'
+import { useFetchData } from '../payment/data'
 import {
   ErrorBox, ghostButton, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from './shared'
@@ -84,46 +86,141 @@ function manualItem(job: PaymentJob | null, company: PayCompany, target: Payroll
   }
 }
 
-/** Elegir los trabajos que te pagaron (los que aún no tienen pago) o uno que no está */
+/** Trabajos que se muestran al buscar */
+const SEARCH_LIMIT = 15
+/** Letras mínimas para buscar */
+const SEARCH_MIN = 2
+
+/** El texto cuando dejas de escribir (para no buscar con cada letra) */
+function useSettled(value: string, ms = 300): string {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+/** Un trabajo encontrado: su número, cuándo, la ruta, cómo va y lo que esperas */
+function FoundJob({ job, expected, paid, onPick }: {
+  readonly job: PaymentJob
+  readonly expected: number | null
+  /** Ya tiene anotado lo que pagaron: no se agrega otra vez */
+  readonly paid: boolean
+  readonly onPick: () => void
+}) {
+  const route = [job.tripFrom, job.tripTo].filter(Boolean).join(' → ') || job.client
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={paid}
+      className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] bg-white px-3 py-2.5 text-left transition-colors hover:border-brand/[0.45] hover:bg-brand/[0.03] disabled:opacity-60 disabled:hover:border-ink/[0.12] disabled:hover:bg-white touch-manipulation"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold text-ink">
+          {job.jobNumber ? <span className="font-mono">#{job.jobNumber}</span> : 'Sin número'}
+          <span className="font-normal text-ink-2"> · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span>
+        </span>
+        {route && <span className="mt-0.5 block truncate text-[12px] text-ink-2">{route}</span>}
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <JobStatusPill closed={job.closedAt !== null} small />
+          {paid
+            ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><BadgeCheck className="h-3 w-3" />Ya tiene su pago</span>
+            : job.paymentStatus === 'pending' && <PendingPill small />}
+        </span>
+      </span>
+      <span className="flex flex-shrink-0 flex-col items-end gap-1">
+        {expected !== null && (
+          <span className="text-right">
+            <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-3">Esperas</span>
+            <span className="block text-[15px] font-bold tabular-nums text-ink">{formatCurrency(expected)}</span>
+          </span>
+        )}
+        {!paid && <span className="inline-flex items-center gap-1 text-[12px] font-semibold" style={{ color: PAY_ACCENT }}><Plus className="h-3.5 w-3.5" />Agregar</span>}
+      </span>
+    </button>
+  )
+}
+
+/** Buscar por su número los trabajos que te pagaron, o anotar uno que no está */
 function ManualPicker({ company, target, taken, onAdd }: {
   readonly company: PayCompany
   readonly target: PayrollTarget
   readonly taken: ReadonlySet<string>
   readonly onAdd: (item: ItemDraft) => void
 }) {
-  const { data } = useFetchData<JobsResult>(`/api/payment/jobs?companyId=${encodeURIComponent(company.id)}&sort=recent`)
-  const open = (data?.jobs ?? [])
-    .filter(job => !taken.has(job.id) && !(target === 'me' ? job.fare?.reconciledAt : job.fare?.driverReconciledAt))
-    .slice(0, 80)
-  let placeholder = 'Cargando trabajos…'
-  if (data) placeholder = open.length > 0 ? 'Elegir un trabajo…' : 'No hay trabajos sin pago'
+  const [query, setQuery] = useState('')
+  const text = useSettled(query.trim().replace(/^#/, ''))
+  const searching = text.length >= SEARCH_MIN
+  const params = new URLSearchParams({ companyId: company.id, q: text, by: 'number', limit: String(SEARCH_LIMIT) })
+  const { data, loading } = useFetchData<JobPage>(searching ? `/api/payment/jobs?${params}` : null)
+  const found = searching && data ? data.jobs.filter(job => !taken.has(job.id)) : []
+  const waiting = query.trim().replace(/^#/, '') !== text || (searching && loading)
+  const paidOf = (job: PaymentJob) => Boolean(target === 'me' ? job.fare?.reconciledAt : job.fare?.driverReconciledAt)
+
+  const pick = (item: ItemDraft) => {
+    onAdd(item)
+    setQuery('')
+  }
+
   return (
     <div className="space-y-2 rounded-xl border border-ink/[0.12] p-3">
       <div className="text-[12px] font-semibold text-ink">{target === 'driver' ? '¿Qué viajes le pagaron a tu chofer?' : '¿Qué trabajos te pagaron?'}</div>
-      <select
-        value=""
-        disabled={!data || open.length === 0}
-        onChange={e => {
-          const job = open.find(j => j.id === e.target.value)
-          if (job) onAdd(manualItem(job, company, target))
-        }}
-        aria-label="Agregar un trabajo"
-        className="w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink disabled:opacity-60"
-        style={{ fontSize: '16px' }}
-      >
-        <option value="">{placeholder}</option>
-        {open.map(job => {
-          const expected = expectedOf(job, company, target)
-          return (
-            <option key={job.id} value={job.id}>
-              {[job.jobNumber ? `#${job.jobNumber}` : 'Sin número', formatKeyShort(job.date), formatTime12(job.startTime), expected === null ? null : formatCurrency(expected)].filter(Boolean).join(' · ')}
-            </option>
-          )
-        })}
-      </select>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+        <input
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={query}
+          maxLength={40}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Número del trabajo (Conf#)"
+          aria-label="Buscar el trabajo por su número"
+          className="w-full rounded-lg border border-ink/[0.16] bg-white py-2.5 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
+          style={{ fontSize: '16px' }}
+        />
+        {waiting && searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ink-3" aria-hidden />}
+        {!waiting && query && (
+          <button type="button" onClick={() => setQuery('')} aria-label="Borrar la búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-3 hover:text-ink">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {!searching && <p className="text-[11px] text-ink-3">Escribe el número del trabajo y elígelo para anotar lo que te pagaron.</p>}
+
+      {found.length > 0 && (
+        <div className="space-y-1.5">
+          {found.map(job => (
+            <FoundJob
+              key={job.id}
+              job={job}
+              expected={expectedOf(job, company, target)}
+              paid={paidOf(job)}
+              onPick={() => pick(manualItem(job, company, target))}
+            />
+          ))}
+        </div>
+      )}
+
+      {searching && !waiting && data && found.length === 0 && (
+        <p className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[12px] text-ink-2">
+          No hay trabajos de {company.name} con “{text}”.
+        </p>
+      )}
+
       {target === 'me' && (
-        <button type="button" onClick={() => onAdd(manualItem(null, company, target))} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
-          <Plus className="h-3.5 w-3.5" /> Otro trabajo que no está en la lista
+        <button
+          type="button"
+          onClick={() => pick({ ...manualItem(null, company, target), conf: searching && found.length === 0 ? text : '' })}
+          className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]"
+          style={{ color: PAY_ACCENT }}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          {searching && !waiting && found.length === 0 ? `Agregar #${text} como trabajo nuevo` : 'Otro trabajo que no está en la lista'}
         </button>
       )}
     </div>

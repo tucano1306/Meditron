@@ -3,7 +3,7 @@
 // de pago (por su número o por la hora) y guardar la tarifa y lo pagado.
 // Todo se busca siempre con el userId de la sesión. Solo servidor.
 
-import type { PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
+import { Prisma, type PayCompany as PayCompanyRow } from '@prisma/client'
 import { prisma } from './prisma'
 import { floridaShiftToUTC } from './utils'
 import { jobInclude, keepPendingEnd, parseJobInput, serializeJob, withDerivedFields } from './payment-store'
@@ -282,6 +282,37 @@ export async function setFareDetails(
 }
 
 // ── Reporte de pago ───────────────────────────────────────────────────────────
+
+/**
+ * Trabajos que volvieron a por cobrar: se borra lo que anotaste que te pagaron
+ * (del reporte o a mano) y su pago vuelve a ser lo que te toca. Lo de tu
+ * chofer no cambia. Solo los del usuario.
+ */
+export async function clearPayrollPaid(tx: Prisma.TransactionClient, userId: string, entryIds: readonly string[]): Promise<void> {
+  if (entryIds.length === 0) return
+  const fares = await tx.jobFare.findMany({
+    where: {
+      userId,
+      entryId: { in: [...entryIds] },
+      entry: { userId, paymentStatus: 'pending' },
+      OR: [{ reconciledAt: { not: null } }, { paidTotal: { not: null } }],
+    },
+    select: {
+      id: true, entryId: true, charges: true, byDriver: true, expectedPay: true,
+      entry: { select: { duration: true, company: true } },
+    },
+  })
+  for (const fare of fares) {
+    // Mientras estuvo pagado no se recalculaba: vuelve con los porcentajes de hoy
+    const settings = fare.entry.company ? fareSettingsOf(fare.entry.company) : null
+    const charges = readFareCharges(fare.charges)
+    const expectedPay = settings && charges.length > 0 ? fareAmounts(charges, settings, fare.byDriver).expectedPay : fare.expectedPay
+    await tx.jobFare.update({ where: { id: fare.id }, data: { paidLines: Prisma.DbNull, paidTotal: null, reconciledAt: null, expectedPay } })
+    if (expectedPay !== null) {
+      await tx.paymentEntry.update({ where: { id: fare.entryId }, data: payColumns(expectedPay, fare.entry.duration) })
+    }
+  }
+}
 
 export interface PayrollItemInput {
   conf: string

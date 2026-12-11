@@ -6,7 +6,7 @@ import {
 } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
-import { canHaveDriver, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
+import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
 
 export const runtime = 'nodejs'
@@ -129,6 +129,8 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...closedAt,
         },
       })
+      // Volvió a por cobrar: lo que anotaste que te pagaron se borra (antes de recalcular la tarifa)
+      if (current.paymentStatus === 'paid' && updated.paymentStatus === 'pending') await clearPayrollPaid(tx, userId, [id])
       if (fare && fareDetails) await setFareDetails(tx, userId, updated, fare, fareDetails)
       else if (fare) await setFareExtras(tx, userId, updated, fare, extras.value)
       // El día de antes y el de ahora (por si cambió de fecha o de compañía)
