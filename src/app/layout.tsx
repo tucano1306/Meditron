@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { GuideProvider } from "@/components/guide/GuideProvider";
 import { AppSplash } from "@/components/brand/AppSplash";
+import { NoticeHost } from "@/components/ui/SaveNotice";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -62,6 +63,7 @@ export default function RootLayout({
         <AuthProvider>
           <GuideProvider>{children}</GuideProvider>
         </AuthProvider>
+        <NoticeHost />
       </body>
     </html>
   );

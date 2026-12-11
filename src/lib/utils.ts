@@ -89,16 +89,29 @@ export function floridaWallTimeToUTC(
   return new Date(utcGuess - diff)
 }
 
+/** "HH:MM" (o "HH:MM:SS") → [hora, minuto]; null si no es una hora del día */
+function wallClock(time: string): [number, number] | null {
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(time)
+  if (!match) return null
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  return hour <= 23 && minute <= 59 ? [hour, minute] : null
+}
+
 /**
  * Instantes UTC de un turno a partir de la fecha (YYYY-MM-DD) y las horas de
  * entrada/salida (HH:MM) en hora de Florida. Si la salida es <= a la entrada se
  * asume que el turno cruza la medianoche.
  */
 export function floridaShiftToUTC(date: string, start: string, end: string): { start: Date; end: Date } | null {
-  const [y, mo, d] = date.split('-').map(Number)
-  const [sH, sM] = start.split(':').map(Number)
-  const [eH, eM] = end.split(':').map(Number)
-  if ([y, mo, d, sH, sM, eH, eM].some(n => Number.isNaN(n))) return null
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const from = wallClock(start)
+  const to = wallClock(end)
+  // Una hora vacía o a medio escribir ("1", "14:") no es un turno
+  if (!day || !from || !to) return null
+  const [y, mo, d] = day.slice(1).map(Number)
+  const [sH, sM] = from
+  const [eH, eM] = to
   const s = floridaWallTimeToUTC(y, mo, d, sH, sM)
   let e = floridaWallTimeToUTC(y, mo, d, eH, eM)
   if (e <= s) e = floridaWallTimeToUTC(y, mo, d + 1, eH, eM)

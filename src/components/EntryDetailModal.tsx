@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import {
   X, Clock, Briefcase, Car, Wrench, DollarSign, Pencil,
   AlertTriangle, BadgeCheck, ChevronRight, Trash2, CalendarDays,
-  FileText, History, Save, Building2, Coffee
+  FileText, History, Building2, Coffee
 } from 'lucide-react'
 import {
   formatCurrency, formatDuration, formatShortDateFlorida,
@@ -14,7 +14,11 @@ import {
 import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, weekLabel, type Company } from '@/lib/companies'
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
-import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate } from './TripSection'
+import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate, type TripValues } from './TripSection'
+import { AutoSaveBar } from './ui/AutoSaveBar'
+import { notify } from './ui/SaveNotice'
+import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 import { SendJobsButton } from './SendJobsEmail'
 import { JobFuelCard } from './fuel/JobFuelCard'
 import { EntryTipCard } from './EntryTipCard'
@@ -406,7 +410,7 @@ function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmoun
               <input id="edit-calc" type="number" inputMode="decimal" step="0.01" value={customAmount} onChange={e => onAmountChange(e.target.value)} className="mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900 text-right font-semibold" style={{ fontSize: '16px' }} />
             </div>
             {showPaid && (
-            <div>
+            <div data-guide="entry-save">
               <label htmlFor="edit-paid" className="text-[11px] text-gray-500">Pagado ($)</label>
               <input id="edit-paid" type="number" inputMode="decimal" step="0.01" value={paidAmount} onChange={e => onPaidChange(e.target.value)} placeholder="0.00" className="mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900 text-right" style={{ fontSize: '16px' }} />
             </div>
@@ -561,68 +565,101 @@ function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, 
   )
 }
 
-function SaveError({ error }: { readonly error: string | null }) {
-  if (!error) return null
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
-      <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
-      {error}
-    </div>
-  )
-}
-
 interface DetailActionsProps {
-  readonly editing: boolean
-  readonly saving: boolean
   readonly deleting: boolean
   readonly confirmDelete: boolean
-  readonly onSave: () => void
-  readonly onCancelEdit: () => void
   readonly onEdit: () => void
   readonly onDeleteRequest: () => void
   readonly onDeleteConfirm: () => void
   readonly onDeleteCancel: () => void
 }
 
-function DetailActions({ editing, saving, deleting, confirmDelete, onSave, onCancelEdit, onEdit, onDeleteRequest, onDeleteConfirm, onDeleteCancel }: DetailActionsProps) {
+function DetailActions({ deleting, confirmDelete, onEdit, onDeleteRequest, onDeleteConfirm, onDeleteCancel }: DetailActionsProps) {
   return (
     <div className="flex items-center gap-2 pt-1">
-      {editing ? (
-        <>
-          {/* Sin quitarle el foco al campo antes del toque: al salir de la recogida
-              o el destino aparece "Calculando…" y el botón se movería bajo el dedo.
-              Guardar ya calcula la ruta si cambió. */}
-          <button type="button" data-guide="entry-save" onMouseDown={e => e.preventDefault()} onClick={onSave} disabled={saving} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 disabled:opacity-50 transition-all">
-            <Save className="h-4 w-4" />
-            {saving ? 'Guardando...' : 'Guardar cambios'}
+      <button type="button" onClick={onEdit} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 transition-all">
+        <Pencil className="h-4 w-4" />
+        Editar
+      </button>
+      {confirmDelete ? (
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onDeleteConfirm} disabled={deleting} className="py-3 px-3 bg-red-500 text-white text-xs font-bold rounded-xl hover:bg-red-600 transition-all">
+            {deleting ? '...' : 'Confirmar'}
           </button>
-          <button type="button" onClick={onCancelEdit} className="py-3 px-4 bg-gray-100 text-gray-600 text-sm font-semibold rounded-xl hover:bg-gray-200 transition-all">
-            Cancelar
-          </button>
-        </>
+          <button type="button" onClick={onDeleteCancel} className="py-3 px-3 bg-gray-100 text-gray-600 text-xs rounded-xl">No</button>
+        </div>
       ) : (
-        <>
-          <button type="button" onClick={onEdit} className="flex-1 flex items-center justify-center gap-1.5 py-3 bg-gray-900 text-white text-sm font-bold rounded-xl hover:bg-gray-700 active:scale-95 transition-all">
-            <Pencil className="h-4 w-4" />
-            Editar
-          </button>
-          {confirmDelete ? (
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={onDeleteConfirm} disabled={deleting} className="py-3 px-3 bg-red-500 text-white text-xs font-bold rounded-xl hover:bg-red-600 transition-all">
-                {deleting ? '...' : 'Confirmar'}
-              </button>
-              <button type="button" onClick={onDeleteCancel} className="py-3 px-3 bg-gray-100 text-gray-600 text-xs rounded-xl">No</button>
-            </div>
-          ) : (
-            <button type="button" onClick={onDeleteRequest} className="py-3 px-4 bg-red-50 text-red-500 text-sm font-semibold rounded-xl hover:bg-red-100 transition-all">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
-        </>
+        <button type="button" onClick={onDeleteRequest} className="py-3 px-4 bg-red-50 text-red-500 text-sm font-semibold rounded-xl hover:bg-red-100 transition-all">
+          <Trash2 className="h-4 w-4" />
+        </button>
       )}
     </div>
   )
 }
+
+// ── Guardar al salir de la edición ──────────────────────────────────────────
+
+/** Lo que se edita de una entrada; con esto se arma lo que se manda */
+interface EntryDraft {
+  readonly date: string
+  readonly start: string
+  readonly end: string
+  readonly companyId: string | null
+  readonly jobNumber: string
+  readonly vehicle: string
+  readonly serviceType: string
+  readonly paidAmount: string
+  readonly customAmount: string
+  readonly observation: string
+  readonly trip: TripValues
+  /** La compañía anota lo pagado en cada trabajo */
+  readonly sendPaid: boolean
+  /** Sin overtime el monto es el de la pantalla; con overtime lo calcula el servidor */
+  readonly sendAmount: boolean
+  readonly sendTrip: boolean
+}
+
+const ENTRY_CHANGE_FIELDS: readonly ChangeField<EntryDraft>[] = [
+  ['companyId', 'compañía'],
+  ['date', 'fecha'],
+  [['start', 'end'], 'horario'],
+  ['jobNumber', 'número de trabajo'],
+  ['vehicle', 'vehículo'],
+  ['serviceType', 'servicio'],
+  ['customAmount', 'monto'],
+  ['paidAmount', 'pagado'],
+  ['trip', 'ruta'],
+  ['observation', 'nota'],
+]
+
+const TIMES_INVALID = 'Revisa la fecha y las horas'
+
+/** "120" y "120.00" son lo mismo */
+function money(value: string): string {
+  const n = Number.parseFloat(value)
+  return Number.isFinite(n) ? n.toFixed(2) : ''
+}
+
+/** Lo que se manda al guardar; null si las horas no sirven */
+function entryEditBody(d: EntryDraft, trip: TripValues): Record<string, unknown> | null {
+  const times = buildFloridaTimes(d.date, d.start, d.end)
+  if (!times) return null
+  return {
+    jobNumber: d.jobNumber || null,
+    vehicle: d.vehicle || null,
+    serviceType: d.serviceType || null,
+    observation: d.observation || null,
+    companyId: d.companyId ?? undefined,
+    paidAmount: d.sendPaid ? (d.paidAmount ? Number.parseFloat(d.paidAmount) : null) : undefined,
+    calculatedAmount: d.sendAmount && d.customAmount ? Number.parseFloat(d.customAmount) : undefined,
+    ...(d.sendTrip ? tripPayload(trip) : {}),
+    startTime: times.start.toISOString(),
+    endTime: times.end.toISOString(),
+  }
+}
+
+/** Salir de la edición: la guarda si cambió y avisa con `done` (el aviso, o null si no hubo nada que guardar) */
+export type EntryEditExit = (done: (message: string | null) => void) => void
 
 // ── Detail Tab ────────────────────────────────────────────────────────────────
 
@@ -632,12 +669,14 @@ interface DetailTabProps {
   readonly hourlyRate: number
   readonly startInEditMode?: boolean
   readonly onUpdate: () => void
+  /** Vuelve a leer la entrada guardada (y actualiza las listas) */
+  readonly onRefresh: () => Promise<void>
   readonly onClose: () => void
-  /** Cambios guardados: se actualizan las listas y se cierra la ventana */
-  readonly onSaved: () => void
+  /** Con la edición abierta, cómo salir de ella guardando; null sin editar */
+  readonly onEditExit: (exit: EntryEditExit | null) => void
 }
 
-function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, onUpdate, onClose, onSaved }: DetailTabProps) {
+function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, onUpdate, onRefresh, onClose, onEditExit }: DetailTabProps) {
   // edit mode
   const [editing, setEditing] = useState(startInEditMode)
   const [jobNumber, setJobNumber] = useState(entry.jobNumber ?? '')
@@ -670,8 +709,6 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     const c = getFloridaDateComponents(new Date(entry.endTime))
     return `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}`
   })
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [noteSheetOpen, setNoteSheetOpen] = useState(false)
@@ -730,50 +767,74 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     }
   }
 
-  const handleSave = async () => {
-    // Construir tiempos interpretando las horas como hora de pared de Florida
-    const times = buildFloridaTimes(editDate, editStart, editEnd)
-    if (!times) {
-      setSaveError('Revisa la fecha y las horas (formato HH:MM)')
-      return
-    }
-    const { start: newStart, end: newEnd } = times
+  // Sin botón Guardar: al salir de la edición (X, fuera de la ventana u otra
+  // pestaña) se guarda lo que cambió y se avisa qué; si no se puede, se queda.
+  const draft: EntryDraft = {
+    date: editDate, start: editStart, end: editEnd, companyId: company?.id ?? null,
+    jobNumber, vehicle, serviceType, paidAmount, customAmount, observation, trip,
+    sendPaid: Boolean(company?.trackCompanyPaid), sendAmount: !hasOvertime, sendTrip: showTrip,
+  }
+  const [initialDraft] = useState(draft)
+  // El monto recalculado por las horas o la compañía va con esas partes; "monto" es el escrito a mano
+  const amountShown = amountTouched && !hasOvertime ? customAmount : initialDraft.customAmount
+  const changes = editing
+    ? changedParts(
+        { ...initialDraft, customAmount: money(initialDraft.customAmount), paidAmount: money(initialDraft.paidAmount) },
+        { ...draft, customAmount: money(amountShown), paidAmount: money(paidAmount) },
+        ENTRY_CHANGE_FIELDS,
+      )
+    : []
+  const blocked = buildFloridaTimes(editDate, editStart, editEnd) ? null : TIMES_INVALID
 
-    setSaving(true)
-    setSaveError(null)
-    try {
+  const editExit = useSaveOnExit<EntryDraft, string>({
+    save: async (d, parts) => {
       // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
-      const tripToSave = showTrip ? await withRouteEstimate(trip) : trip
-      if (tripToSave !== trip) setTrip(tripToSave)
-      const res = await fetch(`/api/entries?id=${entry.id}`, {
+      const tripToSave = d.sendTrip ? await withRouteEstimate(d.trip) : d.trip
+      const body = entryEditBody(d, tripToSave)
+      if (!body) throw new Error(TIMES_INVALID)
+      let data: { success?: boolean; error?: string }
+      try {
+        const res = await fetch(`/api/entries?id=${entry.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        data = await res.json()
+      } catch {
+        throw new Error('Error de conexión. Intenta de nuevo.')
+      }
+      if (!data.success) throw new Error(data.error || 'No se pudo guardar. Intenta de nuevo.')
+      await onRefresh()
+      return savedMessage(parts)
+    },
+    // La app se va a segundo plano: se manda como está (sin calcular la ruta)
+    onHide: d => {
+      const body = entryEditBody(d, d.trip)
+      if (!body) return
+      fetch(`/api/entries?id=${entry.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          jobNumber: jobNumber || null,
-          vehicle: vehicle || null,
-          serviceType: serviceType || null,
-          observation: observation || null,
-          companyId: company?.id,
-          paidAmount: company?.trackCompanyPaid ? (paidAmount ? Number.parseFloat(paidAmount) : null) : undefined,
-          // Con overtime el monto lo calcula el servidor
-          calculatedAmount: !hasOvertime && customAmount ? Number.parseFloat(customAmount) : undefined,
-          ...(showTrip ? tripPayload(tripToSave) : {}),
-          startTime: newStart.toISOString(),
-          endTime: newEnd.toISOString(),
-        }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        onSaved()
-      } else {
-        setSaveError(data.error || 'No se pudo guardar. Intenta de nuevo.')
-      }
-    } catch {
-      setSaveError('Error de conexión. Los cambios NO se guardaron.')
-    } finally {
-      setSaving(false)
-    }
+        body: JSON.stringify(body),
+        keepalive: true,
+      }).catch(() => { /* al volver se guarda al salir */ })
+    },
+  })
+  usePublishExit(editExit.exitRef, { changes, blocked, draft })
+
+  // Lo que pidió salir (cerrar, volver al detalle, otra pestaña), para "Salir sin guardar"
+  const pendingExitRef = useRef<((message: string | null) => void) | null>(null)
+  const leaveEdit: EntryEditExit = done => {
+    pendingExitRef.current = done
+    void editExit.leave(message => done(message))
   }
+  const discardEdit = () => {
+    const done = pendingExitRef.current
+    editExit.discard(() => done?.(null))
+  }
+  useEffect(() => {
+    onEditExit(editing ? leaveEdit : null)
+    return () => onEditExit(null)
+  })
 
   const handleDelete = async () => {
     setDeleting(true)
@@ -791,7 +852,6 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   /** Abre la edición; con `fieldId`, con el cursor en ese campo */
   const startEdit = (fieldId?: string) => {
     setAmountTouched(false)
-    setSaveError(null)
     editFocusRef.current = fieldId ?? null
     setEditing(true)
   }
@@ -823,22 +883,31 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote}
         onEdit={() => { startEdit(); openNote() }}
       />
-      <SaveError error={saveError} />
-      {!editing && (
-        <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
+      {editing ? (
+        // Pegada abajo: el motivo de "No se guardó" se ve aunque estés arriba
+        <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-gray-100 bg-white px-4 pb-4 pt-2">
+          <AutoSaveBar
+            changes={changes}
+            saving={editExit.saving}
+            blocked={blocked}
+            problem={editExit.problem}
+            onDiscard={discardEdit}
+            onKeepEditing={editExit.dismiss}
+          />
+        </div>
+      ) : (
+        <>
+          <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
+          <DetailActions
+            deleting={deleting}
+            confirmDelete={confirmDelete}
+            onEdit={() => startEdit()}
+            onDeleteRequest={() => setConfirmDelete(true)}
+            onDeleteConfirm={handleDelete}
+            onDeleteCancel={() => setConfirmDelete(false)}
+          />
+        </>
       )}
-      <DetailActions
-        editing={editing}
-        saving={saving}
-        deleting={deleting}
-        confirmDelete={confirmDelete}
-        onSave={handleSave}
-        onCancelEdit={() => { setAmountTouched(false); setSaveError(null); setSelectedCompanyId(null); setTrip(tripValuesOf(entry)); setEditing(false) }}
-        onEdit={() => startEdit()}
-        onDeleteRequest={() => setConfirmDelete(true)}
-        onDeleteConfirm={handleDelete}
-        onDeleteCancel={() => setConfirmDelete(false)}
-      />
     </div>
   )
 }
@@ -1136,6 +1205,31 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
 
   useEffect(() => { setMounted(true) }, [])
 
+  // Con la edición abierta, cerrar o cambiar de pestaña primero la guarda
+  const editExitRef = useRef<EntryEditExit | null>(null)
+  const setEditExit = useCallback((exit: EntryEditExit | null) => { editExitRef.current = exit }, [])
+  /** Vuelve a montar el detalle (sin la edición, con lo guardado) */
+  const [detailRun, setDetailRun] = useState(0)
+  /** Se abrió directo a editar y todavía no se salió de esa edición */
+  const editFirst = startInEditMode && detailRun === 0
+  const afterEdit = (next: () => void) => {
+    const exit = editExitRef.current
+    if (!exit) { next(); return }
+    exit(message => {
+      if (message) notify(message)
+      next()
+    })
+  }
+  // La X: desde la edición vuelve al detalle; si se abrió directo a editar, a la lista
+  const dismiss = () => {
+    if (!editExitRef.current) { onClose(); return }
+    afterEdit(editFirst ? onClose : () => setDetailRun(n => n + 1))
+  }
+  const selectTab = (tab: ActiveTab) => {
+    if (tab === activeTab) return
+    afterEdit(() => { setDetailRun(n => n + 1); setActiveTab(tab) })
+  }
+
   const handleUpdate = async () => {
     // Refresh entry data from server
     try {
@@ -1170,7 +1264,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
         type="button"
         aria-label="Cerrar"
         className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-        onClick={onClose}
+        onClick={dismiss}
       />
 
       {/* Sheet */}
@@ -1207,7 +1301,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="ml-2 p-2 rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors flex-shrink-0"
             aria-label="Cerrar"
           >
@@ -1219,13 +1313,13 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
         <div className="flex border-b border-gray-100 px-4 gap-0">
           <TabButton
             active={activeTab === 'detail'}
-            onClick={() => setActiveTab('detail')}
+            onClick={() => selectTab('detail')}
             icon={<Briefcase className="h-3.5 w-3.5" />}
             label="Detalle"
           />
           <TabButton
             active={activeTab === 'corrections'}
-            onClick={() => setActiveTab('corrections')}
+            onClick={() => selectTab('corrections')}
             icon={<History className="h-3.5 w-3.5" />}
             label="Correcciones"
             badge={corrBadge}
@@ -1236,14 +1330,15 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
         <div className="flex-1 overflow-y-auto px-4 py-4">
           {activeTab === 'detail' && (
             <DetailTab
-              key={companies.length}
+              key={`${companies.length}-${detailRun}`}
               entry={localEntry}
               companies={companies}
               hourlyRate={hourlyRate}
-              startInEditMode={startInEditMode}
+              startInEditMode={editFirst}
               onUpdate={handleUpdate}
+              onRefresh={handleUpdate}
               onClose={onClose}
-              onSaved={() => { onUpdate(); onClose() }}
+              onEditExit={setEditExit}
             />
           )}
           {activeTab === 'corrections' && (
