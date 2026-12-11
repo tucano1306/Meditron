@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, Loader2, Percent, Plus, Route, Shuffle, Timer, Trash2, X,
+  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, Loader2, Percent, Plus, Route, Shuffle, SquareParking, Timer, Trash2, X,
 } from 'lucide-react'
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
 import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
@@ -43,6 +43,8 @@ interface Draft {
   paymentMethod: PaymentMethod | ''
   trackTrip: boolean
   tripMeter: boolean
+  /** Parking fijo por trabajo ('' = te devuelve lo que gastaste) */
+  parkingAllowance: string
   /** Cronómetro para cada trabajo (apagado: se anotan a mano) */
   timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso y los porcentajes */
@@ -75,6 +77,7 @@ function draftOf(company?: PayCompany): Draft {
     paymentMethod: company?.paymentMethod ?? '',
     trackTrip: company?.trackTrip ?? false,
     tripMeter: company?.tripMeter ?? false,
+    parkingAllowance: company?.parkingAllowance ? String(company.parkingAllowance) : '',
     timerEnabled: company?.timerEnabled ?? true,
     fare: company?.fare ?? defaultFareSettings(),
   }
@@ -83,6 +86,13 @@ function draftOf(company?: PayCompany): Draft {
 function rateOf(draft: Draft): number {
   const n = Number.parseFloat(draft.rate)
   return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** El parking fijo escrito: null si está vacío; NaN si no es un monto válido */
+function parkingOf(draft: Draft): number | null {
+  if (!draft.parkingAllowance.trim()) return null
+  const n = Number(draft.parkingAllowance.replace(',', '.'))
+  return Number.isFinite(n) && n > 0 && n <= 1000 ? Math.round(n * 100) / 100 : Number.NaN
 }
 
 async function sendJson(url: string, method: string, body?: unknown): Promise<{ ok: boolean; data?: unknown; error?: string }> {
@@ -153,6 +163,8 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
   const payTypes = PAY_COMPANY_TYPES.filter(t => driving || t.value !== 'fare_share' || opened.payType === 'fare_share')
   const showTrip = driving || opened.trackTrip
   const showTripMeter = driving || opened.tripMeter
+  const showParking = driving || opened.parkingAllowance !== ''
+  const parking = parkingOf(draft)
   const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes López'
 
   return (
@@ -359,6 +371,44 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
         </button>
       )}
 
+      {/* Parking fijo: la compañía paga siempre lo mismo y la diferencia sale en el Resumen */}
+      {showParking && (
+        <div className={`rounded-xl border px-3 py-2.5 transition-colors ${parking ? 'border-brand bg-ink/[0.02]' : 'border-ink/[0.16]'}`}>
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
+              <SquareParking className="h-4 w-4" />
+            </span>
+            <label htmlFor="parking-allowance" className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-ink">Parking fijo por trabajo</span>
+              <span className="block text-[12px] text-ink-2">Opcional: si te paga siempre lo mismo de parking</span>
+            </label>
+            <div className="relative w-24 flex-shrink-0">
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3">$</span>
+              <input
+                id="parking-allowance"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                max="1000"
+                value={draft.parkingAllowance}
+                onChange={e => set({ parkingAllowance: e.target.value })}
+                placeholder="—"
+                className="w-full rounded-lg border border-ink/[0.16] bg-white py-2 pl-6 pr-2 text-right font-bold tabular-nums text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
+                style={{ fontSize: '16px' }}
+              />
+            </div>
+          </div>
+          {parking !== null && (
+            <p className={`mt-2 text-[12px] ${Number.isNaN(parking) ? 'text-[#dc2626]' : 'text-ink-2'}`}>
+              {Number.isNaN(parking)
+                ? 'Escribe un monto entre $0.01 y $1,000, o déjalo vacío.'
+                : <>En cada trabajo con parking te paga <b className="text-ink">{formatCurrency(parking)}</b>, gastes más o menos. En el Resumen ves cada semana cuánto te sobra o te falta.</>}
+            </p>
+          )}
+        </div>
+      )}
+
       <Preview draft={draft} />
     </div>
   )
@@ -376,6 +426,7 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
     paymentMethod: draft.paymentMethod || null,
     trackTrip: draft.trackTrip,
     tripMeter: draft.tripMeter,
+    parkingAllowance: parkingOf(draft),
     timerEnabled: draft.timerEnabled,
     ...(draft.payType === 'fare_share' ? { fare: draft.fare } : {}),
   }
@@ -383,6 +434,7 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
 
 function canSave(draft: Draft): boolean {
   if (!draft.name.trim()) return false
+  if (Number.isNaN(parkingOf(draft))) return false
   if (draft.payType === 'fare_share') return fareSettingsValid(draft.fare)
   return draft.payType === 'variable' || rateOf(draft) > 0
 }

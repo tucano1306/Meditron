@@ -17,6 +17,7 @@ type Db = Prisma.TransactionClient | PrismaClient
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const MAX_RATE = 100_000
+const MAX_PARKING = 1_000
 
 export interface CompanyStats {
   /** Ya se debe: lo de periodos terminados (o todo, sin frecuencia de pago) */
@@ -45,6 +46,7 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     paySchedules: readSchedules(row.paySchedules),
     trackTrip: row.trackTrip,
     tripMeter: row.tripMeter,
+    parkingAllowance: row.parkingAllowance,
     timerEnabled: row.timerEnabled,
     fare: fareSettingsOf(row),
     archived: row.archived,
@@ -168,6 +170,17 @@ export function parsePayCompanyInput(
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]
+  }
+
+  // Parking fijo por trabajo (null o vacío: te devuelve lo que gastaste)
+  if (body.parkingAllowance !== undefined) {
+    if (body.parkingAllowance === null || body.parkingAllowance === '') {
+      data.parkingAllowance = null
+    } else {
+      const n = typeof body.parkingAllowance === 'string' ? Number(body.parkingAllowance) : body.parkingAllowance
+      if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > MAX_PARKING) return { ok: false, error: invalid('El parking por trabajo') }
+      data.parkingAllowance = Math.round(n * 100) / 100
+    }
   }
 
   // Cada cuánto paga (semanal, quincenal, mensual) o sin fecha fija (null)

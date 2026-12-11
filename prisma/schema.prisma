@@ -44,6 +44,26 @@ model User {
   vehicles       Vehicle[]
   vehicleUses    VehicleUse[]
   dayMeters      DayMeter[]
+  personalExpenses PersonalExpense[]
+}
+
+/// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
+/// resta de lo ganado y se compara con la semana anterior
+model PersonalExpense {
+  id        String   @id @default(cuid())
+  /// Día del gasto (Florida)
+  date      DateTime @db.Date
+  amount    Float
+  /// food, shopping, other
+  category  String
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
 }
 
 /// Trip del tablero de una jornada (opcional; la foto no se guarda): distancia
@@ -516,6 +536,9 @@ model PayCompany {
   /// El chofer anota el Trip del tablero de cada jornada (paga su gasolina): al
   /// ponerse on duty y off duty se le pide. Opcional, apagado por defecto
   tripMeter     Boolean  @default(false)
+  /// Lo que paga de parking por cada trabajo con parking, gastes lo que gastes
+  /// (null: te devuelve lo que gastaste). La diferencia sale en el Resumen
+  parkingAllowance Float?
   archived      Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

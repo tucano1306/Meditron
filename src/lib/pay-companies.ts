@@ -34,6 +34,8 @@ export interface PayCompany {
   trackTrip: boolean
   /** El chofer anota el Trip del tablero de cada jornada (paga su gasolina); se pide al ponerse on/off duty */
   tripMeter: boolean
+  /** Parking que paga por cada trabajo con parking, gastes lo que gastes (null: te devuelve lo que gastaste) */
+  parkingAllowance: number | null
   /** Usa el cronómetro; apagado, cada trabajo se anota a mano (hora y pago) */
   timerEnabled: boolean
   /** Paga un % de cada viaje: tu caso (chofer o dueño) y los porcentajes; null en los demás tipos */

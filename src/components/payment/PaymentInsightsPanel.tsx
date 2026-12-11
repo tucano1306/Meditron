@@ -11,6 +11,8 @@ import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type Pay
 import { countLabel } from '@/lib/pay-companies'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
+import { WeekReportCard } from './WeekReportCard'
+import { WeekVerdict } from './WeekVerdict'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
@@ -272,10 +274,12 @@ interface PaymentInsightsPanelProps {
   readonly scope: string | null
   readonly summary: PaymentSummary
   readonly refreshKey: number
+  /** Cuentas de la semana (gastos del viaje y personales) y el aviso semanal: para quien maneja */
+  readonly weekReport?: boolean
   readonly onOpen: (job: PaymentJob) => void
 }
 
-export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: PaymentInsightsPanelProps) {
+export function PaymentInsightsPanel({ scope, summary, refreshKey, weekReport = false, onOpen }: PaymentInsightsPanelProps) {
   const month = summary.month
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
   const { withTips, noun } = useTipsSwitch()
@@ -283,6 +287,13 @@ export function PaymentInsightsPanel({ scope, summary, refreshKey, onOpen }: Pay
 
   return (
     <div className="space-y-4">
+      {weekReport && (
+        <>
+          <WeekReportCard refreshKey={refreshKey} withTips={withTips} />
+          <WeekVerdict />
+        </>
+      )}
+
       <WeeksChart scope={scope} summary={summary} refreshKey={refreshKey} withTips={withTips} tipsNoun={noun} onOpen={onOpen} />
 
       <section className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">

@@ -19,7 +19,7 @@ import { FareActions } from '@/components/fare/FareActions'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
   CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PaymentCollectPanel, PaymentInsightsPanel,
-  PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, TripExpensesPanel,
+  PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, ExpensesTab,
 } from '@/components/payment/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
 import { GuideCard } from '@/components/guide/GuideCard'
@@ -300,7 +300,7 @@ export default function PaymentDashboardPage() {
                   <PaymentCollectPanel key={scopeKey} jobs={pendingJobs} onOpen={job => setSheet({ kind: 'collect', job })} onChanged={handleChanged} />
                 </TabsContent>
                 <TabsContent value="insights">
-                  {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
+                  {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} weekReport={showFuel} onOpen={job => setSheet({ kind: 'view', job })} />}
                 </TabsContent>
                 <TabsContent value="search">
                   <PaymentSearchPanel
@@ -321,10 +321,10 @@ export default function PaymentDashboardPage() {
                 {tab === 'fuel' && <FuelPanel tripMeter={hasTripCompany} onMeterChanged={refresh} />}
               </TabsContent>
             )}
-            {/* Tolls, parking y misceláneos que anotas en los trabajos */}
+            {/* Tolls, parking y misceláneos que anotas en los trabajos, y los gastos personales */}
             {showFuel && (
               <TabsContent value="expenses">
-                {tab === 'expenses' && <TripExpensesPanel refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
+                {tab === 'expenses' && <ExpensesTab refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} onChanged={handleChanged} />}
               </TabsContent>
             )}
             {/* Propinas en cash que da el pasajero aparte del pago */}

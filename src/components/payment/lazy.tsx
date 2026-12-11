@@ -13,7 +13,7 @@ const load = {
   insights: () => import('./PaymentInsightsPanel').then(m => m.PaymentInsightsPanel),
   search: () => import('./PaymentSearchPanel').then(m => m.PaymentSearchPanel),
   fuel: () => import('@/components/fuel/FuelPanel').then(m => m.FuelPanel),
-  expenses: () => import('./TripExpensesPanel').then(m => m.TripExpensesPanel),
+  expenses: () => import('./ExpensesTab').then(m => m.ExpensesTab),
   tips: () => import('./CashTipsPanel').then(m => m.CashTipsPanel),
   jobSheet: () => import('./PaymentJobSheet').then(m => m.PaymentJobSheet),
   companies: () => import('./PayCompanyManager').then(m => m.PayCompanyManager),
@@ -25,7 +25,7 @@ export const PaymentCollectPanel = dynamic(load.collect, { ssr: false, loading: 
 export const PaymentInsightsPanel = dynamic(load.insights, { ssr: false, loading: PanelSkeleton })
 export const PaymentSearchPanel = dynamic(load.search, { ssr: false, loading: PanelSkeleton })
 export const FuelPanel = dynamic(load.fuel, { ssr: false, loading: PanelSkeleton })
-export const TripExpensesPanel = dynamic(load.expenses, { ssr: false, loading: PanelSkeleton })
+export const ExpensesTab = dynamic(load.expenses, { ssr: false, loading: PanelSkeleton })
 export const CashTipsPanel = dynamic(load.tips, { ssr: false, loading: PanelSkeleton })
 export const PaymentJobSheet = dynamic(load.jobSheet, { ssr: false, loading: () => null })
 export const PayCompanyManager = dynamic(load.companies, { ssr: false, loading: () => null })
