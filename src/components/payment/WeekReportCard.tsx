@@ -59,21 +59,19 @@ function Row({ icon, label, detail, value, tone = 'text-ink', children }: {
   )
 }
 
-/** Lo que sobró (va a lo ganado) y lo que faltó del parking fijo de una compañía */
-function parkingVerdict(deal: ParkingDeal): ReactNode {
-  const extra = deal.extra > 0.004 ? <b className="text-emerald-600">te sobran {formatCurrency(deal.extra)} (se suman a lo ganado)</b> : null
-  const short = deal.short > 0.004 ? <b className="text-[#dc2626]">te faltan {formatCurrency(deal.short)}</b> : null
-  if (extra && short) return <>{extra} y {short}</>
-  return extra ?? short ?? <b className="text-ink-2">quedas parejo</b>
-}
-
-/** "Larry's paga $10 por trabajo: 2 × $10 = $20. Gastaste $14 → te sobran $6 (se suman a lo ganado)" */
+/**
+ * "Larry's paga $10 por trabajo, o lo que pagaste si fue más: te paga $24 por 2
+ * trabajos. Gastaste $18 → te sobran $6 (se suman a lo ganado)"
+ */
 function ParkingMath({ deal }: { readonly deal: ParkingDeal }) {
   return (
     <div className="ml-11 mt-1.5 rounded-lg px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-2" style={{ backgroundColor: `${deal.color}12` }}>
-      <span className="font-semibold text-ink">{deal.name}</span> paga {formatCurrency(deal.allowance)} por trabajo:{' '}
-      <span className="tabular-nums">{deal.jobs} × {formatCurrency(deal.allowance)} = {formatCurrency(deal.paid)}</span>. Gastaste{' '}
-      <span className="tabular-nums">{formatCurrency(deal.spent)}</span> → {parkingVerdict(deal)}
+      <span className="font-semibold text-ink">{deal.name}</span> paga {formatCurrency(deal.allowance)} por trabajo, o lo que pagaste si fue más:
+      te paga <span className="tabular-nums">{formatCurrency(deal.paid)}</span> por {jobsLabel(deal.jobs)}. Gastaste{' '}
+      <span className="tabular-nums">{formatCurrency(deal.spent)}</span> →{' '}
+      {deal.extra > 0.004
+        ? <b className="text-emerald-600">te sobran {formatCurrency(deal.extra)} (se suman a lo ganado)</b>
+        : <b className="text-ink-2">quedas parejo</b>}
     </div>
   )
 }

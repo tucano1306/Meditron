@@ -18,22 +18,23 @@ export interface ExpenseLine {
   extra: number
 }
 
-/** Compañía que paga un parking fijo por trabajo: lo que gastaste contra lo que te paga */
+/**
+ * Compañía que paga un parking fijo por trabajo (o lo que pagaste, si fue más):
+ * lo que gastaste contra lo que te paga
+ */
 export interface ParkingDeal {
   companyId: string
   name: string
   color: string
-  /** Lo que paga por cada trabajo con parking */
+  /** Lo mínimo que paga por cada trabajo con parking */
   allowance: number
   /** Trabajos con parking */
   jobs: number
   spent: number
-  /** allowance × jobs */
+  /** Lo que te paga: el fijo, o lo que pagaste si fue más */
   paid: number
   /** Lo que sobró en los trabajos donde pagaste menos del fijo (va a lo ganado) */
   extra: number
-  /** Lo que faltó en los trabajos donde pagaste más del fijo */
-  short: number
 }
 
 export interface WeekReport {
@@ -67,11 +68,10 @@ type ReportJob = Pick<PaymentJob, JobExtraKey | 'amount' | 'tip' | 'fare' | 'com
 
 /**
  * Los gastos del viaje de unos trabajos: lo gastado y lo que te pagan. En las
- * compañías con parking fijo, cada trabajo con parking te paga ese fijo
- * (gastes más o menos) en vez de lo que gastaste: si pagaste menos, lo que
- * sobra va a lo ganado (`extra`); si pagaste más, lo que falta queda en el
- * parking. `miscOutside`: misceláneos del negocio anotados aparte (gastados,
- * nadie los paga).
+ * compañías con parking fijo, cada trabajo con parking te paga ese fijo si
+ * pagaste menos (lo que sobra va a lo ganado: `extra`) y lo que pagaste si
+ * fue más (te lo devuelven completo). `miscOutside`: misceláneos del negocio
+ * anotados aparte (gastados, nadie los paga).
  */
 export function tripLinesOf(
   jobs: readonly ReportJob[],
@@ -87,16 +87,14 @@ export function tripLinesOf(
     const back = jobRefunds(job)
     const fixed = job.companyId ? allowances.get(job.companyId) : undefined
     if (fixed && job.companyId && spent.parking > 0) {
-      back.parking = fixed.allowance
-      const extra = Math.max(0, cents(fixed.allowance - spent.parking))
-      const short = Math.max(0, cents(spent.parking - fixed.allowance))
+      back.parking = Math.max(fixed.allowance, spent.parking)
+      const extra = cents(back.parking - spent.parking)
       lines.parking.extra = cents(lines.parking.extra + extra)
-      const deal = deals.get(job.companyId) ?? { companyId: job.companyId, name: fixed.name, color: fixed.color, allowance: fixed.allowance, jobs: 0, spent: 0, paid: 0, extra: 0, short: 0 }
+      const deal = deals.get(job.companyId) ?? { companyId: job.companyId, name: fixed.name, color: fixed.color, allowance: fixed.allowance, jobs: 0, spent: 0, paid: 0, extra: 0 }
       deal.jobs += 1
       deal.spent = cents(deal.spent + spent.parking)
-      deal.paid = cents(deal.paid + fixed.allowance)
+      deal.paid = cents(deal.paid + back.parking)
       deal.extra = cents(deal.extra + extra)
-      deal.short = cents(deal.short + short)
       deals.set(job.companyId, deal)
     }
     for (const { key } of JOB_EXTRAS) {

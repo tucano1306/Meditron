@@ -406,7 +406,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
             <p className={`mt-2 text-[12px] ${Number.isNaN(parking) ? 'text-[#dc2626]' : 'text-ink-2'}`}>
               {Number.isNaN(parking)
                 ? 'Escribe un monto entre $0.01 y $1,000, o déjalo vacío.'
-                : <>En cada trabajo con parking te paga <b className="text-ink">{formatCurrency(parking)}</b>, gastes más o menos. Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.</>}
+                : <>En cada trabajo con parking te paga <b className="text-ink">{formatCurrency(parking)}</b>, o lo que pagaste si fue más. Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.</>}
             </p>
           )}
         </div>
