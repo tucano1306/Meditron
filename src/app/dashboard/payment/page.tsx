@@ -123,6 +123,8 @@ export default function PaymentDashboardPage() {
     scopeKey,
   )
   const pendingJobs = pendingData ? pendingData.jobs.filter(isJobCounted) : null
+  // Los que siguen en curso se avisan en Cobros (para cerrarlos y cobrarlos)
+  const openPendingJobs = pendingData ? pendingData.jobs.filter(job => !isJobCounted(job)) : []
   // El promedio por hora con que se compara cada trabajo, con o sin la propina cash (como el interruptor)
   const withTips = useTipsView() === 'with'
   const averageRate = summary ? viewTotals(summary.month, withTips).rate : undefined
@@ -297,7 +299,14 @@ export default function PaymentDashboardPage() {
                   />
                 </TabsContent>
                 <TabsContent value="collect">
-                  <PaymentCollectPanel key={scopeKey} jobs={pendingJobs} onOpen={job => setSheet({ kind: 'collect', job })} onChanged={handleChanged} />
+                  <PaymentCollectPanel
+                    key={scopeKey}
+                    jobs={pendingJobs}
+                    openJobs={openPendingJobs}
+                    onOpen={job => setSheet({ kind: 'collect', job })}
+                    onOpenJob={job => setSheet({ kind: 'view', job })}
+                    onChanged={handleChanged}
+                  />
                 </TabsContent>
                 <TabsContent value="insights">
                   {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} weekReport={showFuel} onOpen={job => setSheet({ kind: 'view', job })} />}

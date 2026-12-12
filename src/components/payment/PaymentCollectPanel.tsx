@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarDays, CheckCircle2 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ChevronRight, Lock } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
@@ -73,23 +73,23 @@ function CollectJobCard({ job, onOpen }: { readonly job: PaymentJob; readonly on
     <button
       type="button"
       onClick={() => onOpen(job)}
-      className="group flex w-full items-center gap-3 rounded-xl border border-ink/[0.09] bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
+      className="group flex min-h-[76px] w-full items-center gap-3.5 rounded-2xl border border-ink/[0.09] bg-white px-4 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
     >
-      <div className="flex w-[62px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[11px] leading-tight tabular-nums text-ink-2">
-        <span className="font-semibold text-ink">{formatKeyShort(job.date)}</span>
+      <div className="flex w-[72px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2.5 text-[12px] leading-snug tabular-nums text-ink-2">
+        <span className="text-[13px] font-semibold text-ink">{formatKeyShort(job.date)}</span>
         <span>{formatTime12(job.startTime)}</span>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
-          <span className="truncate text-[14px] font-semibold text-ink">{title}</span>
+          {job.company && <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+          <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-ink">{title}</span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {job.jobNumber && title !== `Trabajo #${job.jobNumber}` && (
-            <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">#{job.jobNumber}</span>
+            <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">#{job.jobNumber}</span>
           )}
           {job.paymentMethod && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[10px] text-ink-2">
+            <span className="inline-flex items-center gap-1 rounded-md bg-ink/[0.06] px-1.5 py-0.5 text-[11px] text-ink-2">
               {METHOD_ICONS[job.paymentMethod]}
               {methodLabel(job.paymentMethod)}
             </span>
@@ -97,22 +97,71 @@ function CollectJobCard({ job, onOpen }: { readonly job: PaymentJob; readonly on
         </div>
       </div>
       <div className="flex flex-shrink-0 flex-col items-end gap-0.5">
-        <span className="text-[16px] font-bold tabular-nums text-amber-700">{formatCurrency(owed)}</span>
-        {extras > 0.004 && <span className="text-[10px] tabular-nums text-ink-2">incl. {formatCurrency(extras)} de gastos</span>}
+        <span className="text-[18px] font-bold tabular-nums text-amber-700">{formatCurrency(owed)}</span>
+        {extras > 0.004 && <span className="text-[11px] tabular-nums text-ink-2">incl. {formatCurrency(extras)} de gastos</span>}
       </div>
     </button>
+  )
+}
+
+/**
+ * Trabajos por cobrar que siguen en curso: no se deben todavía, así que no
+ * están en Cobros. Se avisan aquí para que no parezca que se perdieron; al
+ * tocarlos se abre el trabajo, donde se cierra.
+ */
+function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]; readonly onOpen: (job: PaymentJob) => void }) {
+  if (jobs.length === 0) return null
+  const one = jobs.length === 1
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
+      <div className="flex items-start gap-2.5">
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+          <Lock className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[14px] font-bold text-amber-900">{one ? '1 trabajo sin cerrar' : `${jobs.length} trabajos sin cerrar`}</p>
+          <p className="text-[12px] text-amber-800">
+            {one ? 'Sigue en curso, por eso no está aquí. Ábrelo y toca «Cerrar trabajo» para cobrarlo.' : 'Siguen en curso, por eso no están aquí. Ábrelos y toca «Cerrar trabajo» para cobrarlos.'}
+          </p>
+        </div>
+      </div>
+      <div className="mt-2.5 space-y-1.5">
+        {[...jobs].sort(newestJobFirst).map(job => (
+          <button
+            key={job.id}
+            type="button"
+            onClick={() => onOpen(job)}
+            className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left shadow-sm ring-1 ring-amber-200/70 hover:ring-amber-300 touch-manipulation"
+          >
+            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold text-ink">{jobTitle(job)}</span>
+              <span className="block text-[12px] tabular-nums text-ink-2">
+                {formatKeyShort(job.date)} · {formatTime12(job.startTime)}{job.jobNumber ? ` · #${job.jobNumber}` : ''}
+              </span>
+            </span>
+            <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(jobOwed(job))}</span>
+            <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }
 
 interface PaymentCollectPanelProps {
   /** Trabajos por cobrar que ya cuentan (cerrados); null mientras llegan */
   readonly jobs: PaymentJob[] | null
+  /** Por cobrar pero todavía en curso (se avisan para cerrarlos) */
+  readonly openJobs?: readonly PaymentJob[]
   readonly onOpen: (job: PaymentJob) => void
+  /** Abre el trabajo completo (ahí se cierra) */
+  readonly onOpenJob: (job: PaymentJob) => void
   /** Se cobraron (o se deshizo el cobro de) trabajos; `undo` revierte */
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
-export function PaymentCollectPanel({ jobs, onOpen, onChanged }: PaymentCollectPanelProps) {
+export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -152,18 +201,23 @@ export function PaymentCollectPanel({ jobs, onOpen, onChanged }: PaymentCollectP
 
   if (jobs.length === 0) {
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-6 py-10 text-center">
-        <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500 animate-pop-in" />
-        <p className="mt-3 text-[16px] font-bold text-emerald-900">Todo cobrado</p>
-        <p className="mt-1 text-[13px] text-emerald-800/80">
-          Cuando guardes un trabajo como “por cobrar”, aparecerá aquí para que no se te olvide.
-        </p>
+      <div className="space-y-4">
+        <OpenJobsNotice jobs={openJobs} onOpen={onOpenJob} />
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-6 py-10 text-center">
+          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500 animate-pop-in" />
+          <p className="mt-3 text-[16px] font-bold text-emerald-900">Todo cobrado</p>
+          <p className="mt-1 text-[13px] text-emerald-800/80">
+            Cuando guardes un trabajo como “por cobrar”, aparecerá aquí para que no se te olvide.
+          </p>
+        </div>
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
+      <OpenJobsNotice jobs={openJobs} onOpen={onOpenJob} />
+
       {/* Por compañía o cliente */}
       {groupPending(jobs).map(({ key, label, color, perDay, jobs: list }) => {
         const subtotal = list.reduce((sum, j) => sum + jobOwed(j), 0)
