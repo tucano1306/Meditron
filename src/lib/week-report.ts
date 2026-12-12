@@ -1,7 +1,8 @@
 // Reporte de la semana (lunes a domingo) de Por Pago: lo ganado en los
 // trabajos cerrados, los gastos del viaje (tolls, parking, misceláneos) con lo
 // que te pagan de ellos, el parking fijo de las compañías que pagan siempre lo
-// mismo y los gastos personales. Lo comparten el servidor y la app.
+// mismo (lo que sobra se suma a lo ganado) y los gastos personales. Lo
+// comparten el servidor y la app.
 
 import { JOB_EXTRAS, isJobCounted, jobPay, jobRefunds, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { tripExpensesOf } from './trip-expenses'
@@ -13,6 +14,8 @@ const cents = (value: number) => Math.round(value * 100) / 100
 export interface ExpenseLine {
   spent: number
   back: number
+  /** Lo que te pagan de más (el parking fijo cuando pagaste menos): se suma a lo ganado */
+  extra: number
 }
 
 /** Compañía que paga un parking fijo por trabajo: lo que gastaste contra lo que te paga */
@@ -27,6 +30,10 @@ export interface ParkingDeal {
   spent: number
   /** allowance × jobs */
   paid: number
+  /** Lo que sobró en los trabajos donde pagaste menos del fijo (va a lo ganado) */
+  extra: number
+  /** Lo que faltó en los trabajos donde pagaste más del fijo */
+  short: number
 }
 
 export interface WeekReport {
@@ -61,15 +68,17 @@ type ReportJob = Pick<PaymentJob, JobExtraKey | 'amount' | 'tip' | 'fare' | 'com
 /**
  * Los gastos del viaje de unos trabajos: lo gastado y lo que te pagan. En las
  * compañías con parking fijo, cada trabajo con parking te paga ese fijo
- * (gastes más o menos) en vez de lo que gastaste. `miscOutside`: misceláneos
- * del negocio anotados aparte (gastados, nadie los paga).
+ * (gastes más o menos) en vez de lo que gastaste: si pagaste menos, lo que
+ * sobra va a lo ganado (`extra`); si pagaste más, lo que falta queda en el
+ * parking. `miscOutside`: misceláneos del negocio anotados aparte (gastados,
+ * nadie los paga).
  */
 export function tripLinesOf(
   jobs: readonly ReportJob[],
   allowances: ReadonlyMap<string, ParkingAllowance>,
   miscOutside = 0,
 ): { lines: Record<JobExtraKey, ExpenseLine>; parking: ParkingDeal[]; miscOutside: number } {
-  const lines = Object.fromEntries(JOB_EXTRAS.map(({ key }) => [key, { spent: 0, back: 0 }])) as Record<JobExtraKey, ExpenseLine>
+  const lines = Object.fromEntries(JOB_EXTRAS.map(({ key }) => [key, { spent: 0, back: 0, extra: 0 }])) as Record<JobExtraKey, ExpenseLine>
   lines.misc.spent = cents(miscOutside)
   const deals = new Map<string, ParkingDeal>()
   for (const job of jobs) {
@@ -79,10 +88,15 @@ export function tripLinesOf(
     const fixed = job.companyId ? allowances.get(job.companyId) : undefined
     if (fixed && job.companyId && spent.parking > 0) {
       back.parking = fixed.allowance
-      const deal = deals.get(job.companyId) ?? { companyId: job.companyId, name: fixed.name, color: fixed.color, allowance: fixed.allowance, jobs: 0, spent: 0, paid: 0 }
+      const extra = Math.max(0, cents(fixed.allowance - spent.parking))
+      const short = Math.max(0, cents(spent.parking - fixed.allowance))
+      lines.parking.extra = cents(lines.parking.extra + extra)
+      const deal = deals.get(job.companyId) ?? { companyId: job.companyId, name: fixed.name, color: fixed.color, allowance: fixed.allowance, jobs: 0, spent: 0, paid: 0, extra: 0, short: 0 }
       deal.jobs += 1
       deal.spent = cents(deal.spent + spent.parking)
       deal.paid = cents(deal.paid + fixed.allowance)
+      deal.extra = cents(deal.extra + extra)
+      deal.short = cents(deal.short + short)
       deals.set(job.companyId, deal)
     }
     for (const { key } of JOB_EXTRAS) {
@@ -103,15 +117,23 @@ export function earnedOf(jobs: readonly ReportJob[]): { jobs: number; pay: numbe
   }
 }
 
-/** Lo que te pagan menos lo que gastaste en un gasto del viaje (+ ganas, − pierdes) */
+/**
+ * Lo que te pagan menos lo que gastaste en un gasto del viaje (+ ganas, − pierdes),
+ * sin lo que sobra del parking fijo: eso ya va en lo ganado
+ */
 export function lineResult(line: ExpenseLine): number {
-  return cents(line.back - line.spent)
+  return cents(line.back - line.spent - line.extra)
 }
 
-/** Las cuentas de la semana como se ven en la app (con o sin la propina cash) */
+/**
+ * Las cuentas de la semana como se ven en la app (con o sin la propina cash).
+ * Lo ganado trae lo que sobró del parking fijo (`extra`).
+ */
 export function weekNet(report: Pick<WeekReport, 'pay' | 'tips' | 'lines' | 'personal'>, withTips: boolean) {
-  const earned = cents(report.pay + (withTips ? report.tips : 0))
+  const extra = cents(JOB_EXTRAS.reduce((sum, { key }) => sum + report.lines[key].extra, 0))
+  const pay = cents(report.pay + (withTips ? report.tips : 0))
+  const earned = cents(pay + extra)
   const trip = cents(JOB_EXTRAS.reduce((sum, { key }) => sum + lineResult(report.lines[key]), 0))
   const kept = cents(earned + trip - report.personal.total)
-  return { earned, trip, personal: report.personal.total, kept }
+  return { pay, extra, earned, trip, personal: report.personal.total, kept }
 }

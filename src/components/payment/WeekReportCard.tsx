@@ -59,15 +59,21 @@ function Row({ icon, label, detail, value, tone = 'text-ink', children }: {
   )
 }
 
-/** "Larry's paga $10 por trabajo: 4 × $10 = $40 · gastaste $38 → te sobran $2" */
+/** Lo que sobró (va a lo ganado) y lo que faltó del parking fijo de una compañía */
+function parkingVerdict(deal: ParkingDeal): ReactNode {
+  const extra = deal.extra > 0.004 ? <b className="text-emerald-600">te sobran {formatCurrency(deal.extra)} (se suman a lo ganado)</b> : null
+  const short = deal.short > 0.004 ? <b className="text-[#dc2626]">te faltan {formatCurrency(deal.short)}</b> : null
+  if (extra && short) return <>{extra} y {short}</>
+  return extra ?? short ?? <b className="text-ink-2">quedas parejo</b>
+}
+
+/** "Larry's paga $10 por trabajo: 2 × $10 = $20. Gastaste $14 → te sobran $6 (se suman a lo ganado)" */
 function ParkingMath({ deal }: { readonly deal: ParkingDeal }) {
-  const result = Math.round((deal.paid - deal.spent) * 100) / 100
-  const verdict = result > 0.004 ? `te sobran ${formatCurrency(result)}` : result < -0.004 ? `te faltan ${formatCurrency(-result)}` : 'quedas parejo'
   return (
     <div className="ml-11 mt-1.5 rounded-lg px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-2" style={{ backgroundColor: `${deal.color}12` }}>
       <span className="font-semibold text-ink">{deal.name}</span> paga {formatCurrency(deal.allowance)} por trabajo:{' '}
       <span className="tabular-nums">{deal.jobs} × {formatCurrency(deal.allowance)} = {formatCurrency(deal.paid)}</span>. Gastaste{' '}
-      <span className="tabular-nums">{formatCurrency(deal.spent)}</span> → <b className={toneOf(result)}>{verdict}</b>
+      <span className="tabular-nums">{formatCurrency(deal.spent)}</span> → {parkingVerdict(deal)}
     </div>
   )
 }
@@ -154,7 +160,13 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
               detail={`${jobsLabel(shown.jobs)} · ${withTips ? 'con propina cash' : 'sin propinas'}`}
               value={formatCurrency(net.earned)}
               tone="text-emerald-600"
-            />
+            >
+              {net.extra > 0 && (
+                <div className="ml-11 mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] tabular-nums text-emerald-800">
+                  Pagos {formatCurrency(net.pay)} <b>+ {formatCurrency(net.extra)}</b> que te sobró del parking fijo
+                </div>
+              )}
+            </Row>
 
             {tripLines.length === 0 ? (
               <Row icon={<Receipt className="h-4 w-4" />} label="Gastos del viaje" detail="Sin tolls, parking ni misceláneos" value={formatCurrency(0)} tone="text-ink-2" />
@@ -166,7 +178,7 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
                   key={key}
                   icon={ICONS[key]}
                   label={label}
-                  detail={`Gastaste ${formatCurrency(line.spent)}${key === 'misc' && shown.miscOutside > 0 ? ` (${formatCurrency(shown.miscOutside)} aparte)` : ''} · te pagan ${formatCurrency(line.back)}`}
+                  detail={`Gastaste ${formatCurrency(line.spent)}${key === 'misc' && shown.miscOutside > 0 ? ` (${formatCurrency(shown.miscOutside)} aparte)` : ''} · te pagan ${formatCurrency(line.back)}${line.extra > 0 ? ` · ${formatCurrency(line.extra)} a lo ganado` : ''}`}
                   value={signed(result)}
                   tone={toneOf(result)}
                 >
