@@ -13,7 +13,7 @@ import { PaymentsBanner } from '@/components/WeekPayment'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
-  CompanyManager, CompanySearch, ExportCard, HOURLY_PRELOADS, PayWeeksList, PayWeeksSummary, RateCalculator,
+  CompanyManager, CompanySearch, CurrentPeriodSheet, ExportCard, HOURLY_PRELOADS, PayWeeksList, PayWeeksSummary, RateCalculator,
   WeekHistory, WeeklySummaryCard,
 } from '@/components/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
@@ -173,6 +173,8 @@ export default function HourlyDashboardPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Hoja de compañías: la lista o, al tocar la elegida, su configuración
   const [manager, setManager] = useState<{ editId?: string } | null>(null)
+  // Hoja con los trabajos del periodo de pago actual (al tocar su tarjeta)
+  const [periodOpen, setPeriodOpen] = useState(false)
   // Pestaña abierta y filtro de semanas (el aviso de pagos lleva a "Por cobrar")
   const [tab, setTab] = useState('today')
   const [weeksView, setWeeksView] = useState<{ filter: PayFilter; n: number }>({ filter: 'all', n: 0 })
@@ -382,6 +384,7 @@ export default function HourlyDashboardPage() {
             monthSummary={data.monthSummary}
             runningHere={data.timerState.isRunning && data.runningCompanyId === company.id}
             onSaveRate={handleSaveRate}
+            onOpenPeriod={() => setPeriodOpen(true)}
           />
         </section>
 
@@ -471,6 +474,17 @@ export default function HourlyDashboardPage() {
           {describeSchedule(company, today)}
         </footer>
       </div>
+
+      {periodOpen && (
+        <CurrentPeriodSheet
+          key={company.id}
+          company={company}
+          tips={data.currentWeek.tips}
+          refreshTrigger={refreshKey}
+          onRefresh={handleEntryUpdate}
+          onClose={() => setPeriodOpen(false)}
+        />
+      )}
 
       {manager && companies && (
         <CompanyManager

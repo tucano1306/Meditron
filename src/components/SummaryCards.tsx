@@ -7,7 +7,7 @@ import { formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { isSingleWeek } from '@/lib/date-keys'
 import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
-import { Calendar, Clock, DollarSign, TrendingUp, Pencil, Check, X, Flame } from 'lucide-react'
+import { Calendar, ChevronRight, Clock, DollarSign, TrendingUp, Pencil, Check, X, Flame } from 'lucide-react'
 import { useTipsSwitch } from './TipsToggle'
 
 interface DaySummary {
@@ -69,6 +69,8 @@ interface SummaryCardsProps {
   readonly runningHere?: boolean
   /** Guarda la tarifa de la compañía; devuelve un error o null */
   readonly onSaveRate: (rate: number) => Promise<string | null>
+  /** Abre los trabajos del periodo de pago actual (tocando su tarjeta) */
+  readonly onOpenPeriod?: () => void
 }
 
 const cardClass = 'rounded-2xl border border-ink/[0.06] bg-white p-4 shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md touch-manipulation select-none'
@@ -108,7 +110,7 @@ function WeekOvertime({ week, thresholdHours }: { readonly week: PayWeekSummary;
   )
 }
 
-export function SummaryCards({ company, today, currentWeek, monthSummary, runningHere = false, onSaveRate }: Readonly<SummaryCardsProps>) {
+export function SummaryCards({ company, today, currentWeek, monthSummary, runningHere = false, onSaveRate, onOpenPeriod }: Readonly<SummaryCardsProps>) {
   const rule = ruleFor(company, today.date)
   const rateOvertime = overtimeRulesOf(rule)
   // El overtime de la semana sigue la regla vigente al empezar la semana de pago;
@@ -140,29 +142,47 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
     if (!saveError) setIsEditingRate(false)
   }
 
+  const periodContent = (
+    <>
+      <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
+        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Calendar className="h-3.5 w-3.5" /></span>
+        <span className="truncate">{periodLabel}</span>
+        {currentWeek.weekNumber !== null && (
+          <span className="rounded-md bg-white/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">{currentWeek.weekNumber}</span>
+        )}
+        <span className="ml-auto flex-shrink-0 text-[11px] font-medium normal-case tracking-normal text-white/70">
+          {formatKeyShort(currentWeek.start)} → {formatKeyShort(currentWeek.end)}
+        </span>
+        {onOpenPeriod && <ChevronRight className="h-4 w-4 flex-shrink-0 text-white/70 transition-transform group-hover:translate-x-0.5" />}
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="text-[40px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[46px]">
+          {(currentWeek.totalSeconds / 3600).toFixed(2)}<span className="ml-0.5 text-[24px] font-bold text-white/80">h</span>
+        </div>
+        <div className="min-w-0 text-right">
+          <EarningsWithTips earnings={currentWeek.earnings} tips={currentWeek.tips} withTips={withTips} light />
+        </div>
+      </div>
+      {weeklyOvertime && <WeekOvertime week={currentWeek} thresholdHours={weeklyOvertime.thresholdHours} />}
+    </>
+  )
+
   return (
     <div className="space-y-3">
-      {/* Periodo de pago actual (semana, quincena o mes) sobre el degradado */}
-      <section className="relative overflow-hidden rounded-3xl bg-hero p-5 text-white shadow-hero">
-        <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
-          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Calendar className="h-3.5 w-3.5" /></span>
-          <span className="truncate">{periodLabel}</span>
-          {currentWeek.weekNumber !== null && (
-            <span className="rounded-md bg-white/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">{currentWeek.weekNumber}</span>
-          )}
-          <span className="ml-auto flex-shrink-0 text-[11px] font-medium normal-case tracking-normal text-white/70">
-            {formatKeyShort(currentWeek.start)} → {formatKeyShort(currentWeek.end)}
-          </span>
-        </div>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <div className="text-[40px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[46px]">
-            {(currentWeek.totalSeconds / 3600).toFixed(2)}<span className="ml-0.5 text-[24px] font-bold text-white/80">h</span>
-          </div>
-          <div className="min-w-0 text-right">
-            <EarningsWithTips earnings={currentWeek.earnings} tips={currentWeek.tips} withTips={withTips} light />
-          </div>
-        </div>
-        {weeklyOvertime && <WeekOvertime week={currentWeek} thresholdHours={weeklyOvertime.thresholdHours} />}
+      {/* Periodo de pago actual (semana, quincena o mes) sobre el degradado; al tocarlo, sus trabajos */}
+      <section className="relative overflow-hidden rounded-3xl bg-hero text-white shadow-hero">
+        {onOpenPeriod ? (
+          <button
+            type="button"
+            onClick={onOpenPeriod}
+            aria-label={`Ver los trabajos de ${words.current}`}
+            className="group block w-full p-5 text-left transition-transform active:scale-[0.99] touch-manipulation"
+          >
+            {periodContent}
+          </button>
+        ) : (
+          <div className="p-5">{periodContent}</div>
+        )}
       </section>
 
       <div className="grid grid-cols-2 gap-3">

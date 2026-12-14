@@ -20,6 +20,7 @@ import { isSingleWeek, type DateRange } from '@/lib/date-keys'
 import type { PayFilter } from '@/lib/pay-period-page'
 import { usePayPeriodPages } from '@/hooks/usePayPeriodPages'
 import { LoadMore } from '@/components/ui/LoadMore'
+import { BottomSheet } from '@/components/ui/BottomSheet'
 
 // Vistas de una compañía agrupadas por su semana de pago (el día de inicio que
 // configuró, con overtime si aplica): lista de semanas y resumen con gráfica.
@@ -387,6 +388,81 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
         />
       )}
     </section>
+  )
+}
+
+// ── Periodo actual (al tocar la tarjeta de arriba) ───────────────────────────
+
+interface CurrentPeriodSheetProps extends PayWeeksProps {
+  /** Propinas en cash del periodo (aparte del pago) */
+  readonly tips?: number
+  readonly onClose: () => void
+}
+
+/** El periodo de pago actual: horas, pago y sus trabajos; tocar uno lo abre */
+export function CurrentPeriodSheet({ company, refreshTrigger = 0, onRefresh, tips = 0, onClose }: CurrentPeriodSheetProps) {
+  const today = getFloridaDateString()
+  const { data, error, reload } = usePayPeriods(company, refreshTrigger, payPeriodOf(company, today).start)
+  const [selectedEntry, setSelectedEntry] = useState<ModalEntry | null>(null)
+
+  // Mientras se ve un trabajo la hoja se esconde; al cerrarlo se vuelve a ella
+  if (selectedEntry) {
+    return (
+      <EntryDetailModal
+        entry={selectedEntry}
+        hourlyRate={latestRate(company)}
+        onClose={() => setSelectedEntry(null)}
+        onUpdate={() => (onRefresh ? onRefresh() : reload())}
+      />
+    )
+  }
+
+  const period = data?.current
+  const range = period ?? payPeriodOf(company, today)
+  const words = periodWords(payFrequencyOf(company, range.start))
+  const noun = company.trackJobNumber ? 'trabajo' : 'turno'
+
+  let body: ReactNode
+  if (error) {
+    body = <div className="py-8 text-center text-[13px] text-[#dc2626]">{error}</div>
+  } else if (period) {
+    const count = period.entries.length
+    body = (
+      <div className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <div className="text-[30px] font-bold leading-tight tabular-nums text-ink">{hoursDecimal(period.totalSeconds)} h</div>
+            <div className="text-[12px] text-ink-2">{count} {count === 1 ? noun : `${noun}s`}</div>
+          </div>
+          <WeeklyPdfButton companyId={company.id} date={period.start} />
+        </div>
+        <OvertimeMeter period={period} />
+        <PayBreakdown period={period} />
+        {tips > 0 && (
+          <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900">
+            <span>Propinas en cash (aparte del pago)</span>
+            <span className="font-bold tabular-nums">{money(tips)}</span>
+          </div>
+        )}
+        {period.hasRunningEntry && count > 0 && (
+          <p className="text-[11px] text-ink-2">Hay un turno en curso: sus horas se suman al detener el cronómetro.</p>
+        )}
+        <EntryGrid period={period} onOpenEntry={setSelectedEntry} />
+      </div>
+    )
+  } else {
+    body = <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-ink-3" aria-label="Cargando" /></div>
+  }
+
+  return (
+    <BottomSheet
+      title={capitalize(words.current)}
+      subtitle={`${company.name} · ${formatKeyShort(range.start)} → ${formatKeyShort(range.end)}`}
+      onClose={onClose}
+      wide
+    >
+      {body}
+    </BottomSheet>
   )
 }
 

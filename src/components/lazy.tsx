@@ -13,6 +13,7 @@ const load = {
   weekHistory: () => import('./WeekHistory').then(m => m.WeekHistory),
   payWeeksList: () => import('./PayWeeks').then(m => m.PayWeeksList),
   payWeeksSummary: () => import('./PayWeeks').then(m => m.PayWeeksSummary),
+  currentPeriodSheet: () => import('./PayWeeks').then(m => m.CurrentPeriodSheet),
   weeklySummary: () => import('./WeeklySummaryCard').then(m => m.WeeklySummaryCard),
   exportCard: () => import('./ExportCard').then(m => m.ExportCard),
   rateCalculator: () => import('./RateCalculator').then(m => m.RateCalculator),
@@ -25,6 +26,8 @@ export const EntryDetailModal = dynamic(load.entryModal, { ssr: false, loading: 
 export const WeekHistory = dynamic(load.weekHistory, { ssr: false, loading: PanelSkeleton })
 export const PayWeeksList = dynamic(load.payWeeksList, { ssr: false, loading: PanelSkeleton })
 export const PayWeeksSummary = dynamic(load.payWeeksSummary, { ssr: false, loading: PanelSkeleton })
+/** Hoja del periodo actual: se abre al tocar la tarjeta de la semana (mismo archivo que las semanas, ya precargado) */
+export const CurrentPeriodSheet = dynamic(load.currentPeriodSheet, { ssr: false, loading: () => null })
 export const WeeklySummaryCard = dynamic(load.weeklySummary, { ssr: false, loading: PanelSkeleton })
 export const ExportCard = dynamic(load.exportCard, { ssr: false, loading: () => null })
 export const RateCalculator = dynamic(load.rateCalculator, { ssr: false, loading: PanelSkeleton })
