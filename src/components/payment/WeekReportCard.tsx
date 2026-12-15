@@ -9,14 +9,16 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { JOB_EXTRAS, type JobExtraKey } from '@/lib/payment-jobs'
 import { compareWeeks, PERSONAL_CATEGORIES } from '@/lib/personal-expenses'
 import { lineResult, weekNet, type ParkingDeal, type WeekReport } from '@/lib/week-report'
-import { useFetchData } from './data'
+import { Segmented } from '../fare/shared'
+import { scopeParam, useFetchData } from './data'
 import { jobsLabel } from './PeriodTile'
 import { PERSONAL_LOOK } from './personal-look'
 
-// Cuentas de la semana (lunes a domingo) en el Resumen de Por Pago, de todas
-// las compañías: lo ganado, los gastos del viaje con lo que te pagan de ellos
-// (y el parking fijo), los gastos personales y lo que te queda. Debajo, los
-// gastos personales comparados con la semana anterior.
+// Cuentas de la semana (lunes a domingo) en el Resumen de Por Pago: lo ganado,
+// los gastos del viaje con lo que te pagan de ellos (y el parking fijo) y lo
+// que te queda. Con varias compañías empieza en la elegida, solo con lo suyo;
+// en "Todas" se suman y se restan los gastos personales, que no son de ninguna.
+// Debajo, los gastos personales comparados con la semana anterior.
 
 const ICONS: Record<JobExtraKey, ReactNode> = {
   tolls: <Route className="h-4 w-4" />,
@@ -98,18 +100,27 @@ function PersonalVsLast({ report }: { readonly report: WeekReport }) {
   )
 }
 
+type View = 'company' | 'all'
+
 interface WeekReportCardProps {
+  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
+  /** Nombre de la compañía que se ve, si hay otras; null: las cuentas son de todo */
+  readonly companyName: string | null
   readonly refreshKey: number
   /** Lo ganado con la propina cash (interruptor del Resumen) */
   readonly withTips: boolean
 }
 
-export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
+export function WeekReportCard({ scope, companyName, refreshKey, withTips }: WeekReportCardProps) {
   const today = getFloridaDateString()
   const thisWeek = fuelRange('week', today).start
   /** Lunes de la semana que se ve */
   const [start, setStart] = useState(thisWeek)
-  const { data: report } = useFetchData<WeekReport>(`/api/payment/week-report?date=${start}&r=${refreshKey}`)
+  const [view, setView] = useState<View>(companyName ? 'company' : 'all')
+  // Solo lo de la compañía elegida: sin lo personal, que no es de ninguna
+  const only = view === 'company' ? companyName : null
+  const { data: report } = useFetchData<WeekReport>(`/api/payment/week-report?date=${start}&r=${refreshKey}${only ? scopeParam(scope) : ''}`, view)
   const shown = report && report.start === start ? report : null
   const net = shown ? weekNet(shown, withTips) : null
   const tripLines = shown ? JOB_EXTRAS.filter(({ key }) => shown.lines[key].spent > 0 || shown.lines[key].back > 0) : []
@@ -120,7 +131,7 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[14px] font-semibold text-ink">Cuentas de la semana</div>
-          <div className="text-[11px] text-ink-2">Lunes a domingo · todas tus compañías</div>
+          <div className="text-[11px] text-ink-2">Lunes a domingo · {only ? `solo ${only}` : 'todas tus compañías'}</div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-1">
           <button type="button" onClick={() => setStart(addDaysToKey(start, -7))} aria-label="Semana anterior" className="rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
@@ -141,6 +152,17 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
         </div>
       </div>
 
+      {companyName && (
+        <div className="mt-3">
+          <Segmented<View>
+            label="De qué compañía son las cuentas"
+            value={view}
+            options={[{ value: 'company', label: companyName }, { value: 'all', label: 'Todas' }]}
+            onChange={setView}
+          />
+        </div>
+      )}
+
       {!shown || !net ? (
         <div className="mt-4 space-y-2">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
       ) : (
@@ -148,7 +170,7 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
           <div className="mt-3 rounded-2xl bg-hero px-4 py-3 text-white shadow-hero">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Te queda</div>
             <div className="text-[30px] font-extrabold leading-tight tabular-nums">{net.kept < 0 ? '−' : ''}{formatCurrency(Math.abs(net.kept))}</div>
-            <div className="text-[11px] text-white/75">Lo ganado menos tus gastos, sin contar la gasolina</div>
+            <div className="text-[11px] text-white/75">{only ? 'Lo ganado menos los gastos del viaje, sin contar la gasolina' : 'Lo ganado menos tus gastos, sin contar la gasolina'}</div>
           </div>
 
           <div className="mt-2 divide-y divide-ink/[0.08]">
@@ -185,25 +207,31 @@ export function WeekReportCard({ refreshKey, withTips }: WeekReportCardProps) {
               )
             })}
 
-            <Row
-              icon={<Wallet className="h-4 w-4" />}
-              label="Gastos personales"
-              detail={personalParts.length > 0
-                ? personalParts.map(({ value, label }) => (
-                    <span key={value} className="mr-2 inline-flex items-center gap-1">
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PERSONAL_LOOK[value].color }} />
-                      {label} {formatCurrency(shown.personal[value])}
-                    </span>
-                  ))
-                : 'No anotaste ninguno'}
-              value={signed(-shown.personal.total)}
-              tone={shown.personal.total > 0 ? 'text-[#dc2626]' : 'text-ink-2'}
-            />
+            {!only && (
+              <Row
+                icon={<Wallet className="h-4 w-4" />}
+                label="Gastos personales"
+                detail={personalParts.length > 0
+                  ? personalParts.map(({ value, label }) => (
+                      <span key={value} className="mr-2 inline-flex items-center gap-1">
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PERSONAL_LOOK[value].color }} />
+                        {label} {formatCurrency(shown.personal[value])}
+                      </span>
+                    ))
+                  : 'No anotaste ninguno'}
+                value={signed(-shown.personal.total)}
+                tone={shown.personal.total > 0 ? 'text-[#dc2626]' : 'text-ink-2'}
+              />
+            )}
           </div>
 
-          <div className="mt-2">
-            <PersonalVsLast report={shown} />
-          </div>
+          {only ? (
+            <p className="mt-1 text-[12px] text-ink-3">Tus gastos personales y los misceláneos aparte se restan en «Todas».</p>
+          ) : (
+            <div className="mt-2">
+              <PersonalVsLast report={shown} />
+            </div>
+          )}
         </div>
       )}
     </section>

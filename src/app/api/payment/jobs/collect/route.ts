@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
         where: { id: { in: ids }, userId, ...(status === 'paid' ? COUNTED_JOBS : { completed: true }) },
         data: status === 'paid'
           ? { paymentStatus: 'paid', paidAt: new Date(), ...(paymentMethod ? { paymentMethod } : {}) }
-          : { paymentStatus: 'pending', paidAt: null },
+          : { paymentStatus: 'pending', paidAt: null, jobPaymentId: null },
       })
       // Por cobrar otra vez: lo que anotaste que te pagaron se borra
       if (status === 'pending') await clearPayrollPaid(tx, userId, ids)

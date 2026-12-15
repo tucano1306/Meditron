@@ -125,6 +125,8 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...withDerivedFields({ ...keepPendingEnd(parsed.value, current), ...finish }, current),
           companyId,
           amountAuto,
+          // De otra compañía: ya no es del pago que lo cubría
+          ...(companyId !== current.companyId ? { jobPaymentId: null } : {}),
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
           ...closedAt,
         },

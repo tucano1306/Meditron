@@ -65,11 +65,14 @@ export function parseCompanyIds(params: URLSearchParams): string[] {
   return list(params.get('companyId'))
 }
 
+/** Sirve para lo que tenga compañía: trabajos y pagos */
+type CompanyCondition = { OR: ({ companyId: { in: string[] } } | { companyId: null })[] }
+
 /** Condición de las compañías (siempre junto al usuario); null = todas */
-export function companyWhere(companyIds: readonly string[]): Prisma.PaymentEntryWhereInput | null {
+export function companyWhere(companyIds: readonly string[]): CompanyCondition | null {
   if (companyIds.length === 0) return null
   const ids = companyIds.filter(id => id !== NO_COMPANY)
-  const or: Prisma.PaymentEntryWhereInput[] = []
+  const or: CompanyCondition['OR'] = []
   if (ids.length > 0) or.push({ companyId: { in: ids } })
   if (companyIds.includes(NO_COMPANY)) or.push({ companyId: null })
   return { OR: or }

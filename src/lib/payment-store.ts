@@ -290,7 +290,7 @@ export function parseFinishAt(value: unknown, start: Date, now = Date.now()): Re
 
 /**
  * Completa los campos derivados al guardar: la tarifa guardada (pago entre
- * horas) y la fecha de cobro según el estado.
+ * horas) y la fecha de cobro (y el pago que lo cubre) según el estado.
  */
 export function withDerivedFields(
   data: Prisma.PaymentEntryUncheckedUpdateInput,
@@ -300,7 +300,8 @@ export function withDerivedFields(
   const duration = (typeof data.duration === 'number' ? data.duration : current?.duration) ?? 0
   const result = { ...data, hourlyRate: duration > 0 ? amount / (duration / 3600) : 0 }
   const status = typeof data.paymentStatus === 'string' ? data.paymentStatus : current?.paymentStatus ?? 'paid'
-  if (status === 'pending') result.paidAt = null
+  // Por cobrar otra vez: sale del pago con el que se había cobrado
+  if (status === 'pending') Object.assign(result, { paidAt: null, jobPaymentId: null })
   else if (!current?.paidAt || current.paymentStatus === 'pending') result.paidAt = new Date()
   return result
 }

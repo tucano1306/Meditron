@@ -195,6 +195,9 @@ export default function PaymentDashboardPage() {
   }
 
   const pendingCount = summary?.pending.count ?? 0
+  // Con varias compañías, las cuentas de la semana empiezan en la elegida (con una sola, son de todo)
+  const separateCompanies = scope === NO_COMPANY || (companies?.length ?? 0) > 1
+  const scopeName = scope && separateCompanies ? companies?.find(c => c.id === scope)?.name ?? 'Sin compañía' : null
   // Compañía elegida que paga un % del viaje: sus acciones van arriba
   const fareCompany = companies?.find(c => c.id === companyId && c.payType === 'fare_share' && c.fare && !c.archived) ?? null
   // Trip del día: solo con las compañías que lo registran (el chofer paga su gasolina)
@@ -301,6 +304,8 @@ export default function PaymentDashboardPage() {
                 <TabsContent value="collect">
                   <PaymentCollectPanel
                     key={scopeKey}
+                    scope={scope}
+                    refreshKey={refreshKey}
                     jobs={pendingJobs}
                     openJobs={openPendingJobs}
                     onOpen={job => setSheet({ kind: 'collect', job })}
@@ -309,7 +314,7 @@ export default function PaymentDashboardPage() {
                   />
                 </TabsContent>
                 <TabsContent value="insights">
-                  {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} summary={summary} refreshKey={refreshKey} weekReport={showFuel} onOpen={job => setSheet({ kind: 'view', job })} />}
+                  {summary && <PaymentInsightsPanel key={scopeKey} scope={scope} companyName={scopeName} summary={summary} refreshKey={refreshKey} weekReport={showFuel} onOpen={job => setSheet({ kind: 'view', job })} />}
                 </TabsContent>
                 <TabsContent value="search">
                   <PaymentSearchPanel

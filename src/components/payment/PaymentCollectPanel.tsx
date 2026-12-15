@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { CalendarDays, CheckCircle2, ChevronRight, Lock } from 'lucide-react'
+import { Banknote, CalendarDays, CheckCircle2, ChevronRight, Lock } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
@@ -10,12 +10,21 @@ import { scheduledPeriod } from '@/lib/pay-schedule'
 import { jobOwed, jobPay, jobTitle, methodLabel, newestJobFirst, type PaymentJob } from '@/lib/payment-jobs'
 import { METHOD_ICONS } from './shared'
 import { countLabel } from '@/lib/pay-companies'
+import { isInOpenPeriod } from '@/lib/collect-summary'
+import { coveredJobOf, type JobPayment } from '@/lib/job-payments'
+import { scopeParam, useFetchData } from './data'
+import { JobPaymentSheet } from './JobPaymentSheet'
+import { ReceivedPayments } from './ReceivedPayments'
 
 // Cobros: lo que te deben, gastos incluidos (el total está arriba, en la
-// tarjeta morada). Aquí, por compañía y por periodo de pago, para cobrarlo.
+// tarjeta morada). Aquí, por compañía y por periodo de pago, para cobrarlo:
+// «te pagó» anota el pago con sus datos y «Cobrar todo» solo los marca. Abajo,
+// los pagos ya anotados.
 
 interface CollectGroup {
   key: string
+  /** null: trabajos de un cliente, sin compañía */
+  companyId: string | null
   label: string
   color: string | null
   perDay: boolean
@@ -32,6 +41,7 @@ function groupPending(jobs: PaymentJob[]): CollectGroup[] {
     const key = job.companyId ? `company:${job.companyId}` : `client:${job.client ?? ''}`
     const group = groups.get(key) ?? {
       key,
+      companyId: job.companyId,
       label: job.company?.name ?? job.client ?? 'Sin cliente',
       color: job.company?.color ?? null,
       perDay: job.company?.payType === 'per_day',
@@ -62,6 +72,12 @@ function groupByPeriod(jobs: PaymentJob[]): PeriodGroup[] {
     else groups.push({ key, period, jobs: [job] })
   }
   return groups
+}
+
+/** Lo que ya toca pagar (periodos cerrados o sin periodo); si todo sigue en curso, todo */
+function payableNow(jobs: readonly PaymentJob[], today: string): readonly PaymentJob[] {
+  const due = jobs.filter(job => !isInOpenPeriod(job, today))
+  return due.length > 0 ? due : jobs
 }
 
 /** Un trabajo en Cobros: lo que te deben por él, gastos incluidos */
@@ -149,7 +165,33 @@ function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]
   )
 }
 
+/** Lo que está por cobrar de una compañía: anotar el pago cuando llega */
+function RegisterPaymentButton({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-2xl bg-brand-gradient px-4 py-3.5 text-left text-white shadow-hero transition-[filter,transform] hover:brightness-110 touch-manipulation active:scale-[0.99]"
+    >
+      <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-white/20">
+        <Banknote className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-bold">¿Te pagó {name}?</span>
+        <span className="block text-[12px] text-white/80">Anota cuánto, la fecha y el # de depósito</span>
+      </span>
+      <ChevronRight className="h-4 w-4 flex-shrink-0 text-white/80" />
+    </button>
+  )
+}
+
+/** Hoja del pago: uno nuevo de una compañía o uno ya anotado */
+type PaymentSheetState = { readonly kind: 'new'; readonly group: CollectGroup } | { readonly kind: 'edit'; readonly payment: JobPayment }
+
 interface PaymentCollectPanelProps {
+  /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
+  readonly scope: string | null
+  readonly refreshKey: number
   /** Trabajos por cobrar que ya cuentan (cerrados); null mientras llegan */
   readonly jobs: PaymentJob[] | null
   /** Por cobrar pero todavía en curso (se avisan para cerrarlos) */
@@ -161,8 +203,10 @@ interface PaymentCollectPanelProps {
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
-export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, onChanged }: PaymentCollectPanelProps) {
+export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], onOpen, onOpenJob, onChanged }: PaymentCollectPanelProps) {
   const today = getFloridaDateString()
+  const { data: payments } = useFetchData<JobPayment[]>(`/api/payment/payments?r=${refreshKey}${scopeParam(scope)}`, scope ?? 'all')
+  const [sheet, setSheet] = useState<PaymentSheetState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -199,6 +243,38 @@ export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, on
     return <div className="h-48 rounded-xl border border-ink/[0.09] bg-white animate-pulse" />
   }
 
+  const pendingOf = (companyId: string | null) => jobs.filter(job => companyId !== null && job.companyId === companyId).map(coveredJobOf)
+  const closeSheet = () => setSheet(null)
+  const saved = (message: string, undo?: () => Promise<void>) => {
+    setSheet(null)
+    onChanged(message, undo)
+  }
+  const received = (
+    <>
+      <ReceivedPayments payments={payments ?? []} showCompany={scope === null} onOpen={payment => setSheet({ kind: 'edit', payment })} />
+      {sheet?.kind === 'new' && (
+        <JobPaymentSheet
+          company={{ name: sheet.group.label, perDay: sheet.group.perDay }}
+          editing={null}
+          pending={sheet.group.jobs.map(coveredJobOf)}
+          preselected={payableNow(sheet.group.jobs, today).map(job => job.id)}
+          defaultMethod={sheet.group.jobs[0].paymentMethod}
+          onClose={closeSheet}
+          onSaved={saved}
+        />
+      )}
+      {sheet?.kind === 'edit' && (
+        <JobPaymentSheet
+          company={sheet.payment.company ?? { name: 'la compañía', perDay: false }}
+          editing={sheet.payment}
+          pending={pendingOf(sheet.payment.companyId)}
+          onClose={closeSheet}
+          onSaved={saved}
+        />
+      )}
+    </>
+  )
+
   if (jobs.length === 0) {
     return (
       <div className="space-y-4">
@@ -210,6 +286,7 @@ export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, on
             Cuando guardes un trabajo como “por cobrar”, aparecerá aquí para que no se te olvide.
           </p>
         </div>
+        {received}
       </div>
     )
   }
@@ -219,7 +296,8 @@ export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, on
       <OpenJobsNotice jobs={openJobs} onOpen={onOpenJob} />
 
       {/* Por compañía o cliente */}
-      {groupPending(jobs).map(({ key, label, color, perDay, jobs: list }) => {
+      {groupPending(jobs).map(group => {
+        const { key, companyId, label, color, perDay, jobs: list } = group
         const subtotal = list.reduce((sum, j) => sum + jobOwed(j), 0)
         const units = perDay ? new Set(list.map(j => j.date)).size : list.length
         return (
@@ -240,6 +318,10 @@ export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, on
                 Cobrar {list.length > 1 ? 'todo' : ''}
               </button>
             </div>
+            {/* Las de % del viaje se cobran con su reporte de pago */}
+            {companyId && list[0].company?.payType !== 'fare_share' && (
+              <RegisterPaymentButton name={label} onClick={() => setSheet({ kind: 'new', group })} />
+            )}
             {groupByPeriod(list).map(({ key: periodKey, period, jobs: periodJobs }, _index, periods) => (
               <div key={periodKey} className="space-y-2">
                 {/* Con frecuencia de pago: cada periodo con su estado */}
@@ -260,6 +342,8 @@ export function PaymentCollectPanel({ jobs, openJobs = [], onOpen, onOpenJob, on
       })}
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
+
+      {received}
     </div>
   )
 }

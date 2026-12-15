@@ -46,6 +46,7 @@ model User {
   dayMeters      DayMeter[]
   personalExpenses PersonalExpense[]
   miscExpenses     MiscExpense[]
+  jobPayments      JobPayment[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -422,8 +423,12 @@ model PaymentEntry {
   tripPhotos TripPhoto[]
   /// Tarifa del viaje y lo que pagó la compañía (compañías que pagan un % de cada viaje)
   fare       JobFare?
+  /// Pago de la compañía con el que se cobró (null: sin cobrar, o cobrado sin anotar el pago)
+  jobPaymentId String?
+  jobPayment   JobPayment? @relation(fields: [jobPaymentId], references: [id], onDelete: SetNull)
 
   @@index([date])
+  @@index([jobPaymentId])
   @@index([userId])
   @@index([userId, paymentStatus])
   /// Listas por páginas: lo más reciente primero
@@ -513,6 +518,34 @@ model FuelExpense {
   @@index([vehicleId])
 }
 
+/// Un pago que hizo la compañía (Por Pago): cuánto, qué día, cómo y con qué
+/// número, y los trabajos que cubre. Lo que debía pagar sale de esos trabajos
+model JobPayment {
+  id        String   @id @default(cuid())
+  /// Día en que pagaron (Florida)
+  paidOn    DateTime @db.Date
+  /// Lo que pagaron (bruto)
+  amount    Float
+  /// Lo que llegó al banco, si fue menos
+  netAmount Float?
+  /// cash | zelle | card | check | transfer | app | other
+  method    String?
+  /// # de cheque, depósito o transferencia
+  reference String?
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId String?
+  company   PayCompany?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  entries   PaymentEntry[]
+
+  @@index([userId, paidOn])
+  @@index([companyId])
+}
+
 /// Compañía del modo "Por pago" y cómo paga: un monto fijo por día, un monto
 /// fijo por trabajo o lo que toque cada vez
 model PayCompany {
@@ -566,6 +599,7 @@ model PayCompany {
   userId  String
   user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   entries PaymentEntry[]
+  payments JobPayment[]
 
   @@index([userId])
 }

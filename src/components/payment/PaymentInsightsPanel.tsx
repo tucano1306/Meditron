@@ -272,6 +272,8 @@ function ExportCard({ scope }: { readonly scope: string | null }) {
 interface PaymentInsightsPanelProps {
   /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
   readonly scope: string | null
+  /** Nombre de la compañía que se ve, si hay otras (para separar sus cuentas de la semana) */
+  readonly companyName?: string | null
   readonly summary: PaymentSummary
   readonly refreshKey: number
   /** Cuentas de la semana (gastos del viaje y personales) y el aviso semanal: para quien maneja */
@@ -279,7 +281,7 @@ interface PaymentInsightsPanelProps {
   readonly onOpen: (job: PaymentJob) => void
 }
 
-export function PaymentInsightsPanel({ scope, summary, refreshKey, weekReport = false, onOpen }: PaymentInsightsPanelProps) {
+export function PaymentInsightsPanel({ scope, companyName = null, summary, refreshKey, weekReport = false, onOpen }: PaymentInsightsPanelProps) {
   const month = summary.month
   const monthName = getMonthName(Number(month.start.slice(5, 7)))
   const { withTips, noun } = useTipsSwitch()
@@ -289,7 +291,7 @@ export function PaymentInsightsPanel({ scope, summary, refreshKey, weekReport = 
     <div className="space-y-4">
       {weekReport && (
         <>
-          <WeekReportCard refreshKey={refreshKey} withTips={withTips} />
+          <WeekReportCard scope={scope} companyName={companyName} refreshKey={refreshKey} withTips={withTips} />
           <WeekVerdict />
         </>
       )}
