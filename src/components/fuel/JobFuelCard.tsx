@@ -10,6 +10,7 @@ import { offersDrivingTools } from '@/lib/work-profiles'
 import { useProfile } from '@/hooks/useProfile'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
+import { FuelRace, raceDriveMs } from './FuelRace'
 import { FUEL_BADGE, FUEL_ICON } from './theme'
 
 // Lo que le queda al chofer de un trabajo después de la gasolina (de tanque
@@ -72,16 +73,17 @@ const KARAOKE_START_MS = 250
 const wordsOf = (text: string) => text.split(' ')
 
 /**
- * Cuándo empieza cada texto del karaoke: uno detrás del otro, palabra por
- * palabra. Los textos en null no salen y no cuentan.
+ * Cuándo empieza cada parte del karaoke: una detrás de la otra. Un texto se
+ * enciende palabra por palabra; un número es una pausa de esos ms (mientras
+ * corre el carrito). Las partes en null no salen y no cuentan.
  */
-function karaokeSchedule<K extends string>(parts: readonly (readonly [K, string | null])[]): Partial<Record<K, number>> {
+function karaokeSchedule<K extends string>(parts: readonly (readonly [K, string | number | null])[]): Partial<Record<K, number>> {
   const starts: Partial<Record<K, number>> = {}
   let at = KARAOKE_START_MS
-  for (const [key, text] of parts) {
-    if (text === null) continue
+  for (const [key, part] of parts) {
+    if (part === null) continue
     starts[key] = at
-    at += wordsOf(text).length * KARAOKE_WORD_MS
+    at += typeof part === 'number' ? part : wordsOf(part).length * KARAOKE_WORD_MS
   }
   return starts
 }
@@ -135,8 +137,9 @@ function Legend({ dot, label, amount, start = 0, amountStart = 0 }: {
 /**
  * Quién pagó la gasolina del viaje: el Fuel Surcharge que viene dentro del
  * pago y, si no alcanzó, la ganancia del chofer (un gasto, no una pérdida).
- * Si sobró, lo que sobró se queda con él. Al verse, se va leyendo como un
- * karaoke: palabra por palabra, con la barra llenándose.
+ * Si sobró, lo que sobró se queda con él. Al verse, un carrito corre hasta
+ * donde le alcanzó el Fuel Surcharge (la meta si lo pagó todo) y lo demás se
+ * va leyendo como un karaoke, palabra por palabra.
  */
 function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
   readonly cost: number
@@ -150,11 +153,16 @@ function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
   const [ref, seen] = useSeen<HTMLDivElement>()
   const mine = cents(cost - covered)
   const surplus = cents(fuelPay - covered)
-  const share = cost > 0 ? Math.min(100, (covered / cost) * 100) : 100
+  const arrives = mine <= 0
+  const share = arrives ? 100 : Math.min(100, (covered / cost) * 100)
+  const reach = Math.floor(share)
 
   const text = {
     title: '¿Quién pagó la gasolina?',
     cost: `${approx}${formatCurrency(cost)}`,
+    goal: arrives
+      ? '¡Llegó a la meta! El Fuel Surcharge pagó toda la gasolina.'
+      : `El Fuel Surcharge alcanzó para ${reach > 0 ? `el ${reach}%` : 'menos del 1%'} del camino.`,
     surcharge: 'El Fuel Surcharge de tu pago',
     covered: formatCurrency(covered),
     mine: mine > 0 ? 'Salió de tu ganancia' : null,
@@ -163,7 +171,8 @@ function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
     note: pay > 0 ? `El Fuel Surcharge (${formatCurrency(fuelPay)}) ya viene dentro del pago de ${formatCurrency(pay)}: no es dinero aparte.` : null,
   }
   const at = karaokeSchedule([
-    ['title', text.title], ['cost', text.cost], ['surcharge', text.surcharge], ['covered', text.covered],
+    ['title', text.title], ['cost', text.cost], ['race', raceDriveMs(share)], ['goal', text.goal],
+    ['surcharge', text.surcharge], ['covered', text.covered],
     ['mine', text.mine], ['mineAmount', text.mineAmount], ['surplus', text.surplus], ['note', text.note],
   ])
 
@@ -173,10 +182,11 @@ function FuelPaidBy({ cost, covered, fuelPay, pay, approx }: {
         <span><Karaoke text={text.title} start={at.title} /></span>
         <span className="flex-shrink-0"><Karaoke text={text.cost} start={at.cost} /></span>
       </div>
-      <div className="mt-2.5 flex h-2.5 overflow-hidden rounded-full bg-ink/[0.15]" aria-hidden>
-        <div className="animate-karaoke-bar h-full rounded-full bg-brand" style={{ width: `${share}%`, animationDelay: `${at.surcharge}ms` }} />
-      </div>
-      <div className="mt-2.5 space-y-1.5 font-medium">
+      <FuelRace share={share} arrives={arrives} start={at.race ?? KARAOKE_START_MS} />
+      <p className={`mt-2 text-[13px] font-semibold leading-snug ${arrives ? 'text-emerald-700' : 'text-amber-700'}`}>
+        <Karaoke text={text.goal} start={at.goal} />
+      </p>
+      <div className="mt-2 space-y-1.5 font-medium">
         <Legend dot="bg-brand" label={text.surcharge} amount={text.covered} start={at.surcharge} amountStart={at.covered} />
         {text.mine && text.mineAmount && (
           <Legend dot="bg-ink/[0.35]" label={text.mine} amount={text.mineAmount} start={at.mine} amountStart={at.mineAmount} />
