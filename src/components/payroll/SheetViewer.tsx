@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { tripTotal, type ReportTrip } from '@/lib/payroll-report'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
+import { JobNumber } from '../JobNumber'
 import { formatTimeValue } from '../TimeField'
 import { PhotoViewer } from '../ui/PhotoViewer'
 
@@ -42,7 +43,7 @@ export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
       caption={(
         <div className="text-[13px]">
           <div className="text-[11px] font-semibold text-ink-2">Lo que leyó la app. Compáralo con la hoja:</div>
-          <div className="mt-0.5 font-semibold"><span className="font-mono">#{trip.conf}</span>{when && <span className="font-normal text-ink-2"> · {when}</span>}</div>
+          <div className="mt-0.5 font-semibold"><JobNumber value={trip.conf} />{when && <span className="font-normal text-ink-2"> · {when}</span>}</div>
           <ul className="mt-1 divide-y divide-ink/[0.06] tabular-nums">
             {trip.lines.map((line, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3 py-0.5">

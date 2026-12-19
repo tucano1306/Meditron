@@ -12,6 +12,7 @@ import type { ApplyOutcome, MatchResult } from '@/lib/payroll-match'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
+import { JobNumber } from '../JobNumber'
 import { BottomSheet } from '../ui/BottomSheet'
 import { PAY_ACCENT } from '../payment/shared'
 import { ErrorBox, ghostButton, ManualEntryButton, Notice, PhotoPicker, primaryButton, sendImages, sendJson } from '../fare/shared'
@@ -118,7 +119,7 @@ function AbsentList({ jobs }: { readonly jobs: readonly AbsentJob[] }) {
         {jobs.map(job => (
           <div key={job.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
             <span className="min-w-0">
-              <span className="block truncate font-semibold text-ink">{job.jobNumber ? <span className="font-mono">#{job.jobNumber.replace(/^#/, '')}</span> : 'Sin número'} <span className="font-normal text-ink-2">· {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span></span>
+              <span className="block truncate font-semibold text-ink">{job.jobNumber ? <JobNumber value={job.jobNumber} /> : 'Sin número'} <span className="font-normal text-ink-2">· {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span></span>
               <span className="block truncate text-[11px] text-ink-2">{job.company.name}</span>
             </span>
             <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{formatCurrency(job.amount)}</span>
@@ -144,7 +145,7 @@ function FilledJob({ item }: { readonly item: ReviewItem }) {
   return (
     <li className="flex items-start justify-between gap-3 py-2.5 text-[13px]">
       <span className="min-w-0">
-        <span className="block font-semibold text-ink"><span className="font-mono">#{trip.conf}</span>{trip.date && <span className="font-normal text-ink-2"> · {formatKeyShort(trip.date)}</span>}</span>
+        <span className="block font-semibold text-ink"><JobNumber value={trip.conf} />{trip.date && <span className="font-normal text-ink-2"> · {formatKeyShort(trip.date)}</span>}</span>
         <span className="block text-[12px] leading-relaxed text-ink-2">{lines.map(line => `${line.name} ${formatCurrency(line.paid ?? 0)}`).join(' · ')}</span>
       </span>
       <span className="flex-shrink-0 font-bold tabular-nums text-ink">{formatCurrency(tripTotal(trip))}</span>

@@ -11,6 +11,7 @@ import type { MatchResult } from '@/lib/payroll-match'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
 import { CompareTable } from '../CompareTable'
+import { JobNumber } from '../JobNumber'
 import { TimeField, formatTimeValue } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
 import { parseAmount } from '../fare/shared'
@@ -129,7 +130,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
         <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-semibold text-ink">
-              <span className="font-mono">#{trip.conf}</span>
+              <JobNumber value={trip.conf} />
               {trip.date && <span className="font-normal text-ink-2"> · {formatKeyShort(trip.date)}</span>}
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-1.5">

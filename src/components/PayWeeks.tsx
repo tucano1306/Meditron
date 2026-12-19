@@ -12,6 +12,7 @@ import type { ModalEntry } from './EntryDetailModal'
 import { EntryDetailModal } from './lazy'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
 import { PayDetail, payDetailOf } from './PayDetail'
+import { JobNumber } from './JobNumber'
 import { ExportCard } from './ExportCard'
 import { WeeklyReportSender } from './WeeklyReportSender'
 import { MarkOlderPaid, PayStatusPill, WeekPaymentPanel } from './WeekPayment'
@@ -181,8 +182,8 @@ function EntryRow({ entry, rule, company, onOpen }: { readonly entry: PeriodEntr
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
             {formatKeyShort(entry.date.slice(0, 10))}
-            {entry.jobNumber && <span className="ml-1.5 normal-case font-mono text-ink">#{entry.jobNumber}</span>}
           </div>
+          {entry.jobNumber && <JobNumber value={entry.jobNumber} className="block text-ink" />}
           <div className="font-mono text-[14px] font-semibold text-ink">
             {formatTime12(entry.startTime)}
             <span className="mx-1.5 text-ink-4">→</span>

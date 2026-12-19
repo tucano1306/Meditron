@@ -10,6 +10,7 @@ import type { ModalEntry } from './EntryDetailModal'
 import { EntryDetailModal } from './lazy'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
 import { PayDetail, payDetailOf } from './PayDetail'
+import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { useCompanies } from '@/hooks/useCompanies'
 
 const ITEMS_PER_PAGE = 5
@@ -145,7 +146,7 @@ function EntryCard({
         {/* Tags */}
         <div className="flex items-center gap-1.5 flex-wrap px-3 py-2 border-b border-gray-100">
           {entry.jobNumber && (
-            <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-bold rounded-full">#{entry.jobNumber}</span>
+            <span className="inline-flex max-w-full rounded-full bg-blue-100 px-2.5 py-0.5 text-blue-700"><JobNumber value={entry.jobNumber} /></span>
           )}
           {entry.vehicle && (
             <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded-full">🚗 {entry.vehicle}</span>
@@ -372,7 +373,7 @@ function RunningBadge({ jobNumber }: { readonly jobNumber: string | null }) {
   return (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-      EN CURSO{jobNumber ? ` #${jobNumber}` : ''}
+      EN CURSO{jobNumber && <> <JobNumber value={jobNumber} size="sm" /></>}
     </span>
   )
 }
@@ -862,7 +863,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                               id="ae-job"
                               type="text"
                               placeholder="Opcional"
-                              className="w-full text-xs border border-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                              className={`w-full rounded border border-gray-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-emerald-400 ${JOB_NUMBER_INPUT}`}
                               value={addEntryForm.jobNumber}
                               onChange={e => setAddEntryForm(f => ({ ...f, jobNumber: e.target.value }))}
                             />

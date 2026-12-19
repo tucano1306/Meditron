@@ -9,6 +9,7 @@ import { weekPayStatus, type WeekPayStatus } from '@/lib/week-payments'
 import type { PayFilter } from '@/lib/pay-period-page'
 import { Button } from '@/components/ui/button'
 import { EntryList } from './EntryList'
+import { JobNumber } from './JobNumber'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
 
 // Texto del usuario dentro del HTML de impresión: se escapa para que no se interprete como código
@@ -419,7 +420,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
                       {runningEntry && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          EN CURSO{runningEntry.jobNumber ? ` #${runningEntry.jobNumber}` : ''}
+                          EN CURSO{runningEntry.jobNumber && <> <JobNumber value={runningEntry.jobNumber} size="sm" /></>}
                         </span>
                       )}
                     </div>

@@ -11,6 +11,7 @@ import { breakLabel, formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { parseShiftClock, type ShiftClock } from '@/lib/shift-clock'
 import { StartTimePicker } from './StartTimePicker'
+import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
 
 const VEHICLE_OPTIONS = [
@@ -665,7 +666,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-ink-2">
             <Hash className="h-3.5 w-3.5" />
-            <span className="text-[13px]">Trabajo #</span>
+            <span className="whitespace-nowrap text-[13px]">Trabajo #</span>
           </div>
           {isEditingJobNumber ? (
             <div className="flex items-center gap-2">
@@ -674,8 +675,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
                 value={jobNumberInput}
                 onChange={(e) => setJobNumberInput(e.target.value)}
                 placeholder="Ej: 12345"
-                className="w-24 px-2 py-1.5 text-[13px] font-mono rounded-lg border border-ink/[0.16] focus:border-brand focus:outline-none text-center text-ink"
-                style={{ fontSize: '16px' }}
+                className={`w-28 min-w-0 rounded-lg border border-ink/[0.16] px-2 py-1.5 text-center text-ink focus:border-brand focus:outline-none ${JOB_NUMBER_INPUT}`}
                 autoFocus
               />
               <button type="button" onClick={handleSaveJobNumber} className="px-2.5 py-1.5 text-[12px] bg-brand-gradient text-white rounded-lg shadow-hero hover:brightness-110 transition-colors">OK</button>
@@ -683,9 +683,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             </div>
           ) : (
             <button type="button" onClick={handleEditJobNumber} className="flex items-center gap-1.5 text-[13px] text-ink hover:bg-ink/[0.08] px-2 py-1 rounded-lg transition-colors">
-              <span className={jobNumber ? "font-mono font-semibold" : "text-ink-2"}>
-                {jobNumber || 'Asignar número'}
-              </span>
+              {jobNumber ? <JobNumber value={jobNumber} hash={false} /> : <span className="text-ink-2">Asignar número</span>}
               <Pencil className="h-3 w-3 text-ink-2" />
             </button>
           )}
@@ -831,7 +829,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
 
         {(result.jobNumber ?? result.vehicle) && (
           <div className="flex items-center justify-center gap-2 mb-3 flex-wrap">
-            {result.jobNumber && <span className="px-2 py-1 bg-ink/[0.08] text-ink text-[12px] font-mono rounded-lg">#{result.jobNumber}</span>}
+            {result.jobNumber && <span className="inline-flex rounded-lg bg-ink/[0.08] px-2.5 py-1 text-ink"><JobNumber value={result.jobNumber} /></span>}
             {result.vehicle && <span className="px-2 py-1 bg-ink/[0.08] text-ink text-[12px] rounded-lg flex items-center gap-1"><Bus className="h-3 w-3" />{getVehicleLabel(result.vehicle)}</span>}
           </div>
         )}

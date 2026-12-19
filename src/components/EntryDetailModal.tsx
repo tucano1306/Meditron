@@ -26,6 +26,7 @@ import { useTipsSwitch } from './TipsToggle'
 import { EditHint, TapToEdit } from './TapToEdit'
 import { PayDetail } from './PayDetail'
 import { PayDetailFields } from './PayDetailFields'
+import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { PayrollReportSheet } from './lazy'
 import { ReportFillButton } from './payroll/ReportFillButton'
 import { entryTotal, extrasPay, hasPayDetail, isRateAmount, round2 } from '@/lib/job-pay'
@@ -338,7 +339,7 @@ function JobSection({ entry, company, editing, jobNumber, vehicle, serviceType, 
             {company.trackJobNumber && (
             <div>
               <label htmlFor="edit-job" className="text-[11px] text-gray-500">N° Trabajo</label>
-              <input id="edit-job" type="text" inputMode="numeric" value={jobNumber} onChange={e => onJobChange(e.target.value)} placeholder="123456" className={sc} style={{ fontSize: '16px' }} />
+              <input id="edit-job" type="text" inputMode="numeric" value={jobNumber} onChange={e => onJobChange(e.target.value)} placeholder="123456" className={`${sc} ${JOB_NUMBER_INPUT}`} />
             </div>
             )}
             {company.trackVehicle && (
@@ -369,7 +370,7 @@ function JobSection({ entry, company, editing, jobNumber, vehicle, serviceType, 
           {entry.jobNumber && (
             <div>
               <div className="text-[10px] text-gray-400 uppercase tracking-wide">Trabajo</div>
-              <div className="text-sm font-bold text-gray-900">#{entry.jobNumber}</div>
+              <JobNumber value={entry.jobNumber} className="block text-gray-900" />
             </div>
           )}
           {entry.vehicle && (
@@ -1392,7 +1393,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base font-bold text-gray-900">
-                {localEntry.jobNumber ? `Trabajo #${localEntry.jobNumber}` : 'Entrada'}
+                {localEntry.jobNumber ? <>Trabajo <JobNumber value={localEntry.jobNumber} size="lg" /></> : 'Entrada'}
               </h2>
               {entryCompany && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold text-white" style={{ backgroundColor: entryCompany.color }}>

@@ -18,6 +18,7 @@ import { EntryDetailModal } from './lazy'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripBadge } from './TripSection'
 import { PayDetail, payDetailOf } from './PayDetail'
+import { JobNumber } from './JobNumber'
 
 interface Entry {
   id: string
@@ -116,14 +117,14 @@ function EntryChips({ entry, showCompany }: { readonly entry: Entry; readonly sh
   const company = showCompany ? companies?.find(c => c.id === entry.companyId) : undefined
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {entry.jobNumber && (
+        <span className="inline-flex max-w-full rounded-full bg-brand px-3 py-1 text-white">
+          <JobNumber value={entry.jobNumber} />
+        </span>
+      )}
       {company && (
         <span className={`${chip} font-semibold text-white`} style={{ backgroundColor: company.color }}>
           {company.name}
-        </span>
-      )}
-      {entry.jobNumber && (
-        <span className={`${chip} bg-brand font-mono font-semibold text-white`}>
-          #{entry.jobNumber}
         </span>
       )}
       {entry.duration !== null && (
