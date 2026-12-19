@@ -1,0 +1,31 @@
+'use client'
+
+import { FileScan } from 'lucide-react'
+
+// Dentro de un trabajo: la foto del reporte de pago llena lo que te pagaron.
+// Ya cotejado, queda como un enlace discreto por si hay que leerlo otra vez.
+
+interface ReportFillButtonProps {
+  /** El trabajo ya se cotejó con un reporte */
+  readonly filled: boolean
+  readonly onClick: () => void
+}
+
+export function ReportFillButton({ filled, onClick }: ReportFillButtonProps) {
+  if (filled) {
+    return (
+      <button type="button" onClick={onClick} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-[12px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
+        <FileScan className="h-3.5 w-3.5" />Leer otra vez el reporte de pago
+      </button>
+    )
+  }
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-brand/[0.45] px-4 py-3 text-left hover:bg-brand/[0.04] touch-manipulation">
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-brand text-white"><FileScan className="h-4 w-4" /></span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-semibold text-ink">Llenar con la foto del reporte</span>
+        <span className="block text-[12px] text-ink-2">La app lee la hoja y escribe aquí lo que te pagaron</span>
+      </span>
+    </button>
+  )
+}

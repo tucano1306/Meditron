@@ -6,6 +6,7 @@ import { FARE_ROLE_SHORT } from '@/lib/fare-share'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { PAY_ACCENT } from '../payment/shared'
+import { HIRED_REPORT_HINT } from './shared'
 // Las hojas se abren al tocar: su código se baja aparte
 import { FareImportSheet, PayrollImportSheet, PayrollReportSheet } from '@/components/payment/lazy'
 
@@ -65,7 +66,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         <PayrollReportSheet
           companyId={company.id}
           companyName={company.name}
-          hint={company.fare?.role === 'hired' ? 'del reporte de pago que te pasa el dueño del vehículo' : undefined}
+          hint={company.fare?.role === 'hired' ? HIRED_REPORT_HINT : undefined}
           onManual={() => setOpen('manual')}
           onDriverReport={withDriver ? () => setOpen('driver') : undefined}
           onClose={() => setOpen(null)}

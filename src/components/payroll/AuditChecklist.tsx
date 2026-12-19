@@ -23,6 +23,22 @@ function mineText(job: JobMatch | null): string {
   return `Es este trabajo y mis horas están bien: ${range}${((job.duration ?? 0) / 3600).toFixed(2)} h`
 }
 
+/** La propina en cash es del mismo monto que la de la compañía: ¿es la misma? Sin saberlo se contaría dos veces */
+function CashTipQuestion({ amount, answer, onAnswer }: { readonly amount: number; readonly answer: boolean | null; readonly onAnswer: (same: boolean) => void }) {
+  const options = [{ value: true, label: 'Sí, es la misma' }, { value: false, label: 'No, son dos' }]
+  return (
+    <div className={`rounded-lg border p-2.5 text-[13px] leading-snug text-ink ${answer === null ? 'border-ink/[0.16]' : 'border-emerald-300 bg-emerald-50'}`}>
+      <p>Tienes <b>{formatCurrency(amount)}</b> de propina en cash y la hoja paga <b>{formatCurrency(amount)}</b> de Gratuity. ¿Es la misma propina?</p>
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        {options.map(({ value, label }) => (
+          <button key={label} type="button" aria-pressed={answer === value} onClick={() => onAnswer(value)} className={`rounded-lg py-2 text-[13px] font-semibold touch-manipulation ${answer === value ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-ink/[0.16]'}`}>{label}</button>
+        ))}
+      </div>
+      {answer !== null && <p className="mt-1.5 text-[12px] text-ink-2">{answer ? 'Al guardar pasa de cash a Gratuity: no se cuenta dos veces.' : 'Se quedan las dos: la de cash y la de la compañía.'}</p>}
+    </div>
+  )
+}
+
 interface AuditChecklistProps {
   readonly audit: Audit
   readonly trip: ReportTrip
@@ -36,7 +52,7 @@ interface AuditChecklistProps {
 
 export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onViewSheet }: AuditChecklistProps) {
   const short = comparison?.status === 'short'
-  const questions: Record<keyof AuditConfirm, string> = {
+  const questions: Record<'sheet' | 'mine', string> = {
     sheet: `Miré la hoja y los montos son esos: Trip Total ${formatCurrency(tripTotal(trip))}`,
     mine: mineText(job),
   }
@@ -70,9 +86,10 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
         </button>
       )}
 
-      {audit.needs.length > 0 && (
+      {(audit.needs.length > 0 || audit.cashTip !== null) && (
         <div className="space-y-1.5">
           <div className="text-[12px] font-bold text-ink">Confírmalo tú</div>
+          {audit.cashTip !== null && <CashTipQuestion amount={audit.cashTip} answer={confirmed.sameTip} onAnswer={sameTip => onConfirm({ ...confirmed, sameTip })} />}
           {audit.needs.map(need => (
             <label key={need} className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-[13px] leading-snug text-ink touch-manipulation ${confirmed[need] ? 'border-emerald-300 bg-emerald-50' : 'border-ink/[0.16]'}`}>
               <input type="checkbox" checked={confirmed[need]} onChange={e => onConfirm({ ...confirmed, [need]: e.target.checked })} className="h-5 w-5 flex-shrink-0" style={{ accentColor: PAY_ACCENT }} />
@@ -90,7 +107,7 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
       )}
       {audit.verdict === 'proven' && comparison && (
         <p className="rounded-lg bg-red-50 px-2.5 py-2 text-[12px] leading-relaxed text-red-900">
-          <b>Diferencia comprobada: pagaron {formatCurrency(Math.abs(comparison.gap))} menos.</b> Pregúntale a la compañía con la hoja en la mano: puede haber una razón que la hoja no dice, como un descanso sin pago o un tiempo acordado.
+          <b>Diferencia comprobada: pagaron {formatCurrency(Math.abs(comparison.gap))} menos.</b> Pregúntale a la compañía con la hoja en la mano: puede haber una razón que la hoja no dice, como un descanso sin pago, los minutos antes de la recogida o un tiempo acordado.
         </p>
       )}
       {audit.verdict === 'ok' && (

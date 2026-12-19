@@ -16,7 +16,7 @@ import { recalculateCompanyAmounts } from './pay-periods'
 import { jobInclude, serializeJob } from './payment-store'
 import { jobOwed, type PaymentJob } from './payment-jobs'
 import {
-  farePaidLines, fillFrom, hourlyParts, isConsistent, modeOfTrip,
+  cashTipInReport, farePaidLines, fillFrom, hourlyParts, isConsistent, modeOfTrip,
   type AbsentJob, type HourlyMatch, type JobMatch, type JobMode, type PaymentMatch, type ReportTrip,
 } from './payroll-report'
 import { getOrCreateWeekFromCalendarDate, updateMonthSummary, updateWeekTotals } from './week-utils'
@@ -27,7 +27,7 @@ import { floridaShiftToUTC } from './utils'
 const entrySelect = {
   id: true, date: true, startTime: true, endTime: true, duration: true, breakSeconds: true, correctionPending: true, jobNumber: true, companyId: true, weekId: true,
   calculatedAmount: true, companyPaid: true, paidAmount: true, driveHours: true, drivePay: true, gratuity: true,
-  paidLines: true, reconciledAt: true,
+  paidLines: true, reconciledAt: true, tip: true, observation: true,
 } satisfies Prisma.TimeEntrySelect
 
 type HourlyRow = Prisma.TimeEntryGetPayload<{ select: typeof entrySelect }>
@@ -77,6 +77,8 @@ function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch
     endTime: row.endTime?.toISOString() ?? null,
     breakSeconds: row.breakSeconds ?? 0,
     correctionPending: row.correctionPending,
+    tip: row.tip,
+    note: row.observation?.trim() || null,
   }
 }
 
@@ -92,6 +94,7 @@ function paymentMatch(row: PaymentRow, settings: ReadonlyMap<string, FareSetting
     company: { id: job.companyId, name: job.company?.name ?? 'Por Pago', color: job.company?.color ?? '#37352f' },
     reconciled: Boolean(job.fare?.reconciledAt),
     paidBefore: job.fare?.paidTotal ?? (job.paymentStatus === 'paid' ? jobOwed(job) : null),
+    note: job.notes?.trim() || null,
     fareShare: fare !== null,
     registered: job.fare?.expectedPay ?? jobOwed(job),
     charges: job.fare?.charges ?? [],
@@ -276,6 +279,8 @@ export interface ApplyItem {
   companyId: string | null
   /** Anotar el driving time y la propina que faltan */
   fill: boolean
+  /** La propina en cash es la que paga la compañía: deja de contar como cash */
+  sameTip: boolean
 }
 
 export type ApplyOutcome = { conf: string; ok: true; created: boolean } | { conf: string; ok: false; error: string }
@@ -299,6 +304,7 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
   const parts = hourlyParts(trip.lines)
   const fill = item.fill ? fillFrom(match, match.rate, parts) : null
   const paid = sumParts(parts)
+  const tipMoved = item.sameTip && fill !== null && cashTipInReport(match, trip) !== null
   await prisma.timeEntry.updateMany({
     where: { id: row.id, userId },
     data: {
@@ -310,6 +316,7 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
       ...(item.link || !row.jobNumber ? { jobNumber: trip.conf } : {}),
       // Con overtime el monto lo pone el recálculo de abajo, con estos extras
       ...(fill ? { driveHours: fill.driveHours, drivePay: fill.drivePay, gratuity: fill.gratuity, ...(match.overtime ? {} : { calculatedAmount: fill.calculatedAmount }) } : {}),
+      ...(tipMoved ? { tip: 0 } : {}),
     },
   })
   touch(touched, row.weekId, row.companyId, match.date)

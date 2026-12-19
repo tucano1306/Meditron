@@ -7,7 +7,7 @@
 import { chargeKey, isBaseCharge, percentLabel } from './fare-share'
 import { followsRate, paidByPart, round2, SAME_MONEY } from './job-pay'
 import {
-  hourlyParts, isConsistent, tripTotal,
+  cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal,
   type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
 } from './payroll-report'
 import { formatKeyShort, formatTime12 } from './report-format'
@@ -122,9 +122,11 @@ export interface AuditCheck {
 export interface AuditConfirm {
   sheet: boolean
   mine: boolean
+  /** La propina en cash es la misma que paga la compañía en el reporte (null: sin contestar) */
+  sameTip: boolean | null
 }
 
-export const NOT_CONFIRMED: AuditConfirm = { sheet: false, mine: false }
+export const NOT_CONFIRMED: AuditConfirm = { sheet: false, mine: false, sameTip: null }
 
 /** pending: falta que el usuario confirme · proven: pagaron de menos y está comprobado · ok: revisado */
 export type AuditVerdict = 'pending' | 'proven' | 'ok'
@@ -132,7 +134,9 @@ export type AuditVerdict = 'pending' | 'proven' | 'ok'
 export interface Audit {
   checks: AuditCheck[]
   /** Lo que hay que confirmar en este trabajo */
-  needs: (keyof AuditConfirm)[]
+  needs: ('sheet' | 'mine')[]
+  /** La propina en cash que puede ser la del reporte: hay que decir si es la misma */
+  cashTip: number | null
   verdict: AuditVerdict
 }
 
@@ -144,6 +148,8 @@ interface AuditInput {
   linked: boolean
   /** Trabajos de la app con este número */
   repeated: number
+  /** Otro trabajo de ese día en el que el reporte sí paga driving time */
+  driveElsewhere: string | null
   confirmed: AuditConfirm
 }
 
@@ -193,14 +199,40 @@ function jobChecks({ trip, linked, repeated }: AuditInput, job: JobMatch): Audit
   return checks
 }
 
+const DAY_MINUTES = 24 * 60
+/** Llegar unos minutos antes no cambia lo que pagan */
+const EARLY_MINUTES = 15
+
+/** Empezaste antes de la hora de recogida de la hoja (por el reloj, aunque el día no coincida): puede que ese tiempo no lo paguen */
+function earlyChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
+  const pickup = trip.date && trip.time ? floridaShiftToUTC(trip.date, trip.time, trip.time)?.start ?? null : null
+  if (!pickup) return []
+  const minutes = Math.round((pickup.getTime() - new Date(job.startTime).getTime()) / 60_000)
+  const early = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES
+  if (early <= EARLY_MINUTES || early > START_MARGIN_HOURS * 60) return []
+  return [{ area: 'mine', ok: false, text: `Empezaste ${early} min antes de la hora de recogida de la hoja (${formatTime12(pickup)}): puede que la compañía no pague ese tiempo` }]
+}
+
+/** "2 horas driving time", "drive time 2h", "tiempo de manejo" (y mal escrito: "drving") */
+const DRIVE_NOTE = /\bdri?v(?:e|ing|in)\s*time\b|\btiempo de manejo\b|\b\d+(?:[.,]\d+)?\s*h(?:oras?|ou?rs?|rs?)?\s*(?:de\s+)?dri?v(?:e|ing|in)\b/i
+
+/** Tu nota habla de driving time y la hoja no lo paga en este trabajo */
+function noteChecks(trip: ReportTrip, job: JobMatch, driveElsewhere: string | null): AuditCheck[] {
+  if (job.mode !== 'hourly' || !job.note || !DRIVE_NOTE.test(job.note) || paysDriveTime(trip)) return []
+  const where = driveElsewhere ? `: ese día lo paga en el ${driveElsewhere}` : ''
+  return [{ area: 'mine', ok: false, text: `Tu nota habla de driving time y la hoja no lo paga en este trabajo${where}` }]
+}
+
 /** Las horas anotadas: son la base de cualquier reclamo en Por Hora */
-function hourlyChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
+function hourlyChecks(trip: ReportTrip, job: HourlyMatch, short: boolean): AuditCheck[] {
   const checks: AuditCheck[] = []
   const hours = (job.duration ?? 0) / 3600
   const unpaidBreak = job.breakSeconds > 0 ? ` (ya sin ${hoursText(job.breakSeconds / 3600)} de descanso)` : ''
   if (trip.durationHours === null) checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y esta hoja no dice cuánto duró el viaje` })
   else if (Math.abs(hours - trip.durationHours) <= HOURS_MARGIN) checks.push({ area: 'mine', ok: true, text: `Tus horas (${hoursText(hours)}) son las que la hoja dice que duró (${hoursText(trip.durationHours)})` })
   else checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y la hoja dice que duró ${hoursText(trip.durationHours)}: revisa tu hora de inicio y de fin` })
+
+  if (short) checks.push(...earlyChecks(trip, job))
 
   const paidRate = paidByPart(hourlyParts(trip.lines)).hours?.rate ?? null
   if (paidRate !== null) {
@@ -240,17 +272,18 @@ function hiddenShortage(job: JobMatch, comparison: Comparison): AuditCheck[] {
 export function auditTrip(input: AuditInput): Audit {
   const { trip, job, comparison, confirmed } = input
   const checks = sheetChecks(trip)
+  const short = comparison?.status === 'short'
   if (job && comparison) {
     checks.push(...jobChecks(input, job))
     // Si cuadra no hay nada que reclamar: las horas y la tarifa no se discuten
-    if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job) : paymentChecks(trip, job)))
-    checks.push(...hiddenShortage(job, comparison))
+    if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job, short) : paymentChecks(trip, job)))
+    checks.push(...noteChecks(trip, job, input.driveElsewhere), ...hiddenShortage(job, comparison))
   }
-  const short = comparison?.status === 'short'
-  const needs: (keyof AuditConfirm)[] = []
+  const cashTip = job?.mode === 'hourly' ? cashTipInReport(job, trip) : null
+  const needs: Audit['needs'] = []
   if (short || checks.some(check => check.area === 'sheet' && !check.ok)) needs.push('sheet')
   if (short || checks.some(check => check.area !== 'sheet' && !check.ok)) needs.push('mine')
   let verdict: AuditVerdict = short ? 'proven' : 'ok'
-  if (needs.some(need => !confirmed[need])) verdict = 'pending'
-  return { checks, needs, verdict }
+  if (needs.some(need => !confirmed[need]) || (cashTip !== null && confirmed.sameTip === null)) verdict = 'pending'
+  return { checks, needs, cashTip, verdict }
 }

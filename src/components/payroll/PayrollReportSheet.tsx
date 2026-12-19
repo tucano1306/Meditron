@@ -5,7 +5,7 @@ import { BadgeCheck, Check, CircleAlert, FileScan, Info, Loader2, Percent, Rotat
 import { percentLabel } from '@/lib/fare-share'
 import { SAME_MONEY } from '@/lib/job-pay'
 import {
-  mergeTrips, REPORT_LIMITS, reportControls, tripTotal,
+  mergeTrips, REPORT_LIMITS, reportControls, reportOnlyLines, tripTotal,
   type AbsentJob, type ReportControl, type ReportSheet,
 } from '@/lib/payroll-report'
 import type { ApplyOutcome, MatchResult } from '@/lib/payroll-match'
@@ -137,10 +137,29 @@ function filesWith(conf: string, files: readonly File[], reads: ReadonlyMap<File
   })
 }
 
+/** Un trabajo ya guardado, con lo que la app escribió en él */
+function FilledJob({ item }: { readonly item: ReviewItem }) {
+  const { trip } = item
+  const lines = reportOnlyLines(trip, item.job?.mode ?? item.createIn?.mode ?? 'hourly')
+  return (
+    <li className="flex items-start justify-between gap-3 py-2.5 text-[13px]">
+      <span className="min-w-0">
+        <span className="block font-semibold text-ink"><span className="font-mono">#{trip.conf}</span>{trip.date && <span className="font-normal text-ink-2"> · {formatKeyShort(trip.date)}</span>}</span>
+        <span className="block text-[12px] leading-relaxed text-ink-2">{lines.map(line => `${line.name} ${formatCurrency(line.paid ?? 0)}`).join(' · ')}</span>
+      </span>
+      <span className="flex-shrink-0 font-bold tabular-nums text-ink">{formatCurrency(tripTotal(trip))}</span>
+    </li>
+  )
+}
+
 interface PayrollReportSheetProps {
   /** Compañía desde la que se abre (se busca en todas) */
   readonly companyId: string
   readonly companyName: string
+  /** Trabajo desde el que se abre: sale primero y abierto (si la hoja trae otros, también se llenan) */
+  readonly focus?: { readonly id: string; readonly jobNumber: string | null }
+  /** Encima de la ventana de un trabajo */
+  readonly stacked?: boolean
   /** De qué reporte son las fotos, si no es el de la compañía */
   readonly hint?: string
   /** Por Pago: escribir lo pagado sin fotos */
@@ -152,14 +171,13 @@ interface PayrollReportSheetProps {
   readonly onApplied: (message: string) => void
 }
 
-export function PayrollReportSheet({ companyId, companyName, hint, onManual, onDriverReport, onClose, onApplied }: PayrollReportSheetProps) {
+export function PayrollReportSheet({ companyId, companyName, focus, stacked, hint, onManual, onDriverReport, onClose, onApplied }: PayrollReportSheetProps) {
   const [step, setStep] = useState<Step>({ kind: 'pick' })
   const [files, setFiles] = useState<File[]>([])
   /** Lo leído de cada foto: las que ya se leyeron no se vuelven a leer */
   const [reads, setReads] = useState<ReadonlyMap<File, SheetRead>>(new Map())
   const [items, setItems] = useState<ReviewItem[]>([])
   const [result, setResult] = useState<MatchResult | null>(null)
-  const [fill, setFill] = useState(true)
   const [learn, setLearn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -179,6 +197,8 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
   }), [files, reads])
   const controls = useMemo(() => reportControls(sheets, items.map(item => item.trip)), [sheets, items])
   const viewed = viewing ? items.find(item => item.trip.conf === viewing.conf) ?? null : null
+  const focusName = focus?.jobNumber ? `#${focus.jobNumber.replace(/^#/, '')}` : 'este trabajo'
+  const focusFound = !focus || items.some(item => item.job?.id === focus.id || item.match.candidates.some(candidate => candidate.id === focus.id))
   const taken = useMemo(() => new Set(items.flatMap(item => (item.job ? [item.job.id] : []))), [items])
 
   const unread = sheets.reduce((sum, sheet) => sum + sheet.unread, 0)
@@ -239,7 +259,9 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
         jobId: item.job?.id ?? null,
         link: item.linked,
         companyId: item.job ? null : item.createIn?.companyId,
-        fill,
+        // La app llena sola el driving time y la propina que no tenías anotados
+        fill: true,
+        sameTip: item.confirmed.sameTip === true,
       })),
       learnPlanFor: learn ? result?.plans.map(plan => plan.companyId) : [],
     })
@@ -264,6 +286,8 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
     setViewing(null)
   }
 
+  const filled = step.kind === 'done' ? items.filter(item => step.outcomes.some(outcome => outcome.ok && outcome.conf === item.trip.conf)) : []
+
   let footer: React.ReactNode
   if (step.kind === 'review') {
     footer = (
@@ -287,8 +311,9 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
 
   return (
     <BottomSheet
-      title="Comparar reporte de pago"
-      subtitle={companyName}
+      title={focus ? 'Llenar con el reporte de pago' : 'Comparar reporte de pago'}
+      subtitle={focus?.jobNumber ? `${companyName} · ${focusName}` : companyName}
+      stacked={stacked}
       // Con la hoja abierta encima, Escape cierra la foto y no la revisión
       onClose={viewing ? closeSheet : onClose}
       onBack={step.kind === 'review' ? () => setStep({ kind: 'pick' }) : undefined}
@@ -300,9 +325,9 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
         <div className="space-y-4">
           <ol className="space-y-2">
             {[
-              `Toma una foto de cada hoja ${hint ?? `del reporte de ${companyName}`}.`,
-              'La app busca cada trabajo por su número (Conf#), en Por Hora y en Por Pago.',
-              'Audita cada trabajo: si pagaron de menos, te pide confirmarlo con la hoja antes de darlo por cierto.',
+              `Toma una foto de cada hoja ${hint ?? `del reporte de ${companyName}`}: con uno o con varios trabajos.`,
+              'La app busca cada trabajo por su número (Conf#), en Por Hora y en Por Pago, y lo llena con lo que dice la hoja.',
+              'Antes de guardar lo audita: si pagaron de menos, te pide confirmarlo con la hoja.',
             ].map((text, i) => (
               <li key={text} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink">
                 <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">{i + 1}</span>
@@ -353,7 +378,7 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
             {totals.comparedCount > 0 && (
               <div className="mt-3 border-t border-white/20 pt-3">
                 {/* Los que no están en la app no tienen con qué compararse: no entran en la diferencia */}
-                {totals.comparedCount < items.length && <div className="mb-1.5 text-[12px] font-semibold text-white/80">En los {totals.comparedCount} que tienes en la app</div>}
+                {totals.comparedCount < items.length && <div className="mb-1.5 text-[12px] font-semibold text-white/80">{totals.comparedCount === 1 ? 'En el que tienes en la app' : `En los ${totals.comparedCount} que tienes en la app`}</div>}
                 <div className={`grid gap-2 tabular-nums ${totals.comparedCount < items.length ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <SummaryFigure label="Tienes anotado" value={formatCurrency(totals.registered)} />
                   {totals.comparedCount < items.length && <SummaryFigure label="Te pagaron" value={formatCurrency(totals.compared)} />}
@@ -380,8 +405,16 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
             </>
           </AuditSummary>
 
+          {!focusFound && (
+            <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
+              <b>{focus?.jobNumber ? `El ${focusName}` : 'Este trabajo'} no sale en {files.length === 1 ? 'esta hoja' : 'estas hojas'}.</b> Mira que su número esté bien escrito o sube la hoja de ese día. Abajo están los que sí se leyeron.
+            </Notice>
+          )}
+
           {GROUPS.map(group => {
+            // El trabajo desde el que se abrió va primero en su grupo
             const list = compared.filter(entry => groupOf(entry) === group.key)
+              .sort((a, b) => Number(b.item.job?.id === focus?.id) - Number(a.item.job?.id === focus?.id))
             if (list.length === 0) return null
             return (
               <section key={group.key}>
@@ -396,6 +429,7 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
                       audit={audit}
                       companies={result.companies}
                       taken={taken}
+                      startOpen={focus !== undefined && item.job?.id === focus.id}
                       onChange={patch => update(item.trip.conf, patch)}
                       onViewSheet={() => openSheet(item.trip.conf)}
                     />
@@ -406,16 +440,6 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
           })}
 
           <AbsentList jobs={result.absent} />
-
-          {fillCount > 0 && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-ink/[0.16] p-3 text-[13px] text-ink touch-manipulation">
-              <input type="checkbox" checked={fill} onChange={e => setFill(e.target.checked)} className="mt-0.5 h-5 w-5 flex-shrink-0" style={{ accentColor: PAY_ACCENT }} />
-              <span>
-                <span className="block font-semibold">Anotar el driving time y la propina que faltan</span>
-                <span className="mt-0.5 block text-[12px] text-ink-2">En {jobsLabel(fillCount)} los pagaron y tú no los tenías: se suman a tu total.</span>
-              </span>
-            </label>
-          )}
 
           {result.plans.length > 0 && (
             <label className="flex items-start gap-2.5 rounded-xl border border-ink/[0.16] p-3 text-[13px] text-ink touch-manipulation">
@@ -435,7 +459,7 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
           {chosen.length > 0 && (
             <p className="flex items-start gap-1.5 text-[12px] text-ink-2">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-              Al guardar, {chosen.length === 1 ? 'el trabajo marcado queda cobrado' : `los ${chosen.length} trabajos marcados quedan cobrados`} con lo que dice el reporte: {formatCurrency(chosenTotal)}.{totals.pending > 0 ? ` ${totals.pending === 1 ? 'El que falta' : `Los ${totals.pending} que faltan`} por confirmar no se ${totals.pending === 1 ? 'guarda' : 'guardan'}.` : ''}
+              <span>Al guardar, la app llena {chosen.length === 1 ? 'el trabajo marcado' : `los ${chosen.length} trabajos marcados`} con lo que dice el reporte y {chosen.length === 1 ? 'queda cobrado' : 'quedan cobrados'}: {formatCurrency(chosenTotal)}.{fillCount > 0 ? ` En ${jobsLabel(fillCount)} también anota el driving time o la propina que no tenías.` : ''}{totals.pending > 0 ? ` ${totals.pending === 1 ? 'El que falta' : `Los ${totals.pending} que faltan`} por confirmar no se ${totals.pending === 1 ? 'guarda' : 'guardan'}.` : ''}</span>
             </p>
           )}
           {error && <ErrorBox text={error} />}
@@ -446,10 +470,13 @@ export function PayrollReportSheet({ companyId, companyName, hint, onManual, onD
 
       {step.kind === 'done' && (
         <div className="space-y-3">
-          {step.outcomes.some(outcome => outcome.ok) && (
-            <Notice tone="ok" icon={<BadgeCheck className="h-4 w-4" />}>
-              <b>{jobsLabel(step.outcomes.filter(outcome => outcome.ok).length)}</b> con lo que te pagaron. Al abrir cada uno ves la comparación con el reporte.
-            </Notice>
+          {filled.length > 0 && (
+            <>
+              <Notice tone="ok" icon={<BadgeCheck className="h-4 w-4" />}>
+                <b>{filled.length === 1 ? 'La app llenó este trabajo' : `La app llenó ${jobsLabel(filled.length)}`}</b> con lo que dice el reporte. Al abrir {filled.length === 1 ? 'el trabajo' : 'cada uno'} ves la comparación.
+              </Notice>
+              <ul className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.12] px-3">{filled.map(item => <FilledJob key={item.trip.conf} item={item} />)}</ul>
+            </>
           )}
           {step.outcomes.map(outcome => !outcome.ok && (
             <Notice key={outcome.conf} tone="warn" icon={<CircleAlert className="h-4 w-4" />}>

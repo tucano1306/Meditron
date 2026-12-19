@@ -26,7 +26,9 @@ import { useTipsSwitch } from './TipsToggle'
 import { EditHint, TapToEdit } from './TapToEdit'
 import { PayDetail } from './PayDetail'
 import { PayDetailFields } from './PayDetailFields'
-import { entryTotal, extrasPay, hasPayDetail, hourlyAmount, round2 } from '@/lib/job-pay'
+import { PayrollReportSheet } from './lazy'
+import { ReportFillButton } from './payroll/ReportFillButton'
+import { entryTotal, extrasPay, hasPayDetail, isRateAmount, round2 } from '@/lib/job-pay'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
 const CARD = 'block overflow-hidden rounded-xl border border-gray-100 bg-gray-50'
@@ -787,6 +789,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   })
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  /** Llenando el pago con la foto del reporte */
+  const [reportOpen, setReportOpen] = useState(false)
   const [noteSheetOpen, setNoteSheetOpen] = useState(false)
   const [noteSheetValue, setNoteSheetValue] = useState('')
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -956,7 +960,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
               rate={hourlyRate}
               seconds={paidSeconds}
               autoBase={hasOvertime ? round2(calc - extrasPay(entry)) : null}
-              followsRate={Math.abs(typed(baseAmount) - hourlyAmount(paidSeconds, hourlyRate, {})) < 0.01}
+              followsRate={isRateAmount(typed(baseAmount), paidSeconds, hourlyRate)}
               values={{ baseAmount, driveHours, drivePay, gratuity }}
               total={hasOvertime ? round2(calc - extrasPay(entry) + typed(drivePay) + typed(gratuity)) : totalOf(draft)}
               paid={company?.trackCompanyPaid === false ? null : paidAmount}
@@ -969,6 +973,19 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         </PayDetailSection>
       ) : !hasOvertime && (
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={baseAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
+      )}
+      {!editing && entry.endTime && company?.trackPayDetail && company.trackCompanyPaid && (
+        <ReportFillButton filled={Boolean(entry.reconciledAt)} onClick={() => setReportOpen(true)} />
+      )}
+      {reportOpen && company && (
+        <PayrollReportSheet
+          companyId={company.id}
+          companyName={company.name}
+          focus={{ id: entry.id, jobNumber: entry.jobNumber ?? null }}
+          stacked
+          onClose={() => setReportOpen(false)}
+          onApplied={onUpdate}
+        />
       )}
       {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
       {!editing && entry.duration !== null && entry.companyId && (

@@ -5,7 +5,7 @@
 import { round2 } from '@/lib/job-pay'
 import { auditTrip, NOT_CONFIRMED, type Audit, type AuditConfirm } from '@/lib/payroll-audit'
 import {
-  alreadySaved, compareTrip, modeOfTrip, tripTotal,
+  alreadySaved, compareTrip, modeOfTrip, paysDriveTime, tripTotal,
   type Comparison, type JobMatch, type JobMode, type ReportTrip,
 } from '@/lib/payroll-report'
 import type { MatchResult, TripMatch } from '@/lib/payroll-match'
@@ -21,6 +21,8 @@ export interface ReviewItem {
   create: boolean
   /** Compañía y modo en que se agrega */
   createIn: { mode: JobMode; companyId: string } | null
+  /** Otro trabajo de ese día en el que el reporte sí paga driving time */
+  driveElsewhere: string | null
   /** Lo que ya confirmaste en la auditoría */
   confirmed: AuditConfirm
   selected: boolean
@@ -52,6 +54,7 @@ export function buildReview(trips: readonly ReportTrip[], result: MatchResult, o
     const item: ReviewItem = {
       trip, match, job: match.job, linked: false, create: false,
       createIn: defaultTarget(trip, result.companies, openCompanyId, usual),
+      driveElsewhere: trips.find(other => other !== trip && trip.date !== null && other.date === trip.date && paysDriveTime(other))?.conf ?? null,
       confirmed: NOT_CONFIRMED,
       selected: false,
     }
@@ -80,8 +83,8 @@ export function comparisonOf(item: ReviewItem): Comparison | null {
 
 export function reviewed(item: ReviewItem): ReviewedItem {
   const comparison = comparisonOf(item)
-  const { trip, job, linked, match, confirmed } = item
-  return { item, comparison, audit: auditTrip({ trip, job, comparison, linked, repeated: match.repeated, confirmed }) }
+  const { trip, job, linked, match, driveElsewhere, confirmed } = item
+  return { item, comparison, audit: auditTrip({ trip, job, comparison, linked, repeated: match.repeated, driveElsewhere, confirmed }) }
 }
 
 /** Se puede guardar: pasó la auditoría y no falta nada */
@@ -99,7 +102,7 @@ export function changeItem(item: ReviewItem, patch: Partial<ReviewItem>): Review
 /** Los que esperan una confirmación no cambian de grupo al dársela: se quedan donde los estás viendo */
 export function groupOf({ item, comparison, audit }: ReviewedItem): ReviewGroup {
   if (!comparison || item.linked) return 'unknown'
-  if (audit.needs.length > 0) return 'confirm'
+  if (audit.needs.length > 0 || audit.cashTip !== null) return 'confirm'
   return comparison.status === 'match' ? 'matches' : 'differs'
 }
 

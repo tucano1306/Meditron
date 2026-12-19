@@ -266,6 +266,8 @@ interface MatchBase {
   reconciled: boolean
   /** Lo que ya tenías anotado que pagaron (null: nada) */
   paidBefore: number | null
+  /** Tu nota del trabajo */
+  note: string | null
 }
 
 export interface HourlyMatch extends MatchBase, JobPayLike {
@@ -277,6 +279,8 @@ export interface HourlyMatch extends MatchBase, JobPayLike {
   /** Descanso sin pago ya descontado de la duración */
   breakSeconds: number
   correctionPending: boolean
+  /** Propina en cash (aparte de lo que paga la compañía) */
+  tip: number
 }
 
 export interface PaymentMatch extends MatchBase {
@@ -510,6 +514,21 @@ export function compareTrip(trip: Pick<ReportTrip, 'lines' | 'durationHours'>, j
     comparison.reasons.push(`El mismo reporte dice que el viaje duró ${trip.durationHours.toFixed(2)} h`)
   }
   return comparison
+}
+
+/** El reporte paga driving time en este viaje */
+export function paysDriveTime(trip: Pick<ReportTrip, 'lines'>): boolean {
+  return hourlyParts(trip.lines).some(part => part.part === 'drive' && part.amount > 0)
+}
+
+/**
+ * La propina en cash que parece ser la que paga la compañía en el reporte: el
+ * mismo monto y sin propina de la compañía anotada. Sin sacarla del cash
+ * quedaría contada dos veces. null: no hay duda.
+ */
+export function cashTipInReport(job: Pick<HourlyMatch, 'tip' | 'gratuity'>, trip: Pick<ReportTrip, 'lines'>): number | null {
+  if (job.tip <= 0 || (job.gratuity ?? 0) > 0) return null
+  return same(job.tip, paidByPart(hourlyParts(trip.lines)).gratuity?.amount ?? 0) ? job.tip : null
 }
 
 /** Lo que ya estaba guardado es lo mismo que dice el reporte */

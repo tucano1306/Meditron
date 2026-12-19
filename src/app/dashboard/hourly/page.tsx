@@ -400,7 +400,7 @@ export default function HourlyDashboardPage() {
             <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><FileScan className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-bold text-ink">Comparar reporte de pago</span>
-              <span className="block text-[12px] text-ink-2">Sube las hojas de {company.name} y mira qué te pagaron en cada trabajo</span>
+              <span className="block text-[12px] text-ink-2">Sube la foto y la app llena cada trabajo con lo que te pagó {company.name}</span>
             </span>
             <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4" />
           </button>

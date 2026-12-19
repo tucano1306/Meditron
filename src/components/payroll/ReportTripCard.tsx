@@ -86,14 +86,16 @@ interface ReportTripCardProps {
   readonly companies: MatchResult['companies']
   /** Trabajos que ya se cotejan con otro número */
   readonly taken: ReadonlySet<string>
+  /** Es el trabajo desde el que se abrió el reporte */
+  readonly startOpen?: boolean
   readonly onChange: (patch: Partial<ReviewItem>) => void
   /** Ver la foto de la hoja de este trabajo */
   readonly onViewSheet?: () => void
 }
 
-export function ReportTripCard({ item, comparison, audit, companies, taken, onChange, onViewSheet }: ReportTripCardProps) {
+export function ReportTripCard({ item, comparison, audit, companies, taken, startOpen = false, onChange, onViewSheet }: ReportTripCardProps) {
   const { trip, job, match } = item
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [editing, setEditing] = useState(false)
   const paid = tripTotal(trip)
   const saved = isSaved(item)
@@ -216,6 +218,8 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, onCh
               <div className="overflow-hidden rounded-lg bg-ink/[0.03]">
                 <CompareTable lines={comparison ? comparison.lines : reportOnlyLines(trip, mode)} registered={comparison?.registered ?? null} paid={paid} />
               </div>
+
+              {job?.note && <p className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[12px] leading-relaxed text-ink"><b>Tu nota:</b> {job.note}</p>}
 
               {comparison && comparison.reasons.length > 0 && (
                 <div className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">

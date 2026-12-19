@@ -77,6 +77,9 @@ export function ErrorBox({ text }: { readonly text: string }) {
 }
 
 /** Aviso suave (azul, ámbar o verde) con ícono */
+/** De qué reporte son las fotos cuando al chofer le paga el dueño del vehículo */
+export const HIRED_REPORT_HINT = 'del reporte de pago que te pasa el dueño del vehículo'
+
 export function Notice({ tone = 'info', icon, children }: { readonly tone?: 'info' | 'warn' | 'ok'; readonly icon: ReactNode; readonly children: ReactNode }) {
   const tones = {
     info: 'border-brand/[0.25] bg-brand/[0.06] text-ink',

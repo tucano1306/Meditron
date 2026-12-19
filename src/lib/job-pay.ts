@@ -67,10 +67,18 @@ export function hourlyAmount(seconds: number | null | undefined, rate: number, e
   return (Math.max(0, seconds ?? 0) / 3600) * rate + extrasPay(extras)
 }
 
+/**
+ * ¿El monto sale de esas horas por la tarifa? Hasta un minuto de pago de
+ * diferencia: al editar el horario se quitan los segundos del reloj.
+ */
+export function isRateAmount(amount: number, seconds: number | null | undefined, rate: number, extras: JobPayExtras = {}): boolean {
+  return Math.abs(amount - hourlyAmount(seconds, rate, extras)) < Math.max(0.01, rate / 60)
+}
+
 /** ¿El monto guardado es el de la fórmula (no uno puesto a mano)? */
 export function followsRate(entry: JobPayLike, rate: number): boolean {
   return entry.calculatedAmount === null || entry.calculatedAmount === undefined
-    || Math.abs(entry.calculatedAmount - hourlyAmount(entry.duration, rate, entry)) < 0.01
+    || isRateAmount(entry.calculatedAmount, entry.duration, rate, entry)
 }
 
 /** El total registrado del trabajo */
