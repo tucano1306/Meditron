@@ -16,6 +16,7 @@ import { notify } from '@/components/ui/SaveNotice'
 import { useFetchData } from '@/components/payment/data'
 import { resetCompanies, useCompanies } from '@/hooks/useCompanies'
 import { resetProfile, useProfile } from '@/hooks/useProfile'
+import { clearDraft } from '@/components/payroll/report-draft'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -134,9 +135,10 @@ export default function SettingsPage() {
   const logout = async () => {
     setBusy('logout')
     await signOut({ redirect: false })
-    // Que la siguiente cuenta en este teléfono no vea las compañías ni el perfil de esta
+    // Que la siguiente cuenta en este teléfono no vea las compañías, el perfil ni el reporte de esta
     resetCompanies()
     resetProfile()
+    void clearDraft()
     router.push('/login')
   }
 

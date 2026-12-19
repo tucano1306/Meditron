@@ -29,6 +29,7 @@ import { AppTopBar } from '@/components/AppTopBar'
 import { GuideCard } from '@/components/guide/GuideCard'
 import { DutyButton } from '@/components/duty/DutyButton'
 import { useProfile } from '@/hooks/useProfile'
+import { draftLabel, isUnfinished, useReportDraft } from '@/components/payroll/report-draft'
 import { offersDrivingTools } from '@/lib/work-profiles'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
@@ -190,6 +191,9 @@ export default function HourlyDashboardPage() {
   const activeCompanies = companies?.filter(c => !c.archived) ?? []
   const company = activeCompanies.find(c => c.id === selectedId) ?? activeCompanies[0] ?? null
   const companyId = company?.id ?? null
+  // La revisión de un reporte de esta compañía que quedó a medias
+  const reportDraft = useReportDraft()
+  const draftHere = reportDraft && reportDraft.companyId === companyId && isUnfinished(reportDraft) ? reportDraft : null
 
   // Al entrar: compañías frescas (pudo cambiar el usuario) y la compañía elegida
   // en la pantalla de inicio (?company=) o, si no, la última usada
@@ -399,8 +403,8 @@ export default function HourlyDashboardPage() {
           >
             <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><FileScan className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold text-ink">Comparar reporte de pago</span>
-              <span className="block text-[12px] text-ink-2">Sube la foto y la app llena cada trabajo con lo que te pagó {company.name}</span>
+              <span className="block text-[15px] font-bold text-ink">{draftHere ? 'Seguir con tu reporte de pago' : 'Comparar reporte de pago'}</span>
+              <span className="block text-[12px] text-ink-2">{draftHere ? `${draftLabel(draftHere)}. Sigues donde ibas, sin otra foto` : `Sube la foto y la app llena cada trabajo con lo que te pagó ${company.name}`}</span>
             </span>
             <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4" />
           </button>

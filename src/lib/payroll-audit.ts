@@ -116,6 +116,8 @@ export interface AuditCheck {
   /** false: la app no lo puede dar por bueno sola */
   ok: boolean
   text: string
+  /** Otro trabajo del reporte que hay que mirar para entenderlo (su Conf#) */
+  see?: string
 }
 
 /** Lo que confirma el usuario: que los montos son los de la hoja y que lo suyo está bien */
@@ -220,7 +222,7 @@ const DRIVE_NOTE = /\bdri?v(?:e|ing|in)\s*time\b|\btiempo de manejo\b|\b\d+(?:[.
 function noteChecks(trip: ReportTrip, job: JobMatch, driveElsewhere: string | null): AuditCheck[] {
   if (job.mode !== 'hourly' || !job.note || !DRIVE_NOTE.test(job.note) || paysDriveTime(trip)) return []
   const where = driveElsewhere ? `: ese día lo paga en el ${driveElsewhere}` : ''
-  return [{ area: 'mine', ok: false, text: `Tu nota habla de driving time y la hoja no lo paga en este trabajo${where}` }]
+  return [{ area: 'mine', ok: false, text: `Tu nota habla de driving time y la hoja no lo paga en este trabajo${where}`, ...(driveElsewhere ? { see: driveElsewhere } : {}) }]
 }
 
 /** Las horas anotadas: son la base de cualquier reclamo en Por Hora */

@@ -2,7 +2,7 @@
 // (cotejarlo con el trabajo de su número, con otro que elijas, agregarlo o
 // dejarlo), su auditoría y la cuenta que resulta. Sin React ni servidor.
 
-import { round2 } from '@/lib/job-pay'
+import { entryTotal, extrasPay, round2 } from '@/lib/job-pay'
 import { auditTrip, NOT_CONFIRMED, type Audit, type AuditConfirm } from '@/lib/payroll-audit'
 import {
   alreadySaved, compareTrip, modeOfTrip, paysDriveTime, tripTotal,
@@ -11,6 +11,8 @@ import {
 import type { MatchResult, TripMatch } from '@/lib/payroll-match'
 
 export interface ReviewItem {
+  /** Como se leyó de la hoja, sin lo que corregiste a mano */
+  read: ReportTrip
   trip: ReportTrip
   match: TripMatch
   /** El trabajo con el que se coteja: el de su número o el que elegiste */
@@ -45,20 +47,74 @@ function defaultTarget(trip: ReportTrip, companies: MatchResult['companies'], op
   return companyId ? { mode, companyId } : null
 }
 
-export function buildReview(trips: readonly ReportTrip[], result: MatchResult, openCompanyId: string): ReviewItem[] {
+const sameData = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Los viajes de las hojas, con los montos que ya habías corregido a mano (si la hoja dice lo mismo que antes) */
+export function keepCorrections(reads: readonly ReportTrip[], before: readonly ReviewItem[]): ReportTrip[] {
+  const known = new Map(before.map(item => [item.trip.conf, item]))
+  return reads.map(read => {
+    const item = known.get(read.conf)
+    return item && sameData(item.read, read) ? item.trip : read
+  })
+}
+
+/** Lo tuyo que confirmas en la auditoría: si cambia, hay que volver a mirarlo */
+function mineOf(job: JobMatch | null): unknown {
+  if (job?.mode === 'payment') return [job.id, job.date, job.startTime, job.registered, job.charges, job.plan]
+  if (job?.mode !== 'hourly') return null
+  return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
+}
+
+const cashTipOf = (job: JobMatch | null) => (job?.mode === 'hourly' ? job.tip : null)
+
+/** Pone en el viaje recién buscado lo que ya habías elegido y confirmado */
+function carryOver(before: ReviewItem, fresh: ReviewItem, companies: MatchResult['companies']): ReviewItem {
+  const linkedJob = before.linked && !fresh.job ? fresh.match.candidates.find(candidate => candidate.id === before.job?.id) ?? null : null
+  const job = fresh.job ?? linkedJob
+  const target = before.createIn
+  return {
+    ...fresh,
+    job,
+    linked: linkedJob !== null,
+    create: job === null && before.create,
+    createIn: target && companies[target.mode].some(company => company.id === target.companyId) ? target : fresh.createIn,
+    confirmed: {
+      sheet: before.confirmed.sheet && sameData(before.trip, fresh.trip),
+      mine: before.confirmed.mine && sameData(mineOf(before.job), mineOf(job)),
+      sameTip: cashTipOf(before.job) === cashTipOf(job) ? before.confirmed.sameTip : null,
+    },
+  }
+}
+
+interface ReviewInput {
+  /** Los viajes como se leyeron y como quedan con tus correcciones, en el mismo orden */
+  reads: readonly ReportTrip[]
+  trips: readonly ReportTrip[]
+  result: MatchResult
+  openCompanyId: string
+  /** La revisión que ya tenías: no se pierde lo que elegiste y confirmaste */
+  before?: readonly ReviewItem[]
+}
+
+export function buildReview({ reads, trips, result, openCompanyId, before = [] }: ReviewInput): ReviewItem[] {
+  const known = new Map(before.map(item => [item.trip.conf, item]))
   // La compañía de los demás trabajos del reporte, para proponerla en los que no están
   const usual = new Map<JobMode, string>()
   for (const { job } of result.matches) if (job?.company.id && !usual.has(job.mode)) usual.set(job.mode, job.company.id)
   return trips.map((trip, i) => {
     const match = result.matches[i]
-    const item: ReviewItem = {
-      trip, match, job: match.job, linked: false, create: false,
+    const fresh: ReviewItem = {
+      read: reads[i], trip, match, job: match.job, linked: false, create: false,
       createIn: defaultTarget(trip, result.companies, openCompanyId, usual),
       driveElsewhere: trips.find(other => other !== trip && trip.date !== null && other.date === trip.date && paysDriveTime(other))?.conf ?? null,
       confirmed: NOT_CONFIRMED,
       selected: false,
     }
-    return { ...item, selected: isReady(item) && !isSaved(item) }
+    const previous = known.get(trip.conf)
+    const item = previous ? carryOver(previous, fresh, result.companies) : fresh
+    // Si lo habías desmarcado estando listo, se queda desmarcado
+    const unchecked = previous !== undefined && !previous.selected && isReady(previous) && !isSaved(previous)
+    return { ...item, selected: isReady(item) && !isSaved(item) && !unchecked }
   })
 }
 
@@ -75,6 +131,12 @@ export function canSave(item: ReviewItem): boolean {
 
 export function isSaved(item: ReviewItem): boolean {
   return item.job !== null && alreadySaved(item.job, tripTotal(item.trip))
+}
+
+/** Es uno de tus trabajos, o puede serlo, y todavía no se guarda lo que pagaron */
+export function needsSaving(item: ReviewItem): boolean {
+  if (item.trip.lines.length === 0 || isSaved(item)) return false
+  return item.job ? savesHere(item.job) : item.match.candidates.length > 0
 }
 
 export function comparisonOf(item: ReviewItem): Comparison | null {

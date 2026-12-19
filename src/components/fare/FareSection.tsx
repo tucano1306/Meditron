@@ -63,11 +63,13 @@ const paidRows = (lines: readonly PaidLine[]) => lines.map(l => ({ label: l.labe
 interface FareSectionProps {
   readonly job: PaymentJob
   readonly company: PayCompany | undefined
+  /** El trabajo se abrió desde la revisión del reporte: no se ofrece leerlo otra vez */
+  readonly fromReport?: boolean
   /** Se guardó la tarifa: refresca el trabajo */
   readonly onChanged: (message: string) => void
 }
 
-export function FareSection({ job, company, onChanged }: FareSectionProps) {
+export function FareSection({ job, company, fromReport = false, onChanged }: FareSectionProps) {
   const [sheet, setSheet] = useState<'read' | 'manual' | 'report' | null>(null)
   const open = lineDetail.useChoice() === 'shown'
   if (!company?.fare) return null
@@ -77,7 +79,7 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
   const owner = company.fare.role === 'owner'
 
   // Con la foto del reporte la app llena lo que pagaron (solo en un trabajo terminado)
-  const reportButton = job.closedAt !== null && <ReportFillButton filled={Boolean(fare?.reconciledAt)} onClick={() => setSheet('report')} />
+  const reportButton = job.closedAt !== null && !fromReport && <ReportFillButton jobId={job.id} filled={Boolean(fare?.reconciledAt)} onClick={() => setSheet('report')} />
 
   const sheetEl = sheet === 'report' ? (
     <PayrollReportSheet

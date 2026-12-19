@@ -21,6 +21,7 @@ import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
 import { FareSection } from '../fare/FareSection'
+import { BackToReport } from '../payroll/BackToReport'
 import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, withoutFareExtras, type ChargeDraft, type TripDetailKey } from '../fare/FareFields'
 import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
@@ -35,6 +36,7 @@ import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import { AutoSaveBar } from '../ui/AutoSaveBar'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
+import { useStackedEscape } from '@/hooks/useStackedEscape'
 import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 import {
   TripSection, hasTripData, hasTripValues, tripPayload, tripValuesOf, withRouteEstimate,
@@ -64,6 +66,8 @@ interface PaymentJobSheetProps {
   readonly companies: PayCompany[] | null
   /** Compañía que se propone al agregar un trabajo */
   readonly defaultCompanyId?: string | null
+  /** Abierto encima de la revisión del reporte de pago: se vuelve a ella al cerrarlo */
+  readonly fromReport?: boolean
   readonly onClose: () => void
   /** Se guardó, borró o cambió de estado un trabajo */
   readonly onChanged: (message: string) => void
@@ -250,13 +254,15 @@ interface JobDetailProps {
   readonly onEmailed: () => void
   /** Compañía que paga un % del viaje (muestra la tarifa y el pago) */
   readonly fareCompany?: PayCompany
+  /** Se abrió desde la revisión del reporte de pago */
+  readonly fromReport: boolean
   /** Se guardó la tarifa del viaje */
   readonly onFareChanged: (message: string) => void
   /** Se anotó la propina, tolls o demás, o se cerró / reabrió el trabajo */
   readonly onQuickSaved: (job: PaymentJob, message: string) => void
 }
 
-function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMove, onTripChanged, onEmailed, fareCompany, onFareChanged, onQuickSaved }: JobDetailProps) {
+function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMove, onTripChanged, onEmailed, fareCompany, fromReport, onFareChanged, onQuickSaved }: JobDetailProps) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [trip, setTrip] = useState(() => tripValuesOf(job))
   const profile = useProfile()
@@ -373,7 +379,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
       </div>
 
       {/* Tarifa del viaje y lo que pagaron (compañías de % del viaje) */}
-      {fareCompany && <FareSection job={job} company={fareCompany} onChanged={onFareChanged} />}
+      {fareCompany && <FareSection job={job} company={fareCompany} fromReport={fromReport} onChanged={onFareChanged} />}
 
       {/* Ruta del viaje, como el recibo de Uber */}
       {(tracksTrip || hasTripData(job)) && (
@@ -960,7 +966,7 @@ function fareBodyOf(draft: JobDraft, companies: PayCompany[] | null) {
 
 // ── Hoja ──────────────────────────────────────────────────────────────────────
 
-export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId = null, onClose, onChanged }: PaymentJobSheetProps) {
+export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId = null, fromReport = false, onClose, onChanged }: PaymentJobSheetProps) {
   const [mode, setMode] = useState<SheetMode>(initialMode)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -969,10 +975,11 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const dismissRef = useRef<() => void>(onClose)
   // Se abre solo al tocar algo (nunca en el servidor), así que ya hay document
   useEffect(() => {
+    if (fromReport) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissRef.current() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [fromReport])
 
   const request = async (url: string, method: string, body?: unknown) => {
     const res = await fetch(url, {
@@ -1112,12 +1119,18 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   }
   const dismiss = mode.kind === 'edit' ? leaveEdit : onClose
   useEffect(() => { dismissRef.current = dismiss })
+  useStackedEscape(fromReport, dismiss)
+  const backToReport = () => {
+    if (mode.kind === 'edit') void editExit.leave(() => onClose())
+    else onClose()
+  }
 
   return createPortal(
-    <dialog open aria-label={title} className="fixed inset-0 z-[9999] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
+    <dialog open aria-label={title} className={`fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center ${fromReport ? 'z-[10000]' : 'z-[9999]'}`}>
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={dismiss} />
       <div className="relative flex max-h-[94dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:max-h-[90dvh] sm:rounded-2xl">
         <div className="flex justify-center pt-2 sm:hidden"><span className="h-1 w-10 rounded-full bg-ink/[0.2]" /></div>
+        {fromReport && <BackToReport onClick={backToReport} />}
         <div className="flex items-start gap-2 border-b border-ink/[0.09] px-5 pb-3 pt-3 sm:pt-5">
           {back && (
             <button type="button" onClick={() => (mode.kind === 'edit' ? leaveEdit() : goBack(back))} aria-label="Volver" className="-ml-2 rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.08]">
@@ -1157,6 +1170,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 onTripChanged={message => refreshJob(mode.job.id, message)}
                 onEmailed={() => refreshJob(mode.job.id, 'Enviado por correo')}
                 fareCompany={fareCompanyOf(mode.job)}
+                fromReport={fromReport}
                 onFareChanged={message => refreshJob(mode.job.id, message)}
                 onQuickSaved={(job, message) => {
                   setMode(m => (m.kind === 'view' && m.job.id === job.id ? { ...m, job } : m))

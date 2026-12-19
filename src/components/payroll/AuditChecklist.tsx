@@ -1,6 +1,6 @@
 'use client'
 
-import { BadgeCheck, CircleAlert, CircleCheck, FileSearch, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, ChevronRight, CircleAlert, CircleCheck, FileSearch, NotebookText, ShieldCheck } from 'lucide-react'
 import type { Audit, AuditArea, AuditConfirm } from '@/lib/payroll-audit'
 import { tripTotal, type Comparison, type JobMatch, type ReportTrip } from '@/lib/payroll-report'
 import { formatTime12 } from '@/lib/report-format'
@@ -48,9 +48,15 @@ interface AuditChecklistProps {
   readonly onConfirm: (confirmed: AuditConfirm) => void
   /** Abre la foto de la hoja de este trabajo */
   readonly onViewSheet?: () => void
+  /** Abre tu trabajo encima de la revisión */
+  readonly onViewJob?: () => void
+  /** Abre otro trabajo del reporte, por su Conf# */
+  readonly onViewTrip?: (conf: string) => void
 }
 
-export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onViewSheet }: AuditChecklistProps) {
+const viewButton = 'flex w-full items-center justify-center gap-2 rounded-lg border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation'
+
+export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onViewSheet, onViewJob, onViewTrip }: AuditChecklistProps) {
   const short = comparison?.status === 'short'
   const questions: Record<'sheet' | 'mine', string> = {
     sheet: `Miré la hoja y los montos son esos: Trip Total ${formatCurrency(tripTotal(trip))}`,
@@ -72,7 +78,14 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
                   {check.ok
                     ? <CircleCheck className="mt-px h-3.5 w-3.5 flex-shrink-0 text-emerald-600" aria-label="Comprobado" />
                     : <CircleAlert className="mt-px h-3.5 w-3.5 flex-shrink-0 text-amber-600" aria-label="Míralo tú" />}
-                  <span className="min-w-0">{check.text}</span>
+                  <span className="min-w-0">
+                    {check.text}
+                    {check.see && onViewTrip && (
+                      <button type="button" onClick={() => onViewTrip(check.see ?? '')} className="mt-1 flex items-center gap-0.5 rounded-lg bg-brand-soft px-2.5 py-1.5 text-[12px] font-semibold text-brand hover:brightness-95 touch-manipulation">
+                        Ver el {check.see}<ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -80,10 +93,11 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
         )
       })}
 
-      {onViewSheet && (
-        <button type="button" onClick={onViewSheet} className="flex w-full items-center justify-center gap-2 rounded-lg border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation">
-          <FileSearch className="h-4 w-4" />Ver la hoja y comparar
-        </button>
+      {(onViewSheet || onViewJob) && (
+        <div className={onViewSheet && onViewJob ? 'grid grid-cols-2 gap-2' : ''}>
+          {onViewSheet && <button type="button" onClick={onViewSheet} className={viewButton}><FileSearch className="h-4 w-4" />Ver la hoja</button>}
+          {onViewJob && <button type="button" onClick={onViewJob} className={viewButton}><NotebookText className="h-4 w-4" />Ver mi trabajo</button>}
+        </div>
       )}
 
       {(audit.needs.length > 0 || audit.cashTip !== null) && (
@@ -102,7 +116,7 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
       {audit.verdict === 'pending' && (
         <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] leading-relaxed text-amber-900">
           <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          <span><b>{short ? 'No reclames todavía.' : 'Falta tu confirmación.'}</b> Si algo no es así, corrige el monto aquí abajo o tus datos en el trabajo. Sin confirmar no se guarda.</span>
+          <span><b>{short ? 'No reclames todavía.' : 'Falta tu confirmación.'}</b> Si algo no es así, corrige el monto aquí abajo o abre tu trabajo y corrígelo: la revisión no se pierde. Sin confirmar no se guarda.</span>
         </p>
       )}
       {audit.verdict === 'proven' && comparison && (

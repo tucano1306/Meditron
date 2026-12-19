@@ -7,6 +7,7 @@ import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { PAY_ACCENT } from '../payment/shared'
 import { HIRED_REPORT_HINT } from './shared'
+import { isUnfinished, useReportDraft } from '../payroll/report-draft'
 // Las hojas se abren al tocar: su código se baja aparte
 import { FareImportSheet, PayrollImportSheet, PayrollReportSheet } from '@/components/payment/lazy'
 
@@ -23,6 +24,9 @@ interface FareActionsProps {
 export function FareActions({ company, onChanged }: FareActionsProps) {
   const [open, setOpen] = useState<'job' | 'report' | 'manual' | 'driver' | null>(null)
   const withDriver = company.fare?.role === 'owner' && company.fare.hasDriver
+  /** Hay una revisión a medias de esta compañía: al abrir se sigue con ella */
+  const reportDraft = useReportDraft()
+  const resuming = reportDraft?.companyId === company.id && isUnfinished(reportDraft)
 
   return (
     <section className="rounded-2xl border border-ink/[0.09] bg-white p-3 shadow-sm">
@@ -51,7 +55,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         >
           <HandCoins className="h-5 w-5 text-emerald-600" />
           <span className="text-[14px] font-semibold">Me pagaron</span>
-          <span className="text-[11px] text-ink-2">Reporte o a mano</span>
+          <span className="text-[11px] text-ink-2">{resuming ? 'Seguir tu revisión' : 'Reporte o a mano'}</span>
         </button>
       </div>
 

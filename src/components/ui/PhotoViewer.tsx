@@ -116,12 +116,16 @@ export function PhotoViewer<T extends { readonly id: string }>({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        // Cierra solo la foto, no la ventana que la contiene
+        e.stopPropagation()
+        onClose()
+      }
       else if (e.key === 'ArrowLeft') go(-1)
       else if (e.key === 'ArrowRight') go(1)
     }
-    globalThis.addEventListener('keydown', onKey)
-    return () => globalThis.removeEventListener('keydown', onKey)
+    globalThis.addEventListener('keydown', onKey, true)
+    return () => globalThis.removeEventListener('keydown', onKey, true)
   }, [onClose, go])
 
   // Rueda del mouse (o pellizco del trackpad) en la computadora: zoom donde está el cursor.

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, Check, CircleAlert, FileScan, Info, Loader2, Percent, RotateCcw, ScanText, ShieldCheck, UserRound } from 'lucide-react'
+import { useSession } from 'next-auth/react'
+import { BadgeCheck, Check, ChevronRight, CircleAlert, FileScan, History, Info, Loader2, Percent, RotateCcw, ScanText, ShieldCheck, UserRound } from 'lucide-react'
 import { percentLabel } from '@/lib/fare-share'
 import { SAME_MONEY } from '@/lib/job-pay'
 import {
@@ -11,18 +12,22 @@ import {
 import type { ApplyOutcome, MatchResult } from '@/lib/payroll-match'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { JobNumber } from '../JobNumber'
 import { BottomSheet } from '../ui/BottomSheet'
 import { PAY_ACCENT } from '../payment/shared'
 import { ErrorBox, ghostButton, ManualEntryButton, Notice, PhotoPicker, primaryButton, sendImages, sendJson } from '../fare/shared'
-import { ReportTripCard } from './ReportTripCard'
+import { notify } from '../ui/SaveNotice'
+import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type ReportDraft } from './report-draft'
+import { ReportJobWindow, type JobRef } from './ReportJobWindow'
+import { ReportTripCard, tripCardId } from './ReportTripCard'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
-import { buildReview, changeItem, groupOf, reviewed, reviewTotals, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
+import { buildReview, changeItem, groupOf, keepCorrections, needsSaving, reviewed, reviewTotals, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
 // Cotejar el reporte de pago de la compañía: subes las hojas, la IA las lee y
 // la app busca cada trabajo por su número en Por Hora y en Por Pago, hace la
-// cuenta de cada uno y la audita. Solo se guarda lo que pasó la auditoría.
+// cuenta de cada uno y la audita. Solo se guarda lo que pasó la auditoría. Desde
+// la revisión se abre cada trabajo encima, y si se sale queda guardada (report-draft).
 
 /** Hojas con letra pequeña: más grandes que las demás fotos */
 const SHEET_PHOTO_SIDE = 2400
@@ -31,7 +36,7 @@ const PARALLEL = 3
 
 type SheetRead = { status: 'reading' } | { status: 'ok'; sheet: ReportSheet } | { status: 'error'; error: string }
 
-type Step = { kind: 'pick' } | { kind: 'reading' } | { kind: 'review' } | { kind: 'done'; outcomes: ApplyOutcome[] }
+type Step = { kind: 'pick' } | { kind: 'reading' } | { kind: 'review' } | { kind: 'done'; outcomes: ApplyOutcome[]; filled: ReviewItem[] }
 
 const jobsLabel = (count: number) => `${count} ${count === 1 ? 'trabajo' : 'trabajos'}`
 const sheetsLabel = (count: number) => `${count} ${count === 1 ? 'hoja' : 'hojas'}`
@@ -109,7 +114,13 @@ function AuditSummary({ totals, unknown, children }: { readonly totals: ReviewTo
   )
 }
 
-function AbsentList({ jobs }: { readonly jobs: readonly AbsentJob[] }) {
+/** "hoy · 3:40 PM" o "jue 17 dic · 3:40 PM" */
+function readAtLabel(readAt: number): string {
+  const day = getFloridaDateString(new Date(readAt))
+  return `${day === getFloridaDateString() ? 'hoy' : formatKeyShort(day)} · ${formatTime12(new Date(readAt))}`
+}
+
+function AbsentList({ jobs, onView }: { readonly jobs: readonly AbsentJob[]; readonly onView: (job: JobRef) => void }) {
   if (jobs.length === 0) return null
   return (
     <section>
@@ -117,13 +128,13 @@ function AbsentList({ jobs }: { readonly jobs: readonly AbsentJob[] }) {
       <p className="text-[12px] text-ink-2">Trabajos tuyos de esas fechas, por cobrar. Antes de preguntar por ellos, mira que subiste todas las hojas y que su número esté bien escrito.</p>
       <div className="mt-2 divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.12] px-3">
         {jobs.map(job => (
-          <div key={job.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+          <button key={job.id} type="button" onClick={() => onView(job)} aria-label={`Ver el trabajo ${job.jobNumber ?? 'sin número'}`} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-[13px] touch-manipulation">
             <span className="min-w-0">
               <span className="block truncate font-semibold text-ink">{job.jobNumber ? <JobNumber value={job.jobNumber} /> : 'Sin número'} <span className="font-normal text-ink-2">· {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span></span>
               <span className="block truncate text-[11px] text-ink-2">{job.company.name}</span>
             </span>
-            <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{formatCurrency(job.amount)}</span>
-          </div>
+            <span className="inline-flex flex-shrink-0 items-center gap-1 font-semibold tabular-nums text-ink">{formatCurrency(job.amount)}<ChevronRight className="h-4 w-4 text-ink-4" /></span>
+          </button>
         ))}
       </div>
     </section>
@@ -172,14 +183,95 @@ interface PayrollReportSheetProps {
   readonly onApplied: (message: string) => void
 }
 
-export function PayrollReportSheet({ companyId, companyName, focus, stacked, hint, onManual, onDriverReport, onClose, onApplied }: PayrollReportSheetProps) {
-  const [step, setStep] = useState<Step>({ kind: 'pick' })
-  const [files, setFiles] = useState<File[]>([])
+/** Cómo empieza la ventana: con la revisión guardada, o de cero (ofreciendo la de otro trabajo o compañía) */
+interface Start {
+  readonly run: number
+  readonly draft: ReportDraft | null
+  readonly offer: ReportDraft | null
+}
+
+export function PayrollReportSheet(props: PayrollReportSheetProps) {
+  const { companyId, focus } = props
+  const userId = useSession().data?.user?.id ?? null
+  const focusId = focus?.id ?? null
+  const focusNumber = focus?.jobNumber?.replace(/^#/, '') ?? null
+  const [start, setStart] = useState<Start | null>(null)
+
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    loadDraft(userId).then(draft => {
+      if (!active) return
+      // Se sigue sola si es la de este trabajo o, desde la compañía, si a la de esta compañía le falta algo
+      const here = draft !== null && (focusId
+        ? draft.items.some(item => item.job?.id === focusId || item.trip.conf === focusNumber)
+        : draft.companyId === companyId && isUnfinished(draft))
+      // Se decide una vez, al abrir
+      setStart(current => current ?? { run: 0, draft: here ? draft : null, offer: here ? null : draft })
+    })
+    return () => { active = false }
+  }, [userId, companyId, focusId, focusNumber])
+
+  if (!start || !userId) return null
+  return (
+    <ReportReview
+      {...props}
+      key={start.run}
+      userId={userId}
+      draft={start.draft}
+      offer={start.offer}
+      onResume={() => setStart({ run: start.run + 1, draft: start.offer, offer: null })}
+      onRestart={() => {
+        void clearDraft()
+        setStart({ run: start.run + 1, draft: null, offer: null })
+      }}
+    />
+  )
+}
+
+interface ReportReviewProps extends PayrollReportSheetProps {
+  readonly userId: string
+  /** La revisión guardada con la que se sigue */
+  readonly draft: ReportDraft | null
+  /** Otra revisión guardada que se puede retomar */
+  readonly offer: ReportDraft | null
+  readonly onResume: () => void
+  /** Borra la revisión y empieza otra */
+  readonly onRestart: () => void
+}
+
+const readsOf = (draft: ReportDraft): ReadonlyMap<File, SheetRead> => new Map(draft.files.map((file, i) => {
+  const sheet = draft.sheets[i]
+  return [file, sheet ? { status: 'ok', sheet } : { status: 'error', error: 'No se pudo leer' }]
+}))
+
+function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacked, hint, onManual, onDriverReport, onClose, onApplied, ...opened }: ReportReviewProps) {
+  // Al seguir una revisión, la compañía es la de cuando se leyó
+  const companyId = draft?.companyId ?? opened.companyId
+  const companyName = draft?.companyName ?? opened.companyName
+  const [step, setStep] = useState<Step>({ kind: draft ? 'review' : 'pick' })
+  const [files, setFiles] = useState<File[]>(draft?.files ?? [])
   /** Lo leído de cada foto: las que ya se leyeron no se vuelven a leer */
-  const [reads, setReads] = useState<ReadonlyMap<File, SheetRead>>(new Map())
-  const [items, setItems] = useState<ReviewItem[]>([])
-  const [result, setResult] = useState<MatchResult | null>(null)
-  const [learn, setLearn] = useState(false)
+  const [reads, setReads] = useState<ReadonlyMap<File, SheetRead>>(() => (draft ? readsOf(draft) : new Map()))
+  const [readAt, setReadAt] = useState(draft?.readAt ?? 0)
+  const [items, setItems] = useState<ReviewItem[]>(draft?.items ?? [])
+  const [result, setResult] = useState<MatchResult | null>(draft?.result ?? null)
+  const [learn, setLearn] = useState(draft?.learn ?? false)
+  /** Trabajos desplegados; el último es el que se está viendo (el trabajo desde el que se abrió, si está) */
+  const [expanded, setExpanded] = useState<readonly string[]>(() => {
+    const own = focus && draft?.items.find(item => item.job?.id === focus.id)?.trip.conf
+    const before = draft?.expanded ?? []
+    return own ? [...before.filter(conf => conf !== own), own] : before
+  })
+  /** Tarjeta a la que hay que llevar la pantalla */
+  const [goTo, setGoTo] = useState<string | null>(expanded.at(-1) ?? null)
+  /** Los trabajos de la revisión frente a los de ahora: al seguir una guardada o al corregir uno se buscan otra vez */
+  const [sync, setSync] = useState<'fresh' | 'loading' | 'failed'>(draft ? 'loading' : 'fresh')
+  /** Un trabajo tuyo abierto encima */
+  const [jobOpen, setJobOpen] = useState<{ job: JobRef; conf: string | null } | null>(null)
+  const jobState = useRef({ open: false, changed: false })
+  const syncTurn = useRef(0)
+  const [askRestart, setAskRestart] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** Trabajo del que se está viendo la hoja, con sus fotos */
@@ -208,6 +300,47 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
   const chosenTotal = chosen.reduce((sum, item) => sum + tripTotal(item.trip), 0)
   const fillCount = compared.filter(({ item, comparison }) => item.selected && comparison?.fill).length
   const readCount = files.filter(file => { const read = reads.get(file); return read && read.status !== 'reading' }).length
+  const allRead = items.length > 0 && files.every(file => reads.get(file)?.status === 'ok')
+  // Los que se acaban de guardar no faltan, aunque no se hayan podido buscar otra vez
+  const savedNow = useMemo(() => new Set(step.kind === 'done' ? step.filled.map(item => item.trip.conf) : []), [step])
+  const left = useMemo(() => items.filter(item => needsSaving(item) && !savedNow.has(item.trip.conf)).length, [items, savedNow])
+
+  // Todo lo de la revisión queda guardado en el aparato hasta terminarla
+  useEffect(() => {
+    if (!result) return
+    if (step.kind === 'done' && left === 0) { void clearDraft(); return }
+    if (step.kind !== 'review' && step.kind !== 'done') return
+    const sheetOf = (file: File) => { const read = reads.get(file); return read?.status === 'ok' ? read.sheet : null }
+    void saveDraft({ userId, companyId, companyName, readAt, files, sheets: files.map(sheetOf), items, result, learn, left, expanded: [...expanded] })
+  }, [step.kind, left, userId, companyId, companyName, readAt, files, reads, items, result, learn, expanded])
+
+  // Al seguir la revisión (o al cambiar de grupo un trabajo corregido) se vuelve a la tarjeta que estabas viendo
+  useEffect(() => {
+    if (!goTo || step.kind !== 'review') return
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(tripCardId(goTo))?.scrollIntoView({ block: 'start' })
+      setGoTo(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [goTo, step.kind])
+
+  /** Busca otra vez los trabajos sin leer las fotos: lo que elegiste y confirmaste se queda */
+  const refresh = async (current: readonly ReviewItem[]): Promise<void> => {
+    const turn = ++syncTurn.current
+    const match = await sendJson<MatchResult>('/api/payroll-report/match', 'POST', { trips: current.map(item => item.trip), companyId })
+    // Si se pidió otra vez mientras tanto, vale la última
+    if (closed.current || turn !== syncTurn.current) return
+    if (!match.ok) { setSync('failed'); return }
+    setResult(match.data)
+    setItems(list => buildReview({ reads: list.map(item => item.read), trips: list.map(item => item.trip), result: match.data, openCompanyId: companyId, before: list }))
+    setSync('fresh')
+  }
+  const retrySync = () => { setSync('loading'); void refresh(items) }
+
+  // La revisión guardada se abre al instante y se pone al día con tus trabajos de ahora
+  const refreshRef = useRef(refresh)
+  useEffect(() => { refreshRef.current = refresh })
+  useEffect(() => { if (draft) void refreshRef.current(draft.items) }, [draft])
 
   const read = async () => {
     const pending = files.filter(file => reads.get(file)?.status !== 'ok')
@@ -229,7 +362,9 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
     if (closed.current) return
 
     const loaded = files.flatMap(file => { const value = done.get(file); return value?.status === 'ok' ? [value.sheet] : [] })
-    const trips = mergeTrips(loaded).slice(0, REPORT_LIMITS.trips)
+    const found = mergeTrips(loaded).slice(0, REPORT_LIMITS.trips)
+    // Con otra hoja más, lo corregido y confirmado en las de antes se conserva
+    const trips = keepCorrections(found, items)
     if (trips.length === 0) {
       const problem = [...done.values()].find(value => value.status === 'error')
       setError(problem?.status === 'error' ? problem.error : 'Estas hojas solo traen totales. Sube también las que tienen los trabajos con su Conf#.')
@@ -244,8 +379,14 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
       return
     }
     setResult(match.data)
-    setItems(buildReview(trips, match.data, companyId))
-    setLearn(false)
+    const review = buildReview({ reads: found, trips, result: match.data, openCompanyId: companyId, before: items })
+    setItems(review)
+    if (items.length === 0) setLearn(false)
+    if (pending.length > 0 || readAt === 0) setReadAt(new Date().getTime())
+    setSync('fresh')
+    // El trabajo desde el que se abrió sale desplegado
+    const focused = focus && review.find(item => item.job?.id === focus.id)
+    if (focused) toggleCard(focused.trip.conf, true)
     setStep({ kind: 'review' })
   }
 
@@ -266,17 +407,54 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
       })),
       learnPlanFor: learn ? result?.plans.map(plan => plan.companyId) : [],
     })
-    setSaving(false)
     if (!response.ok) {
+      setSaving(false)
       setError(response.error)
       return
     }
-    const count = response.data.outcomes.filter(outcome => outcome.ok).length
-    if (count > 0) onApplied(`${jobsLabel(count)} ${count === 1 ? 'cotejado' : 'cotejados'} con el reporte`)
-    setStep({ kind: 'done', outcomes: response.data.outcomes })
+    const saved = new Set(response.data.outcomes.flatMap(outcome => (outcome.ok ? [outcome.conf] : [])))
+    if (saved.size > 0) {
+      onApplied(`${jobsLabel(saved.size)} ${saved.size === 1 ? 'cotejado' : 'cotejados'} con el reporte`)
+      // Para seguir con los que faltan: los guardados salen ya como guardados
+      await refresh(items)
+      if (closed.current) return
+    }
+    setSaving(false)
+    setStep({ kind: 'done', outcomes: response.data.outcomes, filled: items.filter(item => saved.has(item.trip.conf)) })
   }
 
   const update = (conf: string, patch: Partial<ReviewItem>) => setItems(list => list.map(item => (item.trip.conf === conf ? changeItem(item, patch) : item)))
+
+  function toggleCard(conf: string, open: boolean) {
+    setExpanded(list => [...list.filter(other => other !== conf), ...(open ? [conf] : [])])
+  }
+
+  const openJob = ({ mode, id }: JobRef, conf: string | null) => {
+    jobState.current = { open: true, changed: false }
+    setJobOpen({ job: { mode, id }, conf })
+  }
+  const syncJobs = (conf: string | null) => {
+    setSync('loading')
+    void refresh(items).then(() => { if (conf && !closed.current) setGoTo(conf) })
+  }
+  const closeJob = () => {
+    const { changed } = jobState.current
+    jobState.current = { open: false, changed: false }
+    setJobOpen(null)
+    if (changed) syncJobs(jobOpen?.conf ?? null)
+  }
+  const jobChanged = (message: string) => {
+    onApplied(message)
+    // Lo que se guarda al cerrar el trabajo avisa cuando ya no está abierto
+    if (jobState.current.open) jobState.current.changed = true
+    else syncJobs(null)
+  }
+
+  /** Salir no pierde nada: se avisa para no tener que volver a subir la foto */
+  const close = () => {
+    if (step.kind === 'review' && left > 0) notify('Tu revisión quedó guardada: ábrela otra vez y sigues donde ibas')
+    onClose()
+  }
 
   const openSheet = (conf: string) => {
     const photos = filesWith(conf, files, reads).map((file, i) => ({ id: `${conf}-${i}`, url: URL.createObjectURL(file) }))
@@ -287,25 +465,37 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
     setViewing(null)
   }
 
-  const filled = step.kind === 'done' ? items.filter(item => step.outcomes.some(outcome => outcome.ok && outcome.conf === item.trip.conf)) : []
+  /** Otro trabajo del que habla la auditoría: el tuyo o, si no está en la app, lo que dice la hoja */
+  const viewTrip = (conf: string) => {
+    const job = items.find(item => item.trip.conf === conf)?.job
+    if (job) openJob(job, null)
+    else openSheet(conf)
+  }
+
+  const filled = step.kind === 'done' ? step.filled : []
 
   let footer: React.ReactNode
   if (step.kind === 'review') {
     footer = (
       <>
-        <button type="button" onClick={onClose} disabled={saving} className={ghostButton}>Cerrar</button>
-        <button type="button" onClick={apply} disabled={saving || chosen.length === 0} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-          {saving ? 'Guardando…' : `Guardar pago${chosen.length > 0 ? ` (${chosen.length})` : ''}`}
+        <button type="button" onClick={close} disabled={saving} className={ghostButton}>Cerrar</button>
+        <button type="button" onClick={apply} disabled={saving || sync !== 'fresh' || chosen.length === 0} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+          {saving || sync === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          {saving ? 'Guardando…' : sync === 'loading' ? 'Comparando…' : `Guardar pago${chosen.length > 0 ? ` (${chosen.length})` : ''}`}
         </button>
       </>
     )
   } else if (step.kind === 'done') {
-    footer = <button type="button" onClick={onClose} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}><Check className="h-4 w-4" />Listo</button>
+    footer = left > 0 ? (
+      <>
+        <button type="button" onClick={onClose} className={ghostButton}>Listo</button>
+        <button type="button" onClick={() => setStep({ kind: 'review' })} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>Seguir con {left === 1 ? 'el que falta' : `los ${left} que faltan`}</button>
+      </>
+    ) : <button type="button" onClick={onClose} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}><Check className="h-4 w-4" />Listo</button>
   } else if (step.kind === 'pick' && files.length > 0) {
     footer = (
       <button type="button" onClick={read} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
-        <ScanText className="h-4 w-4" />Leer y comparar · {sheetsLabel(files.length)}
+        {allRead ? 'Volver a la revisión' : <><ScanText className="h-4 w-4" />Leer y comparar · {sheetsLabel(files.length)}</>}
       </button>
     )
   }
@@ -316,14 +506,25 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
       subtitle={focus?.jobNumber ? `${companyName} · ${focusName}` : companyName}
       stacked={stacked}
       // Con la hoja abierta encima, Escape cierra la foto y no la revisión
-      onClose={viewing ? closeSheet : onClose}
+      onClose={viewing ? closeSheet : close}
       onBack={step.kind === 'review' ? () => setStep({ kind: 'pick' }) : undefined}
       footer={footer}
-      locked={saving}
+      // Con un trabajo abierto encima, Escape es de esa ventana
+      locked={saving || jobOpen !== null}
       wide
     >
       {step.kind === 'pick' && (
         <div className="space-y-4">
+          {offer && (
+            <button type="button" onClick={onResume} className="flex w-full items-center gap-3 rounded-xl bg-brand-soft px-3.5 py-3 text-left touch-manipulation">
+              <History className="h-5 w-5 flex-shrink-0 text-brand" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-semibold text-ink">Seguir con la revisión guardada</span>
+                <span className="block text-[12px] text-ink-2">{offer.companyName} · {draftLabel({ total: offer.items.length, left: offer.left })} · {readAtLabel(offer.readAt)}. Si lees otro reporte aquí, la reemplaza.</span>
+              </span>
+              <ChevronRight className="h-4 w-4 flex-shrink-0 text-brand" />
+            </button>
+          )}
           <ol className="space-y-2">
             {[
               `Toma una foto de cada hoja ${hint ?? `del reporte de ${companyName}`}: con uno o con varios trabajos.`,
@@ -373,6 +574,26 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
 
       {step.kind === 'review' && result && (
         <div className="space-y-5">
+          {askRestart ? (
+            <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
+              <b>¿Borrar esta revisión y leer otro reporte?</b> Lo que ya guardaste en tus trabajos no cambia.
+              <span className="mt-2 flex gap-2">
+                <button type="button" onClick={onRestart} className="rounded-lg bg-amber-800 px-3 py-2 font-semibold text-white touch-manipulation">Sí, leer otro</button>
+                <button type="button" onClick={() => setAskRestart(false)} className="rounded-lg px-3 py-2 font-semibold hover:bg-amber-100 touch-manipulation">No, seguir con esta</button>
+              </span>
+            </Notice>
+          ) : (
+            <div className="flex items-center justify-between gap-3 text-[12px] text-ink-2">
+              <span className="min-w-0">Leído {readAtLabel(readAt)}. Puedes salir y volver: no se pierde.</span>
+              <button type="button" onClick={() => setAskRestart(true)} className="flex-shrink-0 py-1 font-semibold text-ink underline underline-offset-2 touch-manipulation">Leer otro</button>
+            </div>
+          )}
+          {sync === 'failed' && (
+            <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
+              No se pudo comparar con tus trabajos de ahora, así que todavía no se puede guardar.{' '}
+              <button type="button" onClick={retrySync} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><RotateCcw className="h-3 w-3" />Intentar otra vez</button>
+            </Notice>
+          )}
           <section className="rounded-2xl bg-hero p-4 text-white">
             <div className="text-[12px] font-semibold text-white/80">Te pagaron en {jobsLabel(items.length)}</div>
             <div className="mt-0.5 text-[32px] font-bold leading-none tabular-nums">{formatCurrency(totals.paid)}</div>
@@ -430,9 +651,12 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
                       audit={audit}
                       companies={result.companies}
                       taken={taken}
-                      startOpen={focus !== undefined && item.job?.id === focus.id}
+                      open={expanded.includes(item.trip.conf)}
+                      onOpenChange={open => toggleCard(item.trip.conf, open)}
                       onChange={patch => update(item.trip.conf, patch)}
                       onViewSheet={() => openSheet(item.trip.conf)}
+                      onViewJob={job => openJob(job, item.trip.conf)}
+                      onViewTrip={viewTrip}
                     />
                   ))}
                 </div>
@@ -440,7 +664,7 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
             )
           })}
 
-          <AbsentList jobs={result.absent} />
+          <AbsentList jobs={result.absent} onView={job => openJob(job, null)} />
 
           {result.plans.length > 0 && (
             <label className="flex items-start gap-2.5 rounded-xl border border-ink/[0.16] p-3 text-[13px] text-ink touch-manipulation">
@@ -466,6 +690,8 @@ export function PayrollReportSheet({ companyId, companyName, focus, stacked, hin
           {error && <ErrorBox text={error} />}
         </div>
       )}
+
+      {jobOpen && <ReportJobWindow job={jobOpen.job} onClose={closeJob} onChanged={jobChanged} />}
 
       {viewing && viewed && <SheetViewer photos={viewing.photos} trip={viewed.trip} onClose={closeSheet} />}
 

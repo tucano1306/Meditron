@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { BadgeCheck, ChevronDown, CircleAlert, Info, Link2, PenLine, Plus } from 'lucide-react'
+import { BadgeCheck, ChevronDown, ChevronRight, CircleAlert, Info, Link2, PenLine, Plus } from 'lucide-react'
 import {
   modeOfTrip, reportOnlyLines, tripTotal,
   type Comparison, type JobMatch, type JobMode, type ReportTrip,
@@ -39,16 +39,19 @@ function StatusPill({ comparison, audit }: { readonly comparison: Comparison; re
   return <Pill tone="bg-sky-100 text-sky-800">Pagaron {formatCurrency(diff)} más</Pill>
 }
 
-function CandidateButton({ job, onPick }: { readonly job: JobMatch; readonly onPick: () => void }) {
+/** Un trabajo tuyo que puede ser el de la hoja: se mira antes de decir que sí */
+function CandidateRow({ job, onView, onPick }: { readonly job: JobMatch; readonly onView: () => void; readonly onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="flex w-full items-center gap-2.5 rounded-lg border border-ink/[0.12] bg-white px-3 py-2 text-left hover:border-brand/[0.45] touch-manipulation">
-      <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-ink">{job.company.name} · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span>
-        <span className="block truncate text-[11px] text-ink-2">{job.jobNumber ? `Tiene el número ${job.jobNumber}` : 'Sin número'} · {MODE_LABEL[job.mode]}</span>
-      </span>
-      <span className="inline-flex flex-shrink-0 items-center gap-1 text-[12px] font-semibold" style={{ color: PAY_ACCENT }}><Link2 className="h-3.5 w-3.5" />Es este</span>
-    </button>
+    <div className="flex items-stretch overflow-hidden rounded-lg border border-ink/[0.12] bg-white">
+      <button type="button" onClick={onView} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left hover:bg-ink/[0.03] touch-manipulation">
+        <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold text-ink">{job.company.name} · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span>
+          <span className="block truncate text-[11px] text-ink-2">{job.jobNumber ? `Tiene el número ${job.jobNumber}` : 'Sin número'} · {MODE_LABEL[job.mode]} · <span className="font-semibold text-ink underline underline-offset-2">Verlo</span></span>
+        </span>
+      </button>
+      <button type="button" onClick={onPick} className="inline-flex flex-shrink-0 items-center gap-1 border-l border-ink/[0.09] px-3 text-[12px] font-semibold hover:bg-brand/[0.05] touch-manipulation" style={{ color: PAY_ACCENT }}><Link2 className="h-3.5 w-3.5" />Es este</button>
+    </div>
   )
 }
 
@@ -80,6 +83,9 @@ function LineEditor({ trip, onChange }: { readonly trip: ReportTrip; readonly on
   )
 }
 
+/** Para llevar la pantalla a la tarjeta de un viaje */
+export const tripCardId = (conf: string) => `reporte-${conf}`
+
 interface ReportTripCardProps {
   readonly item: ReviewItem
   readonly comparison: Comparison | null
@@ -87,16 +93,20 @@ interface ReportTripCardProps {
   readonly companies: MatchResult['companies']
   /** Trabajos que ya se cotejan con otro número */
   readonly taken: ReadonlySet<string>
-  /** Es el trabajo desde el que se abrió el reporte */
-  readonly startOpen?: boolean
+  /** Desplegado (lo lleva la revisión: al volver a ella siguen abiertos los que tenías) */
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
   readonly onChange: (patch: Partial<ReviewItem>) => void
   /** Ver la foto de la hoja de este trabajo */
   readonly onViewSheet?: () => void
+  /** Ver un trabajo tuyo encima de la revisión */
+  readonly onViewJob: (job: JobMatch) => void
+  /** Ver otro trabajo del reporte, por su Conf# */
+  readonly onViewTrip: (conf: string) => void
 }
 
-export function ReportTripCard({ item, comparison, audit, companies, taken, startOpen = false, onChange, onViewSheet }: ReportTripCardProps) {
+export function ReportTripCard({ item, comparison, audit, companies, taken, open, onOpenChange, onChange, onViewSheet, onViewJob, onViewTrip }: ReportTripCardProps) {
   const { trip, job, match } = item
-  const [open, setOpen] = useState(startOpen)
   const [editing, setEditing] = useState(false)
   const paid = tripTotal(trip)
   const saved = isSaved(item)
@@ -116,7 +126,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
   const setLines = (next: ReportTrip) => onChange({ trip: next, confirmed: { ...item.confirmed, sheet: false } })
 
   return (
-    <article className={`rounded-xl border ${item.selected ? 'border-brand/[0.45] bg-brand/[0.03]' : 'border-ink/[0.12] bg-white'}`}>
+    <article id={tripCardId(trip.conf)} className={`scroll-mt-2 rounded-xl border ${item.selected ? 'border-brand/[0.45] bg-brand/[0.03]' : 'border-ink/[0.12] bg-white'}`}>
       <div className="flex items-center gap-3 px-3 py-3">
         <input
           type="checkbox"
@@ -127,7 +137,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
           className="h-5 w-5 flex-shrink-0 disabled:opacity-40"
           style={{ accentColor: PAY_ACCENT }}
         />
-        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation">
+        <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-left touch-manipulation">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-semibold text-ink">
               <JobNumber value={trip.conf} />
@@ -160,7 +170,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
                   : 'No tienes un trabajo con este número ni otro sin identificar ese día.'}
               </p>
               {candidates.map(candidate => (
-                <CandidateButton key={candidate.id} job={candidate} onPick={() => { onChange({ job: candidate, linked: true }); setOpen(true) }} />
+                <CandidateRow key={candidate.id} job={candidate} onView={() => onViewJob(candidate)} onPick={() => { onChange({ job: candidate, linked: true }); onOpenChange(true) }} />
               ))}
               {targets.length > 0 && (
                 <button type="button" onClick={add} className="flex items-center gap-1.5 rounded-lg px-1 py-1 text-[13px] font-semibold touch-manipulation" style={{ color: PAY_ACCENT }}>
@@ -203,12 +213,14 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
 
           {open && (
             <>
-              {(job || route) && (
-                <p className="text-[12px] leading-relaxed text-ink-2">
-                  {job && <><b className="text-ink">{job.company.name}</b> · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}{route ? ' · ' : ''}</>}
-                  {route}
-                </p>
-              )}
+              {job ? (
+                <button type="button" onClick={() => onViewJob(job)} className="flex w-full items-center gap-2 rounded-lg border border-ink/[0.12] px-3 py-2 text-left hover:bg-ink/[0.03] touch-manipulation">
+                  <span className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-2">
+                    <b className="text-ink">{job.company.name}</b> · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}{route && ` · ${route}`}
+                  </span>
+                  <span className="inline-flex flex-shrink-0 items-center text-[12px] font-semibold" style={{ color: PAY_ACCENT }}>Ver<ChevronRight className="h-3.5 w-3.5" /></span>
+                </button>
+              ) : route && <p className="text-[12px] leading-relaxed text-ink-2">{route}</p>}
               {item.linked && (
                 <p className="text-[12px] text-ink-2">
                   Lo elegiste tú: se le pone el número {trip.conf}.{' '}
@@ -229,7 +241,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, star
                 </div>
               )}
               {job && !savesHere(job) && <p className="text-[12px] text-ink-2">{job.company.name} no paga un % del viaje: aquí lo comparas y el pago lo anotas en Cobros.</p>}
-              <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onViewSheet={onViewSheet} />
+              <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onViewSheet={onViewSheet} onViewJob={job ? () => onViewJob(job) : undefined} onViewTrip={onViewTrip} />
               {editing
                 ? <LineEditor trip={trip} onChange={setLines} />
                 : trip.lines.length > 0 && (

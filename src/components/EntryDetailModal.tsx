@@ -29,6 +29,8 @@ import { PayDetailFields } from './PayDetailFields'
 import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { PayrollReportSheet } from './lazy'
 import { ReportFillButton } from './payroll/ReportFillButton'
+import { BackToReport } from './payroll/BackToReport'
+import { useStackedEscape } from '@/hooks/useStackedEscape'
 import { entryTotal, extrasPay, hasPayDetail, isRateAmount, round2 } from '@/lib/job-pay'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
@@ -95,6 +97,8 @@ interface EntryDetailModalProps {
   readonly hourlyRate?: number
   /** Abre el modal directamente en modo edición (al tocar "Editar" en la tarjeta). */
   readonly startInEditMode?: boolean
+  /** Abierto encima de la revisión del reporte de pago: se vuelve a ella al cerrarlo */
+  readonly fromReport?: boolean
   readonly onClose: () => void
   readonly onUpdate: () => void
 }
@@ -742,6 +746,7 @@ interface DetailTabProps {
   readonly companies: Company[]
   readonly hourlyRate: number
   readonly startInEditMode?: boolean
+  readonly fromReport: boolean
   readonly onUpdate: () => void
   /** Vuelve a leer la entrada guardada (y actualiza las listas) */
   readonly onRefresh: () => Promise<void>
@@ -750,7 +755,7 @@ interface DetailTabProps {
   readonly onEditExit: (exit: EntryEditExit | null) => void
 }
 
-function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, onUpdate, onRefresh, onClose, onEditExit }: DetailTabProps) {
+function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, fromReport, onUpdate, onRefresh, onClose, onEditExit }: DetailTabProps) {
   // edit mode
   const [editing, setEditing] = useState(startInEditMode)
   const [jobNumber, setJobNumber] = useState(entry.jobNumber ?? '')
@@ -975,8 +980,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       ) : !hasOvertime && (
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={baseAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
       )}
-      {!editing && entry.endTime && company?.trackPayDetail && company.trackCompanyPaid && (
-        <ReportFillButton filled={Boolean(entry.reconciledAt)} onClick={() => setReportOpen(true)} />
+      {!editing && !fromReport && entry.endTime && company?.trackPayDetail && company.trackCompanyPaid && (
+        <ReportFillButton jobId={entry.id} filled={Boolean(entry.reconciledAt)} onClick={() => setReportOpen(true)} />
       )}
       {reportOpen && company && (
         <PayrollReportSheet
@@ -1310,7 +1315,7 @@ function CorrectionForm({ title, placeholder, color, note, saving, onNoteChange,
 
 // ── Main Modal ────────────────────────────────────────────────────────────────
 
-export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, onClose, onUpdate }: EntryDetailModalProps) {
+export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, fromReport = false, onClose, onUpdate }: EntryDetailModalProps) {
   const companies = useCompanies() ?? []
   const [activeTab, setActiveTab] = useState<ActiveTab>('detail')
   const [mounted, setMounted] = useState(false)
@@ -1339,6 +1344,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
     if (!editExitRef.current) { onClose(); return }
     afterEdit(editFirst ? onClose : () => setDetailRun(n => n + 1))
   }
+  useStackedEscape(fromReport, dismiss)
   const selectTab = (tab: ActiveTab) => {
     if (tab === activeTab) return
     afterEdit(() => { setDetailRun(n => n + 1); setActiveTab(tab) })
@@ -1371,7 +1377,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
     <dialog
       open
       aria-label="Detalle de entrada"
-      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center w-full h-full max-w-none max-h-none m-0 p-0 bg-transparent border-0"
+      className={`fixed inset-0 flex items-end sm:items-center justify-center w-full h-full max-w-none max-h-none m-0 p-0 bg-transparent border-0 ${fromReport ? 'z-[10000]' : 'z-[9999]'}`}
     >
       {/* Backdrop */}
       <button
@@ -1387,6 +1393,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
         <div className="flex justify-center pt-3 pb-1 sm:hidden">
           <div className="w-10 h-1 bg-gray-200 rounded-full" />
         </div>
+        {fromReport && <BackToReport onClick={() => afterEdit(onClose)} />}
 
         {/* Header */}
         <div className="flex items-start justify-between px-4 pt-2 pb-3 border-b border-gray-100">
@@ -1449,6 +1456,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
               companies={companies}
               hourlyRate={hourlyRate}
               startInEditMode={editFirst}
+              fromReport={fromReport}
               onUpdate={handleUpdate}
               onRefresh={handleUpdate}
               onClose={onClose}

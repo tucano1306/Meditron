@@ -399,10 +399,10 @@ export function formatLongDateFlorida(date: string | Date): string {
 }
 
 /**
- * Obtiene la fecha actual en Florida como string YYYY-MM-DD
+ * Obtiene la fecha en Florida (la actual, o la de ese instante) como string YYYY-MM-DD
  */
-export function getFloridaDateString(): string {
-  const components = getFloridaDateComponents(new Date())
+export function getFloridaDateString(instant: Date = new Date()): string {
+  const components = getFloridaDateComponents(instant)
   return `${components.year}-${String(components.month).padStart(2, '0')}-${String(components.day).padStart(2, '0')}`
 }
 
