@@ -11,6 +11,7 @@ import type { ModalEntry } from './EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
 import { EntryDetailModal } from './lazy'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
+import { PayDetail, payDetailOf } from './PayDetail'
 import { ExportCard } from './ExportCard'
 import { WeeklyReportSender } from './WeeklyReportSender'
 import { MarkOlderPaid, PayStatusPill, WeekPaymentPanel } from './WeekPayment'
@@ -126,7 +127,27 @@ function rateLabel(rule: PayRule): { regular: string; extra: string | null } {
   }
 }
 
+/** Driving time y propinas que paga la compañía en el periodo, dentro del total */
+function ExtrasLine({ period }: { readonly period: PayPeriodSummary }) {
+  if (period.extrasPay <= 0) return null
+  return (
+    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-ink/[0.03] px-3 py-1.5 text-[12px]">
+      <span className="text-ink-2">Driving time y propina de la compañía (ya en el total)</span>
+      <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{money(period.extrasPay)}</span>
+    </div>
+  )
+}
+
 function PayBreakdown({ period }: { readonly period: PayPeriodSummary }) {
+  return (
+    <div>
+      <HoursBreakdown period={period} />
+      <ExtrasLine period={period} />
+    </div>
+  )
+}
+
+function HoursBreakdown({ period }: { readonly period: PayPeriodSummary }) {
   const labels = rateLabel(period.rule)
   if (!labels.extra && period.overtimeSeconds === 0) {
     return (
@@ -145,8 +166,10 @@ function PayBreakdown({ period }: { readonly period: PayPeriodSummary }) {
   )
 }
 
-function EntryRow({ entry, rule, onOpen }: { readonly entry: PeriodEntry; readonly rule: PayRule; readonly onOpen: (entry: PeriodEntry) => void }) {
+function EntryRow({ entry, rule, company, onOpen }: { readonly entry: PeriodEntry; readonly rule: PayRule; readonly company: Company; readonly onOpen: (entry: PeriodEntry) => void }) {
   const note = noteText(entry.observation)
+  // Si la compañía paga con desglose, el mismo esquema de su reporte
+  const detail = payDetailOf(entry, [company], rule.hourlyRate)
   const ot = overtimeRulesOf(rule)
   return (
     <button
@@ -183,6 +206,7 @@ function EntryRow({ entry, rule, onOpen }: { readonly entry: PeriodEntry; readon
           {hoursDecimal(entry.overtimeSeconds)} h de overtime{ot ? ` a $${ot.baseRate * ot.multiplier}/h` : ''}
         </div>
       )}
+      {detail && <div className="mt-2"><PayDetail entry={entry} rate={detail.rate} trackPaid={detail.trackPaid} /></div>}
       {note && (
         <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-2">
           <FileText className="h-3 w-3 flex-shrink-0" />
@@ -193,7 +217,7 @@ function EntryRow({ entry, rule, onOpen }: { readonly entry: PeriodEntry; readon
   )
 }
 
-function EntryGrid({ period, onOpenEntry }: { readonly period: PayPeriodSummary; readonly onOpenEntry: (entry: PeriodEntry) => void }) {
+function EntryGrid({ period, company, onOpenEntry }: { readonly period: PayPeriodSummary; readonly company: Company; readonly onOpenEntry: (entry: PeriodEntry) => void }) {
   if (period.entries.length === 0) {
     return (
       <div className="px-3 py-4 text-center text-xs text-gray-400">
@@ -204,7 +228,7 @@ function EntryGrid({ period, onOpenEntry }: { readonly period: PayPeriodSummary;
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {period.entries.map(entry => (
-        <EntryRow key={entry.id} entry={entry} rule={period.rule} onOpen={onOpenEntry} />
+        <EntryRow key={entry.id} entry={entry} rule={period.rule} company={company} onOpen={onOpenEntry} />
       ))}
     </div>
   )
@@ -268,7 +292,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
             <span className="text-[12px] font-semibold text-ink">Detalle de horas</span>
             <WeeklyPdfButton companyId={company.id} date={period.start} label="Descargar PDF" />
           </div>
-          <EntryGrid period={period} onOpenEntry={onOpenEntry} />
+          <EntryGrid period={period} company={company} onOpenEntry={onOpenEntry} />
           <PayBreakdown period={period} />
           <WeekPaymentPanel company={company} period={period} onChanged={onPaymentChanged} />
         </div>
@@ -447,7 +471,7 @@ export function CurrentPeriodSheet({ company, refreshTrigger = 0, onRefresh, tip
         {period.hasRunningEntry && count > 0 && (
           <p className="text-[11px] text-ink-2">Hay un turno en curso: sus horas se suman al detener el cronómetro.</p>
         )}
-        <EntryGrid period={period} onOpenEntry={setSelectedEntry} />
+        <EntryGrid period={period} company={company} onOpenEntry={setSelectedEntry} />
       </div>
     )
   } else {
@@ -472,7 +496,7 @@ function emptyPeriod(template: PayPeriodSummary, range: DateRange): PayPeriodSum
   return {
     ...template, start: range.start, end: range.end, entries: [],
     totalSeconds: 0, regularSeconds: 0, overtimeSeconds: 0,
-    regularPay: 0, overtimePay: 0, totalPay: 0, companyPaidTotal: 0, breakSeconds: 0, hasRunningEntry: false, payment: null,
+    regularPay: 0, overtimePay: 0, extrasPay: 0, totalPay: 0, companyPaidTotal: 0, breakSeconds: 0, hasRunningEntry: false, payment: null,
   }
 }
 
@@ -687,7 +711,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
             </button>
             {showEntries && (
               <div className="mt-2">
-                <EntryGrid period={week} onOpenEntry={entry => setSelectedEntry(entry)} />
+                <EntryGrid period={week} company={company} onOpenEntry={entry => setSelectedEntry(entry)} />
               </div>
             )}
           </div>

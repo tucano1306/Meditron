@@ -53,6 +53,8 @@ export interface Company {
   trackCompanyPaid: boolean
   /** Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS */
   trackTrip: boolean
+  /** Además de las horas paga driving time y propina: cada trabajo se ve desglosado como en su reporte */
+  trackPayDetail: boolean
   /** Usa el cronómetro; apagado, las horas se anotan a mano (entrada y salida) */
   timerEnabled: boolean
   archived: boolean

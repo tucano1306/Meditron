@@ -68,6 +68,7 @@ export interface CompanyFields {
   trackServiceType?: boolean
   trackCompanyPaid?: boolean
   trackTrip?: boolean
+  trackPayDetail?: boolean
   timerEnabled?: boolean
   archived?: boolean
   sortOrder?: number
@@ -78,7 +79,7 @@ export interface CompanyFields {
   breakAfterHours?: number
 }
 
-const FLAG_FIELDS = ['trackJobNumber', 'trackVehicle', 'trackServiceType', 'trackCompanyPaid', 'trackTrip', 'timerEnabled', 'archived', 'autoSendReport'] as const
+const FLAG_FIELDS = ['trackJobNumber', 'trackVehicle', 'trackServiceType', 'trackCompanyPaid', 'trackTrip', 'trackPayDetail', 'timerEnabled', 'archived', 'autoSendReport'] as const
 
 /** Campos editables de una compañía; con `partial` solo valida los que vienen. */
 export function parseCompanyInput(body: Record<string, unknown>, partial: boolean): Result<CompanyFields> {

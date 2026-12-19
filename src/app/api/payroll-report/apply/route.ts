@@ -1,0 +1,47 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { validateSession } from '@/lib/auth-utils'
+import { applyReport, type ApplyItem } from '@/lib/payroll-match'
+import { parseReportTrip, REPORT_LIMITS } from '@/lib/payroll-report'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+const bad = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status })
+const idOf = (value: unknown) => (typeof value === 'string' && value && value.length <= 40 ? value : null)
+
+// POST - Guarda lo que pagaron en cada trabajo revisado del reporte:
+// { items: [{ trip, mode, jobId | null, link, companyId, fill }], learnPlanFor: [companyId] }.
+// Sin jobId el trabajo se agrega en `companyId`.
+export async function POST(request: NextRequest) {
+  try {
+    const authResult = await validateSession()
+    if (!authResult.success) return authResult.response
+
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null
+    if (!body || !Array.isArray(body.items) || body.items.length === 0) return bad('Elige al menos un trabajo')
+    if (body.items.length > REPORT_LIMITS.trips) return bad(`Guarda hasta ${REPORT_LIMITS.trips} trabajos a la vez`)
+    const items: ApplyItem[] = []
+    const confs = new Set<string>()
+    const jobIds = new Set<string>()
+    for (const raw of body.items) {
+      const item = raw as Record<string, unknown> | null
+      const trip = parseReportTrip(item?.trip)
+      if (!trip.ok) return bad(trip.error)
+      const { conf } = trip.value
+      if (trip.value.lines.length === 0) return bad(`#${conf}: falta lo que pagaron`)
+      if (item?.mode !== 'hourly' && item?.mode !== 'payment') return bad(`#${conf}: elige Por Hora o Por Pago`)
+      const jobId = idOf(item.jobId)
+      if (confs.has(conf)) continue
+      if (jobId && jobIds.has(jobId)) return bad(`#${conf}: ese trabajo ya lo elegiste para otro número`)
+      confs.add(conf)
+      if (jobId) jobIds.add(jobId)
+      items.push({ trip: trip.value, mode: item.mode, jobId, link: item.link === true, companyId: idOf(item.companyId), fill: item.fill === true })
+    }
+    const learnFor = new Set(Array.isArray(body.learnPlanFor) ? body.learnPlanFor.map(idOf).filter((id): id is string => id !== null) : [])
+    return NextResponse.json({ success: true, data: { outcomes: await applyReport(authResult.user.id, items, learnFor) } })
+  } catch (error) {
+    console.error('Error applying payroll report:', error)
+    return bad('Error al guardar lo que pagaron', 500)
+  }
+}

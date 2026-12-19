@@ -17,6 +17,7 @@ import type { ModalEntry } from './EntryDetailModal'
 import { EntryDetailModal } from './lazy'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripBadge } from './TripSection'
+import { PayDetail, payDetailOf } from './PayDetail'
 
 interface Entry {
   id: string
@@ -34,6 +35,11 @@ interface Entry {
   calculatedAmount?: number | null
   paidAmount?: number | null
   companyPaid?: number | null
+  /** Driving time y propina que paga la compañía, y lo pagado según su reporte */
+  driveHours?: number | null
+  drivePay?: number | null
+  gratuity?: number | null
+  paidLines?: unknown
   /** Propina (aparte del pago de la compañía) */
   tip?: number | null
   correctionPending?: boolean
@@ -155,7 +161,11 @@ function EntryChips({ entry, showCompany }: { readonly entry: Entry; readonly sh
 }
 
 function EntryAmounts({ entry, hourlyRate, showPaid }: { readonly entry: Entry; readonly hourlyRate: number; readonly showPaid: boolean }) {
+  const companies = useCompanies()
   const calc = getCalculatedAmount(entry, hourlyRate)
+  // Compañías que pagan con desglose: el mismo esquema de su reporte de pago
+  const detail = payDetailOf(entry, companies, hourlyRate)
+  if (detail) return <div className="mt-2.5"><PayDetail entry={entry} rate={detail.rate} trackPaid={detail.trackPaid} /></div>
   if (!showPaid) {
     return (
       <div className="mt-2.5 rounded-lg bg-ink/[0.03] px-2.5 py-1.5">

@@ -9,6 +9,8 @@ import type { ModalEntry } from './EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
 import { EntryDetailModal } from './lazy'
 import { WeeklyPdfButton } from './WeeklyPdfButton'
+import { PayDetail, payDetailOf } from './PayDetail'
+import { useCompanies } from '@/hooks/useCompanies'
 
 const ITEMS_PER_PAGE = 5
 
@@ -25,6 +27,12 @@ interface TimeEntry {
   companyPaid: number | null
   calculatedAmount: number | null
   paidAmount: number | null
+  companyId?: string | null
+  /** Driving time y propina que paga la compañía, y lo pagado según su reporte */
+  driveHours?: number | null
+  drivePay?: number | null
+  gratuity?: number | null
+  paidLines?: unknown
   correctionPending: boolean
   correctionNote: string | null
   correctionResolved: boolean
@@ -104,6 +112,9 @@ function EntryCard({
   const diff = companyPaid === null ? null : companyPaid - calc
   const isPending = entry.correctionPending
   const isResolved = entry.correctionResolved
+  // Compañías que pagan con desglose: el mismo esquema de su reporte de pago
+  const companies = useCompanies()
+  const detail = payDetailOf(entry, companies, hourlyRate)
 
   return (
     <div className={`bg-white rounded-xl shadow-sm overflow-hidden border ${entryBorderClass(isPending, isResolved)}`}>
@@ -150,6 +161,9 @@ function EntryCard({
         </div>
 
         {/* Financiero */}
+        {detail ? (
+          <div className="p-2"><PayDetail entry={entry} rate={detail.rate} trackPaid={detail.trackPaid} /></div>
+        ) : (
         <div className="grid grid-cols-2 divide-x divide-gray-100">
           <div className="px-3 py-2">
             <div className="text-[10px] text-gray-400 uppercase tracking-wide mb-0.5">Calculado</div>
@@ -172,6 +186,7 @@ function EntryCard({
             )}
           </div>
         </div>
+        )}
       </button>
 
       {/* Acciones */}

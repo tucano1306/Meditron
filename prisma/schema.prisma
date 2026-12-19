@@ -168,6 +168,9 @@ model Company {
   trackCompanyPaid Boolean  @default(false)
   /// Ruta de cada trabajo: recogida (A), destino (B), millas, tiempo y capturas del GPS
   trackTrip        Boolean  @default(false)
+  /// Además de las horas paga driving time y propina: cada trabajo se ve
+  /// desglosado como en su reporte de pago
+  trackPayDetail   Boolean  @default(false)
   /// Usa el cronómetro; apagado, las horas se anotan a mano (entrada y salida)
   timerEnabled     Boolean  @default(true)
   archived         Boolean  @default(false)
@@ -262,6 +265,18 @@ model TimeEntry {
   /// Propina en cash que le dieron (aparte del pago por hora: no la paga la
   /// compañía, así que no entra en lo que te deben ni en los reportes)
   tip                    Float     @default(0)
+  /// Driving time que paga la compañía aparte de las horas del trabajo. No
+  /// cuenta como tiempo trabajado; ya va dentro de calculatedAmount
+  driveHours             Float     @default(0)
+  drivePay               Float     @default(0)
+  /// Propina que paga la compañía en su reporte (no la de cash, que es `tip`).
+  /// Ya va dentro de calculatedAmount
+  gratuity               Float     @default(0)
+  /// Reporte de pago: lo que pagaron de cada parte, [{ part, label, hours, rate, amount }].
+  /// Su suma es companyPaid
+  paidLines              Json?
+  /// Cuándo se cotejó con el reporte de pago
+  reconciledAt           DateTime?
   /// Ruta del viaje (compañías con trackTrip): punto de recogida (A) y destino (B)
   tripFrom               String?
   tripTo                 String?

@@ -12,10 +12,11 @@ import {
   type Company,
   type PayRule,
 } from './companies'
+import { extrasPay, readPaidParts, type JobPayExtras, type PaidPart } from './job-pay'
 import type { WeekPayment } from './week-payments'
 import { payPeriodOf } from './pay-schedule'
 
-type CompletedEntry = AmountInput & {
+type CompletedEntry = AmountInput & JobPayExtras & {
   calculatedAmount: number | null
   weekId: string
   week: { year: number; month: number }
@@ -28,7 +29,7 @@ async function findCompletedEntries(userId: string, companyId: string, from?: st
   const rows = await prisma.timeEntry.findMany({
     where: { userId, companyId, endTime: { not: null }, duration: { not: null }, ...(from || to ? { date } : {}) },
     select: {
-      id: true, startTime: true, duration: true, date: true, calculatedAmount: true, weekId: true,
+      id: true, startTime: true, duration: true, date: true, calculatedAmount: true, drivePay: true, gratuity: true, weekId: true,
       week: { select: { year: true, month: true } },
     },
   })
@@ -68,8 +69,9 @@ export async function recalculateCompanyAmounts(userId: string, company: Company
   const entries = (await findCompletedEntries(userId, company.id, from, to))
     .filter(e => keys.has(payScopeOf(company, e.date, e.id).key))
 
+  // Las horas con su overtime, más el driving time y la propina de la compañía
   const computed = computeCompanyAmounts(company, entries)
-  const amounts = Object.fromEntries(Object.entries(computed).map(([id, pay]) => [id, pay.amount]))
+  const amounts = Object.fromEntries(entries.map(e => [e.id, computed[e.id].amount + extrasPay(e)]))
   await saveAmounts(userId, entries, amounts)
 }
 
@@ -88,8 +90,9 @@ export async function recalculateAfterCompanyChange(userId: string, before: Comp
   const amounts: Record<string, number> = {}
   for (const e of entries) {
     const isHourly = payScopeOf(after, e.date, e.id).kind === 'entry'
-    const followedFormula = e.calculatedAmount === null || Math.abs(e.calculatedAmount - oldAmounts[e.id].amount) < 0.01
-    if (!isHourly || followedFormula) amounts[e.id] = newAmounts[e.id].amount
+    const extras = extrasPay(e)
+    const followedFormula = e.calculatedAmount === null || Math.abs(e.calculatedAmount - oldAmounts[e.id].amount - extras) < 0.01
+    if (!isHourly || followedFormula) amounts[e.id] = newAmounts[e.id].amount + extras
   }
   await saveAmounts(userId, entries, amounts)
 }
@@ -119,6 +122,12 @@ export interface PeriodEntry {
   correctionResolvedNote: string | null
   createdAt: string
   updatedAt: string
+  /** Driving time y propina que paga la compañía (ya van en `amount`) */
+  driveHours: number
+  drivePay: number
+  gratuity: number
+  /** Lo que pagaron de cada parte según el reporte; null sin reporte */
+  paidLines: PaidPart[] | null
   /** Desglose del pago de este trabajo dentro de su semana */
   regularSeconds: number
   overtimeSeconds: number
@@ -138,6 +147,8 @@ export interface PayPeriodSummary {
   overtimeSeconds: number
   regularPay: number
   overtimePay: number
+  /** Driving time y propinas que paga la compañía (aparte de las horas) */
+  extrasPay: number
   totalPay: number
   companyPaidTotal: number
   /** Break sin pago descontado en la semana, en segundos */
@@ -153,7 +164,7 @@ function emptyPeriod(company: Company, start: string, end: string): PayPeriodSum
   return {
     companyId: company.id, start, end, rule: ruleFor(company, start), entries: [],
     totalSeconds: 0, regularSeconds: 0, overtimeSeconds: 0,
-    regularPay: 0, overtimePay: 0, totalPay: 0, companyPaidTotal: 0, breakSeconds: 0,
+    regularPay: 0, overtimePay: 0, extrasPay: 0, totalPay: 0, companyPaidTotal: 0, breakSeconds: 0,
     hasRunningEntry: false, payment: null,
   }
 }
@@ -172,11 +183,13 @@ function summarizePeriod(company: Company, start: string, end: string, entries: 
     const scope = payScopeOf(company, dateKey, e.id)
     const duration = e.duration ?? 0
     const ot = overtimeRulesOf(scope.rule)
+    const extras = extrasPay(e)
     // Por hora se respeta el monto guardado (puede estar ajustado a mano)
     const pay = ot
-      ? computed[e.id]
-      : { regularSeconds: duration, overtimeSeconds: 0, amount: e.calculatedAmount ?? computed[e.id].amount }
-    const regularPay = ot ? (pay.regularSeconds / 3600) * ot.baseRate : pay.amount
+      ? { ...computed[e.id], amount: computed[e.id].amount + extras }
+      : { regularSeconds: duration, overtimeSeconds: 0, amount: e.calculatedAmount ?? computed[e.id].amount + extras }
+    const hoursPay = pay.amount - extras
+    const regularPay = ot ? (pay.regularSeconds / 3600) * ot.baseRate : hoursPay
 
     summary.entries.push({
       id: e.id,
@@ -199,13 +212,18 @@ function summarizePeriod(company: Company, start: string, end: string, entries: 
       correctionResolvedNote: e.correctionResolvedNote,
       createdAt: e.createdAt.toISOString(),
       updatedAt: e.updatedAt.toISOString(),
+      driveHours: e.driveHours,
+      drivePay: e.drivePay,
+      gratuity: e.gratuity,
+      paidLines: readPaidParts(e.paidLines),
       ...pay,
     })
     summary.totalSeconds += duration
     summary.regularSeconds += pay.regularSeconds
     summary.overtimeSeconds += pay.overtimeSeconds
     summary.regularPay += regularPay
-    summary.overtimePay += pay.amount - regularPay
+    summary.overtimePay += hoursPay - regularPay
+    summary.extrasPay += extras
     summary.totalPay += pay.amount
     summary.companyPaidTotal += e.companyPaid ?? 0
     summary.breakSeconds += e.breakSeconds ?? 0

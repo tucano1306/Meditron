@@ -2,11 +2,13 @@
 
 import { useState } from 'react'
 import { BadgeCheck, ChevronDown, Hourglass, Pencil, ScanText, UserRound } from 'lucide-react'
-import { applyPlan, driverShareLines, fareState, percentLabel, round2, splitDriverPay, type PaidLine } from '@/lib/fare-share'
+import { applyPlan, driverShareLines, fareState, percentLabel, round2, splitDriverPay, type PaidLine, type PlanLine } from '@/lib/fare-share'
 import { formatCurrency } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
+import { fareCompareLines } from '@/lib/payroll-report'
 import { storedChoice } from '@/hooks/storedChoice'
+import { CompareTable } from '../CompareTable'
 import { PAY_ACCENT } from '../payment/shared'
 import { FareImportSheet } from './FareImportSheet'
 
@@ -30,6 +32,24 @@ function Lines({ title, lines }: { readonly title: string; readonly lines: reado
             </span>
           </div>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/** Lo que te toca y lo que pagaron de cada línea, con el esquema del reporte de pago */
+function PaidCompare({ job, plan }: { readonly job: PaymentJob; readonly plan: readonly PlanLine[] }) {
+  const fare = job.fare
+  if (!fare?.paidLines || fare.paidTotal === null) return null
+  return (
+    <div>
+      <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Como en el reporte de pago</div>
+      <div className="overflow-hidden rounded-lg bg-ink/[0.03]">
+        <CompareTable
+          lines={fareCompareLines(fare.charges, plan, fare.paidLines)}
+          registered={fare.charges.length > 0 ? fare.expectedPay : null}
+          paid={fare.paidTotal}
+        />
       </div>
     </div>
   )
@@ -74,6 +94,7 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
             <span className="text-[16px] font-bold tabular-nums text-emerald-800">{formatCurrency(fare.paidTotal)}</span>
           </div>
         )}
+        <PaidCompare job={job} plan={company.fare.plan} />
         <button
           type="button"
           onClick={() => setSheet('read')}
@@ -166,7 +187,7 @@ export function FareSection({ job, company, onChanged }: FareSectionProps) {
             <Lines title="Tarifa del viaje" lines={fare!.charges} />
             {/* Cada % sale del Flat Rate; tolls, parking y misceláneos, de lo que pagaste */}
             <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: `${percentLabel(l.percent)} de ${formatCurrency(l.amount)}` }))} />
-            {fare!.paidLines && <Lines title="Lo que pagaron" lines={paidRows(fare!.paidLines)} />}
+            <PaidCompare job={job} plan={company.fare.plan} />
             {fare!.driverPaidLines && <Lines title="Reporte de tu chofer" lines={paidRows(fare!.driverPaidLines)} />}
             {fare!.requirements && <p className="rounded-lg bg-ink/[0.03] px-3 py-2 text-[12px] text-ink"><span className="font-semibold">Indicaciones:</span> {fare!.requirements}</p>}
           </div>

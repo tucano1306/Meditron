@@ -1,0 +1,256 @@
+// La auditoría del reporte de pago: antes de dar por buena una diferencia se
+// comprueba que la hoja se leyó bien (dos lecturas que dicen lo mismo y cuentas
+// que cuadran), que es el mismo trabajo y que lo anotado en la app es correcto.
+// Lo que la app no puede comprobar sola lo confirma el usuario con la hoja
+// delante. Sin Prisma: lo comparten el servidor y la app.
+
+import { chargeKey, isBaseCharge, percentLabel } from './fare-share'
+import { followsRate, paidByPart, round2, SAME_MONEY } from './job-pay'
+import {
+  hourlyParts, isConsistent, tripTotal,
+  type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
+} from './payroll-report'
+import { formatKeyShort, formatTime12 } from './report-format'
+import { floridaShiftToUTC } from './utils'
+
+const usd = (value: number) => `${value < 0 ? '−' : ''}$${Math.abs(value).toFixed(2)}`
+const hoursText = (value: number) => `${value.toFixed(2)} h`
+const same = (a: number, b: number) => Math.abs(a - b) < SAME_MONEY
+
+// ── Dos lecturas de la misma hoja ─────────────────────────────────────────────
+
+const lineText = (line: ReportLine) =>
+  line.hours !== null && line.rate !== null ? `${hoursText(line.hours)} × ${usd(line.rate)} = ${usd(line.amount)}` : usd(line.amount)
+
+const sameNumbers = (a: ReportLine, b: ReportLine) =>
+  a.amount === b.amount && a.hours === b.hours && a.rate === b.rate && (a.percent === b.percent || a.percent === null || b.percent === null)
+
+/** "Grat" y "Std Grat": el mismo nombre leído más o menos completo */
+function similarLabel(a: string, b: string): boolean {
+  const [x, y] = [chargeKey(a), chargeKey(b)]
+  return x.includes(y) || y.includes(x)
+}
+
+/** En qué líneas no coinciden las dos lecturas */
+function lineDoubts(first: readonly ReportLine[], second: readonly ReportLine[]): string[] {
+  const rest = [...second]
+  const take = (test: (line: ReportLine) => boolean): ReportLine | null => {
+    const index = rest.findIndex(test)
+    return index < 0 ? null : rest.splice(index, 1)[0]
+  }
+  const doubts: string[] = []
+  // Cada pasada se queda con las líneas que todavía no encuentran su pareja
+  const left = first
+    .filter(line => !take(other => other.section === line.section && sameNumbers(line, other) && similarLabel(line.label, other.label)))
+    .filter(line => {
+      const other = take(candidate => chargeKey(candidate.label) === chargeKey(line.label))
+      if (!other) return true
+      doubts.push(sameNumbers(line, other) ? `${line.label}: se leyó en dos columnas distintas` : `${line.label}: ${lineText(line)} o ${lineText(other)}`)
+      return false
+    })
+    .filter(line => {
+      const other = take(candidate => candidate.section === line.section && candidate.amount === line.amount)
+      if (!other) return true
+      doubts.push(`${usd(line.amount)}: ¿es ${line.label} o ${other.label}?`)
+      return false
+    })
+  for (const line of [...left, ...rest]) doubts.push(`${line.label} ${usd(line.amount)}: solo salió en una de las dos lecturas`)
+  return doubts
+}
+
+function fieldDoubt<T>(name: string, a: T | null, b: T | null, show: (value: T) => string): string[] {
+  if (a === b) return []
+  const text = (value: T | null) => (value === null ? 'no se lee' : show(value))
+  return [`${name}: ${text(a)} o ${text(b)}`]
+}
+
+/** Un viaje leído dos veces: se queda la lectura que cuadra y se anota en qué no coinciden */
+export function crossCheckTrip(first: ReportTrip, second: ReportTrip): ReportTrip {
+  const kept = !isConsistent(first) && isConsistent(second) ? second : first
+  return {
+    ...kept,
+    complete: first.complete && second.complete,
+    readTwice: true,
+    doubts: [
+      ...fieldDoubt('Número', first.conf, second.conf, conf => conf),
+      ...fieldDoubt('Fecha', first.date, second.date, formatKeyShort),
+      ...fieldDoubt('Hora', first.time, second.time, time => time),
+      ...fieldDoubt('Duración', first.durationHours, second.durationHours, hoursText),
+      ...fieldDoubt('Trip Total', first.printedTotal, second.printedTotal, usd),
+      ...lineDoubts(first.lines, second.lines),
+    ],
+  }
+}
+
+/** Junta dos lecturas de la misma hoja. Si un número se leyó distinto, el viaje se reconoce por su día y su total */
+export function crossCheckSheets(first: ReportSheet, second: ReportSheet): ReportSheet {
+  const rest = [...second.trips]
+  const take = (test: (trip: ReportTrip) => boolean): ReportTrip | null => {
+    const index = rest.findIndex(test)
+    return index < 0 ? null : rest.splice(index, 1)[0]
+  }
+  const alone = (trip: ReportTrip): ReportTrip => ({ ...trip, readTwice: true, doubts: ['Este trabajo solo salió en una de las dos lecturas'] })
+  const byNumber = first.trips.map(trip => ({ trip, other: take(other => other.conf === trip.conf) }))
+  const trips = byNumber.map(({ trip, other }) => {
+    const pair = other ?? take(candidate => candidate.date === trip.date && candidate.time === trip.time && same(tripTotal(candidate), tripTotal(trip)))
+    return pair ? crossCheckTrip(trip, pair) : alone(trip)
+  })
+  const all = [...trips, ...rest.map(alone)]
+  const sum = round2(all.reduce((total, trip) => total + tripTotal(trip), 0))
+  return {
+    trips: all,
+    unread: Math.max(first.unread, second.unread),
+    period: first.period ?? second.period,
+    total: first.total === null || (second.total !== null && same(second.total, sum)) ? second.total : first.total,
+    totalTrips: first.totalTrips ?? second.totalTrips,
+  }
+}
+
+// ── La auditoría de un trabajo ────────────────────────────────────────────────
+
+/** sheet: cómo se leyó la hoja · job: que sea el mismo trabajo · mine: lo anotado en la app */
+export type AuditArea = 'sheet' | 'job' | 'mine'
+
+export interface AuditCheck {
+  area: AuditArea
+  /** false: la app no lo puede dar por bueno sola */
+  ok: boolean
+  text: string
+}
+
+/** Lo que confirma el usuario: que los montos son los de la hoja y que lo suyo está bien */
+export interface AuditConfirm {
+  sheet: boolean
+  mine: boolean
+}
+
+export const NOT_CONFIRMED: AuditConfirm = { sheet: false, mine: false }
+
+/** pending: falta que el usuario confirme · proven: pagaron de menos y está comprobado · ok: revisado */
+export type AuditVerdict = 'pending' | 'proven' | 'ok'
+
+export interface Audit {
+  checks: AuditCheck[]
+  /** Lo que hay que confirmar en este trabajo */
+  needs: (keyof AuditConfirm)[]
+  verdict: AuditVerdict
+}
+
+interface AuditInput {
+  trip: ReportTrip
+  job: JobMatch | null
+  comparison: Comparison | null
+  /** Lo eligió el usuario (no tenía este número) */
+  linked: boolean
+  /** Trabajos de la app con este número */
+  repeated: number
+  confirmed: AuditConfirm
+}
+
+/** Lo que el chofer puede empezar antes o después de la hora de recogida */
+const START_MARGIN_HOURS = 2
+/** Un cuarto de hora entre lo anotado y lo que dice la hoja es normal */
+const HOURS_MARGIN = 0.2501
+
+function sheetChecks(trip: ReportTrip): AuditCheck[] {
+  const checks: AuditCheck[] = []
+  if (!trip.readTwice) checks.push({ area: 'sheet', ok: false, text: 'La hoja se leyó una sola vez' })
+  else if (trip.doubts.length === 0) checks.push({ area: 'sheet', ok: true, text: 'Leída dos veces: las dos lecturas dicen lo mismo' })
+  checks.push(...trip.doubts.map(text => ({ area: 'sheet' as const, ok: false, text })))
+
+  const total = tripTotal(trip)
+  if (isConsistent(trip)) checks.push({ area: 'sheet', ok: true, text: `Las líneas suman el Trip Total: ${usd(total)}` })
+  else if (trip.printedTotal === null) checks.push({ area: 'sheet', ok: false, text: 'No se leyó el Trip Total' })
+  else if (!same(total, trip.printedTotal)) checks.push({ area: 'sheet', ok: false, text: `Las líneas suman ${usd(total)} y el Trip Total de la hoja es ${usd(trip.printedTotal)}` })
+  else checks.push({ area: 'sheet', ok: false, text: 'En la foto no se ve completo' })
+
+  for (const line of trip.lines) {
+    if (line.hours === null || line.rate === null) continue
+    const product = round2(line.hours * line.rate)
+    checks.push(same(product, line.amount)
+      ? { area: 'sheet', ok: true, text: `La cuenta de la hoja está bien: ${lineText(line)}` }
+      : { area: 'sheet', ok: false, text: `${hoursText(line.hours)} × ${usd(line.rate)} son ${usd(product)} y la hoja dice ${usd(line.amount)}` })
+  }
+  return checks
+}
+
+function jobChecks({ trip, linked, repeated }: AuditInput, job: JobMatch): AuditCheck[] {
+  const checks: AuditCheck[] = []
+  if (linked) checks.push({ area: 'job', ok: false, text: `Lo elegiste tú: en la app ${job.jobNumber ? `tiene el número ${job.jobNumber}` : 'no tenía número'}` })
+  else if (repeated > 1) checks.push({ area: 'job', ok: false, text: `Tienes ${repeated} trabajos con este número` })
+  else checks.push({ area: 'job', ok: true, text: `Mismo número de trabajo: ${trip.conf}` })
+
+  if (!trip.date) return [...checks, { area: 'job', ok: false, text: 'La hoja no dice el día' }]
+  const mine = `${formatKeyShort(job.date)} · ${formatTime12(job.startTime)}`
+  const start = trip.time ? floridaShiftToUTC(trip.date, trip.time, trip.time)?.start ?? null : null
+  const near = start
+    ? Math.abs(new Date(job.startTime).getTime() - start.getTime()) <= START_MARGIN_HOURS * 3600 * 1000
+    : job.date === trip.date
+  const sheet = `${formatKeyShort(trip.date)}${start ? ` · ${formatTime12(start)}` : ''}`
+  checks.push(near
+    ? { area: 'job', ok: true, text: sheet === mine ? `Mismo día y hora: ${mine}` : `Mismo día: la hoja dice ${sheet} y tú ${mine}` }
+    : { area: 'job', ok: false, text: `No coincide la fecha o la hora: la hoja dice ${sheet} y tú ${mine}` })
+  return checks
+}
+
+/** Las horas anotadas: son la base de cualquier reclamo en Por Hora */
+function hourlyChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
+  const checks: AuditCheck[] = []
+  const hours = (job.duration ?? 0) / 3600
+  const unpaidBreak = job.breakSeconds > 0 ? ` (ya sin ${hoursText(job.breakSeconds / 3600)} de descanso)` : ''
+  if (trip.durationHours === null) checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y esta hoja no dice cuánto duró el viaje` })
+  else if (Math.abs(hours - trip.durationHours) <= HOURS_MARGIN) checks.push({ area: 'mine', ok: true, text: `Tus horas (${hoursText(hours)}) son las que la hoja dice que duró (${hoursText(trip.durationHours)})` })
+  else checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y la hoja dice que duró ${hoursText(trip.durationHours)}: revisa tu hora de inicio y de fin` })
+
+  const paidRate = paidByPart(hourlyParts(trip.lines)).hours?.rate ?? null
+  if (paidRate !== null) {
+    checks.push(same(paidRate, job.rate)
+      ? { area: 'mine', ok: true, text: `Misma tarifa: ${usd(job.rate)} la hora` }
+      : { area: 'mine', ok: false, text: `La hoja paga la hora a ${usd(paidRate)} y tu tarifa es ${usd(job.rate)}: puede cambiar según el vehículo` })
+  }
+  if (!followsRate(job, job.rate)) checks.push({ area: 'mine', ok: false, text: 'Tu monto está puesto a mano: no sale de tus horas por tu tarifa' })
+  if (job.correctionPending) checks.push({ area: 'mine', ok: false, text: 'Este trabajo tiene una corrección tuya sin resolver' })
+  return checks
+}
+
+function paymentChecks(trip: ReportTrip, job: PaymentMatch): AuditCheck[] {
+  if (job.charges.length === 0) return [{ area: 'mine', ok: false, text: 'No tienes la tarifa de este viaje: lo que esperabas está puesto a mano' }]
+  const checks: AuditCheck[] = [{ area: 'mine', ok: true, text: 'Lo que esperabas sale de la tarifa que anotaste y de tus porcentajes' }]
+  const paid = trip.lines.find(line => isBaseCharge(line.label) && line.percent !== null)
+  const plan = job.plan.find(line => isBaseCharge(line.label))
+  if (paid?.percent && plan && !same(paid.percent, plan.percent)) {
+    checks.push({ area: 'mine', ok: false, text: `La hoja paga el ${percentLabel(paid.percent)} de la tarifa y tú tienes el ${percentLabel(plan.percent)}` })
+  }
+  return checks
+}
+
+/** Una línea que pagaron de menos y que otra de más tapa en el total */
+function hiddenShortage(job: JobMatch, comparison: Comparison): AuditCheck[] {
+  if (job.mode !== 'payment' || job.charges.length === 0 || comparison.status === 'short') return []
+  return comparison.lines
+    .filter(line => line.diff <= -SAME_MONEY)
+    .map(line => ({ area: 'mine' as const, ok: false, text: `${line.name}: pagaron ${usd(Math.abs(line.diff))} menos, aunque en el total no se nota` }))
+}
+
+/**
+ * Revisa un trabajo del reporte. Un pago de menos siempre espera a que el
+ * usuario confirme la hoja y lo suyo, aunque todo lo demás esté bien: con eso
+ * puede ir a reclamar.
+ */
+export function auditTrip(input: AuditInput): Audit {
+  const { trip, job, comparison, confirmed } = input
+  const checks = sheetChecks(trip)
+  if (job && comparison) {
+    checks.push(...jobChecks(input, job))
+    // Si cuadra no hay nada que reclamar: las horas y la tarifa no se discuten
+    if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job) : paymentChecks(trip, job)))
+    checks.push(...hiddenShortage(job, comparison))
+  }
+  const short = comparison?.status === 'short'
+  const needs: (keyof AuditConfirm)[] = []
+  if (short || checks.some(check => check.area === 'sheet' && !check.ok)) needs.push('sheet')
+  if (short || checks.some(check => check.area !== 'sheet' && !check.ok)) needs.push('mine')
+  let verdict: AuditVerdict = short ? 'proven' : 'ok'
+  if (needs.some(need => !confirmed[need])) verdict = 'pending'
+  return { checks, needs, verdict }
+}

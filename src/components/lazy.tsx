@@ -19,6 +19,7 @@ const load = {
   rateCalculator: () => import('./RateCalculator').then(m => m.RateCalculator),
   companySearch: () => import('./CompanySearch').then(m => m.CompanySearch),
   companyManager: () => import('./CompanyManager').then(m => m.CompanyManager),
+  payrollReport: () => import('./payroll/PayrollReportSheet').then(m => m.PayrollReportSheet),
 }
 
 /** Ventana de un turno: se abre al tocarlo */
@@ -33,9 +34,11 @@ export const ExportCard = dynamic(load.exportCard, { ssr: false, loading: () => 
 export const RateCalculator = dynamic(load.rateCalculator, { ssr: false, loading: PanelSkeleton })
 export const CompanySearch = dynamic(load.companySearch, { ssr: false, loading: PanelSkeleton })
 export const CompanyManager = dynamic(load.companyManager, { ssr: false, loading: () => null })
+/** Cotejar el reporte de pago de la compañía con los trabajos */
+export const PayrollReportSheet = dynamic(load.payrollReport, { ssr: false, loading: () => null })
 
 /** Lo que más se toca primero: un turno y las semanas */
 export const HOURLY_PRELOADS = [
   load.entryModal, load.payWeeksList, load.weekHistory, load.weeklySummary, load.exportCard,
-  load.rateCalculator, load.companySearch, load.companyManager, loadDutyCelebration,
+  load.rateCalculator, load.companySearch, load.companyManager, load.payrollReport, loadDutyCelebration,
 ] as const

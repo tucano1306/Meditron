@@ -102,6 +102,8 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
       const vehicle = vehicleLabel(e.vehicle)
       if (vehicle) rows.push(['Vehículo', vehicle])
       if (e.serviceType) rows.push(['Servicio', SERVICE_LABELS[e.serviceType] ?? e.serviceType])
+      if (e.drivePay > 0) rows.push(['Driving time', `${e.driveHours > 0 ? `${e.driveHours.toFixed(2)} h · ` : ''}${money(e.drivePay)}`])
+      if (e.gratuity > 0) rows.push(['Propina de la compañía', money(e.gratuity)])
       if (e.calculatedAmount != null) rows.push(['Monto calculado', money(e.calculatedAmount)])
       if (e.paidAmount != null) rows.push(['Pago de la compañía', money(e.paidAmount)])
       if (e.correctionPending && e.correctionNote) rows.push(['Corrección pendiente', e.correctionNote])
@@ -176,7 +178,7 @@ function jobHeading(job: EmailJob): string {
   return job.jobNumber ? `Trabajo #${job.jobNumber}` : 'Trabajo'
 }
 
-/** "trabajo-265639" o "trabajo-2026-11-29-0625" para los nombres de los adjuntos */
+/** "trabajo-123456" o "trabajo-2026-11-29-0625" para los nombres de los adjuntos */
 function fileStem(job: EmailJob): string {
   const safe = (job.jobNumber ?? '').replaceAll(/[^A-Za-z0-9-]+/g, '').slice(0, 30)
   if (safe) return `trabajo-${safe}`

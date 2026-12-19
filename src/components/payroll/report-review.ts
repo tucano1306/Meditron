@@ -1,0 +1,138 @@
+// El estado de la revisión de un reporte de pago: qué se hace con cada viaje
+// (cotejarlo con el trabajo de su número, con otro que elijas, agregarlo o
+// dejarlo), su auditoría y la cuenta que resulta. Sin React ni servidor.
+
+import { round2 } from '@/lib/job-pay'
+import { auditTrip, NOT_CONFIRMED, type Audit, type AuditConfirm } from '@/lib/payroll-audit'
+import {
+  alreadySaved, compareTrip, modeOfTrip, tripTotal,
+  type Comparison, type JobMatch, type JobMode, type ReportTrip,
+} from '@/lib/payroll-report'
+import type { MatchResult, TripMatch } from '@/lib/payroll-match'
+
+export interface ReviewItem {
+  trip: ReportTrip
+  match: TripMatch
+  /** El trabajo con el que se coteja: el de su número o el que elegiste */
+  job: JobMatch | null
+  /** Lo elegiste tú (se le pone este número) */
+  linked: boolean
+  /** No está en la app y quieres agregarlo */
+  create: boolean
+  /** Compañía y modo en que se agrega */
+  createIn: { mode: JobMode; companyId: string } | null
+  /** Lo que ya confirmaste en la auditoría */
+  confirmed: AuditConfirm
+  selected: boolean
+}
+
+/** Un trabajo con su cuenta y su auditoría */
+export interface ReviewedItem {
+  item: ReviewItem
+  comparison: Comparison | null
+  audit: Audit
+}
+
+export type ReviewGroup = 'confirm' | 'differs' | 'unknown' | 'matches'
+
+/** Dónde se agrega por defecto: la compañía abierta si es de ese modo, o la única/primera que haya */
+function defaultTarget(trip: ReportTrip, companies: MatchResult['companies'], openCompanyId: string, usual: ReadonlyMap<JobMode, string>): ReviewItem['createIn'] {
+  const mode = modeOfTrip(trip) ?? 'hourly'
+  const options = companies[mode]
+  const companyId = options.find(c => c.id === openCompanyId)?.id ?? usual.get(mode) ?? options[0]?.id
+  return companyId ? { mode, companyId } : null
+}
+
+export function buildReview(trips: readonly ReportTrip[], result: MatchResult, openCompanyId: string): ReviewItem[] {
+  // La compañía de los demás trabajos del reporte, para proponerla en los que no están
+  const usual = new Map<JobMode, string>()
+  for (const { job } of result.matches) if (job?.company.id && !usual.has(job.mode)) usual.set(job.mode, job.company.id)
+  return trips.map((trip, i) => {
+    const match = result.matches[i]
+    const item: ReviewItem = {
+      trip, match, job: match.job, linked: false, create: false,
+      createIn: defaultTarget(trip, result.companies, openCompanyId, usual),
+      confirmed: NOT_CONFIRMED,
+      selected: false,
+    }
+    return { ...item, selected: isReady(item) && !isSaved(item) }
+  })
+}
+
+/** En Por Pago lo pagado solo se guarda aquí en las compañías de % del viaje */
+export function savesHere(job: JobMatch): boolean {
+  return job.mode === 'hourly' || job.fareShare
+}
+
+export function canSave(item: ReviewItem): boolean {
+  if (item.trip.lines.length === 0) return false
+  if (item.job) return savesHere(item.job)
+  return item.create && item.createIn !== null && item.trip.date !== null && item.trip.time !== null
+}
+
+export function isSaved(item: ReviewItem): boolean {
+  return item.job !== null && alreadySaved(item.job, tripTotal(item.trip))
+}
+
+export function comparisonOf(item: ReviewItem): Comparison | null {
+  return item.job ? compareTrip(item.trip, item.job) : null
+}
+
+export function reviewed(item: ReviewItem): ReviewedItem {
+  const comparison = comparisonOf(item)
+  const { trip, job, linked, match, confirmed } = item
+  return { item, comparison, audit: auditTrip({ trip, job, comparison, linked, repeated: match.repeated, confirmed }) }
+}
+
+/** Se puede guardar: pasó la auditoría y no falta nada */
+export function isReady(item: ReviewItem): boolean {
+  return canSave(item) && reviewed(item).audit.verdict !== 'pending'
+}
+
+/** Cambia un trabajo de la revisión: se marca solo al quedar listo y se desmarca si deja de estarlo */
+export function changeItem(item: ReviewItem, patch: Partial<ReviewItem>): ReviewItem {
+  const next = { ...item, ...patch }
+  if (!isReady(next)) return { ...next, selected: false }
+  return patch.selected === undefined && !isReady(item) ? { ...next, selected: !isSaved(next) } : next
+}
+
+/** Los que esperan una confirmación no cambian de grupo al dársela: se quedan donde los estás viendo */
+export function groupOf({ item, comparison, audit }: ReviewedItem): ReviewGroup {
+  if (!comparison || item.linked) return 'unknown'
+  if (audit.needs.length > 0) return 'confirm'
+  return comparison.status === 'match' ? 'matches' : 'differs'
+}
+
+export interface ReviewTotals {
+  paid: number
+  /** Lo registrado y lo pagado de los trabajos que están en la app (para la diferencia) */
+  registered: number
+  compared: number
+  comparedCount: number
+  diff: number
+  /** Trabajos revisados, los que esperan tu confirmación y lo que pagaron de menos, comprobado o no */
+  checked: number
+  pending: number
+  proven: { count: number; amount: number }
+  unproven: { count: number; amount: number }
+}
+
+export function reviewTotals(items: readonly ReviewedItem[]): ReviewTotals {
+  let paid = 0, registered = 0, compared = 0, comparedCount = 0, pending = 0
+  const proven = { count: 0, amount: 0 }
+  const unproven = { count: 0, amount: 0 }
+  for (const { item, comparison, audit } of items) {
+    paid += tripTotal(item.trip)
+    if (!comparison) continue
+    if (audit.verdict === 'pending') pending++
+    if (comparison.status === 'short') {
+      const side = audit.verdict === 'proven' ? proven : unproven
+      side.count++
+      side.amount = round2(side.amount - comparison.gap)
+    }
+    registered += comparison.registered
+    compared += comparison.paid
+    comparedCount++
+  }
+  return { paid: round2(paid), registered: round2(registered), compared: round2(compared), comparedCount, diff: round2(compared - registered), checked: comparedCount - pending, pending, proven, unproven }
+}

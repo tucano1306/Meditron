@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getWeekNumberFromUTCDate } from '@/lib/utils'
@@ -71,7 +72,10 @@ export async function POST(request: Request) {
         where: { id: entry.id },
         data: {
           companyPaid: entryCompanyPaid,
-          companyPaidDate: now
+          companyPaidDate: now,
+          // Es un reparto del pago de la semana: ya no es lo del reporte por trabajo
+          paidLines: Prisma.DbNull,
+          reconciledAt: null,
         }
       })
     })

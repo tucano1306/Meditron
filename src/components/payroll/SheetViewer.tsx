@@ -1,0 +1,59 @@
+'use client'
+
+import { useState } from 'react'
+import { tripTotal, type ReportTrip } from '@/lib/payroll-report'
+import { formatKeyShort } from '@/lib/report-format'
+import { formatCurrency } from '@/lib/utils'
+import { formatTimeValue } from '../TimeField'
+import { PhotoViewer } from '../ui/PhotoViewer'
+
+// La foto de la hoja con zoom y, debajo, lo que la app leyó de ese trabajo:
+// se compara número por número sin cambiar de pantalla.
+
+/** La foto de una hoja lista para verse (quien la abre libera su dirección al cerrarla) */
+export interface SheetPhoto {
+  readonly id: string
+  readonly url: string
+}
+
+interface SheetViewerProps {
+  readonly photos: readonly SheetPhoto[]
+  readonly trip: ReportTrip
+  readonly onClose: () => void
+}
+
+export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
+  const [index, setIndex] = useState(0)
+  const when = [
+    trip.date ? formatKeyShort(trip.date) : null,
+    trip.time ? formatTimeValue(trip.time) : null,
+    trip.durationHours === null ? null : `duró ${trip.durationHours.toFixed(2)} h`,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <PhotoViewer
+      photos={photos}
+      srcOf={photo => photo.url}
+      name="Hoja"
+      label="Hoja del reporte de pago"
+      index={index}
+      onIndexChange={setIndex}
+      onClose={onClose}
+      caption={(
+        <div className="text-[13px]">
+          <div className="text-[11px] font-semibold text-ink-2">Lo que leyó la app. Compáralo con la hoja:</div>
+          <div className="mt-0.5 font-semibold"><span className="font-mono">#{trip.conf}</span>{when && <span className="font-normal text-ink-2"> · {when}</span>}</div>
+          <ul className="mt-1 divide-y divide-ink/[0.06] tabular-nums">
+            {trip.lines.map((line, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-3 py-0.5">
+                <span className="min-w-0 truncate">{line.label}{line.hours !== null && line.rate !== null && <span className="text-ink-2"> {line.hours.toFixed(2)}h @ {formatCurrency(line.rate)}</span>}</span>
+                <span className="font-semibold">{formatCurrency(line.amount)}</span>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between gap-3 py-1 font-bold"><span>Trip Total</span><span>{formatCurrency(trip.printedTotal ?? tripTotal(trip))}</span></li>
+          </ul>
+        </div>
+      )}
+    />
+  )
+}

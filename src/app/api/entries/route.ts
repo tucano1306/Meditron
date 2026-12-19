@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getOrCreateWeek, getOrCreateWeekFromCalendarDate, updateWeekTotals, updateMonthSummary } from '@/lib/week-utils'
@@ -6,13 +7,15 @@ import { getFloridaDateComponents } from '@/lib/utils'
 import { breakRuleOf, breakToDeduct, payScopeOf, ruleFor, toDateKey, type Company } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompany, resolveWriteCompany } from '@/lib/company-store'
-import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parseTripFields } from '@/lib/input'
+import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parsePayExtras, parseTripFields } from '@/lib/input'
+import { extrasPay, hourlyAmount, SAME_MONEY } from '@/lib/job-pay'
 import { findBreakEntry, setEntryBreaks } from '@/lib/breaks'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
+const TOTAL_BELOW_EXTRAS = 'El total no puede ser menor que el driving time más la propina de la compañía'
 
 // GET - Obtener entradas de tiempo
 export async function GET(request: NextRequest) {
@@ -175,9 +178,17 @@ export async function POST(request: NextRequest) {
     if (!calculated.ok || !paid.ok) {
       return NextResponse.json({ success: false, error: !calculated.ok ? calculated.error : (paid as { error: string }).error }, { status: 400 })
     }
+    // Driving time y propina que paga la compañía: van dentro del total
+    const extras = parsePayExtras(body)
+    if (!extras.ok) {
+      return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
+    }
     const { jobNumber, vehicle, observation } = texts.value
     const calculatedAmount = calculated.value ?? undefined
     const paidAmount = paid.value ?? undefined
+    if (calculatedAmount !== undefined && calculatedAmount < extrasPay(extras.value) - SAME_MONEY) {
+      return NextResponse.json({ success: false, error: TOTAL_BELOW_EXTRAS }, { status: 400 })
+    }
 
     const company = await resolveWriteCompany(userId, body.companyId)
     if (!company) {
@@ -239,7 +250,7 @@ export async function POST(request: NextRequest) {
     if (vehicle) entryExtraData.vehicle = vehicle
     // Si no viene calculatedAmount del body, calcularlo con la tarifa vigente de la compañía
     const resolvedCalculatedAmount = calculatedAmount === undefined
-      ? (totalSeconds / 3600) * ruleFor(company, toDateKey(targetDate)).hourlyRate
+      ? hourlyAmount(totalSeconds, ruleFor(company, toDateKey(targetDate)).hourlyRate, extras.value)
       : Number(calculatedAmount)
     entryExtraData.calculatedAmount = resolvedCalculatedAmount
     if (paidAmount !== undefined) {
@@ -257,6 +268,7 @@ export async function POST(request: NextRequest) {
         weekId: week.id,
         userId,
         companyId: company.id,
+        ...extras.value,
         ...entryExtraData,
       }
     })
@@ -413,6 +425,20 @@ export async function PATCH(request: NextRequest) {
     const paidAmount = paid.value
     let calculatedAmount = calculated.value ?? undefined
 
+    // Driving time y propina que paga la compañía: van dentro del total
+    const parsedExtras = parsePayExtras(body)
+    if (!parsedExtras.ok) {
+      return NextResponse.json({ success: false, error: parsedExtras.error }, { status: 400 })
+    }
+    const extras = { driveHours: entry.driveHours, drivePay: entry.drivePay, gratuity: entry.gratuity, ...parsedExtras.value }
+    const extrasChange = extrasPay(extras) - extrasPay(entry)
+    if (calculatedAmount !== undefined && calculatedAmount < extrasPay(extras) - SAME_MONEY) {
+      return NextResponse.json({ success: false, error: TOTAL_BELOW_EXTRAS }, { status: 400 })
+    }
+    // Lo pagado se cambió a mano: las líneas del reporte ya no son esas
+    const paidChanged = paidAmount !== undefined && Math.abs((paidAmount ?? 0) - (entry.companyPaid ?? 0)) > SAME_MONEY
+    const reportData = paidChanged ? { paidLines: Prisma.DbNull, reconciledAt: null } : {}
+
     // Break sin pago del turno: si no viene, se conserva el que tenía
     const breakMinutes = body.breakMinutes === undefined ? undefined : intInRange(body.breakMinutes, 0, 180)
     if (breakMinutes === null) {
@@ -452,13 +478,20 @@ export async function PATCH(request: NextRequest) {
         calculatedAmount = undefined
       } else if (companyChanged && calculatedAmount === undefined) {
         // Pasa a una compañía por hora: su tarifa vigente
-        calculatedAmount = ((entry.duration ?? 0) / 3600) * ruleFor(newCompany, dateKey).hourlyRate
+        calculatedAmount = hourlyAmount(entry.duration, ruleFor(newCompany, dateKey).hourlyRate, extras)
+      } else if (calculatedAmount === undefined && Math.abs(extrasChange) > SAME_MONEY && entry.duration !== null) {
+        // Solo cambió el driving time o la propina: las horas se quedan como estaban
+        calculatedAmount = entry.calculatedAmount === null
+          ? hourlyAmount(entry.duration, ruleFor(newCompany, dateKey).hourlyRate, extras)
+          : entry.calculatedAmount + extrasChange
       }
       let updatedEntry = await prisma.timeEntry.update({
         where: { id },
         data: {
           companyId: newCompany.id,
           ...buildJobUpdateData(jobNumber, vehicle, calculatedAmount, paidAmount, observation, serviceType),
+          ...parsedExtras.value,
+          ...reportData,
           ...tripData,
           ...tipData
         }
@@ -515,7 +548,7 @@ export async function PATCH(request: NextRequest) {
     const newDateKey = toDateKey(entryDate)
     let resolvedCalculatedAmount: number
     if (calculatedAmount === undefined || payScopeOf(newCompany, newDateKey, id).kind !== 'entry') {
-      resolvedCalculatedAmount = (duration / 3600) * ruleFor(newCompany, newDateKey).hourlyRate
+      resolvedCalculatedAmount = hourlyAmount(duration, ruleFor(newCompany, newDateKey).hourlyRate, extras)
     } else {
       resolvedCalculatedAmount = Number(calculatedAmount)
     }
@@ -536,6 +569,8 @@ export async function PATCH(request: NextRequest) {
         lastResumeTime: null,
         companyId: newCompany.id,
         ...buildJobUpdateData(jobNumber, vehicle, resolvedCalculatedAmount, paidAmount, observation, serviceType),
+        ...parsedExtras.value,
+        ...reportData,
         ...tripData,
         ...tipData
       }

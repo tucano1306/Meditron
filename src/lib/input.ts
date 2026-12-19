@@ -2,6 +2,8 @@
 // Nada llega a la base de datos sin pasar por aquí o por un validador propio
 // (company-input, payment-store).
 
+import { PAY_DETAIL_LIMITS, round2 } from './job-pay'
+
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** "El vehículo" → "Revisa el vehículo" (sirve para cualquier género) */
@@ -122,6 +124,30 @@ export function parseTripFields(body: Record<string, unknown>): Result<TripField
     return { ok: false, error: 'Revisa el tiempo del viaje' }
   }
   if (minutes.value !== undefined) value.tripMinutes = minutes.value
+  return { ok: true, value }
+}
+
+export interface PayExtraValues {
+  driveHours?: number
+  drivePay?: number
+  gratuity?: number
+}
+
+/**
+ * Driving time (horas y monto) y propina que paga la compañía en un trabajo
+ * Por Hora. Solo devuelve los que vienen en el body; vacío = 0.
+ */
+export function parsePayExtras(body: Record<string, unknown>): Result<PayExtraValues> {
+  const value: PayExtraValues = {}
+  const hours = optionalNumber(body.driveHours, 0, PAY_DETAIL_LIMITS.driveHours)
+  if (!hours.ok) return { ok: false, error: `Las horas de manejo deben estar entre 0 y ${PAY_DETAIL_LIMITS.driveHours}` }
+  if (hours.value !== undefined) value.driveHours = round2(hours.value ?? 0)
+  const drive = optionalMoney(body.drivePay, 'El pago del driving time')
+  if (!drive.ok) return drive
+  if (drive.value !== undefined) value.drivePay = drive.value ?? 0
+  const gratuity = optionalMoney(body.gratuity, 'La propina de la compañía')
+  if (!gratuity.ok) return gratuity
+  if (gratuity.value !== undefined) value.gratuity = gratuity.value ?? 0
   return { ok: true, value }
 }
 

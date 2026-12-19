@@ -61,6 +61,13 @@ function buildColumns(company: Company, period: PayPeriodSummary): Column[] {
       { header: 'Extra', width: 42, align: 'right', value: e => (e.overtimeSeconds > 0 ? hoursDecimal(e.overtimeSeconds) : '—') },
     )
   }
+  // Driving time y propina que paga la compañía: solo si los hubo en el periodo
+  if (period.extrasPay > 0) {
+    columns.push(
+      { header: 'Driving', width: 50, align: 'right', value: e => (e.drivePay > 0 ? money(e.drivePay) : '—') },
+      { header: 'Propina', width: 50, align: 'right', value: e => (e.gratuity > 0 ? money(e.gratuity) : '—') },
+    )
+  }
   columns.push({ header: 'Monto', width: 62, align: 'right', value: e => money(e.amount) })
   if (company.trackCompanyPaid) {
     columns.push({ header: 'Pagado', width: 62, align: 'right', value: e => (e.companyPaid == null ? '—' : money(e.companyPaid)) })
@@ -133,6 +140,9 @@ function summaryRows(company: Company, period: PayPeriodSummary): { label: strin
         { label: 'Diferencia (pagado - calculado)', value: signedMoney(payment.amount - period.totalPay) },
       ]
     : []
+  const extrasRow = period.extrasPay > 0
+    ? [{ label: 'Driving time y propina de la compañía', value: money(period.extrasPay) }]
+    : []
   if (ot) {
     const unit = period.rule.payType === 'daily_overtime' ? 'día' : 'semana'
     return [
@@ -140,6 +150,7 @@ function summaryRows(company: Company, period: PayPeriodSummary): { label: strin
       { label: 'Horas totales', value: `${hoursDecimal(period.totalSeconds)} h` },
       { label: `Horas regulares (hasta ${ot.thresholdHours} h/${unit}) × ${money(ot.baseRate)}`, value: `${hoursDecimal(period.regularSeconds)} h = ${money(period.regularPay)}` },
       { label: `Horas extra (${ot.multiplier}x) × ${money(ot.baseRate * ot.multiplier)}`, value: `${hoursDecimal(period.overtimeSeconds)} h = ${money(period.overtimePay)}` },
+      ...extrasRow,
       { label: 'TOTAL A COBRAR', value: money(period.totalPay), strong: true },
       ...paymentRows,
     ]
@@ -148,6 +159,7 @@ function summaryRows(company: Company, period: PayPeriodSummary): { label: strin
     { label: 'Trabajos', value: String(period.entries.length) },
     ...breakRow,
     { label: 'Horas totales', value: `${hoursDecimal(period.totalSeconds)} h` },
+    ...extrasRow,
     { label: 'Total calculado', value: money(period.totalPay), strong: true },
   ]
   if (payment) {

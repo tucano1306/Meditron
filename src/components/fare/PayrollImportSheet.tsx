@@ -465,20 +465,24 @@ interface PayrollImportSheetProps {
   readonly onClose: () => void
   /** Se aplicó el pago (refresca la lista) */
   readonly onApplied: (message: string) => void
+  /** Abrir directo a escribirlo a mano o en el reporte del chofer (las fotos del tuyo van en PayrollReportSheet) */
+  readonly start?: 'manual' | 'driver'
+  /** Volver a la hoja desde la que se abrió */
+  readonly onBack?: () => void
 }
 
-export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImportSheetProps) {
+export function PayrollImportSheet({ company, onClose, onApplied, start, onBack }: PayrollImportSheetProps) {
   const fare = company.fare
   const withDriver = fare?.role === 'owner' && fare.hasDriver
-  const [target, setTarget] = useState<PayrollTarget>('me')
-  const [step, setStep] = useState<Step>({ kind: 'pick' })
+  const [target, setTarget] = useState<PayrollTarget>(start === 'driver' && withDriver ? 'driver' : 'me')
+  const [step, setStep] = useState<Step>(start === 'manual' ? { kind: 'review', planChanges: [], unread: 0 } : { kind: 'pick' })
   const [files, setFiles] = useState<File[]>([])
   const [items, setItems] = useState<ItemDraft[]>([])
   const [learn, setLearn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** Se escribe a mano (sin fotos del reporte) */
-  const [manual, setManual] = useState(false)
+  const [manual, setManual] = useState(start === 'manual')
 
   const startManual = () => {
     setError(null)
@@ -548,6 +552,11 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
 
   if (!fare) return null
 
+  // A mano directo no hay paso de fotos: la flecha vuelve a la hoja de antes
+  let back: (() => void) | undefined
+  if (step.kind === 'review' && start !== 'manual') back = () => setStep({ kind: 'pick' })
+  else if (step.kind === 'review' || step.kind === 'pick') back = onBack
+
   let footer: React.ReactNode
   if (step.kind === 'review') {
     footer = (
@@ -568,7 +577,7 @@ export function PayrollImportSheet({ company, onClose, onApplied }: PayrollImpor
       title={target === 'driver' ? 'Reporte de tu chofer' : 'Me pagaron'}
       subtitle={company.name}
       onClose={onClose}
-      onBack={step.kind === 'review' ? () => setStep({ kind: 'pick' }) : undefined}
+      onBack={back}
       footer={footer}
       locked={saving || step.kind === 'reading'}
       wide

@@ -13,12 +13,12 @@ import { PaymentsBanner } from '@/components/WeekPayment'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
-  CompanyManager, CompanySearch, CurrentPeriodSheet, ExportCard, HOURLY_PRELOADS, PayWeeksList, PayWeeksSummary, RateCalculator,
+  CompanyManager, CompanySearch, CurrentPeriodSheet, ExportCard, HOURLY_PRELOADS, PayrollReportSheet, PayWeeksList, PayWeeksSummary, RateCalculator,
   WeekHistory, WeeklySummaryCard,
 } from '@/components/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Calendar, BarChart3, Calculator, Clock, Plus, Search, Settings2, TimerOff } from 'lucide-react'
+import { Calendar, BarChart3, Calculator, ChevronRight, Clock, FileScan, Plus, Search, Settings2, TimerOff } from 'lucide-react'
 // Semanas, Resumen y Calc cambian con usesJobsView; Hoy y Buscar son iguales para todas
 import { describeRule, describeSchedule, ruleFor, scheduleShortLabel, usesJobsView, type Company, type OvertimeRules } from '@/lib/companies'
 import { saveCompanyRate } from '@/lib/company-client'
@@ -175,6 +175,8 @@ export default function HourlyDashboardPage() {
   const [manager, setManager] = useState<{ editId?: string } | null>(null)
   // Hoja con los trabajos del periodo de pago actual (al tocar su tarjeta)
   const [periodOpen, setPeriodOpen] = useState(false)
+  // Hoja para cotejar el reporte de pago de la compañía con los trabajos
+  const [reportOpen, setReportOpen] = useState(false)
   // Pestaña abierta y filtro de semanas (el aviso de pagos lleva a "Por cobrar")
   const [tab, setTab] = useState('today')
   const [weeksView, setWeeksView] = useState<{ filter: PayFilter; n: number }>({ filter: 'all', n: 0 })
@@ -388,6 +390,22 @@ export default function HourlyDashboardPage() {
           />
         </section>
 
+        {/* La compañía paga con un reporte por número de trabajo: se coteja con sus hojas */}
+        {company.trackJobNumber && company.trackCompanyPaid && (
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="mb-6 flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white px-4 py-3.5 text-left shadow-sm transition-shadow hover:shadow-md touch-manipulation"
+          >
+            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><FileScan className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-ink">Comparar reporte de pago</span>
+              <span className="block text-[12px] text-ink-2">Sube las hojas de {company.name} y mira qué te pagaron en cada trabajo</span>
+            </span>
+            <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4" />
+          </button>
+        )}
+
         {/* Semana terminada sin enviar: el reporte sale por correo con un toque */}
         <div className="mb-6 empty:hidden">
           <WeeklyReportSender key={company.id} company={company} variant="banner" refreshTrigger={refreshKey} />
@@ -483,6 +501,15 @@ export default function HourlyDashboardPage() {
           refreshTrigger={refreshKey}
           onRefresh={handleEntryUpdate}
           onClose={() => setPeriodOpen(false)}
+        />
+      )}
+
+      {reportOpen && (
+        <PayrollReportSheet
+          companyId={company.id}
+          companyName={company.name}
+          onClose={() => setReportOpen(false)}
+          onApplied={handleEntryUpdate}
         />
       )}
 

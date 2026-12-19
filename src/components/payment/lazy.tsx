@@ -18,6 +18,7 @@ const load = {
   jobSheet: () => import('./PaymentJobSheet').then(m => m.PaymentJobSheet),
   companies: () => import('./PayCompanyManager').then(m => m.PayCompanyManager),
   fareImport: () => import('@/components/fare/FareImportSheet').then(m => m.FareImportSheet),
+  payrollReport: () => import('@/components/payroll/PayrollReportSheet').then(m => m.PayrollReportSheet),
   payrollImport: () => import('@/components/fare/PayrollImportSheet').then(m => m.PayrollImportSheet),
 }
 
@@ -30,10 +31,11 @@ export const CashTipsPanel = dynamic(load.tips, { ssr: false, loading: PanelSkel
 export const PaymentJobSheet = dynamic(load.jobSheet, { ssr: false, loading: () => null })
 export const PayCompanyManager = dynamic(load.companies, { ssr: false, loading: () => null })
 export const FareImportSheet = dynamic(load.fareImport, { ssr: false, loading: () => null })
+export const PayrollReportSheet = dynamic(load.payrollReport, { ssr: false, loading: () => null })
 export const PayrollImportSheet = dynamic(load.payrollImport, { ssr: false, loading: () => null })
 
 /** Lo que más se toca primero: la hoja del trabajo y Cobros */
 export const PAYMENT_PRELOADS = [
   load.jobSheet, load.collect, load.insights, load.search, load.fuel, load.expenses, load.tips,
-  load.companies, load.fareImport, load.payrollImport, loadDutyCelebration,
+  load.companies, load.fareImport, load.payrollReport, load.payrollImport, loadDutyCelebration,
 ] as const

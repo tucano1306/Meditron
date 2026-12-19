@@ -127,6 +127,7 @@ interface DetailsDraft {
   trackServiceType: boolean
   trackCompanyPaid: boolean
   trackTrip: boolean
+  trackPayDetail: boolean
   /** Cronómetro para iniciar y terminar cada turno (apagado: horas a mano) */
   timerEnabled: boolean
   /** Correos del reporte semanal, separados por coma */
@@ -140,11 +141,12 @@ interface DetailsDraft {
 }
 
 /** `driving`: solo se ofrece a choferes (o si la compañía ya lo registra) */
-const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid' | 'trackTrip'>; label: string; driving?: boolean }[] = [
+const TRACK_OPTIONS: { key: keyof Pick<DetailsDraft, 'trackJobNumber' | 'trackVehicle' | 'trackServiceType' | 'trackCompanyPaid' | 'trackPayDetail' | 'trackTrip'>; label: string; driving?: boolean }[] = [
   { key: 'trackJobNumber', label: 'Número de trabajo' },
   { key: 'trackVehicle', label: 'Vehículo', driving: true },
   { key: 'trackServiceType', label: 'Tipo de servicio (Hourly / P2P)', driving: true },
   { key: 'trackCompanyPaid', label: 'Lo que pagó la empresa (para comparar)' },
+  { key: 'trackPayDetail', label: 'Driving time y propina que paga la empresa (desglose como el de su reporte)', driving: true },
   { key: 'trackTrip', label: 'Ruta del viaje (A → B, millas, tiempo y captura del GPS)', driving: true },
 ]
 
@@ -162,6 +164,7 @@ function draftFromCompany(company: Company | undefined, today: string): DetailsD
     trackServiceType: company?.trackServiceType ?? false,
     trackCompanyPaid: company?.trackCompanyPaid ?? false,
     trackTrip: company?.trackTrip ?? false,
+    trackPayDetail: company?.trackPayDetail ?? false,
     timerEnabled: company?.timerEnabled ?? true,
     reportEmails: company?.reportEmails.join(', ') ?? '',
     autoSendReport: company?.autoSendReport ?? false,
@@ -186,7 +189,7 @@ const DETAILS_CHANGE_FIELDS: readonly ChangeField<DetailsBody>[] = [
   ['paySchedule', 'frecuencia de pago'],
   ['weekStartsOn', 'semana de trabajo'],
   ['timerEnabled', 'cronómetro'],
-  [['trackJobNumber', 'trackVehicle', 'trackServiceType', 'trackCompanyPaid', 'trackTrip'], 'qué registras'],
+  [['trackJobNumber', 'trackVehicle', 'trackServiceType', 'trackCompanyPaid', 'trackPayDetail', 'trackTrip'], 'qué registras'],
   [['breakMinutes', 'breakAfterHours'], 'break'],
   ['reportEmails', 'correos del reporte'],
   ['autoSendReport', 'envío del reporte'],

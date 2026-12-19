@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { updateMonthSummary, updateWeekTotals } from './week-utils'
 import { recalculateCompanyAmounts } from './pay-periods'
+import { followsRate, hourlyAmount } from './job-pay'
 import {
   breakRuleOf,
   breakToDeduct,
@@ -21,7 +22,7 @@ import {
 
 const breakEntrySelect = {
   id: true, startTime: true, endTime: true, duration: true, breakSeconds: true,
-  date: true, calculatedAmount: true, weekId: true,
+  date: true, calculatedAmount: true, driveHours: true, drivePay: true, gratuity: true, weekId: true,
   week: { select: { year: true, month: true } },
 } satisfies Prisma.TimeEntrySelect
 
@@ -59,9 +60,7 @@ export async function setEntryBreaks(
     const data: Prisma.TimeEntryUpdateInput = { duration, breakSeconds: next }
     if (payScopeOf(company, dateKey, entry.id).kind === 'entry') {
       const rate = ruleFor(company, dateKey).hourlyRate
-      const followedRate = entry.calculatedAmount === null
-        || Math.abs(entry.calculatedAmount - ((entry.duration ?? 0) / 3600) * rate) < 0.01
-      if (followedRate) data.calculatedAmount = (duration / 3600) * rate
+      if (followsRate(entry, rate)) data.calculatedAmount = hourlyAmount(duration, rate, entry)
     }
     updates.push({ entry, data })
   }

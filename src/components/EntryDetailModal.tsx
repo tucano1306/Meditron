@@ -24,6 +24,9 @@ import { JobFuelCard } from './fuel/JobFuelCard'
 import { EntryTipCard } from './EntryTipCard'
 import { useTipsSwitch } from './TipsToggle'
 import { EditHint, TapToEdit } from './TapToEdit'
+import { PayDetail } from './PayDetail'
+import { PayDetailFields } from './PayDetailFields'
+import { entryTotal, extrasPay, hasPayDetail, hourlyAmount, round2 } from '@/lib/job-pay'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
 const CARD = 'block overflow-hidden rounded-xl border border-gray-100 bg-gray-50'
@@ -57,6 +60,13 @@ export interface ModalEntry {
   calculatedAmount?: number | null
   paidAmount?: number | null
   companyPaid?: number | null
+  /** Driving time y propina que paga la compañía (ya van en calculatedAmount) */
+  driveHours?: number | null
+  drivePay?: number | null
+  gratuity?: number | null
+  /** Lo que pagaron de cada parte según el reporte de pago */
+  paidLines?: unknown
+  reconciledAt?: string | null
   /** Propina (aparte del pago de la compañía) */
   tip?: number | null
   correctionPending?: boolean
@@ -394,6 +404,30 @@ interface AmountSectionProps {
   readonly onEdit: () => void
 }
 
+/** El pago por partes (horas, driving time, propina y total), como en el reporte de la compañía */
+function PayDetailSection({ entry, rate, showPaid, children, onEdit }: {
+  readonly entry: ModalEntry
+  readonly rate: number
+  readonly showPaid: boolean
+  /** Con la edición abierta, sus campos */
+  readonly children?: React.ReactNode
+  readonly onEdit: () => void
+}) {
+  const editing = Boolean(children)
+  const reconciled = entry.reconciledAt ? formatShortDateFlorida(entry.reconciledAt) : null
+  return (
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar el pago: horas, driving time y propina" className={CARD}>
+      <CardHeader icon={<DollarSign className="h-3.5 w-3.5 text-gray-400" />} title="Pago del trabajo" editable={!editing} />
+      <div className="p-3">
+        {editing ? children : <PayDetail entry={entry} rate={rate} trackPaid={showPaid} />}
+        {!editing && reconciled && (
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-500"><BadgeCheck className="h-3 w-3 text-emerald-600" />Cotejado con el reporte de pago · {reconciled}</p>
+        )}
+      </div>
+    </TapToEdit>
+  )
+}
+
 function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmount, onAmountChange, onPaidChange, onEdit }: AmountSectionProps) {
   const companyPaid = entry.companyPaid ?? null
   const hasCompanyPaid = companyPaid !== null
@@ -609,13 +643,19 @@ interface EntryDraft {
   readonly vehicle: string
   readonly serviceType: string
   readonly paidAmount: string
-  readonly customAmount: string
+  /** Lo de las horas (sin driving time ni propina de la compañía) */
+  readonly baseAmount: string
+  readonly driveHours: string
+  readonly drivePay: string
+  readonly gratuity: string
   readonly observation: string
   readonly trip: TripValues
   /** La compañía anota lo pagado en cada trabajo */
   readonly sendPaid: boolean
   /** Sin overtime el monto es el de la pantalla; con overtime lo calcula el servidor */
   readonly sendAmount: boolean
+  /** La compañía paga con desglose: driving time y propina aparte de las horas */
+  readonly sendExtras: boolean
   readonly sendTrip: boolean
 }
 
@@ -626,7 +666,9 @@ const ENTRY_CHANGE_FIELDS: readonly ChangeField<EntryDraft>[] = [
   ['jobNumber', 'número de trabajo'],
   ['vehicle', 'vehículo'],
   ['serviceType', 'servicio'],
-  ['customAmount', 'monto'],
+  ['baseAmount', 'monto'],
+  [['driveHours', 'drivePay'], 'driving time'],
+  ['gratuity', 'propina de la compañía'],
   ['paidAmount', 'pagado'],
   ['trip', 'ruta'],
   ['observation', 'nota'],
@@ -634,10 +676,38 @@ const ENTRY_CHANGE_FIELDS: readonly ChangeField<EntryDraft>[] = [
 
 const TIMES_INVALID = 'Revisa la fecha y las horas'
 
+/** 2 → "2", 0 o nada → "" (la casilla se ve vacía) */
+function amountField(value: number | null | undefined): string {
+  return value ? String(value) : ''
+}
+
+/** Para comparar lo escrito con lo guardado: los montos, sin importar cómo se escribieron */
+function comparable(d: EntryDraft, baseAmount: string): EntryDraft {
+  return {
+    ...d,
+    baseAmount: money(baseAmount),
+    paidAmount: money(d.paidAmount),
+    driveHours: typed(d.driveHours).toFixed(2),
+    drivePay: typed(d.drivePay).toFixed(2),
+    gratuity: typed(d.gratuity).toFixed(2),
+  }
+}
+
 /** "120" y "120.00" son lo mismo */
 function money(value: string): string {
   const n = Number.parseFloat(value)
   return Number.isFinite(n) ? n.toFixed(2) : ''
+}
+
+/** Lo escrito en una casilla de dinero u horas; vacío o a medio escribir = 0 */
+function typed(value: string): number {
+  const n = Number.parseFloat(value.replace(',', '.'))
+  return Number.isFinite(n) ? n : 0
+}
+
+/** El total del trabajo: las horas más el driving time y la propina de la compañía */
+function totalOf(d: Pick<EntryDraft, 'baseAmount' | 'drivePay' | 'gratuity'>): number {
+  return round2(typed(d.baseAmount) + typed(d.drivePay) + typed(d.gratuity))
 }
 
 /** Lo que se manda al guardar; null si las horas no sirven */
@@ -651,7 +721,8 @@ function entryEditBody(d: EntryDraft, trip: TripValues): Record<string, unknown>
     observation: d.observation || null,
     companyId: d.companyId ?? undefined,
     paidAmount: d.sendPaid ? (d.paidAmount ? Number.parseFloat(d.paidAmount) : null) : undefined,
-    calculatedAmount: d.sendAmount && d.customAmount ? Number.parseFloat(d.customAmount) : undefined,
+    calculatedAmount: d.sendAmount && d.baseAmount ? totalOf(d) : undefined,
+    ...(d.sendExtras ? { driveHours: typed(d.driveHours), drivePay: typed(d.drivePay), gratuity: typed(d.gratuity) } : {}),
     ...(d.sendTrip ? tripPayload(trip) : {}),
     startTime: times.start.toISOString(),
     endTime: times.end.toISOString(),
@@ -698,8 +769,13 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const tracksJobDetails = company ? company.trackJobNumber || company.trackVehicle || company.trackServiceType : false
   // La ruta se muestra si la compañía la pide o si el trabajo ya tiene algo guardado
   const showTrip = Boolean(company?.trackTrip) || hasTripData(entry)
-  const calc = entry.calculatedAmount ?? ((entry.duration ?? 0) / 3600) * hourlyRate
-  const [customAmount, setCustomAmount] = useState(calc.toFixed(2))
+  const calc = entryTotal(entry, hourlyRate)
+  // Las partes del pago: lo de las horas, el driving time y la propina de la compañía
+  const [baseAmount, setBaseAmount] = useState((calc - extrasPay(entry)).toFixed(2))
+  const [driveHours, setDriveHours] = useState(() => amountField(entry.driveHours))
+  const [drivePay, setDrivePay] = useState(() => amountField(entry.drivePay))
+  const [gratuity, setGratuity] = useState(() => amountField(entry.gratuity))
+  const showDetail = Boolean(company?.trackPayDetail) || hasPayDetail(entry) || typed(drivePay) > 0 || typed(gratuity) > 0
   const [editStart, setEditStart] = useState(() => {
     const c = getFloridaDateComponents(new Date(entry.startTime))
     return `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}`
@@ -748,13 +824,13 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     if (dur && dur > 0) {
       // Se paga sin el break del turno
       const paid = Math.max(0, dur - (entry.breakSeconds ?? 0))
-      setCustomAmount(((paid / 3600) * hourlyRate).toFixed(2))
+      setBaseAmount(((paid / 3600) * hourlyRate).toFixed(2))
     }
   }, [editing, amountTouched, editDate, editStart, editEnd, hourlyRate, entry.breakSeconds])
 
   const handleAmountChange = (v: string) => {
     setAmountTouched(true)
-    setCustomAmount(v)
+    setBaseAmount(v)
   }
 
   const handleCompanyChange = (next: Company) => {
@@ -763,7 +839,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     if (payScopeOf(next, editDate, entry.id).kind === 'entry' && !amountTouched) {
       const raw = computeDurationSeconds(editDate, editStart, editEnd)
       const dur = raw === null ? entry.duration ?? 0 : Math.max(0, raw - (entry.breakSeconds ?? 0))
-      setCustomAmount(((dur / 3600) * ruleFor(next, editDate).hourlyRate).toFixed(2))
+      setBaseAmount(((dur / 3600) * ruleFor(next, editDate).hourlyRate).toFixed(2))
     }
   }
 
@@ -771,20 +847,23 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // pestaña) se guarda lo que cambió y se avisa qué; si no se puede, se queda.
   const draft: EntryDraft = {
     date: editDate, start: editStart, end: editEnd, companyId: company?.id ?? null,
-    jobNumber, vehicle, serviceType, paidAmount, customAmount, observation, trip,
-    sendPaid: Boolean(company?.trackCompanyPaid), sendAmount: !hasOvertime, sendTrip: showTrip,
+    jobNumber, vehicle, serviceType, paidAmount, baseAmount, driveHours, drivePay, gratuity, observation, trip,
+    sendPaid: Boolean(company?.trackCompanyPaid), sendAmount: !hasOvertime, sendExtras: showDetail, sendTrip: showTrip,
   }
   const [initialDraft] = useState(draft)
   // El monto recalculado por las horas o la compañía va con esas partes; "monto" es el escrito a mano
-  const amountShown = amountTouched && !hasOvertime ? customAmount : initialDraft.customAmount
+  const amountShown = amountTouched && !hasOvertime ? baseAmount : initialDraft.baseAmount
   const changes = editing
     ? changedParts(
-        { ...initialDraft, customAmount: money(initialDraft.customAmount), paidAmount: money(initialDraft.paidAmount) },
-        { ...draft, customAmount: money(amountShown), paidAmount: money(paidAmount) },
+        comparable(initialDraft, initialDraft.baseAmount),
+        comparable(draft, amountShown),
         ENTRY_CHANGE_FIELDS,
       )
     : []
   const blocked = buildFloridaTimes(editDate, editStart, editEnd) ? null : TIMES_INVALID
+  // Horas pagadas con los campos de ahora, para escribirlas como en el reporte (5.00h @ $30)
+  const rawSeconds = computeDurationSeconds(editDate, editStart, editEnd)
+  const paidSeconds = rawSeconds === null ? entry.duration ?? 0 : Math.max(0, rawSeconds - (entry.breakSeconds ?? 0))
 
   const editExit = useSaveOnExit<EntryDraft, string>({
     save: async (d, parts) => {
@@ -869,10 +948,27 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         />
       )}
       {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onRefresh={onUpdate} />}
-      {company && hasOvertime ? (
-        <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />
-      ) : (
-        <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={customAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
+      {company && hasOvertime && <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />}
+      {showDetail ? (
+        <PayDetailSection entry={entry} rate={hourlyRate} showPaid={company?.trackCompanyPaid ?? true} onEdit={() => startEdit('edit-drive-hours')}>
+          {editing && (
+            <PayDetailFields
+              rate={hourlyRate}
+              seconds={paidSeconds}
+              autoBase={hasOvertime ? round2(calc - extrasPay(entry)) : null}
+              followsRate={Math.abs(typed(baseAmount) - hourlyAmount(paidSeconds, hourlyRate, {})) < 0.01}
+              values={{ baseAmount, driveHours, drivePay, gratuity }}
+              total={hasOvertime ? round2(calc - extrasPay(entry) + typed(drivePay) + typed(gratuity)) : totalOf(draft)}
+              paid={company?.trackCompanyPaid === false ? null : paidAmount}
+              onBaseChange={handleAmountChange}
+              onDriveChange={(hours, pay) => { setDriveHours(hours); setDrivePay(pay) }}
+              onGratuityChange={setGratuity}
+              onPaidChange={setPaidAmount}
+            />
+          )}
+        </PayDetailSection>
+      ) : !hasOvertime && (
+        <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={baseAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
       )}
       {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
       {!editing && entry.duration !== null && entry.companyId && (
@@ -1244,7 +1340,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
 
   const isPending = !!(localEntry.correctionPending && !localEntry.correctionResolved)
   const isResolved = !!localEntry.correctionResolved
-  const calc = localEntry.calculatedAmount ?? ((localEntry.duration ?? 0) / 3600) * hourlyRate
+  const calc = entryTotal(localEntry, hourlyRate)
   const tip = localEntry.tip ?? 0
   const { withTips } = useTipsSwitch()
   const resolvedBadge = isResolved ? '✓' : undefined
