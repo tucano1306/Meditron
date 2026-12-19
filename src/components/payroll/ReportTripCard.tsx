@@ -16,6 +16,7 @@ import { TimeField, formatTimeValue } from '../TimeField'
 import { PAY_ACCENT } from '../payment/shared'
 import { parseAmount } from '../fare/shared'
 import { AuditChecklist } from './AuditChecklist'
+import { FaultList } from './FaultList'
 import { isSaved, savesHere, canSave, type ReviewItem } from './report-review'
 
 // Un viaje del reporte de pago: cómo quedó frente a tu trabajo y, al abrirlo,
@@ -28,14 +29,14 @@ function Pill({ tone, icon, children }: { readonly tone: string; readonly icon?:
 }
 
 function StatusPill({ comparison, audit }: { readonly comparison: Comparison; readonly audit: Audit }) {
-  const { status, diff, gap } = comparison
+  const { status, diff, claim } = comparison
   // Nada se da por bueno, ni por malo, hasta que pase la auditoría
-  if (audit.verdict === 'pending') return <Pill tone="bg-amber-100 text-amber-800" icon={<CircleAlert className="h-3 w-3" />}>Por comprobar{status === 'short' ? ` −${formatCurrency(Math.abs(gap))}` : ''}</Pill>
+  if (audit.verdict === 'pending') return <Pill tone="bg-amber-100 text-amber-800" icon={<CircleAlert className="h-3 w-3" />}>Por comprobar{claim > 0 ? ` −${formatCurrency(claim)}` : ''}</Pill>
+  // Aunque el total cuadre o salga de más: con extras sin anotar o el mínimo de horas, no se ve lo que falta
+  if (claim > 0) return <Pill tone="bg-red-100 text-red-700" icon={<BadgeCheck className="h-3 w-3" />}>Comprobado −{formatCurrency(claim)}</Pill>
   if (status === 'match') return <Pill tone="bg-emerald-100 text-emerald-800" icon={<BadgeCheck className="h-3 w-3" />}>Cuadra</Pill>
   if (status === 'rounding') return <Pill tone="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">Redondeo de horas {diff > 0 ? '+' : '−'}{formatCurrency(Math.abs(diff))}</Pill>
   if (status === 'missing') return <Pill tone="bg-sky-100 text-sky-800">+{formatCurrency(diff)} sin anotar</Pill>
-  // gap: con extras sin anotar, la resta de los totales esconde lo que falta
-  if (status === 'short') return <Pill tone="bg-red-100 text-red-700" icon={<BadgeCheck className="h-3 w-3" />}>Comprobado −{formatCurrency(Math.abs(gap))}</Pill>
   return <Pill tone="bg-sky-100 text-sky-800">Pagaron {formatCurrency(diff)} más</Pill>
 }
 
@@ -234,9 +235,11 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
 
               {job?.note && <p className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[12px] leading-relaxed text-ink"><b>Tu nota:</b> {job.note}</p>}
 
+              {comparison && <FaultList faults={comparison.faults.filter(fault => fault.sure)} />}
+
               {comparison && comparison.reasons.length > 0 && (
                 <div className="rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
-                  <span className="flex items-center gap-1.5 font-semibold"><Info className="h-3.5 w-3.5" />{comparison.status === 'short' && pending ? 'Qué no es igual' : 'Por qué no cuadra'}</span>
+                  <span className="flex items-center gap-1.5 font-semibold"><Info className="h-3.5 w-3.5" />{comparison.claim > 0 && pending ? 'Qué no es igual' : 'Por qué no cuadra'}</span>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5">{comparison.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
                 </div>
               )}

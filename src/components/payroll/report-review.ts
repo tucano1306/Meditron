@@ -2,10 +2,12 @@
 // (cotejarlo con el trabajo de su número, con otro que elijas, agregarlo o
 // dejarlo), su auditoría y la cuenta que resulta. Sin React ni servidor.
 
-import { entryTotal, extrasPay, round2 } from '@/lib/job-pay'
+import { entryTotal, extrasPay, paidByPart, round2 } from '@/lib/job-pay'
+import type { DriveElsewhere } from '@/lib/pay-faults'
+import { driveTimeInNote } from '@/lib/pay-guide'
 import { auditTrip, NOT_CONFIRMED, type Audit, type AuditConfirm } from '@/lib/payroll-audit'
 import {
-  alreadySaved, compareTrip, modeOfTrip, paysDriveTime, tripTotal,
+  alreadySaved, compareTrip, driveMoved, hourlyParts, modeOfTrip, tripTotal,
   type Comparison, type JobMatch, type JobMode, type ReportTrip,
 } from '@/lib/payroll-report'
 import type { MatchResult, TripMatch } from '@/lib/payroll-match'
@@ -23,8 +25,8 @@ export interface ReviewItem {
   create: boolean
   /** Compañía y modo en que se agrega */
   createIn: { mode: JobMode; companyId: string } | null
-  /** Otro trabajo de ese día en el que el reporte sí paga driving time */
-  driveElsewhere: string | null
+  /** Otro trabajo de ese día en el que el reporte paga un driving time que no es suyo */
+  driveElsewhere: DriveElsewhere | null
   /** Lo que ya confirmaste en la auditoría */
   confirmed: AuditConfirm
   selected: boolean
@@ -62,7 +64,7 @@ export function keepCorrections(reads: readonly ReportTrip[], before: readonly R
 function mineOf(job: JobMatch | null): unknown {
   if (job?.mode === 'payment') return [job.id, job.date, job.startTime, job.registered, job.charges, job.plan]
   if (job?.mode !== 'hourly') return null
-  return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
+  return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, job.vehicle, job.gratuities, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
 }
 
 const cashTipOf = (job: JobMatch | null) => (job?.mode === 'hourly' ? job.tip : null)
@@ -86,6 +88,16 @@ function carryOver(before: ReviewItem, fresh: ReviewItem, companies: MatchResult
   }
 }
 
+/** Otro viaje de ese día con un driving time que su trabajo no tiene anotado: puede ser el de este */
+function driveElsewhereOf(trip: ReportTrip, trips: readonly ReportTrip[], result: MatchResult): DriveElsewhere | null {
+  if (trip.date === null) return null
+  for (const [i, other] of trips.entries()) {
+    const amount = other !== trip && other.date === trip.date ? paidByPart(hourlyParts(other.lines)).drive?.amount ?? 0 : 0
+    if (amount > 0 && !driveTimeInNote(result.matches[i].job?.note)?.hours) return { conf: other.conf, amount }
+  }
+  return null
+}
+
 interface ReviewInput {
   /** Los viajes como se leyeron y como quedan con tus correcciones, en el mismo orden */
   reads: readonly ReportTrip[]
@@ -106,7 +118,7 @@ export function buildReview({ reads, trips, result, openCompanyId, before = [] }
     const fresh: ReviewItem = {
       read: reads[i], trip, match, job: match.job, linked: false, create: false,
       createIn: defaultTarget(trip, result.companies, openCompanyId, usual),
-      driveElsewhere: trips.find(other => other !== trip && trip.date !== null && other.date === trip.date && paysDriveTime(other))?.conf ?? null,
+      driveElsewhere: driveElsewhereOf(trip, trips, result),
       confirmed: NOT_CONFIRMED,
       selected: false,
     }
@@ -140,7 +152,12 @@ export function needsSaving(item: ReviewItem): boolean {
 }
 
 export function comparisonOf(item: ReviewItem): Comparison | null {
-  return item.job ? compareTrip(item.trip, item.job) : null
+  return item.job ? compareTrip(item.trip, item.job, item.driveElsewhere) : null
+}
+
+/** El driving time de su nota lo paga la hoja en otro trabajo: no se anota en este */
+export function isDriveMoved({ job, trip, driveElsewhere }: ReviewItem): boolean {
+  return job !== null && driveMoved(job, trip, driveElsewhere)
 }
 
 export function reviewed(item: ReviewItem): ReviewedItem {
@@ -190,10 +207,10 @@ export function reviewTotals(items: readonly ReviewedItem[]): ReviewTotals {
     paid += tripTotal(item.trip)
     if (!comparison) continue
     if (audit.verdict === 'pending') pending++
-    if (comparison.status === 'short') {
+    if (comparison.claim > 0) {
       const side = audit.verdict === 'proven' ? proven : unproven
       side.count++
-      side.amount = round2(side.amount - comparison.gap)
+      side.amount = round2(side.amount + comparison.claim)
     }
     registered += comparison.registered
     compared += comparison.paid

@@ -9,27 +9,10 @@ import { createPortal } from 'react-dom'
 import { Camera, CheckCircle2, Loader2, Mail, Send, X } from 'lucide-react'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { getFloridaDateComponents } from '@/lib/utils'
+import type { JobEmailKind } from '@/lib/job-email'
+import { EmailCopyMe, EmailMessage, EmailTo, MAX_EMAIL_JOBS, useEmailSetup, type EmailCandidate } from './email/EmailFields'
 
-export type JobEmailKind = 'hourly' | 'payment'
-
-interface Candidate {
-  id: string
-  date: string
-  title: string
-  detail: string
-  photos: number
-  emailedAt: string | null
-}
-
-interface Setup {
-  configured: boolean
-  recipients: string[]
-  senderEmail: string
-  candidates: Candidate[]
-}
-
-const MAX_JOBS = 20
-const MAX_MESSAGE = 1000
+export type { JobEmailKind }
 
 /** "dom 29 nov, 3:10 PM" (hora de Florida, como el resto de la app) */
 export function sentLabel(iso: string): string {
@@ -86,9 +69,7 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   readonly onClose: () => void
   readonly onSent?: () => void
 }) {
-  const [setup, setSetup] = useState<Setup | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [to, setTo] = useState('')
+  const { setup, loadError, to, setTo } = useEmailSetup(kind, jobId)
   const [message, setMessage] = useState('')
   const [copyMe, setCopyMe] = useState(true)
   const [selected, setSelected] = useState<Set<string>>(() => new Set([jobId]))
@@ -96,20 +77,6 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<{ recipients: string[]; copiedTo: string | null; count: number } | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    fetch(`/api/job-email?kind=${kind}&jobId=${encodeURIComponent(jobId)}`)
-      .then(res => res.json())
-      .then(data => {
-        if (cancelled) return
-        if (!data.success) { setLoadError(data.error || 'No se pudo preparar el correo'); return }
-        setSetup(data.data)
-        setTo((data.data.recipients as string[]).join(', '))
-      })
-      .catch(() => { if (!cancelled) setLoadError('Sin conexión: no se pudo preparar el correo') })
-    return () => { cancelled = true }
-  }, [kind, jobId])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -124,7 +91,7 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   const toggle = (id: string) => setSelected(current => {
     const next = new Set(current)
     if (next.has(id)) next.delete(id)
-    else if (next.size < MAX_JOBS) next.add(id)
+    else if (next.size < MAX_EMAIL_JOBS) next.add(id)
     return next
   })
 
@@ -159,7 +126,7 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
     }
   }
 
-  const row = (c: Candidate, pinned: boolean) => {
+  const row = (c: EmailCandidate, pinned: boolean) => {
     const checked = selected.has(c.id)
     return (
       <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 ${checked ? 'bg-ink/[0.05]' : 'hover:bg-ink/[0.03]'}`}>
@@ -180,8 +147,6 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
       </label>
     )
   }
-
-  const input = 'mt-1 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2.5 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none'
 
   let body: React.ReactNode
   if (sent) {
@@ -206,38 +171,8 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   } else {
     body = (
       <div className="space-y-4">
-        <div>
-          <label htmlFor="job-email-to" className="text-[12px] font-semibold text-ink">Para</label>
-          <input
-            id="job-email-to"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            multiple
-            value={to}
-            onChange={e => setTo(e.target.value)}
-            placeholder="oficina@compania.com"
-            className={input}
-            style={{ fontSize: '16px' }}
-          />
-          <p className="mt-1 text-[11px] text-ink-3">Varios correos separados por coma. Quedan guardados para la próxima vez.</p>
-        </div>
-
-        <div>
-          <label htmlFor="job-email-message" className="text-[12px] font-semibold text-ink">
-            Mensaje <span className="font-normal text-ink-3">(opcional)</span>
-          </label>
-          <textarea
-            id="job-email-message"
-            value={message}
-            maxLength={MAX_MESSAGE}
-            rows={3}
-            onChange={e => setMessage(e.target.value)}
-            placeholder="Ej: Por favor revisen este trabajo, el cliente pidió una parada extra."
-            className={`${input} resize-none`}
-            style={{ fontSize: '16px' }}
-          />
-        </div>
+        <EmailTo value={to} onChange={setTo} />
+        <EmailMessage value={message} onChange={setMessage} placeholder="Ej: Por favor revisen este trabajo, el cliente pidió una parada extra." />
 
         <div>
           <div className="flex items-center justify-between">
@@ -259,10 +194,7 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
           )}
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-ink">
-          <input type="checkbox" checked={copyMe} onChange={e => setCopyMe(e.target.checked)} className="h-4 w-4 accent-brand" />
-          Enviarme una copia a {setup.senderEmail}
-        </label>
+        <EmailCopyMe checked={copyMe} onChange={setCopyMe} email={setup.senderEmail} />
 
         <p className="text-[12px] text-ink-2">
           Va toda la información {count === 1 ? 'del trabajo' : 'de cada trabajo'}

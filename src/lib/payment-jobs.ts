@@ -25,6 +25,9 @@ export const VEHICLES: { value: string; label: string }[] = [
   { value: 'motorcoach', label: 'Motorcoach' },
 ]
 
+/** Los que se eligen en un trabajo de Por Hora */
+export const HOURLY_VEHICLES = VEHICLES.filter(v => v.value !== 'suburban')
+
 /** Gastos del viaje que pagas tú y la compañía te devuelve aparte del pago */
 export type JobExtraKey = 'tolls' | 'parking' | 'misc'
 

@@ -1,7 +1,8 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { recalculateCompanyAmounts } from './pay-periods'
 import { splitEmails } from './company-input'
+import { readGratuities, type VehicleGratuity } from './pay-guide'
 import { readSchedules } from './pay-schedule'
 import { STARTER_COMPANY_NAME, STARTER_OVERTIME_MULTIPLIER, starterCompanyOf } from './work-profiles'
 import {
@@ -46,8 +47,14 @@ export function serializeCompany(c: DbCompany): Company {
       hourlyRate: r.hourlyRate,
       overtimeAfterHours: r.overtimeAfterHours,
       overtimeMultiplier: r.overtimeMultiplier,
+      gratuities: readGratuities(r.gratuities),
     })),
   }
+}
+
+/** Las propinas por vehículo para guardarlas en la base (null: ninguna) */
+export function gratuitiesJson(gratuities: readonly VehicleGratuity[] | undefined): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  return gratuities && gratuities.length > 0 ? (gratuities as unknown as Prisma.InputJsonValue) : Prisma.DbNull
 }
 
 /** Compañías por hora del usuario, solo para leer (no crea ni adopta nada) */

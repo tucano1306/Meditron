@@ -75,6 +75,28 @@ export async function recalculateCompanyAmounts(userId: string, company: Company
   await saveAmounts(userId, entries, amounts)
 }
 
+/** Los trabajos que se tocaron: sus semanas y, por compañía, sus días */
+export interface Touched {
+  weekIds: Set<string>
+  days: Map<string, Set<string>>
+}
+
+export function touch(touched: Touched, weekId: string, companyId: string | null, date: string): void {
+  touched.weekIds.add(weekId)
+  if (companyId) touched.days.set(companyId, (touched.days.get(companyId) ?? new Set()).add(date))
+}
+
+/** Pone al día el overtime y los totales de semanas y meses de los trabajos que se tocaron */
+export async function refreshTotals(userId: string, companies: readonly Company[], touched: Touched): Promise<void> {
+  for (const company of companies) {
+    const days = touched.days.get(company.id)
+    if (days) await recalculateCompanyAmounts(userId, company, [...days])
+  }
+  for (const weekId of touched.weekIds) await updateWeekTotals(weekId, userId)
+  const months = new Set([...touched.days.values()].flatMap(days => [...days]).map(day => day.slice(0, 7)))
+  for (const key of months) await updateMonthSummary(Number(key.slice(0, 4)), Number(key.slice(5, 7)), userId)
+}
+
 /**
  * Tras cambiar el esquema de pago o la semana de una compañía, recalcula los
  * trabajos desde `fromKey`. Con overtime se recalcula todo; por hora solo los

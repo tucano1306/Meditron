@@ -46,9 +46,11 @@ interface ReportJobWindowProps {
   readonly onClose: () => void
   /** Se corrigió algo del trabajo */
   readonly onChanged: (message: string) => void
+  /** Lo que dice el botón para volver (por defecto, a la revisión del reporte) */
+  readonly backLabel?: string
 }
 
-export function ReportJobWindow({ job, onClose, onChanged }: ReportJobWindowProps) {
+export function ReportJobWindow({ job, onClose, onChanged, backLabel }: ReportJobWindowProps) {
   const { mode, id } = job
   const companies = useCompanies()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -76,6 +78,7 @@ export function ReportJobWindow({ job, onClose, onChanged }: ReportJobWindowProp
         entry={loaded.entry}
         hourlyRate={company ? ruleFor(company, loaded.entry.date.slice(0, 10)).hourlyRate : undefined}
         fromReport
+        backLabel={backLabel}
         onClose={onClose}
         onUpdate={() => onChanged('Trabajo actualizado')}
       />

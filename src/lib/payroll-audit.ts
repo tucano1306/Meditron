@@ -6,6 +6,9 @@
 
 import { chargeKey, isBaseCharge, percentLabel } from './fare-share'
 import { followsRate, paidByPart, round2, SAME_MONEY } from './job-pay'
+import { faultText, type DriveElsewhere, type PayFault } from './pay-faults'
+import { differentVehicles, driveTimeInNote, gratuityOf, vehicleFromReport } from './pay-guide'
+import { vehicleLabel } from './payment-jobs'
 import {
   cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal,
   type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
@@ -150,8 +153,8 @@ interface AuditInput {
   linked: boolean
   /** Trabajos de la app con este número */
   repeated: number
-  /** Otro trabajo de ese día en el que el reporte sí paga driving time */
-  driveElsewhere: string | null
+  /** Otro trabajo de ese día en el que el reporte paga un driving time que no es suyo */
+  driveElsewhere: DriveElsewhere | null
   confirmed: AuditConfirm
 }
 
@@ -215,14 +218,46 @@ function earlyChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
   return [{ area: 'mine', ok: false, text: `Empezaste ${early} min antes de la hora de recogida de la hoja (${formatTime12(pickup)}): puede que la compañía no pague ese tiempo` }]
 }
 
-/** "2 horas driving time", "drive time 2h", "tiempo de manejo" (y mal escrito: "drving") */
-const DRIVE_NOTE = /\bdri?v(?:e|ing|in)\s*time\b|\btiempo de manejo\b|\b\d+(?:[.,]\d+)?\s*h(?:oras?|ou?rs?|rs?)?\s*(?:de\s+)?dri?v(?:e|ing|in)\b/i
-
 /** Tu nota habla de driving time y la hoja no lo paga en este trabajo */
-function noteChecks(trip: ReportTrip, job: JobMatch, driveElsewhere: string | null): AuditCheck[] {
-  if (job.mode !== 'hourly' || !job.note || !DRIVE_NOTE.test(job.note) || paysDriveTime(trip)) return []
-  const where = driveElsewhere ? `: ese día lo paga en el ${driveElsewhere}` : ''
-  return [{ area: 'mine', ok: false, text: `Tu nota habla de driving time y la hoja no lo paga en este trabajo${where}`, ...(driveElsewhere ? { see: driveElsewhere } : {}) }]
+function noteChecks(trip: ReportTrip, job: JobMatch, driveElsewhere: DriveElsewhere | null): AuditCheck[] {
+  if (job.mode !== 'hourly' || !driveTimeInNote(job.note) || paysDriveTime(trip)) return []
+  const conf = driveElsewhere?.conf
+  const where = conf ? `: ese día lo paga en el ${conf}` : ''
+  return [{ area: 'mine', ok: false, text: `Tu nota habla de driving time y la hoja no lo paga en este trabajo${where}`, ...(conf ? { see: conf } : {}) }]
+}
+
+/** Las dudas que cambian lo acordado: el vehículo, unas horas que no salen en el total */
+function faultChecks(trip: ReportTrip, job: JobMatch, { faults, status }: Comparison): AuditCheck[] {
+  if (job.mode !== 'hourly') return []
+  const checks: AuditCheck[] = []
+  if (job.gratuities.length > 0 && differentVehicles(job.vehicle, trip.vehicle)) {
+    checks.push({ area: 'mine', ok: false, text: `Tú anotaste ${vehicleLabel(job.vehicle)} y la hoja dice ${vehicleLabel(vehicleFromReport(trip.vehicle))}: la propina depende del vehículo` })
+  }
+  // Las horas de un pago de menos ya las revisa hourlyChecks
+  const doubtful = (fault: PayFault) => !fault.sure && !(fault.kind === 'hours' && status === 'short')
+  return [...checks, ...faults.filter(doubtful).map(fault => ({ area: 'mine' as const, ok: false, text: `${faultText(fault)}. ${fault.why ?? ''}`.trim() }))]
+}
+
+/** La hora y la propina de la hoja frente a lo acordado con la compañía */
+function agreedChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
+  const checks: AuditCheck[] = []
+  const paid = paidByPart(hourlyParts(trip.lines))
+  const paidRate = paid.hours?.rate ?? null
+  if (paidRate !== null && same(paidRate, job.rate)) checks.push({ area: 'mine', ok: true, text: `Misma tarifa: ${usd(job.rate)} la hora` })
+  else if (paidRate !== null) {
+    const end = paidRate < job.rate ? 'es menos de lo acordado' : 'es más de lo que tienes anotado'
+    checks.push({ area: 'mine', ok: false, text: `La hoja paga la hora a ${usd(paidRate)} y tu tarifa es ${usd(job.rate)}: ${end}` })
+  }
+  const vehicle = job.vehicle ?? vehicleFromReport(trip.vehicle)
+  const gratuity = gratuityOf(job.gratuities, vehicle)
+  if (gratuity !== null) {
+    const amount = paid.gratuity?.amount ?? 0
+    const name = `Propina de ${vehicleLabel(vehicle)}`
+    checks.push(amount >= gratuity - SAME_MONEY
+      ? { area: 'mine', ok: true, text: `${name}: ${usd(gratuity)}, como está acordado` }
+      : { area: 'mine', ok: false, text: `${name}: ${amount > 0 ? `pagaron ${usd(amount)}` : 'no la pagaron'} y son ${usd(gratuity)}` })
+  }
+  return checks
 }
 
 /** Las horas anotadas: son la base de cualquier reclamo en Por Hora */
@@ -236,12 +271,6 @@ function hourlyChecks(trip: ReportTrip, job: HourlyMatch, short: boolean): Audit
 
   if (short) checks.push(...earlyChecks(trip, job))
 
-  const paidRate = paidByPart(hourlyParts(trip.lines)).hours?.rate ?? null
-  if (paidRate !== null) {
-    checks.push(same(paidRate, job.rate)
-      ? { area: 'mine', ok: true, text: `Misma tarifa: ${usd(job.rate)} la hora` }
-      : { area: 'mine', ok: false, text: `La hoja paga la hora a ${usd(paidRate)} y tu tarifa es ${usd(job.rate)}: puede cambiar según el vehículo` })
-  }
   if (!followsRate(job, job.rate)) checks.push({ area: 'mine', ok: false, text: 'Tu monto está puesto a mano: no sale de tus horas por tu tarifa' })
   if (job.correctionPending) checks.push({ area: 'mine', ok: false, text: 'Este trabajo tiene una corrección tuya sin resolver' })
   return checks
@@ -260,7 +289,7 @@ function paymentChecks(trip: ReportTrip, job: PaymentMatch): AuditCheck[] {
 
 /** Una línea que pagaron de menos y que otra de más tapa en el total */
 function hiddenShortage(job: JobMatch, comparison: Comparison): AuditCheck[] {
-  if (job.mode !== 'payment' || job.charges.length === 0 || comparison.status === 'short') return []
+  if (job.mode !== 'payment' || job.charges.length === 0 || comparison.claim > 0) return []
   return comparison.lines
     .filter(line => line.diff <= -SAME_MONEY)
     .map(line => ({ area: 'mine' as const, ok: false, text: `${line.name}: pagaron ${usd(Math.abs(line.diff))} menos, aunque en el total no se nota` }))
@@ -274,12 +303,14 @@ function hiddenShortage(job: JobMatch, comparison: Comparison): AuditCheck[] {
 export function auditTrip(input: AuditInput): Audit {
   const { trip, job, comparison, confirmed } = input
   const checks = sheetChecks(trip)
-  const short = comparison?.status === 'short'
+  // Un pago de menos: en el total, o algo que no cumple lo acordado aunque el total no lo diga
+  const short = comparison !== null && comparison.claim > 0
   if (job && comparison) {
     checks.push(...jobChecks(input, job))
-    // Si cuadra no hay nada que reclamar: las horas y la tarifa no se discuten
-    if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job, short) : paymentChecks(trip, job)))
-    checks.push(...noteChecks(trip, job, input.driveElsewhere), ...hiddenShortage(job, comparison))
+    // Si cuadra no hay nada que reclamar: las horas no se discuten
+    if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job, comparison.status === 'short') : paymentChecks(trip, job)))
+    if (job.mode === 'hourly') checks.push(...agreedChecks(trip, job))
+    checks.push(...faultChecks(trip, job, comparison), ...noteChecks(trip, job, input.driveElsewhere), ...hiddenShortage(job, comparison))
   }
   const cashTip = job?.mode === 'hourly' ? cashTipInReport(job, trip) : null
   const needs: Audit['needs'] = []

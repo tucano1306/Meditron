@@ -11,6 +11,7 @@ import { AddHoursForm } from '@/components/AddHoursForm'
 import type { PayFilter } from '@/lib/pay-period-page'
 import { PaymentsBanner } from '@/components/WeekPayment'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
+import { ReviewedPayBanner } from '@/components/payroll/ReviewedPayBanner'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
   CompanyManager, CompanySearch, CurrentPeriodSheet, ExportCard, HOURLY_PRELOADS, PayrollReportSheet, PayWeeksList, PayWeeksSummary, RateCalculator,
@@ -312,6 +313,8 @@ export default function HourlyDashboardPage() {
 
   const today = getFloridaDateString()
   const jobsView = usesJobsView(company, today)
+  // Paga con un reporte por número de trabajo
+  const usesPayReport = company.trackJobNumber && company.trackCompanyPaid
   // Sin cronómetro las horas se anotan a mano; un turno ya en curso se sigue viendo
   const showTimer = company.timerEnabled || data.timerState.isRunning
   const tabs = [
@@ -395,7 +398,7 @@ export default function HourlyDashboardPage() {
         </section>
 
         {/* La compañía paga con un reporte por número de trabajo: se coteja con sus hojas */}
-        {company.trackJobNumber && company.trackCompanyPaid && (
+        {usesPayReport && (
           <button
             type="button"
             onClick={() => setReportOpen(true)}
@@ -415,8 +418,10 @@ export default function HourlyDashboardPage() {
           <WeeklyReportSender key={company.id} company={company} variant="banner" refreshTrigger={refreshKey} />
         </div>
 
-        {/* Lo que la empresa todavía no paga (o pagó de menos), en cualquier compañía */}
-        <div className="mb-6 empty:hidden">
+        <div className="mb-6 space-y-3 empty:hidden">
+          {/* Lo que ya se revisó con el reporte de pago: lo que de verdad vas a cobrar */}
+          {usesPayReport && <ReviewedPayBanner key={`reviewed-${company.id}`} company={company} refreshTrigger={refreshKey} onChanged={handleEntryUpdate} />}
+          {/* Lo que la empresa todavía no paga (o pagó de menos), en cualquier compañía */}
           <PaymentsBanner
             key={company.id}
             company={company}

@@ -16,9 +16,13 @@ const AREAS: readonly { key: AuditArea; title: string }[] = [
   { key: 'mine', title: 'Lo que tienes anotado' },
 ]
 
-function mineText(job: JobMatch | null): string {
+function mineText(job: JobMatch | null, comparison: Comparison | null): string {
   if (job?.mode === 'payment') return 'Es este trabajo y la tarifa que anoté está bien'
   if (job?.mode !== 'hourly') return 'Es este trabajo'
+  // El total no salió corto: lo que se confirma es lo acordado, no las horas
+  if (comparison && comparison.claim > 0 && comparison.status !== 'short') {
+    return `Es este trabajo y lo acordado es eso: ${comparison.faults.filter(fault => fault.sure).map(fault => `${fault.name.toLowerCase()}, ${fault.due}`).join('; ')}`
+  }
   const range = job.endTime ? `${formatTime12(job.startTime)} → ${formatTime12(job.endTime)}, ` : ''
   return `Es este trabajo y mis horas están bien: ${range}${((job.duration ?? 0) / 3600).toFixed(2)} h`
 }
@@ -57,10 +61,10 @@ interface AuditChecklistProps {
 const viewButton = 'flex w-full items-center justify-center gap-2 rounded-lg border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation'
 
 export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onViewSheet, onViewJob, onViewTrip }: AuditChecklistProps) {
-  const short = comparison?.status === 'short'
+  const short = comparison !== null && comparison.claim > 0
   const questions: Record<'sheet' | 'mine', string> = {
     sheet: `Miré la hoja y los montos son esos: Trip Total ${formatCurrency(tripTotal(trip))}`,
-    mine: mineText(job),
+    mine: mineText(job, comparison),
   }
   return (
     <section className="space-y-2.5 rounded-xl border border-ink/[0.12] bg-white p-3">
@@ -121,7 +125,9 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
       )}
       {audit.verdict === 'proven' && comparison && (
         <p className="rounded-lg bg-red-50 px-2.5 py-2 text-[12px] leading-relaxed text-red-900">
-          <b>Diferencia comprobada: pagaron {formatCurrency(Math.abs(comparison.gap))} menos.</b> Pregúntale a la compañía con la hoja en la mano: puede haber una razón que la hoja no dice, como un descanso sin pago, los minutos antes de la recogida o un tiempo acordado.
+          <b>Diferencia comprobada: pagaron {formatCurrency(comparison.claim)} menos.</b> {comparison.status === 'short' && comparison.faults.every(fault => !fault.sure)
+            ? 'Pregúntale a la compañía con la hoja en la mano: puede haber una razón que la hoja no dice, como un descanso sin pago, los minutos antes de la recogida o un tiempo acordado.'
+            : 'Guárdalo y después puedes pedir por correo que lo revisen.'}
         </p>
       )}
       {audit.verdict === 'ok' && (

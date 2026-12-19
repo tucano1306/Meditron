@@ -10,6 +10,7 @@
 import { addDaysToKey, dateKeyToUTC, toDateKey, weekContaining, type DateRange } from './date-keys'
 import { capitalize, payFrequencyOf, payPeriodOf, periodWords, workWeekOf, type PayScheduleVersion } from './pay-schedule'
 import { formatRange } from './display'
+import type { VehicleGratuity } from './pay-guide'
 
 export { addDaysToKey, dateKeyToUTC, toDateKey }
 
@@ -33,6 +34,8 @@ export interface PayRule {
   hourlyRate: number
   overtimeAfterHours: number | null
   overtimeMultiplier: number | null
+  /** Propina que paga la compañía en cada trabajo, según el vehículo (vacío: no paga una fija) */
+  gratuities: VehicleGratuity[]
 }
 
 export interface Company {

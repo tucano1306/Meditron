@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { getUserCompany } from '@/lib/company-store'
+import { getUserCompany, gratuitiesJson } from '@/lib/company-store'
 import { isDateKey, parseRuleInput } from '@/lib/company-input'
 import { recalculateAfterCompanyChange } from '@/lib/pay-periods'
-import { dateKeyToUTC } from '@/lib/companies'
+import { followNewGuide } from '@/lib/pay-guide-store'
+import { dateKeyToUTC, ruleFor } from '@/lib/companies'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,7 +29,12 @@ export async function PUT(request: NextRequest, context: Context) {
     const rule = parseRuleInput(body, effectiveFrom)
     if (!rule.ok) return NextResponse.json({ success: false, error: rule.error }, { status: 400 })
 
-    const data = { ...rule.value, effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom) }
+    const data = {
+      ...rule.value,
+      // Cambiar solo la hora no borra las propinas por vehículo que había
+      gratuities: gratuitiesJson(rule.value.gratuities ?? ruleFor(before, effectiveFrom).gratuities),
+      effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom),
+    }
     await prisma.companyPayRule.upsert({
       where: { companyId_effectiveFrom: { companyId: id, effectiveFrom: data.effectiveFrom } },
       update: data,
@@ -36,7 +42,10 @@ export async function PUT(request: NextRequest, context: Context) {
     })
 
     const after = await getUserCompany(userId, id)
-    if (after) await recalculateAfterCompanyChange(userId, before, after, rule.value.effectiveFrom)
+    if (after) {
+      await recalculateAfterCompanyChange(userId, before, after, rule.value.effectiveFrom)
+      await followNewGuide(userId, before, after, rule.value.effectiveFrom)
+    }
     return NextResponse.json({ success: true, data: after })
   } catch (error) {
     console.error('Error saving pay rule:', error)
@@ -64,7 +73,10 @@ export async function DELETE(request: NextRequest, context: Context) {
 
     await prisma.companyPayRule.delete({ where: { id: rule.id } })
     const after = await getUserCompany(userId, id)
-    if (after) await recalculateAfterCompanyChange(userId, before, after, rule.effectiveFrom)
+    if (after) {
+      await recalculateAfterCompanyChange(userId, before, after, rule.effectiveFrom)
+      await followNewGuide(userId, before, after, rule.effectiveFrom)
+    }
     return NextResponse.json({ success: true, data: after })
   } catch (error) {
     console.error('Error deleting pay rule:', error)

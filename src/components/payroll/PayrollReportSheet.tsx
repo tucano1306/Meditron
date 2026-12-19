@@ -21,8 +21,9 @@ import { notify } from '../ui/SaveNotice'
 import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type ReportDraft } from './report-draft'
 import { ReportJobWindow, type JobRef } from './ReportJobWindow'
 import { ReportTripCard, tripCardId } from './ReportTripCard'
+import { ReviewAsk } from './ReviewAsk'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
-import { buildReview, changeItem, groupOf, keepCorrections, needsSaving, reviewed, reviewTotals, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
+import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
 // Cotejar el reporte de pago de la compañía: subes las hojas, la IA las lee y
 // la app busca cada trabajo por su número en Por Hora y en Por Pago, hace la
@@ -272,6 +273,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   const jobState = useRef({ open: false, changed: false })
   const syncTurn = useRef(0)
   const [askRestart, setAskRestart] = useState(false)
+  /** El correo para pedir que revisen el pago está abierto encima */
+  const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** Trabajo del que se está viendo la hoja, con sus fotos */
@@ -304,6 +307,11 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   // Los que se acaban de guardar no faltan, aunque no se hayan podido buscar otra vez
   const savedNow = useMemo(() => new Set(step.kind === 'done' ? step.filled.map(item => item.trip.conf) : []), [step])
   const left = useMemo(() => items.filter(item => needsSaving(item) && !savedNow.has(item.trip.conf)).length, [items, savedNow])
+
+  // Los de Por Hora que se acaban de guardar, para mirar si cumplen lo acordado
+  const savedJobs = useMemo(() => items.flatMap(({ trip, job }) => (
+    job?.mode === 'hourly' && job.company.id && job.reconciled && savedNow.has(trip.conf) ? [{ id: job.id, companyId: job.company.id, companyName: job.company.name }] : []
+  )), [items, savedNow])
 
   // Todo lo de la revisión queda guardado en el aparato hasta terminarla
   useEffect(() => {
@@ -404,6 +412,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
         // La app llena sola el driving time y la propina que no tenías anotados
         fill: true,
         sameTip: item.confirmed.sameTip === true,
+        driveMoved: isDriveMoved(item),
       })),
       learnPlanFor: learn ? result?.plans.map(plan => plan.companyId) : [],
     })
@@ -510,7 +519,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
       onBack={step.kind === 'review' ? () => setStep({ kind: 'pick' }) : undefined}
       footer={footer}
       // Con un trabajo abierto encima, Escape es de esa ventana
-      locked={saving || jobOpen !== null}
+      locked={saving || asking || jobOpen !== null}
       wide
     >
       {step.kind === 'pick' && (
@@ -684,7 +693,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
           {chosen.length > 0 && (
             <p className="flex items-start gap-1.5 text-[12px] text-ink-2">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-              <span>Al guardar, la app llena {chosen.length === 1 ? 'el trabajo marcado' : `los ${chosen.length} trabajos marcados`} con lo que dice el reporte y {chosen.length === 1 ? 'queda cobrado' : 'quedan cobrados'}: {formatCurrency(chosenTotal)}.{fillCount > 0 ? ` En ${jobsLabel(fillCount)} también anota el driving time o la propina que no tenías.` : ''}{totals.pending > 0 ? ` ${totals.pending === 1 ? 'El que falta' : `Los ${totals.pending} que faltan`} por confirmar no se ${totals.pending === 1 ? 'guarda' : 'guardan'}.` : ''}</span>
+              <span>Al guardar, la app llena {chosen.length === 1 ? 'el trabajo marcado' : `los ${chosen.length} trabajos marcados`} con lo que dice el reporte y {chosen.length === 1 ? 'queda' : 'quedan'} con lo que te pagan: {formatCurrency(chosenTotal)}.{fillCount > 0 ? ` En ${jobsLabel(fillCount)} también anota el driving time o la propina que no tenías.` : ''}{totals.pending > 0 ? ` ${totals.pending === 1 ? 'El que falta' : `Los ${totals.pending} que faltan`} por confirmar no se ${totals.pending === 1 ? 'guarda' : 'guardan'}.` : ''}</span>
             </p>
           )}
           {error && <ErrorBox text={error} />}
@@ -710,6 +719,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
               <b className="font-mono">#{outcome.conf}</b>: {outcome.error}
             </Notice>
           ))}
+          <ReviewAsk jobs={savedJobs} onOpenChange={setAsking} onAsked={() => onApplied('Revisión pedida por correo')} />
         </div>
       )}
     </BottomSheet>

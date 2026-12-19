@@ -8,8 +8,12 @@ import { reportIdentity } from '@/lib/report-identity'
 import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { jobTotal } from '@/lib/payment-jobs'
+import { getUserCompany } from '@/lib/company-store'
+import { FAULT_KINDS, type FaultKind } from '@/lib/pay-faults'
+import type { ReviewRequest } from '@/lib/reviewed-pay'
+import { noteReviewAsked, requestedFaults } from '@/lib/reviewed-store'
 import {
-  attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs,
+  attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs, reviewJob,
   MAX_ATTACHMENT_BYTES, MAX_EMAIL_MESSAGE, MAX_JOBS_PER_EMAIL, type JobEmailKind,
 } from '@/lib/job-email'
 
@@ -26,10 +30,23 @@ const MAX_CANDIDATES = 60
 
 const dateKey = (date: Date) => date.toISOString().slice(0, 10)
 
+/** `review: [{ jobId, kinds }]`: qué se pide revisar en cada trabajo. null: no es válido */
+function parseReview(value: unknown): ReviewRequest[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const requests = new Map<string, ReviewRequest>()
+  for (const raw of value) {
+    const item = raw as Record<string, unknown> | null
+    const kinds = Array.isArray(item?.kinds) ? [...new Set(item.kinds)].filter((kind): kind is FaultKind => FAULT_KINDS.some(known => known === kind)) : []
+    if (typeof item?.jobId !== 'string' || item.jobId.length > 64 || kinds.length === 0) return null
+    requests.set(item.jobId, { jobId: item.jobId, kinds })
+  }
+  return [...requests.values()]
+}
+
 interface Candidate {
   id: string
   date: string
-  /** "#265639" o la descripción del trabajo */
+  /** "#123456" o la descripción del trabajo */
   title: string
   /** "dom 29 nov · 6:25 AM → 1:35 PM · 7h 10m" */
   detail: string
@@ -143,6 +160,8 @@ export async function GET(request: NextRequest) {
 // POST - Envía por correo uno o varios trabajos con toda su información y las
 // capturas del GPS. Body: kind, jobIds, to (correos), message (opcional),
 // copyMe (copia al usuario). Los correos quedan guardados en la compañía.
+// Para pedir que revisen un pago, en vez de jobIds: companyId y review
+// [{ jobId, kinds }]; cada trabajo queda con la corrección pendiente.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -154,7 +173,9 @@ export async function POST(request: NextRequest) {
 
     const { kind } = body
     if (!isJobEmailKind(kind)) return NextResponse.json({ success: false, error: 'Solicitud inválida' }, { status: 400 })
-    const rawIds: unknown = body.jobIds
+    const review = body.review === undefined ? null : parseReview(body.review)
+    if (body.review !== undefined && (!review || kind !== 'hourly')) return NextResponse.json({ success: false, error: 'Elige qué pedir que revisen' }, { status: 400 })
+    const rawIds: unknown = review ? review.map(request => request.jobId) : body.jobIds
     if (!Array.isArray(rawIds) || rawIds.some(id => typeof id !== 'string' || id.length > 64)) {
       return NextResponse.json({ success: false, error: 'Elige los trabajos a enviar' }, { status: 400 })
     }
@@ -183,8 +204,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const jobs = await loadEmailJobs(user.id, kind, jobIds)
-    if (jobs.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    const loaded = await loadEmailJobs(user.id, kind, jobIds)
+    if (loaded.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    // Lo que falta se calcula aquí con los trabajos guardados, no con lo que mande la app
+    const reviewCompany = review && typeof body.companyId === 'string' ? await getUserCompany(user.id, body.companyId) : null
+    const faults = review && reviewCompany ? await requestedFaults(user.id, reviewCompany, review) : null
+    if (review && !faults) return NextResponse.json({ success: false, error: 'Alguno de estos trabajos cambió. Cierra y ábrelo otra vez.' }, { status: 409 })
+    const jobs = faults ? loaded.map(job => reviewJob(job, faults.get(job.id) ?? [])) : loaded
     if (attachmentBytes(jobs) > MAX_ATTACHMENT_BYTES) {
       return NextResponse.json(
         { success: false, error: 'Las capturas pesan mucho para un solo correo. Envía menos trabajos a la vez.' },
@@ -220,6 +246,7 @@ export async function POST(request: NextRequest) {
     // Queda anotado en cada trabajo, y la próxima vez los correos ya están puestos
     const sentAt = new Date()
     const emailedTo = recipients.value.join(', ')
+    if (faults) await noteReviewAsked(user.id, faults)
     const companyIds = [...new Set(jobs.map(j => j.company?.id ?? null))]
     const companyId = companyIds.length === 1 ? companyIds[0] : null
     if (kind === 'hourly') {

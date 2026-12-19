@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { getUserCompanies } from '@/lib/company-store'
+import { getUserCompanies, gratuitiesJson } from '@/lib/company-store'
 import type { Prisma } from '@prisma/client'
 import { parseCompanyInput, parseRuleInput, parseScheduleChange } from '@/lib/company-input'
 import { dateKeyToUTC, FIRST_RULE_DATE } from '@/lib/companies'
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
         archived: false,
         sortOrder: fields.value.sortOrder ?? Math.max(-1, ...existing.map(c => c.sortOrder)) + 1,
         userId,
-        payRules: { create: { ...rule.value, effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom) } },
+        payRules: { create: { ...rule.value, gratuities: gratuitiesJson(rule.value.gratuities), effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom) } },
       },
     })
 

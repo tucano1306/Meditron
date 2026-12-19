@@ -1,6 +1,7 @@
 // Validación de los datos de compañías y reglas de pago que llegan a la API.
 
 import { COMPANY_COLORS, isPayType, type Company, type PayRule } from './companies'
+import { parseGratuities } from './pay-guide'
 import { parseScheduleInput, sameSchedules, weekStartFor, withSchedule, type PayScheduleVersion } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -37,15 +38,21 @@ function num(value: unknown): number | null {
   return typeof n === 'number' && Number.isFinite(n) ? n : null
 }
 
-export function parseRuleInput(body: Record<string, unknown>, effectiveFrom: string): Result<Omit<PayRule, 'id'>> {
+/** La regla de pago que manda la app; sin `gratuities` si no las mandó (se quedan las que había) */
+type RuleInput = Omit<PayRule, 'id' | 'gratuities'> & Partial<Pick<PayRule, 'gratuities'>>
+
+export function parseRuleInput(body: Record<string, unknown>, effectiveFrom: string): Result<RuleInput> {
   if (!DATE_KEY.test(effectiveFrom)) return { ok: false, error: 'Fecha de inicio inválida' }
+  const gratuities = parseGratuities(body.gratuities)
+  if (!gratuities.ok) return gratuities
+  const sent = gratuities.value === undefined ? {} : { gratuities: gratuities.value }
   if (!isPayType(body.payType)) return { ok: false, error: 'Tipo de pago inválido' }
   const hourlyRate = num(body.hourlyRate)
   if (hourlyRate === null || hourlyRate <= 0 || hourlyRate > 10000) {
     return { ok: false, error: 'La tarifa por hora debe ser mayor que 0' }
   }
   if (body.payType === 'hourly') {
-    return { ok: true, value: { effectiveFrom, payType: 'hourly', hourlyRate, overtimeAfterHours: null, overtimeMultiplier: null } }
+    return { ok: true, value: { effectiveFrom, payType: 'hourly', hourlyRate, overtimeAfterHours: null, overtimeMultiplier: null, ...sent } }
   }
   const overtimeAfterHours = num(body.overtimeAfterHours)
   const maxHours = body.payType === 'daily_overtime' ? 24 : 168
@@ -56,7 +63,7 @@ export function parseRuleInput(body: Record<string, unknown>, effectiveFrom: str
   if (overtimeMultiplier === null || overtimeMultiplier < 1 || overtimeMultiplier > 5) {
     return { ok: false, error: 'El multiplicador del overtime debe estar entre 1 y 5' }
   }
-  return { ok: true, value: { effectiveFrom, payType: body.payType, hourlyRate, overtimeAfterHours, overtimeMultiplier } }
+  return { ok: true, value: { effectiveFrom, payType: body.payType, hourlyRate, overtimeAfterHours, overtimeMultiplier, ...sent } }
 }
 
 export interface CompanyFields {

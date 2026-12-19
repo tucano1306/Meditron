@@ -13,6 +13,8 @@ import { parseShiftClock, type ShiftClock } from '@/lib/shift-clock'
 import { StartTimePicker } from './StartTimePicker'
 import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
+import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
+import { gratuityOf, guideOf } from '@/lib/pay-guide'
 
 const VEHICLE_OPTIONS = [
   { value: 'sprinter', label: 'Sprinter', short: 'Sprinter' },
@@ -69,7 +71,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [observation, setObservation] = useState('')
   const [isEditingObservation, setIsEditingObservation] = useState(false)
   const [observationInput, setObservationInput] = useState('')
-  const [result, setResult] = useState<{ duration: number; earnings: number; breakSeconds: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
+  const [result, setResult] = useState<{ duration: number; earnings: number; breakSeconds: number; gratuity: number; drivePay: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
   // Compañía del trabajo en curso (sale de su nota); sin trabajo en curso manda la vista elegida
   const [entryCompany, setEntryCompany] = useState<string | null>(null)
   // Confirmación de "cambiar de trabajo" (detener el turno de una compañía y empezar el de la otra)
@@ -198,6 +200,9 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const activeRate = activeConfig ? ruleFor(activeConfig, getFloridaDateString()).hourlyRate : hourlyRate
   // Break sin pago de la compañía del turno: lo que se descontaría si terminara ahora
   const breakRule = breakRuleOf(activeConfig)
+  // Lo acordado con la compañía: se suma solo al terminar
+  const guide = guideOf(activeConfig, getFloridaDateString())
+  const vehicleGratuity = guide ? gratuityOf(guide.gratuities, vehicleType) : null
   const hasShift = isRunning || isPaused
   const pendingBreak = hasShift && applyBreak ? breakToDeduct(breakRule, Math.max(shiftSeconds, elapsedSeconds), elapsedSeconds) : 0
   const paidSeconds = Math.max(0, elapsedSeconds - pendingBreak)
@@ -282,6 +287,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           duration: finalDuration,
           earnings: finalEarnings,
           breakSeconds: data.data?.entry?.breakSeconds ?? 0,
+          gratuity: data.data?.entry?.gratuity ?? 0,
+          drivePay: data.data?.entry?.drivePay ?? 0,
           jobNumber: savedJobNumber || data.data.entry?.jobNumber,
           vehicle: savedVehicle || data.data.entry?.vehicle,
           company: savedCompany
@@ -706,7 +713,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
               <textarea
                 value={observationInput}
                 onChange={(e) => setObservationInput(e.target.value)}
-                placeholder="Ej: Pasajero especial, retraso..."
+                placeholder={guide ? DRIVE_NOTE_EXAMPLE : 'Ej: Pasajero especial, retraso...'}
                 className="w-full px-2 py-1.5 text-[13px] rounded-lg border border-ink/[0.16] focus:border-brand focus:outline-none resize-none text-ink"
                 rows={2}
                 style={{ fontSize: '16px' }}
@@ -726,6 +733,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             </button>
           )}
         </div>
+        <DriveNoteHint note={isEditingObservation ? observationInput : observation} guide={guide} className="mt-2" />
       </div>
     )
   }
@@ -784,6 +792,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             </button>
           ))}
         </div>
+        {vehicleGratuity !== null && <p className="mt-2 text-[12px] text-emerald-800">Propina de {getVehicleLabel(vehicleType)}: <b>{formatCurrency(vehicleGratuity)}</b>, se suma al terminar.</p>}
       </div>
     )
   }
@@ -843,6 +852,11 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             <div className="text-[18px] font-semibold text-ink">{formatCurrency(result.earnings)}</div>
           </div>
         </div>
+        {result.gratuity + result.drivePay > 0 && (
+          <p className="mt-3 text-center text-[12px] text-ink-2">
+            Incluye {[result.gratuity > 0 && `${formatCurrency(result.gratuity)} de propina`, result.drivePay > 0 && `${formatCurrency(result.drivePay)} de driving time`].filter(Boolean).join(' y ')}
+          </p>
+        )}
         {result.breakSeconds > 0 && (
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-ink-2">
             <Coffee className="h-3.5 w-3.5" />

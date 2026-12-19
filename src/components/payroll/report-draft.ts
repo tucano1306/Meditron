@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import type { MatchResult } from '@/lib/payroll-match'
-import type { ReportSheet } from '@/lib/payroll-report'
+import type { MatchResult, TripMatch } from '@/lib/payroll-match'
+import type { JobMatch, ReportSheet } from '@/lib/payroll-report'
 import type { ReviewItem } from './report-review'
 
 // La revisión de un reporte que quedó a medias: las fotos, lo que se leyó y lo
@@ -14,8 +14,8 @@ const DATABASE = 'meditron-reports'
 const STORE = 'drafts'
 const REVIEW_KEY = 'review'
 const PHOTOS_KEY = 'photos'
-/** Sube si cambia la forma de lo guardado: lo anterior se descarta */
-const SHAPE = 1
+/** Sube si cambia la forma de lo guardado: lo de la anterior se pone al día y lo demás se descarta */
+const SHAPE = 2
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000
 /** Si el aparato no responde, se abre sin la revisión guardada en vez de quedarse esperando */
 const LOAD_TIMEOUT_MS = 2000
@@ -84,6 +84,17 @@ let storedPhotos: readonly File[] | null = null
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach(listener => listener())
 
+/** De antes de que cada trabajo trajera lo acordado con la compañía: al abrirla se busca otra vez y se completa */
+function fromShapeOne(saved: SavedReview): SavedReview {
+  const complete = <T extends JobMatch | null>(job: T): T => (job?.mode === 'hourly' ? { vehicle: null, guided: false, gratuities: [], ...job } : job)
+  const matchOf = (match: TripMatch): TripMatch => ({ ...match, job: complete(match.job), candidates: match.candidates.map(complete) })
+  return {
+    ...saved,
+    items: saved.items.map(item => ({ ...item, job: complete(item.job), match: matchOf(item.match), driveElsewhere: null })),
+    result: { ...saved.result, matches: saved.result.matches.map(matchOf) },
+  }
+}
+
 export async function saveDraft(draft: ReportDraft): Promise<void> {
   memory = draft
   changed()
@@ -122,13 +133,13 @@ async function readStored(userId: string): Promise<ReportDraft | null> {
   const store = db.transaction(STORE, 'readonly').objectStore(STORE)
   const [saved, photos] = await Promise.all([valueOf<SavedReview>(store.get(REVIEW_KEY)), valueOf<SavedPhotos>(store.get(PHOTOS_KEY))])
   if (!saved) return null
-  const usable = saved.shape === SHAPE && Date.now() - saved.savedAt <= MAX_AGE_MS && photos?.readAt === saved.readAt && photos.files.length === saved.sheets.length
+  const usable = (saved.shape === SHAPE || saved.shape === 1) && Date.now() - saved.savedAt <= MAX_AGE_MS && photos?.readAt === saved.readAt && photos.files.length === saved.sheets.length
   if (!usable) {
     await clearDraft()
     return null
   }
   if (saved.userId !== userId) return null
-  const { userId: owner, companyId, companyName, readAt, sheets, items, result, learn, left, expanded } = saved
+  const { userId: owner, companyId, companyName, readAt, sheets, items, result, learn, left, expanded } = saved.shape === SHAPE ? saved : fromShapeOne(saved)
   return { userId: owner, companyId, companyName, readAt, sheets, items, result, learn, left, expanded, files: photos.files }
 }
 

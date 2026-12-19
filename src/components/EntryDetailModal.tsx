@@ -31,6 +31,9 @@ import { PayrollReportSheet } from './lazy'
 import { ReportFillButton } from './payroll/ReportFillButton'
 import { BackToReport } from './payroll/BackToReport'
 import { useStackedEscape } from '@/hooks/useStackedEscape'
+import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
+import { correctionNote } from '@/lib/correction-note'
+import { followGuide, guideExtras, guideOf, type PayGuide } from '@/lib/pay-guide'
 import { entryTotal, extrasPay, hasPayDetail, isRateAmount, round2 } from '@/lib/job-pay'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
@@ -99,6 +102,8 @@ interface EntryDetailModalProps {
   readonly startInEditMode?: boolean
   /** Abierto encima de la revisión del reporte de pago: se vuelve a ella al cerrarlo */
   readonly fromReport?: boolean
+  /** Lo que dice el botón para volver */
+  readonly backLabel?: string
   readonly onClose: () => void
   readonly onUpdate: () => void
 }
@@ -106,15 +111,6 @@ interface EntryDetailModalProps {
 type ActiveTab = 'detail' | 'corrections'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function nowLabel(): string {
-  const now = new Date()
-  return now.toLocaleDateString('es-US', {
-    timeZone: 'America/New_York',
-    month: 'short', day: 'numeric', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
-}
 
 function parseTimestampFromNote(note: string | null | undefined): { ts: string; text: string } | null {
   if (!note) return null
@@ -563,6 +559,8 @@ interface ObsSectionProps {
   readonly isOpen: boolean
   readonly sheetValue: string
   readonly noteRef: React.RefObject<HTMLTextAreaElement | null>
+  /** Lo acordado con la compañía: el driving time de la nota se suma al pago */
+  readonly guide: PayGuide | null
   readonly onTrigger: () => void
   readonly onSheetValueChange: (v: string) => void
   readonly onCommit: () => void
@@ -570,7 +568,7 @@ interface ObsSectionProps {
   readonly onEdit: () => void
 }
 
-function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, onTrigger, onSheetValueChange, onCommit, onEdit }: ObsSectionProps) {
+function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, guide, onTrigger, onSheetValueChange, onCommit, onEdit }: ObsSectionProps) {
   return (
     <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar la nota" className={CARD}>
       <CardHeader icon={<FileText className="h-3.5 w-3.5 text-gray-400" />} title="Nota" editable={!editing} />
@@ -579,6 +577,7 @@ function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, 
           <button type="button" onClick={onTrigger} className="w-full min-h-[52px] px-3 py-2 text-left text-sm bg-white border border-gray-200 rounded-lg text-gray-700 touch-manipulation">
             {observation ? <span className="line-clamp-3">{observation}</span> : <span className="text-gray-400 italic">Toca para agregar nota...</span>}
           </button>
+          <DriveNoteHint note={observation} guide={guide} className="mt-2" />
           {isOpen && (
             <dialog open className="fixed inset-0 z-[60] flex flex-col justify-end w-full h-full max-w-none max-h-none m-0 p-0 bg-transparent border-0" aria-label="Editor de nota">
               <button type="button" aria-label="Cerrar nota" className="absolute inset-0 bg-black/40 cursor-default" onClick={onCommit} />
@@ -588,7 +587,8 @@ function ObsSection({ entry, editing, observation, isOpen, sheetValue, noteRef, 
                   <span className="text-[15px] font-semibold text-gray-900">Nota del trabajo</span>
                   <button type="button" onClick={onCommit} className="px-4 py-2 font-semibold text-sm bg-gray-900 text-white rounded-lg">Listo</button>
                 </div>
-                <textarea ref={noteRef} value={sheetValue} onChange={e => onSheetValueChange(e.target.value)} placeholder="Escribe tu nota aquí..." className="flex-1 w-full px-4 py-3 text-base text-gray-900 placeholder-gray-300 resize-none focus:outline-none" style={{ minHeight: '180px', fontSize: '16px' }} />
+                <textarea ref={noteRef} value={sheetValue} onChange={e => onSheetValueChange(e.target.value)} placeholder={guide ? DRIVE_NOTE_EXAMPLE : 'Escribe tu nota aquí...'} className="flex-1 w-full px-4 py-3 text-base text-gray-900 placeholder-gray-300 resize-none focus:outline-none" style={{ minHeight: '180px', fontSize: '16px' }} />
+                <DriveNoteHint note={sheetValue} guide={guide} className="px-4 pb-3" />
                 <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50">
                   <span className="text-xs text-gray-400">{sheetValue.length} caracteres</span>
                   {sheetValue && <button type="button" onClick={() => onSheetValueChange('')} className="text-xs text-red-500">Borrar nota</button>}
@@ -843,8 +843,32 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     setBaseAmount(v)
   }
 
+  // Lo acordado con la compañía (propina del vehículo y driving time de la nota)
+  // sigue a lo que se edita; lo escrito a mano y lo ya cotejado no se toca
+  const rawSeconds = computeDurationSeconds(editDate, editStart, editEnd)
+  const paidSeconds = rawSeconds === null ? entry.duration ?? 0 : Math.max(0, rawSeconds - (entry.breakSeconds ?? 0))
+  const followsGuide = !entry.reconciledAt && (hasOvertime || isRateAmount(typed(baseAmount), paidSeconds, hourlyRate))
+  const guide = followsGuide ? guideOf(company, editDate) : null
+  const updateGuide = (next: { company?: Company; date?: string; vehicle?: string; note?: string }) => {
+    if (!followsGuide) return
+    const current = { driveHours: typed(driveHours), drivePay: typed(drivePay), gratuity: typed(gratuity) }
+    const parts = followGuide(
+      current,
+      guideExtras(guide, { vehicle, note: observation }),
+      guideExtras(guideOf(next.company ?? company, next.date ?? editDate), { vehicle: next.vehicle ?? vehicle, note: next.note ?? observation }),
+    )
+    if (parts.driveHours !== current.driveHours || parts.drivePay !== current.drivePay) {
+      setDriveHours(amountField(parts.driveHours))
+      setDrivePay(amountField(parts.drivePay))
+    }
+    if (parts.gratuity !== current.gratuity) setGratuity(amountField(parts.gratuity))
+  }
+  const handleVehicleChange = (next: string) => { setVehicle(next); updateGuide({ vehicle: next }) }
+  const handleDateChange = (next: string) => { setEditDate(next); if (next) updateGuide({ date: next }) }
+
   const handleCompanyChange = (next: Company) => {
     setSelectedCompanyId(next.id)
+    updateGuide({ company: next })
     // Al pasar a una compañía por hora se usa su tarifa (salvo monto editado a mano)
     if (payScopeOf(next, editDate, entry.id).kind === 'entry' && !amountTouched) {
       const raw = computeDurationSeconds(editDate, editStart, editEnd)
@@ -871,9 +895,6 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       )
     : []
   const blocked = buildFloridaTimes(editDate, editStart, editEnd) ? null : TIMES_INVALID
-  // Horas pagadas con los campos de ahora, para escribirlas como en el reporte (5.00h @ $30)
-  const rawSeconds = computeDurationSeconds(editDate, editStart, editEnd)
-  const paidSeconds = rawSeconds === null ? entry.duration ?? 0 : Math.max(0, rawSeconds - (entry.breakSeconds ?? 0))
 
   const editExit = useSaveOnExit<EntryDraft, string>({
     save: async (d, parts) => {
@@ -937,7 +958,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   }
 
   const openNote = () => { setNoteSheetValue(observation); setNoteSheetOpen(true) }
-  const commitNote = () => { setObservation(noteSheetValue); setNoteSheetOpen(false) }
+  const commitNote = () => { setObservation(noteSheetValue); updateGuide({ note: noteSheetValue }); setNoteSheetOpen(false) }
   /** Abre la edición; con `fieldId`, con el cursor en ese campo */
   const startEdit = (fieldId?: string) => {
     setAmountTouched(false)
@@ -948,12 +969,12 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   return (
     <div className="space-y-4">
       {editing && company && companies.length > 1 && <CompanySection companies={companies} company={company} onChange={handleCompanyChange} />}
-      <TimeSection entry={entry} editing={editing} editDate={editDate} editStart={editStart} editEnd={editEnd} onDateChange={setEditDate} onStartChange={setEditStart} onEndChange={setEditEnd} onEdit={() => startEdit('edit-date')} />
+      <TimeSection entry={entry} editing={editing} editDate={editDate} editStart={editStart} editEnd={editEnd} onDateChange={handleDateChange} onStartChange={setEditStart} onEndChange={setEditEnd} onEdit={() => startEdit('edit-date')} />
       <BreakSection entry={entry} company={company ?? null} editing={editing} onUpdate={onUpdate} />
       {company && tracksJobDetails && (
         <JobSection
           entry={entry} company={company} editing={editing} jobNumber={jobNumber} vehicle={vehicle} serviceType={serviceType}
-          onJobChange={setJobNumber} onVehicleChange={setVehicle} onServiceChange={setServiceType}
+          onJobChange={setJobNumber} onVehicleChange={handleVehicleChange} onServiceChange={setServiceType}
           onEdit={() => startEdit(company.trackJobNumber ? 'edit-job' : undefined)}
         />
       )}
@@ -998,7 +1019,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         <JobFuelCard kind="hourly" jobId={entry.id} version={`${entry.calculatedAmount ?? ''}-${entry.tip ?? 0}-${entry.duration}`} />
       )}
       <ObsSection
-        entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef}
+        entry={entry} editing={editing} observation={observation} isOpen={noteSheetOpen} sheetValue={noteSheetValue} noteRef={noteRef} guide={guide}
         onTrigger={openNote} onSheetValueChange={setNoteSheetValue} onCommit={commitNote}
         onEdit={() => { startEdit(); openNote() }}
       />
@@ -1081,15 +1102,11 @@ function CorrectionsTab({ entry, onUpdate }: CorrectionsTabProps) {
   }
 
   const handleMarkPending = async () => {
-    const stamp = nowLabel()
-    const fullNote = note.trim() ? `[${stamp}] ${note.trim()}` : `[${stamp}]`
-    await saveCorrection(true, fullNote, false, null)
+    await saveCorrection(true, correctionNote(note), false, null)
   }
 
   const handleMarkResolved = async () => {
-    const stamp = nowLabel()
-    const fullNote = note.trim() ? `[${stamp}] ${note.trim()}` : `[${stamp}]`
-    await saveCorrection(false, entry.correctionNote ?? null, true, fullNote)
+    await saveCorrection(false, entry.correctionNote ?? null, true, correctionNote(note))
   }
 
   const handleUndo = async () => {
@@ -1315,7 +1332,7 @@ function CorrectionForm({ title, placeholder, color, note, saving, onNoteChange,
 
 // ── Main Modal ────────────────────────────────────────────────────────────────
 
-export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, fromReport = false, onClose, onUpdate }: EntryDetailModalProps) {
+export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, fromReport = false, backLabel, onClose, onUpdate }: EntryDetailModalProps) {
   const companies = useCompanies() ?? []
   const [activeTab, setActiveTab] = useState<ActiveTab>('detail')
   const [mounted, setMounted] = useState(false)
@@ -1393,7 +1410,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
         <div className="flex justify-center pt-3 pb-1 sm:hidden">
           <div className="w-10 h-1 bg-gray-200 rounded-full" />
         </div>
-        {fromReport && <BackToReport onClick={() => afterEdit(onClose)} />}
+        {fromReport && <BackToReport label={backLabel} onClick={() => afterEdit(onClose)} />}
 
         {/* Header */}
         <div className="flex items-start justify-between px-4 pt-2 pb-3 border-b border-gray-100">

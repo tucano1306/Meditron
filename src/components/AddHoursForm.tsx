@@ -7,6 +7,8 @@ import { floridaShiftToUTC, getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { TimeField } from './TimeField'
+import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
+import { guideOf } from '@/lib/pay-guide'
 
 // ── Agregar horas (entrada y salida) ──────────────────────────────────────────
 
@@ -38,6 +40,7 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
   const times = floridaShiftToUTC(date, start, end)
   const seconds = times ? Math.floor((times.end.getTime() - times.start.getTime()) / 1000) : 0
   const breakRule = breakRuleOf(company)
+  const guide = guideOf(company, date)
   const ruleBreak = breakToDeduct(breakRule, seconds, seconds)
   const breakSeconds = deductBreak ? ruleBreak : 0
   const paidSeconds = Math.max(0, seconds - breakSeconds)
@@ -126,8 +129,9 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
       </div>
       <label className="block text-[11px] text-ink-2">
         Nota (opcional)
-        <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="Ej: lugar, cliente, carga..." className={inputClass} style={{ fontSize: '16px' }} />
+        <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder={guide ? DRIVE_NOTE_EXAMPLE : 'Ej: lugar, cliente, carga...'} className={inputClass} style={{ fontSize: '16px' }} />
       </label>
+      <DriveNoteHint note={note} guide={guide} />
       {breakRule && (
         <button
           type="button"

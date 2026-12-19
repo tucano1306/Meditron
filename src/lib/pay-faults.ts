@@ -1,0 +1,130 @@
+// Las fallas de un reporte de pago: lo que la compañía pagó en un trabajo
+// frente a lo acordado con ella (la hora, la propina del vehículo y el driving
+// time de tu nota), con la cuenta de cuánto falta en cada cosa. Sin Prisma: lo
+// comparten el servidor y la app.
+
+import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PartValue } from './job-pay'
+import { driveTimeInNote, gratuityOf, vehicleKind, type VehicleGratuity } from './pay-guide'
+import { vehicleLabel } from './payment-jobs'
+
+export const FAULT_KINDS = ['rate', 'gratuity', 'drive', 'hours'] as const
+export type FaultKind = (typeof FAULT_KINDS)[number]
+
+export interface PayFault {
+  kind: FaultKind
+  /** Qué está mal: "Hora", "Propina · Mini Bus" */
+  name: string
+  /** Lo que pagaron y lo acordado, con su cuenta */
+  paid: string
+  due: string
+  missing: number
+  /** false: la app no está segura, hay que mirarlo antes de pedir nada */
+  sure: boolean
+  /** Por qué hay que mirarlo */
+  why: string | null
+}
+
+/** Driving time que la hoja paga ese día en otro trabajo que no lo tiene anotado: puede ser el de este */
+export interface DriveElsewhere {
+  conf: string
+  amount: number
+}
+
+export interface FaultInput {
+  /** La hora acordada ese día */
+  rate: number
+  gratuities: readonly VehicleGratuity[]
+  vehicle: string | null
+  note: string | null
+  /** Horas de driving time anotadas en el trabajo */
+  driveHours: number
+  /** Segundos pagados según tu registro */
+  seconds: number | null
+  parts: readonly PaidPart[]
+  driveElsewhere: DriveElsewhere | null
+}
+
+const usd = (value: number) => `$${value.toFixed(2)}`
+const hoursText = (value: number) => `${value.toFixed(2)} h`
+const product = (hours: number, rate: number) => `${hoursText(hours)} a ${usd(rate)} = ${usd(round2(hours * rate))}`
+
+/** Lo que se lee cuando no pagaron nada de algo acordado */
+const UNPAID = { gratuity: 'No la pagaron', drive: 'No lo pagaron' }
+export const isUnpaid = ({ paid }: PayFault): boolean => Object.values(UNPAID).includes(paid)
+/** "Pagaron: 5.00 h a $25.00 = $125.00" o "No lo pagaron" */
+export const paidLine = (fault: PayFault): string => (isUnpaid(fault) ? fault.paid : `Pagaron: ${fault.paid}`)
+
+/** Hasta un cuarto de hora: la compañía redondea las horas */
+export const ROUNDING_HOURS = 0.2501
+
+function rateFault(paid: PartValue | undefined, rate: number): PayFault | null {
+  if (!paid?.hours || rate <= 0) return null
+  const paidRate = paid.rate ?? round2(paid.amount / paid.hours)
+  if (paidRate >= rate - SAME_MONEY) return null
+  return {
+    kind: 'rate', name: 'Precio de la hora', paid: product(paid.hours, paidRate), due: product(paid.hours, rate),
+    missing: round2(round2(paid.hours * rate) - paid.amount), sure: true, why: null,
+  }
+}
+
+function gratuityFault(paid: PartValue | undefined, { gratuities, vehicle }: FaultInput): PayFault | null {
+  const due = gratuityOf(gratuities, vehicle)
+  const amount = paid?.amount ?? 0
+  if (due === null || amount >= due - SAME_MONEY) return null
+  // Pagaron justo la de otro vehículo: puede que el anotado no sea el que llevaste
+  const other = gratuities.find(item => vehicleKind(item.vehicle) !== vehicleKind(vehicle) && Math.abs(item.amount - amount) < SAME_MONEY)
+  return {
+    kind: 'gratuity', name: `Propina · ${vehicleLabel(vehicle) ?? ''}`, paid: amount > 0 ? usd(amount) : UNPAID.gratuity, due: usd(due),
+    missing: round2(due - amount), sure: !other, why: other ? `Es la propina de ${vehicleLabel(other.vehicle) ?? other.vehicle}: comprueba qué vehículo llevaste` : null,
+  }
+}
+
+function driveFault(paid: PartValue | undefined, { note, driveHours, rate, driveElsewhere }: FaultInput): PayFault | null {
+  const noted = driveTimeInNote(note)?.hours ?? null
+  const hours = noted ?? driveHours
+  const due = round2(hours * rate)
+  const amount = paid?.amount ?? 0
+  // La compañía pone a veces el driving time del día en otro de sus trabajos
+  if (hours <= 0 || amount + (driveElsewhere?.amount ?? 0) >= due - SAME_MONEY) return null
+  let why: string | null = null
+  if (driveElsewhere) why = `Ese día te pagaron ${usd(driveElsewhere.amount)} de driving time en el ${driveElsewhere.conf}`
+  else if (noted !== null && driveHours > 0 && Math.abs(noted - driveHours) >= SAME_MONEY) why = `Tu nota dice ${hoursText(noted)} y en el trabajo tienes ${hoursText(driveHours)}`
+  return {
+    kind: 'drive', name: 'Driving time', paid: amount > 0 ? usd(amount) : UNPAID.drive, due: product(hours, rate), missing: round2(due - amount),
+    sure: why === null, why,
+  }
+}
+
+function hoursFault(paid: PartValue | undefined, overtime: PartValue | undefined, { seconds, rate }: FaultInput): PayFault | null {
+  const worked = round2((seconds ?? 0) / 3600)
+  const hours = round2((paid?.hours ?? 0) + (overtime?.hours ?? 0))
+  if (hours <= 0 || worked - hours <= ROUNDING_HOURS) return null
+  return {
+    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), missing: round2((worked - hours) * rate),
+    sure: false, why: 'Sale de tu registro: comprueba tu hora de inicio y de fin',
+  }
+}
+
+/** Lo que no cumple lo acordado en un trabajo, de lo más claro a lo que hay que mirar */
+export function payFaults(input: FaultInput): PayFault[] {
+  if (input.parts.length === 0 || sumParts(input.parts) <= 0) return []
+  const paid = paidByPart(input.parts)
+  return [
+    rateFault(paid.hours, input.rate),
+    gratuityFault(paid.gratuity, input),
+    driveFault(paid.drive, input),
+    hoursFault(paid.hours, paid.overtime, input),
+  ].filter((fault): fault is PayFault => fault !== null)
+}
+
+/** Lo que falta en las fallas seguras */
+export function sureMissing(faults: readonly PayFault[]): number {
+  return round2(faults.filter(fault => fault.sure).reduce((sum, fault) => sum + fault.missing, 0))
+}
+
+/** "Precio de la hora: pagaron 5.00 h a $25.00 = $125.00 y son 5.00 h a $30.00 = $150.00 (faltan $25.00)" */
+export function faultText(fault: PayFault): string {
+  const { name, paid, due, missing } = fault
+  const what = isUnpaid(fault) ? `${paid.charAt(0).toLowerCase()}${paid.slice(1)}` : `pagaron ${paid}`
+  return `${name}: ${what} y son ${due} (faltan ${usd(missing)})`
+}

@@ -10,16 +10,17 @@ import { getUserCompanies } from './company-store'
 import { applyPayroll, fareCompanyOf, hasStarted, tooOld, type PayrollItemInput } from './fare-jobs'
 import { cleanJobNumber, fareSettingsProblem, learnPlan, type FareSettings, type PlanChange } from './fare-share'
 import { fareSettingsOf } from './fare-store'
-import { entryTotal, readPaidParts, round2, sumParts } from './job-pay'
+import { entryTotal, extrasPay, readPaidParts, round2, sumParts } from './job-pay'
 import { payPeriodOf, readSchedules } from './pay-schedule'
-import { recalculateCompanyAmounts } from './pay-periods'
+import { refreshTotals, touch, type Touched } from './pay-periods'
+import { guideOf, vehicleFromReport } from './pay-guide'
 import { jobInclude, serializeJob } from './payment-store'
 import { jobOwed, type PaymentJob } from './payment-jobs'
 import {
-  cashTipInReport, farePaidLines, fillFrom, hourlyParts, isConsistent, modeOfTrip,
+  cashTipInReport, expectedJob, farePaidLines, fillFrom, hourlyParts, isConsistent, modeOfTrip,
   type AbsentJob, type HourlyMatch, type JobMatch, type JobMode, type PaymentMatch, type ReportTrip,
 } from './payroll-report'
-import { getOrCreateWeekFromCalendarDate, updateMonthSummary, updateWeekTotals } from './week-utils'
+import { getOrCreateWeekFromCalendarDate } from './week-utils'
 import { floridaShiftToUTC } from './utils'
 
 // ── Leer los trabajos ─────────────────────────────────────────────────────────
@@ -27,7 +28,7 @@ import { floridaShiftToUTC } from './utils'
 const entrySelect = {
   id: true, date: true, startTime: true, endTime: true, duration: true, breakSeconds: true, correctionPending: true, jobNumber: true, companyId: true, weekId: true,
   calculatedAmount: true, companyPaid: true, paidAmount: true, driveHours: true, drivePay: true, gratuity: true,
-  paidLines: true, reconciledAt: true, tip: true, observation: true,
+  paidLines: true, reconciledAt: true, tip: true, observation: true, vehicle: true,
 } satisfies Prisma.TimeEntrySelect
 
 type HourlyRow = Prisma.TimeEntryGetPayload<{ select: typeof entrySelect }>
@@ -56,6 +57,7 @@ function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch
   const date = toDateKey(row.date)
   const company = companies.find(c => c.id === row.companyId) ?? null
   const rule = company ? ruleFor(company, date) : null
+  const guide = guideOf(company, date)
   return {
     mode: 'hourly',
     id: row.id,
@@ -79,6 +81,9 @@ function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch
     correctionPending: row.correctionPending,
     tip: row.tip,
     note: row.observation?.trim() || null,
+    vehicle: row.vehicle?.trim() || null,
+    guided: guide !== null,
+    gratuities: guide?.gratuities ?? [],
   }
 }
 
@@ -281,6 +286,8 @@ export interface ApplyItem {
   fill: boolean
   /** La propina en cash es la que paga la compañía: deja de contar como cash */
   sameTip: boolean
+  /** El driving time de su nota lo paga la hoja en otro trabajo de ese día */
+  driveMoved: boolean
 }
 
 export type ApplyOutcome = { conf: string; ok: true; created: boolean } | { conf: string; ok: false; error: string }
@@ -288,23 +295,20 @@ export type ApplyOutcome = { conf: string; ok: true; created: boolean } | { conf
 const fail = (conf: string, error: string): ApplyOutcome => ({ conf, ok: false, error })
 const GONE = 'Ese trabajo ya no existe'
 
-interface Touched { weekIds: Set<string>; days: Map<string, Set<string>> }
-
-function touch(touched: Touched, weekId: string, companyId: string | null, date: string) {
-  touched.weekIds.add(weekId)
-  if (companyId) touched.days.set(companyId, (touched.days.get(companyId) ?? new Set()).add(date))
-}
-
 /** Lo pagado en un trabajo Por Hora que ya tienes */
 async function payEntry(userId: string, item: ApplyItem, companies: readonly Company[], now: Date, touched: Touched): Promise<ApplyOutcome> {
   const { trip } = item
   const row = await prisma.timeEntry.findFirst({ where: { id: item.jobId ?? '', userId, endTime: { not: null } }, select: entrySelect })
   if (!row) return fail(trip.conf, GONE)
-  const match = hourlyMatch(row, companies)
+  // Con lo acordado puesto (propina del vehículo y driving time de la nota) más lo que pagó la hoja y no estaba
+  const match = expectedJob(hourlyMatch(row, companies), trip, item.driveMoved)
   const parts = hourlyParts(trip.lines)
-  const fill = item.fill ? fillFrom(match, match.rate, parts) : null
+  const added = item.fill ? fillFrom(match, match.rate, parts) : null
+  const guided = extrasPay(match) !== extrasPay(row)
+  const fill = added ?? (item.fill && guided ? { driveHours: match.driveHours ?? 0, drivePay: match.drivePay ?? 0, gratuity: match.gratuity ?? 0, calculatedAmount: round2(entryTotal(match, match.rate)) } : null)
+  const tracksVehicle = companies.some(c => c.id === row.companyId && c.trackVehicle)
   const paid = sumParts(parts)
-  const tipMoved = item.sameTip && fill !== null && cashTipInReport(match, trip) !== null
+  const tipMoved = item.sameTip && cashTipInReport(hourlyMatch(row, companies), trip) !== null
   await prisma.timeEntry.updateMany({
     where: { id: row.id, userId },
     data: {
@@ -314,6 +318,7 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
       paidLines: parts as unknown as Prisma.InputJsonValue,
       reconciledAt: now,
       ...(item.link || !row.jobNumber ? { jobNumber: trip.conf } : {}),
+      ...(tracksVehicle && !row.vehicle && match.vehicle ? { vehicle: match.vehicle } : {}),
       // Con overtime el monto lo pone el recálculo de abajo, con estos extras
       ...(fill ? { driveHours: fill.driveHours, drivePay: fill.drivePay, gratuity: fill.gratuity, ...(match.overtime ? {} : { calculatedAmount: fill.calculatedAmount }) } : {}),
       ...(tipMoved ? { tip: 0 } : {}),
@@ -355,7 +360,7 @@ async function createEntry(userId: string, item: ApplyItem, companies: readonly 
       breakSeconds: 0,
       date: dateKeyToUTC(trip.date),
       jobNumber: trip.conf,
-      vehicle: company.trackVehicle ? trip.vehicle : null,
+      vehicle: company.trackVehicle ? vehicleFromReport(trip.vehicle) : null,
       driveHours: extras?.driveHours ?? 0,
       drivePay: extras?.drivePay ?? 0,
       gratuity: extras?.gratuity ?? 0,
@@ -386,13 +391,7 @@ async function applyHourly(userId: string, items: readonly ApplyItem[]): Promise
       outcomes.push(fail(item.trip.conf, 'No se pudo guardar. Intenta otra vez.'))
     }
   }
-  for (const company of companies) {
-    const days = touched.days.get(company.id)
-    if (days) await recalculateCompanyAmounts(userId, company, [...days])
-  }
-  for (const weekId of touched.weekIds) await updateWeekTotals(weekId, userId)
-  const months = new Set([...touched.days.values()].flatMap(days => [...days]).map(day => day.slice(0, 7)))
-  for (const key of months) await updateMonthSummary(Number(key.slice(0, 4)), Number(key.slice(5, 7)), userId)
+  await refreshTotals(userId, companies, touched)
   return outcomes
 }
 

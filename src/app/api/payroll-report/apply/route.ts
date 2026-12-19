@@ -11,8 +11,9 @@ const bad = (error: string, status = 400) => NextResponse.json({ success: false,
 const idOf = (value: unknown) => (typeof value === 'string' && value && value.length <= 40 ? value : null)
 
 // POST - Guarda lo que pagaron en cada trabajo revisado del reporte:
-// { items: [{ trip, mode, jobId | null, link, companyId, fill, sameTip }], learnPlanFor: [companyId] }.
+// { items: [{ trip, mode, jobId | null, link, companyId, fill, sameTip, driveMoved }], learnPlanFor: [companyId] }.
 // Sin jobId el trabajo se agrega en `companyId`. `sameTip`: su propina en cash es la del reporte.
+// `driveMoved`: el driving time de su nota lo paga la hoja en otro trabajo de ese día.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       if (jobId && jobIds.has(jobId)) return bad(`#${conf}: ese trabajo ya lo elegiste para otro número`)
       confs.add(conf)
       if (jobId) jobIds.add(jobId)
-      items.push({ trip: trip.value, mode: item.mode, jobId, link: item.link === true, companyId: idOf(item.companyId), fill: item.fill === true, sameTip: item.sameTip === true })
+      items.push({ trip: trip.value, mode: item.mode, jobId, link: item.link === true, companyId: idOf(item.companyId), fill: item.fill === true, sameTip: item.sameTip === true, driveMoved: item.driveMoved === true })
     }
     const learnFor = new Set(Array.isArray(body.learnPlanFor) ? body.learnPlanFor.map(idOf).filter((id): id is string => id !== null) : [])
     return NextResponse.json({ success: true, data: { outcomes: await applyReport(authResult.user.id, items, learnFor) } })

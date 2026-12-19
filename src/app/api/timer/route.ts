@@ -5,6 +5,8 @@ import { getOrCreateWeek, updateWeekTotals, updateMonthSummary } from '@/lib/wee
 import { clientNow, parseClientDateTime, getFloridaDateComponents } from '@/lib/utils'
 import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
+import { hourlyAmount } from '@/lib/job-pay'
+import { followGuide, guideExtras, guideOf, NO_EXTRAS } from '@/lib/pay-guide'
 import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
 import { moveShiftStart, shiftWorkedSeconds } from '@/lib/shift-clock'
@@ -182,7 +184,14 @@ export async function PUT(request: NextRequest) {
     const breakSeconds = activeEntry.breakSeconds === 0 ? 0 : breakToDeduct(breakRuleOf(company), shiftSeconds, duration)
     duration -= breakSeconds
 
-    const calculatedAmount = (duration / 3600) * ruleFor(company, toDateKey(correctDate)).hourlyRate
+    // Lo acordado con la compañía: la propina de ese vehículo y el driving time de la nota
+    const dateKey = toDateKey(correctDate)
+    const job = {
+      vehicle: vehicle || activeEntry.vehicle,
+      observation: observation === undefined ? activeEntry.observation : observation,
+    }
+    const extras = followGuide(activeEntry, NO_EXTRAS, guideExtras(guideOf(company, dateKey), { vehicle: job.vehicle, note: job.observation }))
+    const calculatedAmount = hourlyAmount(duration, ruleFor(company, dateKey).hourlyRate, extras)
 
     // Recalcular la semana correcta basada en la fecha de fin (por si cruzó límite de semana)
     const correctWeek = await getOrCreateWeek(now, userId)
@@ -196,9 +205,9 @@ export async function PUT(request: NextRequest) {
         duration,
         breakSeconds,
         calculatedAmount,
+        ...extras,
         jobNumber: jobNumber || activeEntry.jobNumber,
-        vehicle: vehicle || activeEntry.vehicle,
-        observation: observation === undefined ? activeEntry.observation : observation,
+        ...job,
         serviceType: serviceType === undefined ? activeEntry.serviceType : serviceType,
         companyId: company.id,
         date: correctDate,
@@ -218,7 +227,7 @@ export async function PUT(request: NextRequest) {
     }
 
     // Con overtime el monto depende de las demás horas de la semana o del día
-    await recalculateCompanyAmounts(userId, company, [toDateKey(correctDate)])
+    await recalculateCompanyAmounts(userId, company, [dateKey])
     updatedEntry = await prisma.timeEntry.findUniqueOrThrow({ where: { id: activeEntry.id } })
 
     // Actualizar totales de la semana (actual o nueva)

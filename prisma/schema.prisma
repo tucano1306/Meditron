@@ -228,6 +228,9 @@ model CompanyPayRule {
   hourlyRate         Float
   overtimeAfterHours Float?
   overtimeMultiplier Float?
+  /// Propina que paga la compañía en cada trabajo según el vehículo:
+  /// [{ vehicle: 'motorcoach', amount: 50 }]. null = no paga una fija
+  gratuities         Json?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -277,6 +280,8 @@ model TimeEntry {
   paidLines              Json?
   /// Cuándo se cotejó con el reporte de pago
   reconciledAt           DateTime?
+  /// Cuándo se cobró lo que dice el reporte (null: revisado y por cobrar)
+  collectedAt            DateTime?
   /// Ruta del viaje (compañías con trackTrip): punto de recogida (A) y destino (B)
   tripFrom               String?
   tripTo                 String?
