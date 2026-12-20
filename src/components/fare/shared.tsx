@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Camera, ImageIcon, ImagePlus, Loader2, PenLine, ScanText, X } from 'lucide-react'
-import { compressImage } from '@/lib/image-client'
+import { compressImage, openableImage } from '@/lib/image-client'
 import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
 import { PAY_ACCENT } from '../payment/shared'
 import { CameraCapture, canUseInPageCamera } from './CameraCapture'
@@ -117,8 +117,10 @@ function Thumbs({ files, onRemove }: { readonly files: readonly File[]; readonly
     <div className="flex flex-wrap gap-2">
       {urls.map((url, i) => (
         <span key={url} className="relative h-20 w-16 overflow-hidden rounded-lg border border-ink/[0.16] bg-ink/[0.04]">
+          {/* Si el navegador no puede mostrarla (una HEIC de antes), queda el ícono y no una imagen rota */}
+          <ImageIcon className="absolute inset-0 m-auto h-5 w-5 text-ink-4" aria-hidden="true" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={`Imagen ${i + 1}`} className="h-full w-full object-cover" />
+          <img src={url} alt={`Imagen ${i + 1}`} onError={event => { event.currentTarget.style.visibility = 'hidden' }} className="relative h-full w-full object-cover" />
           {onRemove && (
             <button type="button" onClick={() => onRemove(i)} aria-label={`Quitar imagen ${i + 1}`} className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white">
               <X className="h-3 w-3" />
@@ -164,7 +166,10 @@ export function PhotoPicker({
   const cameraRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
   const [liveCamera, setLiveCamera] = useState(false)
+  /** Pasando a JPEG las fotos HEIC que se eligieron */
+  const [preparing, setPreparing] = useState(false)
   const room = max - files.length
+  const blocked = disabled || preparing
 
   const add = (chosen: File[]) => {
     if (chosen.length === 0) return
@@ -172,10 +177,25 @@ export function PhotoPicker({
     onChange([...files, ...chosen.slice(0, room)])
   }
 
-  const pick = (input: HTMLInputElement) => {
+  const pick = async (input: HTMLInputElement) => {
     const chosen = Array.from(input.files ?? []).filter(file => file.type.startsWith('image/') || file.type === '')
     input.value = ''
-    add(chosen)
+    if (chosen.length === 0) return
+    // Las HEIC se pasan a JPEG aquí: así se ven, se leen y se suben como las demás
+    setPreparing(true)
+    setNote(null)
+    const ready: File[] = []
+    let failed: string | null = null
+    for (const file of chosen.slice(0, room)) {
+      try {
+        ready.push(await openableImage(file))
+      } catch (error) {
+        failed = error instanceof Error ? error.message : 'No se pudo abrir la imagen'
+      }
+    }
+    setPreparing(false)
+    if (ready.length > 0) onChange([...files, ...ready])
+    setNote(failed ?? (chosen.length > room ? `Solo se usan ${max} a la vez` : null))
   }
 
   // La cámara se abre dentro de la app; la del teléfono solo si el navegador no puede
@@ -186,10 +206,10 @@ export function PhotoPicker({
 
   return (
     <div className="space-y-2">
-      <input ref={inputRef} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={e => pick(e.currentTarget)} />
+      <input ref={inputRef} type="file" accept="image/*" multiple={max > 1} className="hidden" onChange={e => void pick(e.currentTarget)} />
       {camera && (
         // capture: el teléfono abre la cámara directo (sin esto, Android abre la galería)
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => pick(e.currentTarget)} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => void pick(e.currentTarget)} />
       )}
       {liveCamera && (
         <CameraCapture
@@ -212,7 +232,7 @@ export function PhotoPicker({
           {files.length === 0 && !compact ? (
             <button
               type="button"
-              disabled={disabled}
+              disabled={blocked}
               onClick={openCamera}
               className="flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-left text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 touch-manipulation active:scale-[0.99]"
               style={{ backgroundColor: PAY_ACCENT }}
@@ -226,12 +246,12 @@ export function PhotoPicker({
               </span>
             </button>
           ) : (
-            <button type="button" disabled={disabled} onClick={openCamera} className={secondaryPickButton}>
+            <button type="button" disabled={blocked} onClick={openCamera} className={secondaryPickButton}>
               <Camera className="h-4 w-4 flex-shrink-0" />
               <span className="truncate">{moreTitle ?? (files.length > 0 ? 'Tomar otra' : title)}</span>
             </button>
           )}
-          <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()} className={secondaryPickButton}>
+          <button type="button" disabled={blocked} onClick={() => inputRef.current?.click()} className={secondaryPickButton}>
             <ImageIcon className="h-4 w-4 flex-shrink-0" />
             <span className="truncate">{files.length > 0 || compact ? 'De la galería' : 'Elegir de la galería'}</span>
           </button>
@@ -240,7 +260,7 @@ export function PhotoPicker({
       {room > 0 && !camera && (
         <button
           type="button"
-          disabled={disabled}
+          disabled={blocked}
           onClick={() => inputRef.current?.click()}
           className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-4 text-left transition-colors hover:bg-brand/[0.04] disabled:opacity-50 touch-manipulation"
           style={{ borderColor: `${PAY_ACCENT}88` }}
@@ -254,8 +274,9 @@ export function PhotoPicker({
           </span>
         </button>
       )}
-      <Thumbs files={files} onRemove={disabled ? undefined : i => onChange(files.filter((_, j) => j !== i))} />
-      {note && <p className="text-[11px] text-ink-2">{note}</p>}
+      <Thumbs files={files} onRemove={blocked ? undefined : i => onChange(files.filter((_, j) => j !== i))} />
+      {preparing && <p className="flex items-center gap-2 text-[12px] text-ink-2" aria-live="polite"><Loader2 className="h-3.5 w-3.5 animate-spin" />Preparando la foto…</p>}
+      {note && <p role={note.startsWith('No se pudo') ? 'alert' : undefined} className={`text-[12px] ${note.startsWith('No se pudo') ? 'font-semibold text-red-600' : 'text-ink-2'}`}>{note}</p>}
     </div>
   )
 }

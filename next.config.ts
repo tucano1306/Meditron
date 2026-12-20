@@ -4,7 +4,9 @@ const isDev = process.env.NODE_ENV !== 'production';
 
 // Qué puede cargar la página: todo sale del propio dominio (las fuentes las
 // empaqueta next/font). Next.js necesita scripts y estilos en línea; en
-// desarrollo además 'unsafe-eval' para la recarga en caliente.
+// desarrollo además 'unsafe-eval' para la recarga en caliente. El worker que
+// pasa las fotos HEIC a JPEG viene empaquetado con la app y arranca desde un
+// blob: (por eso worker-src blob:).
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -12,7 +14,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
-  "worker-src 'self'",
+  "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-src 'self'",
   "object-src 'none'",
