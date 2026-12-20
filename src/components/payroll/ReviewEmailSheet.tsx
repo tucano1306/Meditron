@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Plus, Send } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Plus, Search, Send } from 'lucide-react'
 import { round2 } from '@/lib/job-pay'
 import { paidLine, type FaultKind, type PayFault } from '@/lib/pay-faults'
 import { formatKeyShort } from '@/lib/report-format'
@@ -128,6 +128,67 @@ function OtherOption({ value, onChange }: { readonly value: OtherDraft; readonly
   )
 }
 
+/** "#260-269" → "260269": para comparar números de trabajo como se escriban */
+const plainNumber = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
+const MAX_FOUND = 5
+
+/** Escribes el número del trabajo y sale para agregarlo al correo */
+function JobSearch({ jobs, added, first, onAdd }: {
+  readonly jobs: readonly ReviewedJob[]
+  /** Los que ya van en el correo */
+  readonly added: readonly ReviewedJob[]
+  readonly first: boolean
+  readonly onAdd: (jobId: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const typed = plainNumber(query)
+  const matches = (job: ReviewedJob) => job.jobNumber !== null && plainNumber(job.jobNumber).includes(typed)
+  const found = typed ? jobs.filter(job => matches(job) && !added.some(item => item.id === job.id)) : []
+  // El número exacto primero
+  found.sort((a, b) => Number(plainNumber(b.jobNumber ?? '') === typed) - Number(plainNumber(a.jobNumber ?? '') === typed))
+  const already = typed !== '' && found.length === 0 && added.some(matches)
+  const add = (jobId: string) => { onAdd(jobId); setQuery('') }
+
+  return (
+    <div className="mt-3">
+      <label htmlFor="review-job-search" className={labelClass}>{first ? 'Número del trabajo' : 'Agregar otro trabajo'}</label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-ink-3" />
+        <input
+          id="review-job-search"
+          type="search"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="Ej.: 260269"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter' && found.length > 0) { event.preventDefault(); add(found[0].id) } }}
+          className={`${inputClass} pl-9 tabular-nums`}
+          style={{ fontSize: '16px' }}
+        />
+      </div>
+      {found.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {found.slice(0, MAX_FOUND).map(job => (
+            <li key={job.id}>
+              <button type="button" onClick={() => add(job.id)} className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] px-3 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
+                <span className="min-w-0 flex-1">
+                  <JobNumber value={job.jobNumber ?? ''} className="text-ink" />
+                  <span className="block text-[12px] text-ink-2">{formatKeyShort(job.date)} · {formatCurrency(job.paid)}</span>
+                </span>
+                <span className="flex flex-shrink-0 items-center gap-1 text-[13px] font-semibold text-brand"><Plus className="h-4 w-4" />Agregar</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {typed !== '' && found.length === 0 && (
+        <p className="mt-2 text-[12px] text-ink-2">{already ? 'Ese trabajo ya va en el correo.' : 'No hay un trabajo revisado con ese número en lo que llevas para cobrar.'}</p>
+      )}
+    </div>
+  )
+}
+
 function FaultOption({ fault, checked, onChange }: { readonly fault: PayFault; readonly checked: boolean; readonly onChange: () => void }) {
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 touch-manipulation ${checked ? 'bg-ink/[0.05]' : 'hover:bg-ink/[0.03]'}`}>
@@ -189,7 +250,6 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
     .filter(({ faults, other }) => faults.length > 0 || other !== null)
   const badAmount = review.some(({ other }) => other !== null && other.missing === null)
   const total = round2(review.reduce((sum, { faults, other }) => sum + faults.reduce((part, fault) => part + fault.missing, 0) + (other?.missing ?? 0), 0))
-  const addable = extra.filter(job => !list.some(item => item.id === job.id))
   const addJob = (jobId: string) => {
     const job = extra.find(item => item.id === jobId)
     if (!job) return
@@ -349,23 +409,8 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
               </li>
             ))}
           </ul>
-          {list.length === 0 && <p className="mt-1 text-[13px] text-ink-2">Elige el trabajo del que pides la revisión.</p>}
-          {addable.length > 0 && (
-            <label className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-[13px] font-semibold text-ink">
-              <Plus className="h-4 w-4 flex-shrink-0" />
-              <select
-                aria-label="Agregar otro trabajo"
-                value=""
-                onChange={event => addJob(event.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-ink focus:outline-none"
-              >
-                <option value="">{list.length === 0 ? 'Elegir un trabajo…' : 'Agregar otro trabajo…'}</option>
-                {addable.map(job => (
-                  <option key={job.id} value={job.id}>{job.jobNumber ? `#${job.jobNumber.replace(/^#/, '')}` : 'Sin número'} · {formatKeyShort(job.date)} · {formatCurrency(job.paid)}</option>
-                ))}
-              </select>
-            </label>
-          )}
+          {list.length === 0 && <p className="mt-1 text-[13px] text-ink-2">Escribe el número del trabajo del que pides la revisión.</p>}
+          {extra.length > 0 && <JobSearch jobs={extra} added={list} first={list.length === 0} onAdd={addJob} />}
         </section>
         <div>
           <label htmlFor="review-ticket" className={labelClass}>Número de ticket</label>
