@@ -7,8 +7,10 @@ import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PartValue
 import { driveTimeInNote, gratuityOf, vehicleKind, type VehicleGratuity } from './pay-guide'
 import { vehicleLabel } from './payment-jobs'
 
+/** Lo que la app sabe comprobar sola */
 export const FAULT_KINDS = ['rate', 'minimum', 'gratuity', 'drive', 'hours'] as const
-export type FaultKind = (typeof FAULT_KINDS)[number]
+/** `other`: algo que la app no ve y que escribes tú al pedir la revisión */
+export type FaultKind = (typeof FAULT_KINDS)[number] | 'other'
 
 /** Horas, tarifa y monto de lo pagado o de lo acordado (null: no aplica) */
 export type FaultValue = { [K in keyof PartValue]: PartValue[K] | null }
@@ -28,6 +30,8 @@ export interface PayFault {
   sure: boolean
   /** Por qué hay que mirarlo */
   why: string | null
+  /** En `other`: lo que escribiste, ya en inglés */
+  detail?: string
 }
 
 /** Driving time que la hoja paga ese día en otro trabajo que no lo tiene anotado: puede ser el de este */

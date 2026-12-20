@@ -8,13 +8,13 @@ import { ruleFor, type Company } from './companies'
 import { correctionNote } from './correction-note'
 import { toDateKey } from './date-keys'
 import { TEXT_LIMITS } from './input'
-import { paidByPart, readPaidParts, SAME_MONEY, sumParts, type PaidPart } from './job-pay'
+import { paidByPart, readPaidParts, round2, SAME_MONEY, sumParts, type PaidPart } from './job-pay'
 import { payFaults, type DriveElsewhere, type FaultKind, type PayFault } from './pay-faults'
 import { driveTimeInNote, guideOf } from './pay-guide'
 import { unfilledSummary } from './pay-guide-store'
 import { payPeriodOf } from './pay-schedule'
 import { ticketsOf } from './review-tickets'
-import { sumPaid, type ReviewedJob, type ReviewedPay, type ReviewRequest } from './reviewed-pay'
+import { sumPaid, type OtherFault, type ReviewedJob, type ReviewedPay, type ReviewRequest } from './reviewed-pay'
 
 /** Por cobrar caben todos los de meses; de los cobrados se muestran los últimos */
 const MAX_OPEN = 500
@@ -106,6 +106,16 @@ export async function setCollected(userId: string, companyId: string, jobIds: re
   return count
 }
 
+/** Lo que escribiste tú: la app no lo puede comprobar y va como lo dices */
+function otherFault({ text, missing, english }: OtherFault): PayFault {
+  const amount = round2(missing)
+  return {
+    kind: 'other', name: text, paid: '', due: amount > 0 ? `faltan $${amount.toFixed(2)}` : '',
+    paidValue: { hours: null, rate: null, amount: null }, dueValue: { hours: null, rate: null, amount: amount > 0 ? amount : null },
+    missing: amount, sure: true, why: null, detail: english ?? text,
+  }
+}
+
 /** Lo que se pide revisar en cada trabajo, junto con lo que pagaron */
 export type RequestedFaults = ReadonlyMap<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>
 
@@ -118,11 +128,14 @@ export async function requestedFaults(userId: string, company: Company, requests
   const asked = await prisma.timeEntry.findMany({ where: { ...where, id: { in: requests.map(request => request.jobId) } }, select: reviewedSelect })
   const sameDays = await prisma.timeEntry.findMany({ where: { ...where, date: { in: asked.map(row => row.date) } }, select: reviewedSelect })
   const result = new Map<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>()
-  for (const { jobId, kinds } of requests) {
+  for (const { jobId, kinds, other } of requests) {
     const row = asked.find(candidate => candidate.id === jobId)
     const all = row ? faultsOf(row, sameDays, company) : []
-    const faults = all.filter(fault => kinds.includes(fault.kind))
-    if (!row || faults.length === 0 || faults.length !== kinds.length) return null
+    const found = all.filter(fault => kinds.includes(fault.kind))
+    if (!row || found.length !== kinds.length) return null
+    // Lo que escribiste va además de lo que la app comprueba
+    const faults = other ? [...found, otherFault(other)] : found
+    if (faults.length === 0) return null
     result.set(jobId, {
       faults,
       notAsked: all.filter(fault => !kinds.includes(fault.kind)).map(fault => fault.kind),
@@ -135,7 +148,7 @@ export async function requestedFaults(userId: string, company: Company, requests
 /** Queda anotado en cada trabajo qué se pidió revisar (sin pisar una corrección que ya estaba abierta) */
 export async function noteReviewAsked(userId: string, requested: RequestedFaults, ticket: number): Promise<void> {
   await prisma.$transaction([...requested].map(([id, { faults }]) => {
-    const text = `Pedí revisión por correo (ticket #${ticket}). ${faults.map(fault => `${fault.name}: faltan $${fault.missing.toFixed(2)}`).join('; ')}`
+    const text = `Pedí revisión por correo (ticket #${ticket}). ${faults.map(fault => (fault.missing > 0 ? `${fault.name}: faltan $${fault.missing.toFixed(2)}` : fault.name)).join('; ')}`
     return prisma.timeEntry.updateMany({
       where: { id, userId, OR: [{ correctionPending: false }, { correctionNote: null }] },
       data: { correctionPending: true, correctionNote: correctionNote(text).slice(0, TEXT_LIMITS.correctionNote), correctionResolved: false, correctionResolvedNote: null },

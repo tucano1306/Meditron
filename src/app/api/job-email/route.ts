@@ -12,7 +12,7 @@ import { getUserCompany } from '@/lib/company-store'
 import { FAULT_KINDS, type FaultKind } from '@/lib/pay-faults'
 import { holidayOn } from '@/lib/holiday'
 import { intInRange, type Result } from '@/lib/input'
-import { MAX_TICKET, REVIEW_TEXT_KEYS, REVIEW_TEXT_LIMITS, type ReviewRequest, type ReviewTexts } from '@/lib/reviewed-pay'
+import { MAX_TICKET, OTHER_MAX_MISSING, OTHER_TEXT_LIMIT, REVIEW_TEXT_KEYS, REVIEW_TEXT_LIMITS, type OtherFault, type ReviewRequest, type ReviewTexts } from '@/lib/reviewed-pay'
 import { noteReviewAsked } from '@/lib/reviewed-store'
 import { toEnglish } from '@/lib/english-text'
 import { buildReviewEmail, reviewBytes, reviewTexts, type ReviewSender } from '@/lib/review-email'
@@ -36,17 +36,40 @@ const MAX_CANDIDATES = 60
 
 const dateKey = (date: Date) => date.toISOString().slice(0, 10)
 
-/** `review: [{ jobId, kinds }]`: qué se pide revisar en cada trabajo. null: no es válido */
+/** `other: { text, missing, english? }`: lo que escribiste tú. undefined: no hay; null: no es válido */
+function parseOther(value: unknown): OtherFault | undefined | null {
+  if (value === undefined || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const text = typeof raw.text === 'string' ? raw.text.replaceAll('\r\n', '\n').trim() : ''
+  const missing = raw.missing === undefined || raw.missing === null || raw.missing === '' ? 0 : Number(raw.missing)
+  const english = typeof raw.english === 'string' ? raw.english.trim() : ''
+  if (!text || text.length > OTHER_TEXT_LIMIT || english.length > OTHER_TEXT_LIMIT) return null
+  if (!Number.isFinite(missing) || missing < 0 || missing > OTHER_MAX_MISSING) return null
+  return { text, missing: Math.round(missing * 100) / 100, ...(english ? { english } : {}) }
+}
+
+/** `review: [{ jobId, kinds, other? }]`: qué se pide revisar en cada trabajo. null: no es válido */
 function parseReview(value: unknown): ReviewRequest[] | null {
   if (!Array.isArray(value) || value.length === 0) return null
   const requests = new Map<string, ReviewRequest>()
   for (const raw of value) {
     const item = raw as Record<string, unknown> | null
     const kinds = Array.isArray(item?.kinds) ? [...new Set(item.kinds)].filter((kind): kind is FaultKind => FAULT_KINDS.some(known => known === kind)) : []
-    if (typeof item?.jobId !== 'string' || item.jobId.length > 64 || kinds.length === 0) return null
-    requests.set(item.jobId, { jobId: item.jobId, kinds })
+    const other = parseOther(item?.other)
+    if (typeof item?.jobId !== 'string' || item.jobId.length > 64 || other === null || (kinds.length === 0 && !other)) return null
+    requests.set(item.jobId, { jobId: item.jobId, kinds, ...(other ? { other } : {}) })
   }
   return [...requests.values()]
+}
+
+/** Lo que escribiste en "otra cosa", en inglés (si ya vino traducido de la vista previa, se queda así) */
+async function englishOthers(userId: string, review: readonly ReviewRequest[]): Promise<{ review: ReviewRequest[]; translated: boolean }> {
+  const results = await Promise.all(review.map(async request => {
+    if (!request.other || request.other.english) return { request, translated: true }
+    const english = await toEnglish(userId, request.other.text, OTHER_TEXT_LIMIT)
+    return { request: { ...request, other: { ...request.other, english: english.text } }, translated: english.translated }
+  }))
+  return { review: results.map(result => result.request), translated: results.every(result => result.translated) }
 }
 
 /** `texts: { subject, opening, closing }`: lo que se escribió a mano (vacío o ausente = el texto de la app) */
@@ -254,7 +277,8 @@ export async function POST(request: NextRequest) {
     if (!review && jobs.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
     // Lo que falta se calcula aquí con los trabajos guardados, no con lo que mande la app
     const reviewCompany = review && typeof body.companyId === 'string' ? await getUserCompany(user.id, body.companyId) : null
-    const asked = review && reviewCompany ? await loadReviewJobs(user.id, reviewCompany, review) : null
+    const others = review && reviewCompany ? await englishOthers(user.id, review) : null
+    const asked = others && reviewCompany ? await loadReviewJobs(user.id, reviewCompany, others.review) : null
     if (review && !asked) return NextResponse.json({ success: false, error: 'Alguno de estos trabajos cambió. Cierra y ábrelo otra vez.' }, { status: 409 })
     if ((asked ? reviewBytes(asked.jobs) : attachmentBytes(jobs)) > MAX_ATTACHMENT_BYTES) {
       return NextResponse.json(
@@ -283,7 +307,9 @@ export async function POST(request: NextRequest) {
         ...parts, texts,
         imageSrc: (photoKind, photo) => `/api/${photoKind === 'sheet' ? 'payroll-report/photos' : 'trip-photos'}/${photo.id}`,
       })
-      return NextResponse.json({ success: true, data: { html, texts, defaults: parts.defaults, translated: english.translated } })
+      // Lo de "otra cosa" ya en inglés: al enviar vuelve igual y el correo sale como se vio
+      const othersEnglish = Object.fromEntries((others?.review ?? []).flatMap(request => (request.other?.english ? [[request.jobId, request.other.english]] : [])))
+      return NextResponse.json({ success: true, data: { html, texts, defaults: parts.defaults, translated: english.translated && (others?.translated ?? true), others: othersEnglish } })
     }
 
     const limitKey = `job-email:${user.id}`

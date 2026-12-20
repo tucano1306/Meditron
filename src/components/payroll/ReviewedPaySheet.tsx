@@ -137,6 +137,15 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
           </section>
         )}
 
+        {faulty.length === 0 && data.jobs.length > 0 && (
+          <section className="rounded-2xl border border-ink/[0.12] p-3.5">
+            <p className="text-[13px] leading-snug text-ink-2">La app no ve nada que no cumpla lo acordado. Si algo de un trabajo está mal, pide la revisión y escribe qué.</p>
+            <button type="button" onClick={() => setAsking(true)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-ink/[0.05] py-3 text-[15px] font-semibold text-ink hover:bg-ink/[0.09] touch-manipulation">
+              <Mail className="h-4 w-4" />Pedir revisión por correo
+            </button>
+          </section>
+        )}
+
         <ReviewTickets tickets={data.tickets} onOpenJob={setOpenJob} />
 
         {data.jobs.length > 0 && (
@@ -158,7 +167,7 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
       </div>
 
       {openJob && <ReportJobWindow job={{ mode: 'hourly', id: openJob }} backLabel="Volver a lo que llevas para cobrar" onClose={() => setOpenJob(null)} onChanged={onChanged} />}
-      {asking && <ReviewEmailSheet companyId={company.id} companyName={company.name} jobs={faulty} onClose={() => setAsking(false)} onSent={onChanged} />}
+      {asking && <ReviewEmailSheet companyId={company.id} companyName={company.name} jobs={faulty} more={data.jobs.filter(job => job.faults.length === 0)} onClose={() => setAsking(false)} onSent={onChanged} />}
     </BottomSheet>
   )
 }

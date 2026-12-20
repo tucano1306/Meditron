@@ -64,11 +64,25 @@ export interface ReviewedPay {
   tickets: ReviewTicketInfo[]
 }
 
+/** Algo que la app no ve y que pides revisar con tus palabras */
+export interface OtherFault {
+  /** Lo que escribiste (en español o como sea) */
+  text: string
+  /** Lo que falta según tú; 0 si no lo sabes */
+  missing: number
+  /** Lo mismo en inglés, como va en el correo */
+  english?: string
+}
+
 /** Qué fallas de un trabajo se piden revisar */
 export interface ReviewRequest {
   jobId: string
   kinds: FaultKind[]
+  other?: OtherFault
 }
+
+export const OTHER_TEXT_LIMIT = 600
+export const OTHER_MAX_MISSING = 9999
 
 /** Lo que se puede escribir a mano en el correo de revisión (va en inglés) */
 export interface ReviewTexts {

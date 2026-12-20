@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Send } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Plus, Send } from 'lucide-react'
 import { round2 } from '@/lib/job-pay'
 import { paidLine, type FaultKind, type PayFault } from '@/lib/pay-faults'
 import { formatKeyShort } from '@/lib/report-format'
 import type { ReportPhotoIds } from '@/lib/report-photos'
-import { REVIEW_TEXT_KEYS, type ReviewedJob, type ReviewTexts } from '@/lib/reviewed-pay'
+import { OTHER_MAX_MISSING, OTHER_TEXT_LIMIT, REVIEW_TEXT_KEYS, type ReviewedJob, type ReviewTexts } from '@/lib/reviewed-pay'
 import { formatCurrency } from '@/lib/utils'
 import { EmailCopyMe, EmailTo, MAX_EMAIL_JOBS, useEmailSetup } from '../email/EmailFields'
 import { EmailPreview } from '../email/EmailPreview'
@@ -32,6 +32,8 @@ interface ReviewEmailSheetProps {
   readonly companyName: string
   /** Los trabajos con algo que no cumple lo acordado */
   readonly jobs: readonly ReviewedJob[]
+  /** Otros trabajos revisados que se pueden agregar para pedir algo que la app no ve */
+  readonly more?: readonly ReviewedJob[]
   readonly onClose: () => void
   /** Se envió: cada trabajo queda con la revisión pedida */
   readonly onSent: () => void
@@ -46,6 +48,26 @@ interface Preview {
   defaults: ReviewTexts
   /** false: no se pudo traducir lo que escribiste y va como está */
   translated: boolean
+  /** Lo de "otra cosa" de cada trabajo, ya en inglés */
+  others?: Record<string, string>
+}
+
+/** Algo que la app no ve, escrito a mano en un trabajo */
+interface OtherDraft {
+  on: boolean
+  text: string
+  /** Lo que falta, como se escribió ("" si no se sabe) */
+  amount: string
+}
+
+const NO_OTHER: OtherDraft = { on: false, text: '', amount: '' }
+
+/** Lo que falta escrito a mano: 0 si está vacío, null si no es un monto */
+function otherAmount(amount: string): number | null {
+  const clean = amount.trim().replace(',', '.').replace(/^\$/, '')
+  if (!clean) return 0
+  const value = Number(clean)
+  return Number.isFinite(value) && value >= 0 && value <= OTHER_MAX_MISSING ? round2(value) : null
 }
 
 /** Lo que se modificó a mano y el texto de la app que había en ese momento */
@@ -68,6 +90,44 @@ function firstChoice(jobs: readonly ReviewedJob[]): Set<string> {
   return new Set(ready.flatMap(job => job.faults.filter(fault => fault.sure).map(fault => keyOf(job.id, fault.kind))))
 }
 
+function OtherOption({ value, onChange }: { readonly value: OtherDraft; readonly onChange: (value: OtherDraft) => void }) {
+  return (
+    <div className={`rounded-lg px-2.5 py-2 ${value.on ? 'bg-ink/[0.05]' : ''}`}>
+      <label className="flex cursor-pointer items-start gap-3 touch-manipulation">
+        <input type="checkbox" checked={value.on} onChange={() => onChange({ ...value, on: !value.on })} className="mt-0.5 h-5 w-5 flex-shrink-0 accent-brand" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold text-ink">Otra cosa</span>
+          <span className="block text-[12px] leading-snug text-ink-2">Algo que la app no ve. Escribe qué está mal: se pasa al inglés.</span>
+        </span>
+      </label>
+      {value.on && (
+        <div className="mt-2 space-y-2 pl-8">
+          <textarea
+            value={value.text}
+            maxLength={OTHER_TEXT_LIMIT}
+            rows={3}
+            placeholder="Ej.: No me pagaron la espera de 1 hora en el aeropuerto"
+            onChange={event => onChange({ ...value, text: event.target.value })}
+            className={`${inputClass} !mt-0 text-[14px]`}
+          />
+          <label className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+            Cuánto falta
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="Opcional"
+              value={value.amount}
+              onChange={event => onChange({ ...value, amount: event.target.value.replaceAll(/[^\d.,$]/g, '') })}
+              className={`${inputClass} !mt-0 !w-28 text-right tabular-nums`}
+            />
+          </label>
+          {otherAmount(value.amount) === null && <p className="text-[12px] font-semibold text-red-600">Escribe el monto en dólares, por ejemplo 45.50</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function FaultOption({ fault, checked, onChange }: { readonly fault: PayFault; readonly checked: boolean; readonly onChange: () => void }) {
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 touch-manipulation ${checked ? 'bg-ink/[0.05]' : 'hover:bg-ink/[0.03]'}`}>
@@ -85,11 +145,16 @@ function FaultOption({ fault, checked, onChange }: { readonly fault: PayFault; r
   )
 }
 
-export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent }: ReviewEmailSheetProps) {
-  // La lista con la que se abrió: al enviar se actualiza la de atrás y aquí no debe cambiar
-  const [list] = useState(jobs)
-  const { setup, loadError, to, setTo } = useEmailSetup('hourly', list[0].id)
+export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onClose, onSent }: ReviewEmailSheetProps) {
+  // La lista con la que se abrió (y los que agregues): al enviar se actualiza la de atrás y aquí no debe cambiar
+  const [list, setList] = useState(jobs)
+  const [extra] = useState(more)
+  const [setupJob] = useState(() => (jobs[0] ?? more[0]).id)
+  const { setup, loadError, to, setTo } = useEmailSetup('hourly', setupJob)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => firstChoice(list))
+  const [others, setOthers] = useState<Readonly<Record<string, OtherDraft>>>({})
+  /** Lo de "otra cosa" ya en inglés, con el texto del que salió */
+  const [english, setEnglish] = useState<Readonly<Record<string, { text: string; english: string }>>>({})
   /** El número escrito a mano; null: el que propone la app */
   const [typedTicket, setTypedTicket] = useState<string | null>(null)
   const [edits, setEdits] = useState<Edits | null>(null)
@@ -114,10 +179,23 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
   const editing = draft !== null
   useEffect(() => { top.current?.parentElement?.scrollTo({ top: 0 }) }, [preview, editing, sent])
 
+  const otherOf = (jobId: string) => {
+    const draft = others[jobId] ?? NO_OTHER
+    const text = draft.text.trim()
+    return draft.on && text ? { text, missing: otherAmount(draft.amount) } : null
+  }
   const review = list
-    .map(job => ({ jobId: job.id, faults: job.faults.filter(fault => chosen.has(keyOf(job.id, fault.kind))) }))
-    .filter(({ faults }) => faults.length > 0)
-  const total = round2(review.flatMap(({ faults }) => faults).reduce((sum, fault) => sum + fault.missing, 0))
+    .map(job => ({ jobId: job.id, faults: job.faults.filter(fault => chosen.has(keyOf(job.id, fault.kind))), other: otherOf(job.id) }))
+    .filter(({ faults, other }) => faults.length > 0 || other !== null)
+  const badAmount = review.some(({ other }) => other !== null && other.missing === null)
+  const total = round2(review.reduce((sum, { faults, other }) => sum + faults.reduce((part, fault) => part + fault.missing, 0) + (other?.missing ?? 0), 0))
+  const addable = extra.filter(job => !list.some(item => item.id === job.id))
+  const addJob = (jobId: string) => {
+    const job = extra.find(item => item.id === jobId)
+    if (!job) return
+    setList(current => [...current, job])
+    setOthers(current => ({ ...current, [job.id]: { ...NO_OTHER, on: true } }))
+  }
   const tooMany = review.length > MAX_EMAIL_JOBS
   const reminder = sharedTicket(list.filter(job => review.some(({ jobId }) => jobId === job.id)))
   const ticket = Number(typedTicket ?? reminder ?? setup?.ticket?.next ?? 1)
@@ -130,7 +208,10 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
 
   const request = <T,>(extra: Record<string, unknown>) => sendJson<T>('/api/job-email', 'POST', {
     kind: 'hourly', companyId, to, copyMe, ticket, ...extra,
-    review: review.map(({ jobId, faults }) => ({ jobId, kinds: faults.map(fault => fault.kind) })),
+    review: review.map(({ jobId, faults, other }) => ({
+      jobId, kinds: faults.map(fault => fault.kind),
+      ...(other ? { other: { text: other.text, missing: other.missing ?? 0, ...(english[jobId]?.text === other.text ? { english: english[jobId].english } : {}) } } : {}),
+    })),
   })
 
   /** Arma el correo; `written` es lo recién escrito, que falta pasar al inglés */
@@ -140,6 +221,8 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
     const response = await request<Preview>({ texts, written, preview: true })
     setSending(false)
     if (!response.ok) { setError(response.error); return }
+    const translatedOthers = response.data.others ?? {}
+    setEnglish(Object.fromEntries(review.flatMap(({ jobId, other }) => (other && translatedOthers[jobId] ? [[jobId, { text: other.text, english: translatedOthers[jobId] }]] : []))))
     setPreview(response.data)
     setDraft(null)
     return response.data
@@ -250,9 +333,11 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
                 </div>
                 {job.asked && <div className="px-2.5 text-[12px] font-semibold text-emerald-700">Ya pediste su revisión{job.ticket === null ? '' : ` · Ticket #${job.ticket}`}{job.emailedAt ? ` · ${sentLabel(job.emailedAt)}` : ''}</div>}
                 <div className="mt-1 space-y-1">
+                  {job.faults.length === 0 && <p className="px-2.5 text-[12px] text-ink-2">La app no ve nada que no cumpla lo acordado en este trabajo.</p>}
                   {job.faults.map(fault => (
                     <FaultOption key={fault.kind} fault={fault} checked={chosen.has(keyOf(job.id, fault.kind))} onChange={() => toggle(keyOf(job.id, fault.kind))} />
                   ))}
+                  <OtherOption value={others[job.id] ?? NO_OTHER} onChange={value => setOthers(current => ({ ...current, [job.id]: value }))} />
                 </div>
                 <div className="mt-2 border-t border-ink/[0.08] px-2.5 pb-1 pt-2.5">
                   <SheetPhotosField jobId={job.id} photos={photos && (photos[job.id] ?? [])} onChange={ids => setPhotos(current => ({ ...current, [job.id]: ids }))} />
@@ -264,6 +349,23 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
               </li>
             ))}
           </ul>
+          {list.length === 0 && <p className="mt-1 text-[13px] text-ink-2">Elige el trabajo del que pides la revisión.</p>}
+          {addable.length > 0 && (
+            <label className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-[13px] font-semibold text-ink">
+              <Plus className="h-4 w-4 flex-shrink-0" />
+              <select
+                aria-label="Agregar otro trabajo"
+                value=""
+                onChange={event => addJob(event.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-ink focus:outline-none"
+              >
+                <option value="">{list.length === 0 ? 'Elegir un trabajo…' : 'Agregar otro trabajo…'}</option>
+                {addable.map(job => (
+                  <option key={job.id} value={job.id}>{job.jobNumber ? `#${job.jobNumber.replace(/^#/, '')}` : 'Sin número'} · {formatKeyShort(job.date)} · {formatCurrency(job.paid)}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </section>
         <div>
           <label htmlFor="review-ticket" className={labelClass}>Número de ticket</label>
@@ -294,9 +396,9 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
       </div>
     )
     footer = (
-      <button type="button" onClick={() => void prepare(edits?.texts ?? {}, [])} disabled={sending || photos === null || review.length === 0 || tooMany || !to.trim() || !(ticket > 0)} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+      <button type="button" onClick={() => void prepare(edits?.texts ?? {}, [])} disabled={sending || photos === null || review.length === 0 || badAmount || tooMany || !to.trim() || !(ticket > 0)} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
         {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-        {sending ? 'Preparando el correo…' : review.length === 0 ? 'Elige qué pedir' : `Ver el correo · faltan ${formatCurrency(total)}`}
+        {sending ? 'Preparando el correo…' : review.length === 0 ? 'Elige qué pedir' : total > 0 ? `Ver el correo · faltan ${formatCurrency(total)}` : 'Ver el correo'}
       </button>
     )
   }

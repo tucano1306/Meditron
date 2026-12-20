@@ -80,7 +80,8 @@ const SERVICES: Record<string, string> = { hourly: 'Hourly', 'point-to-point': '
 const vehicleName = (job: ReviewEmailJob) => vehicleLabel(job.vehicle)
 
 /** Qué está mal, en una frase que se entiende sin ver la tabla */
-function faultSentence(job: ReviewEmailJob, { kind, paidValue, dueValue }: PayFault): { title: string; text: string } {
+function faultSentence(job: ReviewEmailJob, fault: PayFault): { title: string; text: string } {
+  const { kind, paidValue, dueValue } = fault
   const paid = paidValue.amount ?? 0
   const due = dueValue.amount ?? 0
   switch (kind) {
@@ -96,6 +97,11 @@ function faultSentence(job: ReviewEmailJob, { kind, paidValue, dueValue }: PayFa
       return { title: 'Drive time', text: `${paid > 0 ? `${money(paid)} was paid` : 'it was not paid'}. This job had ${hours(dueValue.hours ?? 0)} of drive time, which is ${money(due)} at ${money(dueValue.rate ?? 0)} per hour.` }
     case 'hours':
       return { title: 'Hours worked', text: `${hours(paidValue.hours ?? 0)} were paid. My record shows ${hours(dueValue.hours ?? 0)} worked.` }
+    case 'other': {
+      const said = (fault.detail ?? fault.name).trim()
+      const detail = /[.!?]$/.test(said) ? said : `${said}.`
+      return { title: 'Issue', text: due > 0 ? `${detail} The amount missing is ${money(due)}.` : detail }
+    }
   }
 }
 
@@ -104,7 +110,7 @@ function faultSentence(job: ReviewEmailJob, { kind, paidValue, dueValue }: PayFa
 const PART_NAMES: Record<PayPart, string> = { hours: 'Fixed Base Pay', overtime: 'Overtime Pay', drive: 'Drive Time', gratuity: 'Gratuity', other: 'Other' }
 const PART_ORDER: readonly PayPart[] = ['hours', 'overtime', 'drive', 'gratuity', 'other']
 /** En qué parte del pago está cada falla */
-const FAULT_PART: Record<FaultKind, PayPart> = { rate: 'hours', minimum: 'hours', hours: 'hours', gratuity: 'gratuity', drive: 'drive' }
+const FAULT_PART: Record<FaultKind, PayPart> = { rate: 'hours', minimum: 'hours', hours: 'hours', gratuity: 'gratuity', drive: 'drive', other: 'other' }
 
 interface ReviewRow {
   name: string
@@ -127,7 +133,8 @@ export function reviewRows({ parts, faults, notAsked }: Pick<ReviewEmailJob, 'pa
   const paid = paidByPart(parts)
   return PART_ORDER.flatMap((part): ReviewRow[] => {
     const value = paid[part]
-    const asked = faults.filter(fault => FAULT_PART[fault.kind] === part)
+    // Lo escrito a mano sin monto no cambia la cuenta: va solo en lo que hay que corregir
+    const asked = faults.filter(fault => FAULT_PART[fault.kind] === part && (fault.kind !== 'other' || fault.missing > 0))
     if (!value && asked.length === 0) return []
     const amount = value?.amount ?? 0
     const base = { hours: value?.hours ?? null, rate: value?.rate ?? null }
@@ -220,7 +227,9 @@ export function reviewTexts({ jobs, sender, ticket, holiday, followUp }: Pick<Re
     opening: [
       'Hello,',
       'I hope you are doing well, and thank you for all the work you do with payroll.',
-      `${reason} The report shows ${money(paid)} and it should be ${money(round2(paid + missing))}, so ${money(missing)} is missing. Could you please help me by reviewing it?`,
+      missing > 0
+        ? `${reason} The report shows ${money(paid)} and it should be ${money(round2(paid + missing))}, so ${money(missing)} is missing. Could you please help me by reviewing it?`
+        : `${reason} Could you please help me by reviewing it?`,
       `To make it easier to check, all the details are below${photos.length > 0 ? `, along with ${list(photos)}` : ''}.`,
     ].join('\n\n'),
     closing: [
@@ -261,7 +270,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
       <tr style="background:${SOFT};">${head('Pay', 'left')}${head('Paid', 'right')}${head('Correct pay', 'right')}</tr>
       ${reviewRows(job).map(row => `<tr${row.wrong ? ' style="background:#fdf3e1;"' : ''}><td style="padding:9px 8px;border-bottom:1px solid ${LINE};font-size:14px;vertical-align:top;${row.wrong ? 'font-weight:700;' : ''}">${escapeHtml(row.name)}</td>${cell(row.paid, '')}${cell(row.due, row.wrong ? 'font-weight:700;' : '')}</tr>`).join('')}
       ${total('Trip Total', money(own), money(round2(own + short)), '')}
-      ${total('Amount missing', '', money(short), `background:${INK};color:#ffffff;`)}
+      ${short > 0 ? total('Amount missing', '', money(short), `background:${INK};color:#ffffff;`) : ''}
     </table>`
   }
 
@@ -300,7 +309,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
     rows: `<tr><td style="padding:24px 16px 0;">
     <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">Pay review request</div>
     <div style="font-size:24px;font-weight:700;margin-top:4px;">${holiday ? `<span style="float:right;font-size:26px;line-height:1.2;" aria-hidden="true">${HOLIDAY_ICONS[holiday]}</span>` : ''}Ticket #${ticket}</div>
-    <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(company.name)} · ${escapeHtml(money(missing))} missing</div>
+    <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(company.name)}${missing > 0 ? ` · ${escapeHtml(money(missing))} missing` : ''}</div>
   </td></tr>
   <tr><td style="padding:16px 16px 0;font-size:14px;line-height:1.6;">${htmlLines(opening)}</td></tr>
   ${jobs.map(jobHtml).join('')}
@@ -320,7 +329,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
       '',
       ...reviewRows(job).map(row => `  ${row.name}: paid ${amounts(row.paid)}; correct pay ${amounts(row.due)}`),
       `  Trip Total: paid ${money(own)}; correct pay ${money(round2(own + short))}`,
-      `  Amount missing: ${money(short)}`,
+      ...(short > 0 ? [`  Amount missing: ${money(short)}`] : []),
       '',
       ...jobRows(job).map(([name, value]) => `  ${name}: ${value}`),
     ].join('\n')
