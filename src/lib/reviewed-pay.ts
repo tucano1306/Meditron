@@ -18,6 +18,10 @@ export interface ReviewedJob {
   faults: PayFault[]
   /** Ya pediste que lo revisen y no se ha resuelto */
   asked: boolean
+  /** El último ticket con el que se pidió su revisión */
+  ticket: number | null
+  /** Capturas del GPS guardadas en el trabajo */
+  gpsPhotos: number
   /** Cuándo se envió por correo por última vez */
   emailedAt: string | null
   /** Periodo de pago en el que cae */
@@ -35,6 +39,17 @@ export interface UnfilledPay {
   cashTips: { id: string; jobNumber: string | null; date: string; amount: number }[]
 }
 
+/** Un correo enviado para pedir que revisen un pago */
+export interface ReviewTicketInfo {
+  number: number
+  /** Lo que se pidió, en dólares */
+  missing: number
+  sentAt: string
+  jobs: { id: string; jobNumber: string | null; date: string }[]
+  /** Falta que la compañía corrija alguno de sus trabajos */
+  pending: boolean
+}
+
 export interface ReviewedPay {
   /** Revisado y por cobrar: es la suma de `jobs` */
   total: number
@@ -45,6 +60,8 @@ export interface ReviewedPay {
   /** Marcaste alguno en estos días: por si hay que corregirlo */
   justCollected: boolean
   unfilled: UnfilledPay
+  /** Los correos de revisión enviados, del más nuevo al más viejo */
+  tickets: ReviewTicketInfo[]
 }
 
 /** Qué fallas de un trabajo se piden revisar */
@@ -52,6 +69,19 @@ export interface ReviewRequest {
   jobId: string
   kinds: FaultKind[]
 }
+
+/** Lo que se puede escribir a mano en el correo de revisión (va en inglés) */
+export interface ReviewTexts {
+  subject: string
+  /** El saludo y el mensaje, antes de los trabajos */
+  opening: string
+  /** El agradecimiento y la despedida, antes de la firma */
+  closing: string
+}
+
+export const REVIEW_TEXT_LIMITS: Readonly<Record<keyof ReviewTexts, number>> = { subject: 200, opening: 2000, closing: 1000 }
+export const REVIEW_TEXT_KEYS: readonly (keyof ReviewTexts)[] = ['subject', 'opening', 'closing']
+export const MAX_TICKET = 999_999
 
 export const sumPaid = (jobs: readonly ReviewedJob[]): number => round2(jobs.reduce((sum, job) => sum + job.paid, 0))
 

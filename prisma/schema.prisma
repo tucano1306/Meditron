@@ -39,6 +39,8 @@ model User {
   payCompanies   PayCompany[]
   orgMembers     OrgMember[]
   tripPhotos     TripPhoto[]
+  reportPhotos   ReportPhoto[]
+  reviewTickets  ReviewTicket[]
   jobFares       JobFare[]
   fuelExpenses   FuelExpense[]
   vehicles       Vehicle[]
@@ -196,6 +198,7 @@ model Company {
   timeEntries      TimeEntry[]
   reportDeliveries ReportDelivery[]
   weekPayments     WeekPayment[]
+  reviewTickets    ReviewTicket[]
 
   @@index([userId])
 }
@@ -310,11 +313,61 @@ model TimeEntry {
   companyId  String?
   company    Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
   tripPhotos TripPhoto[]
+  reportPhotos ReportPhoto[]
+  reviewTickets ReviewTicket[]
 
   @@index([date])
   @@index([weekId])
   @@index([userId])
   @@index([companyId])
+}
+
+// Un correo que pide a la compañía revisar el pago de uno o varios trabajos. Cada
+// uno lleva su número, seguido por compañía; el usuario puede poner el primero
+// (si ya había mandado otros por su cuenta).
+model ReviewTicket {
+  id         String    @id @default(cuid())
+  number     Int
+  subject    String
+  /// Destinatarios, separados por coma
+  recipients String
+  /// Lo que se pidió, en dólares
+  missing    Float
+  /// Última vez que se envió. null = se apartó el número y el correo no ha salido
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  entries   TimeEntry[]
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, number])
+  @@index([userId])
+}
+
+// La foto de la hoja del reporte de pago con un trabajo que no cumple lo
+// acordado: es la prueba que va en el correo que pide la revisión. Una hoja con
+// varios trabajos se guarda en cada uno.
+model ReportPhoto {
+  id        String   @id @default(cuid())
+  /// image/jpeg, image/png o image/webp
+  mimeType  String
+  data      Bytes
+  /// Tamaño en bytes
+  size      Int
+  /// sha256 de la imagen: la misma hoja no se repite en el trabajo ni en el correo
+  hash      String
+  createdAt DateTime @default(now())
+
+  entryId String
+  entry   TimeEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, hash])
+  @@index([userId])
 }
 
 // Captura del GPS de un trabajo (la ruta de A a B con distancia y tiempo).

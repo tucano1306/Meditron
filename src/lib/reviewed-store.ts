@@ -8,11 +8,12 @@ import { ruleFor, type Company } from './companies'
 import { correctionNote } from './correction-note'
 import { toDateKey } from './date-keys'
 import { TEXT_LIMITS } from './input'
-import { paidByPart, readPaidParts, SAME_MONEY, sumParts } from './job-pay'
-import { payFaults, type DriveElsewhere, type PayFault } from './pay-faults'
+import { paidByPart, readPaidParts, SAME_MONEY, sumParts, type PaidPart } from './job-pay'
+import { payFaults, type DriveElsewhere, type FaultKind, type PayFault } from './pay-faults'
 import { driveTimeInNote, guideOf } from './pay-guide'
 import { unfilledSummary } from './pay-guide-store'
 import { payPeriodOf } from './pay-schedule'
+import { ticketsOf } from './review-tickets'
 import { sumPaid, type ReviewedJob, type ReviewedPay, type ReviewRequest } from './reviewed-pay'
 
 /** Por cobrar caben todos los de meses; de los cobrados se muestran los últimos */
@@ -24,7 +25,8 @@ const JUST_COLLECTED_MS = 14 * 24 * 60 * 60 * 1000
 
 const reviewedSelect = {
   id: true, date: true, startTime: true, duration: true, jobNumber: true, vehicle: true, observation: true, companyPaid: true, paidLines: true, driveHours: true,
-  correctionPending: true, correctionResolved: true, emailedAt: true, collectedAt: true,
+  correctionPending: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true,
+  reviewTickets: { where: { sentAt: { not: null } }, select: { number: true }, orderBy: { createdAt: 'desc' }, take: 1 },
 } satisfies Prisma.TimeEntrySelect
 
 type ReviewedRow = Prisma.TimeEntryGetPayload<{ select: typeof reviewedSelect }>
@@ -64,10 +66,11 @@ function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Compa
 
 export async function reviewedPayOf(userId: string, company: Company): Promise<ReviewedPay> {
   const where = reviewedWhere(userId, company.id)
-  const [open, collected, unfilled] = await Promise.all([
+  const [open, collected, unfilled, tickets] = await Promise.all([
     prisma.timeEntry.findMany({ where: { ...where, collectedAt: null }, select: reviewedSelect, orderBy: { startTime: 'desc' }, take: MAX_OPEN }),
     prisma.timeEntry.findMany({ where: { ...where, collectedAt: { not: null } }, select: reviewedSelect, orderBy: { startTime: 'desc' }, take: MAX_COLLECTED }),
     unfilledSummary(userId, company),
+    ticketsOf(company.id),
   ])
   const rows = [...open, ...collected]
   const serialize = (row: ReviewedRow): ReviewedJob => {
@@ -82,6 +85,8 @@ export async function reviewedPayOf(userId: string, company: Company): Promise<R
       paid: row.companyPaid ?? 0,
       faults: faultsOf(row, rows, company),
       asked: row.correctionPending && !row.correctionResolved,
+      ticket: row.reviewTickets[0]?.number ?? null,
+      gpsPhotos: row.tripPhotoCount,
       emailedAt: row.emailedAt?.toISOString() ?? null,
       period: { start, end },
     }
@@ -89,7 +94,7 @@ export async function reviewedPayOf(userId: string, company: Company): Promise<R
   const jobs = open.map(serialize)
   const since = Date.now() - JUST_COLLECTED_MS
   const justCollected = collected.some(row => row.collectedAt !== null && row.collectedAt.getTime() >= since)
-  return { total: sumPaid(jobs), jobs, collected: collected.map(serialize), justCollected, unfilled }
+  return { total: sumPaid(jobs), jobs, collected: collected.map(serialize), justCollected, unfilled, tickets }
 }
 
 /** Marca (o desmarca) como cobrados trabajos ya revisados. Devuelve cuántos cambió */
@@ -101,28 +106,36 @@ export async function setCollected(userId: string, companyId: string, jobIds: re
   return count
 }
 
+/** Lo que se pide revisar en cada trabajo, junto con lo que pagaron */
+export type RequestedFaults = ReadonlyMap<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>
+
 /**
  * Las fallas que se piden revisar, calculadas otra vez con lo guardado: al
  * correo no llega nada que no salga de los trabajos. null si alguna ya no está.
  */
-export async function requestedFaults(userId: string, company: Company, requests: readonly ReviewRequest[]): Promise<Map<string, PayFault[]> | null> {
+export async function requestedFaults(userId: string, company: Company, requests: readonly ReviewRequest[]): Promise<RequestedFaults | null> {
   const where = reviewedWhere(userId, company.id)
   const asked = await prisma.timeEntry.findMany({ where: { ...where, id: { in: requests.map(request => request.jobId) } }, select: reviewedSelect })
   const sameDays = await prisma.timeEntry.findMany({ where: { ...where, date: { in: asked.map(row => row.date) } }, select: reviewedSelect })
-  const result = new Map<string, PayFault[]>()
+  const result = new Map<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>()
   for (const { jobId, kinds } of requests) {
     const row = asked.find(candidate => candidate.id === jobId)
-    const faults = row ? faultsOf(row, sameDays, company).filter(fault => kinds.includes(fault.kind)) : []
-    if (faults.length === 0 || faults.length !== kinds.length) return null
-    result.set(jobId, faults)
+    const all = row ? faultsOf(row, sameDays, company) : []
+    const faults = all.filter(fault => kinds.includes(fault.kind))
+    if (!row || faults.length === 0 || faults.length !== kinds.length) return null
+    result.set(jobId, {
+      faults,
+      notAsked: all.filter(fault => !kinds.includes(fault.kind)).map(fault => fault.kind),
+      parts: readPaidParts(row.paidLines) ?? [],
+    })
   }
   return result
 }
 
 /** Queda anotado en cada trabajo qué se pidió revisar (sin pisar una corrección que ya estaba abierta) */
-export async function noteReviewAsked(userId: string, faults: ReadonlyMap<string, readonly PayFault[]>): Promise<void> {
-  await prisma.$transaction([...faults].map(([id, list]) => {
-    const text = `Pedí revisión por correo. ${list.map(fault => `${fault.name}: faltan $${fault.missing.toFixed(2)}`).join('; ')}`
+export async function noteReviewAsked(userId: string, requested: RequestedFaults, ticket: number): Promise<void> {
+  await prisma.$transaction([...requested].map(([id, { faults }]) => {
+    const text = `Pedí revisión por correo (ticket #${ticket}). ${faults.map(fault => `${fault.name}: faltan $${fault.missing.toFixed(2)}`).join('; ')}`
     return prisma.timeEntry.updateMany({
       where: { id, userId, OR: [{ correctionPending: false }, { correctionNote: null }] },
       data: { correctionPending: true, correctionNote: correctionNote(text).slice(0, TEXT_LIMITS.correctionNote), correctionResolved: false, correctionResolvedNote: null },

@@ -10,10 +10,16 @@ import { formatHM } from '@/lib/display'
 import { jobTotal } from '@/lib/payment-jobs'
 import { getUserCompany } from '@/lib/company-store'
 import { FAULT_KINDS, type FaultKind } from '@/lib/pay-faults'
-import type { ReviewRequest } from '@/lib/reviewed-pay'
-import { noteReviewAsked, requestedFaults } from '@/lib/reviewed-store'
+import { holidayOn } from '@/lib/holiday'
+import { intInRange, type Result } from '@/lib/input'
+import { MAX_TICKET, REVIEW_TEXT_KEYS, REVIEW_TEXT_LIMITS, type ReviewRequest, type ReviewTexts } from '@/lib/reviewed-pay'
+import { noteReviewAsked } from '@/lib/reviewed-store'
+import { toEnglish } from '@/lib/english-text'
+import { buildReviewEmail, reviewBytes, reviewTexts, type ReviewSender } from '@/lib/review-email'
+import { releaseTicket, reserveTicket, ticketCount, ticketSent, ticketUse } from '@/lib/review-tickets'
+import { loadReviewJobs } from '@/lib/review-email-store'
 import {
-  attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs, reviewJob,
+  attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs,
   MAX_ATTACHMENT_BYTES, MAX_EMAIL_MESSAGE, MAX_JOBS_PER_EMAIL, type JobEmailKind,
 } from '@/lib/job-email'
 
@@ -41,6 +47,31 @@ function parseReview(value: unknown): ReviewRequest[] | null {
     requests.set(item.jobId, { jobId: item.jobId, kinds })
   }
   return [...requests.values()]
+}
+
+/** `texts: { subject, opening, closing }`: lo que se escribió a mano (vacío o ausente = el texto de la app) */
+function parseTexts(value: unknown): Result<Partial<ReviewTexts>> {
+  const texts: Partial<ReviewTexts> = {}
+  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  for (const key of REVIEW_TEXT_KEYS) {
+    const text = raw[key]
+    if (typeof text !== 'string') continue
+    // El asunto es una sola línea
+    const clean = (key === 'subject' ? text.replaceAll(/\s+/g, ' ') : text.replaceAll('\r\n', '\n')).trim()
+    if (clean.length > REVIEW_TEXT_LIMITS[key]) return { ok: false, error: `El ${key === 'subject' ? 'asunto' : 'texto'} puede tener hasta ${REVIEW_TEXT_LIMITS[key]} caracteres` }
+    if (clean) texts[key] = clean
+  }
+  return { ok: true, value: texts }
+}
+
+/** Pasa al inglés lo recién escrito; lo demás ya estaba en inglés */
+async function englishTexts(userId: string, texts: Partial<ReviewTexts>, written: unknown): Promise<{ texts: Partial<ReviewTexts>; translated: boolean }> {
+  const keys = REVIEW_TEXT_KEYS.filter(key => texts[key] !== undefined && Array.isArray(written) && written.includes(key))
+  const results = await Promise.all(keys.map(key => toEnglish(userId, texts[key] ?? '', REVIEW_TEXT_LIMITS[key])))
+  return {
+    texts: { ...texts, ...Object.fromEntries(keys.map((key, i) => [key, results[i].text])) },
+    translated: results.every(result => result.translated),
+  }
 }
 
 interface Candidate {
@@ -111,7 +142,8 @@ async function candidatesFor(userId: string, kind: JobEmailKind, companyId: stri
 }
 
 // GET - Lo necesario para enviar un trabajo por correo (?kind=hourly|payment&jobId):
-// a quién (los correos guardados de su compañía) y qué otros trabajos se pueden agregar
+// a quién (los correos guardados de su compañía), qué otros trabajos se pueden
+// agregar y el número de ticket que sigue si se pide revisar un pago
 export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -142,9 +174,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const ticket = kind === 'hourly' && company.companyId ? await ticketCount(company.companyId) : null
+
     return NextResponse.json({
       success: true,
       data: {
+        ticket,
         configured: isEmailConfigured(),
         recipients: splitEmails(company.emails),
         senderEmail: user.email,
@@ -160,8 +195,11 @@ export async function GET(request: NextRequest) {
 // POST - Envía por correo uno o varios trabajos con toda su información y las
 // capturas del GPS. Body: kind, jobIds, to (correos), message (opcional),
 // copyMe (copia al usuario). Los correos quedan guardados en la compañía.
-// Para pedir que revisen un pago, en vez de jobIds: companyId y review
-// [{ jobId, kinds }]; cada trabajo queda con la corrección pendiente.
+// Para pedir que revisen un pago, en vez de jobIds y message: companyId, review
+// [{ jobId, kinds }], ticket (su número) y texts (lo que se modificó del correo);
+// va en inglés con la foto de la hoja y las capturas del GPS, y cada trabajo
+// queda con la corrección pendiente. Con `preview` no se envía nada: devuelve el
+// correo tal como va a llegar, con lo recién escrito (`written`) en inglés.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -185,6 +223,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: `Se pueden enviar hasta ${MAX_JOBS_PER_EMAIL} trabajos por correo` }, { status: 400 })
     }
 
+    const preview = body.preview === true && review !== null
+    if (review && body.ticket === undefined) {
+      return NextResponse.json({ success: false, error: 'Actualiza la app para pedir la revisión: ahora ves el correo antes de enviarlo.' }, { status: 400 })
+    }
+    const ticket = review ? intInRange(body.ticket, 1, MAX_TICKET) : null
+    if (review && ticket === null) return NextResponse.json({ success: false, error: 'Revisa el número de ticket' }, { status: 400 })
+    const written = parseTexts(body.texts)
+    if (!written.ok) return NextResponse.json({ success: false, error: written.error }, { status: 400 })
     const recipients = parseEmailList(body.to)
     if (!recipients.ok) return NextResponse.json({ success: false, error: recipients.error }, { status: 400 })
     if (recipients.value.length === 0) return NextResponse.json({ success: false, error: 'Escribe el correo de destino' }, { status: 400 })
@@ -204,18 +250,40 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const loaded = await loadEmailJobs(user.id, kind, jobIds)
-    if (loaded.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    const jobs = review ? [] : await loadEmailJobs(user.id, kind, jobIds)
+    if (!review && jobs.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
     // Lo que falta se calcula aquí con los trabajos guardados, no con lo que mande la app
     const reviewCompany = review && typeof body.companyId === 'string' ? await getUserCompany(user.id, body.companyId) : null
-    const faults = review && reviewCompany ? await requestedFaults(user.id, reviewCompany, review) : null
-    if (review && !faults) return NextResponse.json({ success: false, error: 'Alguno de estos trabajos cambió. Cierra y ábrelo otra vez.' }, { status: 409 })
-    const jobs = faults ? loaded.map(job => reviewJob(job, faults.get(job.id) ?? [])) : loaded
-    if (attachmentBytes(jobs) > MAX_ATTACHMENT_BYTES) {
+    const asked = review && reviewCompany ? await loadReviewJobs(user.id, reviewCompany, review) : null
+    if (review && !asked) return NextResponse.json({ success: false, error: 'Alguno de estos trabajos cambió. Cierra y ábrelo otra vez.' }, { status: 409 })
+    if ((asked ? reviewBytes(asked.jobs) : attachmentBytes(jobs)) > MAX_ATTACHMENT_BYTES) {
       return NextResponse.json(
-        { success: false, error: 'Las capturas pesan mucho para un solo correo. Envía menos trabajos a la vez.' },
+        { success: false, error: 'Las imágenes pesan mucho para un solo correo. Envía menos trabajos a la vez.' },
         { status: 413 }
       )
+    }
+
+    const identity = reportIdentity(user)
+    const sender: ReviewSender = { ...identity, email: user.email }
+    const ticketTaken = async (companyId: string, number: number) => {
+      const { next } = await ticketCount(companyId)
+      return NextResponse.json({ success: false, error: `El ticket #${number} ya lo usaste en otro correo. El que sigue es el #${next}.` }, { status: 409 })
+    }
+    const use = reviewCompany && ticket !== null ? await ticketUse(reviewCompany.id, ticket, jobIds) : 'new'
+    if (use === 'used' && reviewCompany && ticket !== null) return await ticketTaken(reviewCompany.id, ticket)
+    const holiday = holidayOn(new Date())
+    const parts = asked && reviewCompany && ticket !== null
+      ? { jobs: asked.jobs, company: reviewCompany, sender, ticket, holiday, defaults: reviewTexts({ jobs: asked.jobs, sender, ticket, holiday, followUp: use === 'followUp' }) }
+      : null
+
+    if (preview && parts) {
+      const english = await englishTexts(user.id, written.value, body.written)
+      const texts = { ...parts.defaults, ...english.texts }
+      const { html } = buildReviewEmail({
+        ...parts, texts,
+        imageSrc: (photoKind, photo) => `/api/${photoKind === 'sheet' ? 'payroll-report/photos' : 'trip-photos'}/${photo.id}`,
+      })
+      return NextResponse.json({ success: true, data: { html, texts, defaults: parts.defaults, translated: english.translated } })
     }
 
     const limitKey = `job-email:${user.id}`
@@ -224,12 +292,17 @@ export async function POST(request: NextRequest) {
     }
     await recordHit(limitKey)
 
-    const identity = reportIdentity(user)
-    const email = buildJobsEmail(jobs, { ...identity, email: user.email }, message || null)
+    const reviewEmail = parts && buildReviewEmail({ ...parts, texts: { ...parts.defaults, ...written.value } })
+    const email = reviewEmail ?? buildJobsEmail(jobs, sender, message || null)
     const copy = body.copyMe !== false && !recipients.value.includes(user.email.toLowerCase())
+    const emailedTo = recipients.value.join(', ')
+    const details = reviewEmail && { subject: reviewEmail.subject, recipients: emailedTo, missing: reviewEmail.missing }
+    if (parts && details && use === 'new' && !(await reserveTicket(user.id, parts.company.id, parts.ticket, details))) {
+      return NextResponse.json({ success: false, error: `El ticket #${parts.ticket} ya se está enviando. Espera un momento y revisa si salió.` }, { status: 409 })
+    }
     try {
       await sendMail({
-        fromName: `${identity.label} vía Meditron`,
+        fromName: `${identity.label} ${asked ? 'via' : 'vía'} Meditron`,
         to: recipients.value,
         cc: copy ? [user.email] : undefined,
         replyTo: user.email,
@@ -240,14 +313,17 @@ export async function POST(request: NextRequest) {
       })
     } catch (error) {
       console.error('Error sending job email:', error)
+      if (parts) await releaseTicket(parts.company.id, parts.ticket)
       return NextResponse.json({ success: false, error: 'No se pudo enviar el correo. Intenta de nuevo en unos minutos.' }, { status: 502 })
     }
 
     // Queda anotado en cada trabajo, y la próxima vez los correos ya están puestos
     const sentAt = new Date()
-    const emailedTo = recipients.value.join(', ')
-    if (faults) await noteReviewAsked(user.id, faults)
-    const companyIds = [...new Set(jobs.map(j => j.company?.id ?? null))]
+    if (asked && parts && details) {
+      await ticketSent(parts.company.id, parts.ticket, details, jobIds, sentAt)
+      await noteReviewAsked(user.id, asked.requested, parts.ticket)
+    }
+    const companyIds = reviewCompany ? [reviewCompany.id] : [...new Set(jobs.map(j => j.company?.id ?? null))]
     const companyId = companyIds.length === 1 ? companyIds[0] : null
     if (kind === 'hourly') {
       await prisma.timeEntry.updateMany({ where: { userId: user.id, id: { in: jobIds } }, data: { emailedAt: sentAt, emailedTo } })

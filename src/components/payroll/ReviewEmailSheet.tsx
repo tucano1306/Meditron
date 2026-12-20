@@ -1,23 +1,31 @@
 'use client'
 
-import { useState } from 'react'
-import { CheckCircle2, Loader2, Send } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useSession } from 'next-auth/react'
+import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Send } from 'lucide-react'
 import { round2 } from '@/lib/job-pay'
 import { paidLine, type FaultKind, type PayFault } from '@/lib/pay-faults'
 import { formatKeyShort } from '@/lib/report-format'
-import type { ReviewedJob } from '@/lib/reviewed-pay'
+import type { ReportPhotoIds } from '@/lib/report-photos'
+import { REVIEW_TEXT_KEYS, type ReviewedJob, type ReviewTexts } from '@/lib/reviewed-pay'
 import { formatCurrency } from '@/lib/utils'
-import { EmailCopyMe, EmailMessage, EmailTo, MAX_EMAIL_JOBS, useEmailSetup } from '../email/EmailFields'
-import { ErrorBox, primaryButton, sendJson } from '../fare/shared'
+import { EmailCopyMe, EmailTo, MAX_EMAIL_JOBS, useEmailSetup } from '../email/EmailFields'
+import { EmailPreview } from '../email/EmailPreview'
+import { ErrorBox, ghostButton, inputClass, labelClass, Notice, primaryButton, sendJson } from '../fare/shared'
 import { JobNumber } from '../JobNumber'
 import { plural } from '../OwedBanner'
 import { PAY_ACCENT } from '../payment/shared'
 import { sentLabel } from '../SendJobsEmail'
 import { BottomSheet } from '../ui/BottomSheet'
+import { ReviewEmailTexts } from './ReviewEmailTexts'
+import { loadSheetPhotos } from './sheet-photos'
+import { SheetPhotosField } from './SheetPhotosField'
 
 // Pedir a la compañía que revise lo que pagó por debajo de lo acordado: eliges
-// qué pedir de cada trabajo y sale un correo con lo pagado, lo acordado y la
-// diferencia. La cuenta la hace el servidor con los trabajos guardados.
+// qué pedir de cada trabajo y sale un correo en inglés con su número de ticket,
+// todos los datos, lo pagado, lo que debe ser, la foto de la hoja y las capturas
+// del GPS. Se ve entero antes de enviarlo y se puede modificar lo que dice. La
+// cuenta la hace el servidor con los trabajos guardados.
 
 interface ReviewEmailSheetProps {
   readonly companyId: string
@@ -29,7 +37,30 @@ interface ReviewEmailSheetProps {
   readonly onSent: () => void
 }
 
+/** El correo listo para enviar, como lo armó el servidor */
+interface Preview {
+  html: string
+  /** Lo que dice, ya en inglés */
+  texts: ReviewTexts
+  /** Lo que propone la app */
+  defaults: ReviewTexts
+  /** false: no se pudo traducir lo que escribiste y va como está */
+  translated: boolean
+}
+
+/** Lo que se modificó a mano y el texto de la app que había en ese momento */
+interface Edits {
+  texts: Partial<ReviewTexts>
+  from: ReviewTexts
+}
+
 const keyOf = (jobId: string, kind: FaultKind) => `${jobId}:${kind}`
+
+/** Si todos ya se pidieron en el mismo ticket, es un recordatorio de ese */
+function sharedTicket(jobs: readonly ReviewedJob[]): number | null {
+  const ticket = jobs[0]?.ticket ?? null
+  return jobs.every(job => job.asked && job.ticket === ticket) ? ticket : null
+}
 
 /** De entrada, lo que la app tiene claro y todavía no has pedido */
 function firstChoice(jobs: readonly ReviewedJob[]): Set<string> {
@@ -59,17 +90,37 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
   const [list] = useState(jobs)
   const { setup, loadError, to, setTo } = useEmailSetup('hourly', list[0].id)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => firstChoice(list))
-  const [message, setMessage] = useState('')
+  /** El número escrito a mano; null: el que propone la app */
+  const [typedTicket, setTypedTicket] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Edits | null>(null)
+  /** Modificando lo que dice el correo */
+  const [draft, setDraft] = useState<ReviewTexts | null>(null)
   const [copyMe, setCopyMe] = useState(true)
+  const [photos, setPhotos] = useState<ReportPhotoIds | null>(null)
+  const [preview, setPreview] = useState<Preview | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [sent, setSent] = useState<{ recipients: string[]; copiedTo: string | null } | null>(null)
+  const [sent, setSent] = useState<{ recipients: string[]; copiedTo: string | null; ticket: number } | null>(null)
+
+  const userId = useSession().data?.user?.id ?? null
+  useEffect(() => {
+    let active = true
+    void loadSheetPhotos(userId, list).then(result => { if (active) setPhotos(result.ok ? result.data : {}) })
+    return () => { active = false }
+  }, [userId, list])
+
+  // Cada paso empieza arriba: ahí salen los avisos
+  const top = useRef<HTMLDivElement>(null)
+  const editing = draft !== null
+  useEffect(() => { top.current?.parentElement?.scrollTo({ top: 0 }) }, [preview, editing, sent])
 
   const review = list
     .map(job => ({ jobId: job.id, faults: job.faults.filter(fault => chosen.has(keyOf(job.id, fault.kind))) }))
     .filter(({ faults }) => faults.length > 0)
   const total = round2(review.flatMap(({ faults }) => faults).reduce((sum, fault) => sum + fault.missing, 0))
   const tooMany = review.length > MAX_EMAIL_JOBS
+  const reminder = sharedTicket(list.filter(job => review.some(({ jobId }) => jobId === job.id)))
+  const ticket = Number(typedTicket ?? reminder ?? setup?.ticket?.next ?? 1)
 
   const toggle = (key: string) => setChosen(current => {
     const next = new Set(current)
@@ -77,18 +128,48 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
     return next
   })
 
+  const request = <T,>(extra: Record<string, unknown>) => sendJson<T>('/api/job-email', 'POST', {
+    kind: 'hourly', companyId, to, copyMe, ticket, ...extra,
+    review: review.map(({ jobId, faults }) => ({ jobId, kinds: faults.map(fault => fault.kind) })),
+  })
+
+  /** Arma el correo; `written` es lo recién escrito, que falta pasar al inglés */
+  const prepare = async (texts: Partial<ReviewTexts>, written: readonly (keyof ReviewTexts)[]) => {
+    setSending(true)
+    setError(null)
+    const response = await request<Preview>({ texts, written, preview: true })
+    setSending(false)
+    if (!response.ok) { setError(response.error); return }
+    setPreview(response.data)
+    setDraft(null)
+    return response.data
+  }
+
+  const applyDraft = async (ready: Preview, value: ReviewTexts) => {
+    const own = REVIEW_TEXT_KEYS.filter(key => value[key].trim() && value[key].trim() !== ready.defaults[key])
+    const next = await prepare(Object.fromEntries(own.map(key => [key, value[key].trim()])), own.filter(key => value[key].trim() !== ready.texts[key]))
+    if (next) setEdits(own.length > 0 ? { texts: Object.fromEntries(own.map(key => [key, next.texts[key]])), from: next.defaults } : null)
+  }
+
   const send = async () => {
     setSending(true)
     setError(null)
-    const response = await sendJson<{ recipients: string[]; copiedTo: string | null }>('/api/job-email', 'POST', {
-      kind: 'hourly', companyId, to, message, copyMe,
-      review: review.map(({ jobId, faults }) => ({ jobId, kinds: faults.map(fault => fault.kind) })),
-    })
+    const response = await request<{ recipients: string[]; copiedTo: string | null }>({ texts: edits?.texts ?? {} })
     setSending(false)
     if (!response.ok) { setError(response.error); return }
-    setSent(response.data)
+    setPreview(null)
+    setSent({ ...response.data, ticket })
     onSent()
   }
+
+  const back = () => {
+    setError(null)
+    if (draft) setDraft(null)
+    else setPreview(null)
+  }
+  // Lo escrito a mano no cambia solo: si después se pidió otra cosa, hay que mirarlo
+  const outdated = preview !== null && edits !== null && REVIEW_TEXT_KEYS.some(key => edits.from[key] !== preview.defaults[key])
+  const withoutPhoto = photos === null ? 0 : review.filter(({ jobId }) => (photos[jobId] ?? []).length === 0).length
 
   let body: React.ReactNode
   let footer: React.ReactNode
@@ -96,7 +177,7 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
     body = (
       <div className="py-4 text-center">
         <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
-        <div className="mt-3 text-[17px] font-bold text-ink">Revisión pedida</div>
+        <div className="mt-3 text-[17px] font-bold text-ink">Ticket #{sent.ticket} enviado</div>
         <p className="mt-1 break-words text-[13px] text-ink-2">
           A {sent.recipients.join(', ')}{sent.copiedTo ? `. Te llegó una copia a ${sent.copiedTo}.` : '.'} {review.length === 1 ? 'El trabajo queda' : `Los ${review.length} trabajos quedan`} con la corrección pendiente hasta que la marques resuelta.
         </p>
@@ -109,6 +190,51 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
     body = <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-ink-3" /></div>
   } else if (!setup.configured) {
     body = <p className="py-6 text-center text-[14px] text-ink-2">El envío de correos no está configurado en el servidor de la app.</p>
+  } else if (preview && draft) {
+    body = (
+      <div className="space-y-4">
+        <ReviewEmailTexts value={draft} defaults={preview.defaults} disabled={sending} onChange={setDraft} />
+        {error && <ErrorBox text={error} />}
+      </div>
+    )
+    footer = (
+      <>
+        <button type="button" onClick={back} disabled={sending} className={ghostButton}>Cancelar</button>
+        <button type="button" onClick={() => void applyDraft(preview, draft)} disabled={sending} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+          {sending ? 'Preparando el correo…' : 'Ver cómo queda'}
+        </button>
+      </>
+    )
+  } else if (preview) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-[13px] leading-relaxed text-ink-2">Así le va a llegar a <b className="break-words text-ink">{to}</b>, en inglés. Si quieres cambiar lo que dice, toca <b className="text-ink">Modificar</b>.</p>
+        {!preview.translated && (
+          <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>No se pudo pasar al inglés lo que escribiste: va como está. Si quedó en español, modifícalo.</Notice>
+        )}
+        {outdated && (
+          <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>Cambiaste lo que pides después de modificar el texto. Revisa que los montos y el ticket que escribiste sigan bien.</Notice>
+        )}
+        {withoutPhoto > 0 && (
+          <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>{withoutPhoto === 1 ? 'Un trabajo va' : `${withoutPhoto} trabajos van`} sin la foto de la hoja.</Notice>
+        )}
+        {error && <ErrorBox text={error} />}
+        <div className="-mx-5 border-y border-ink/[0.12]">
+          <div className="px-5 py-2.5 text-[13px] text-ink-2">Asunto: <span className="break-words font-semibold text-ink">{preview.texts.subject}</span></div>
+          <EmailPreview subject={preview.texts.subject} html={preview.html} />
+        </div>
+      </div>
+    )
+    footer = (
+      <>
+        <button type="button" onClick={() => { setError(null); setDraft(preview.texts) }} disabled={sending} className={`${ghostButton} flex items-center gap-1.5`}><Pencil className="h-4 w-4" />Modificar</button>
+        <button type="button" onClick={() => void send()} disabled={sending} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {sending ? 'Enviando…' : 'Enviar'}
+        </button>
+      </>
+    )
   } else {
     body = (
       <div className="space-y-4">
@@ -122,19 +248,45 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
                   {job.jobNumber ? <JobNumber value={job.jobNumber} className="text-ink" /> : <b className="text-[14px] text-ink">Sin número</b>}
                   {formatKeyShort(job.date)}
                 </div>
-                {job.asked && <div className="px-2.5 text-[12px] font-semibold text-emerald-700">Ya pediste su revisión{job.emailedAt ? ` · ${sentLabel(job.emailedAt)}` : ''}</div>}
+                {job.asked && <div className="px-2.5 text-[12px] font-semibold text-emerald-700">Ya pediste su revisión{job.ticket === null ? '' : ` · Ticket #${job.ticket}`}{job.emailedAt ? ` · ${sentLabel(job.emailedAt)}` : ''}</div>}
                 <div className="mt-1 space-y-1">
                   {job.faults.map(fault => (
                     <FaultOption key={fault.kind} fault={fault} checked={chosen.has(keyOf(job.id, fault.kind))} onChange={() => toggle(keyOf(job.id, fault.kind))} />
                   ))}
                 </div>
+                <div className="mt-2 border-t border-ink/[0.08] px-2.5 pb-1 pt-2.5">
+                  <SheetPhotosField jobId={job.id} photos={photos && (photos[job.id] ?? [])} onChange={ids => setPhotos(current => ({ ...current, [job.id]: ids }))} />
+                  <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-2">
+                    <MapPin className="h-3.5 w-3.5 flex-shrink-0" />
+                    {job.gpsPhotos === 0 ? 'Este trabajo no tiene foto del GPS' : job.gpsPhotos === 1 ? 'La foto del GPS también va' : `Las ${job.gpsPhotos} fotos del GPS también van`}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
         </section>
-        <EmailMessage value={message} onChange={setMessage} placeholder="Ej: Gracias por revisarlo antes del próximo pago." />
+        <div>
+          <label htmlFor="review-ticket" className={labelClass}>Número de ticket</label>
+          <div className="flex items-center gap-3">
+            <input
+              id="review-ticket"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={6}
+              value={typedTicket ?? String(ticket)}
+              onChange={event => setTypedTicket(event.target.value.replaceAll(/\D/g, ''))}
+              className={`${inputClass} !w-24 flex-shrink-0 text-center font-bold tabular-nums`}
+              style={{ fontSize: '17px' }}
+            />
+            <p className="mt-1 min-w-0 flex-1 text-[12px] leading-snug text-ink-2">
+              {reminder !== null && ticket === reminder ? `Ya pediste esto en el ticket #${reminder}: va como recordatorio.`
+                : setup.ticket?.last ? `El último que enviaste fue el #${setup.ticket.last}.`
+                  : 'Si ya mandaste otros por tu cuenta, pon el número que sigue. Después la app lleva la cuenta.'}
+            </p>
+          </div>
+        </div>
         <p className="rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[12px] leading-relaxed text-ink-2">
-          El correo pide revisar el pago y trae, de cada trabajo, su número, su fecha y una tabla con lo pagado, lo acordado y la diferencia. Si pides driving time, también van tu nota y las capturas del GPS.
+          El correo va en inglés, con todos los datos del trabajo y las fotos. Antes de enviarlo lo ves completo y puedes modificar lo que dice. Las notas del trabajo y las propinas en cash no se envían.
         </p>
         <EmailCopyMe checked={copyMe} onChange={setCopyMe} email={setup.senderEmail} />
         {tooMany && <ErrorBox text={`Se pueden pedir hasta ${MAX_EMAIL_JOBS} trabajos por correo`} />}
@@ -142,15 +294,16 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, onClose, onSent
       </div>
     )
     footer = (
-      <button type="button" onClick={() => void send()} disabled={sending || review.length === 0 || tooMany || !to.trim()} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
-        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        {sending ? 'Enviando…' : review.length === 0 ? 'Elige qué pedir' : `Pedir revisión de ${formatCurrency(total)}`}
+      <button type="button" onClick={() => void prepare(edits?.texts ?? {}, [])} disabled={sending || photos === null || review.length === 0 || tooMany || !to.trim() || !(ticket > 0)} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+        {sending ? 'Preparando el correo…' : review.length === 0 ? 'Elige qué pedir' : `Ver el correo · faltan ${formatCurrency(total)}`}
       </button>
     )
   }
 
   return (
-    <BottomSheet title="Pedir revisión por correo" subtitle={`${companyName} · ${plural(list.length, 'trabajo', 'trabajos')}`} stacked wide locked={sending} onClose={onClose} footer={footer}>
+    <BottomSheet title={draft ? 'Modificar el correo' : 'Pedir revisión por correo'} subtitle={`${companyName} · ${plural(list.length, 'trabajo', 'trabajos')}`} stacked wide locked={sending} onClose={onClose} onBack={preview ? back : undefined} footer={footer}>
+      <div ref={top} />
       {body}
     </BottomSheet>
   )

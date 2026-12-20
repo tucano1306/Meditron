@@ -17,6 +17,7 @@ import { notify } from '../ui/SaveNotice'
 import { FaultList } from './FaultList'
 import { ReportJobWindow } from './ReportJobWindow'
 import { ReviewEmailSheet } from './ReviewEmailSheet'
+import { ReviewTickets } from './ReviewTickets'
 
 // Lo que llevas para cobrar: los trabajos revisados con el reporte, por periodo
 // de pago, con lo que no cumple lo acordado primero. Al recibir el pago se
@@ -126,7 +127,7 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
                 <li key={job.id} className="rounded-2xl border border-ink/[0.12] px-3.5 pb-3.5">
                   <JobRow job={job} onOpen={() => setOpenJob(job.id)} />
                   <FaultList faults={job.faults} title={job.faults.some(fault => fault.sure) ? undefined : 'Para comprobar'} />
-                  {job.asked && <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><Check className="h-3.5 w-3.5" />Ya pediste su revisión</p>}
+                  {job.asked && <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><Check className="h-3.5 w-3.5" />Ya pediste su revisión{job.ticket === null ? '' : ` · Ticket #${job.ticket}`}</p>}
                 </li>
               ))}
             </ul>
@@ -135,6 +136,8 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
             </button>
           </section>
         )}
+
+        <ReviewTickets tickets={data.tickets} onOpenJob={setOpenJob} />
 
         {data.jobs.length > 0 && (
           <section>

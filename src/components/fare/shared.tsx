@@ -148,6 +148,8 @@ interface PhotoPickerProps {
   readonly maxSide?: number
   /** El botón cuando ya hay fotos ("Tomar otra" / "Agregar otra") */
   readonly moreTitle?: string
+  /** Con la cámara: dos botones pequeños en vez del grande (dentro de una lista) */
+  readonly compact?: boolean
   /** Se eligieron fotos: la lista completa */
   readonly onChange: (files: File[]) => void
 }
@@ -156,7 +158,7 @@ const secondaryPickButton = 'flex w-full items-center justify-center gap-2 round
 
 /** Botón grande para elegir fotos o capturas (cámara o galería) */
 export function PhotoPicker({
-  files, max, title, hint, icon, disabled = false, camera = false, cameraHint = 'Que se vea todo y se lea bien', maxSide, moreTitle, onChange,
+  files, max, title, hint, icon, disabled = false, camera = false, cameraHint = 'Que se vea todo y se lea bien', maxSide, moreTitle, compact = false, onChange,
 }: PhotoPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
@@ -206,8 +208,8 @@ export function PhotoPicker({
       )}
       {room > 0 && camera && (
         // Con fotos ya tomadas, tomar otra pasa a segundo plano (lo siguiente lo decide quien la usa)
-        <div className={files.length > 0 ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
-          {files.length === 0 ? (
+        <div className={files.length > 0 || compact ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
+          {files.length === 0 && !compact ? (
             <button
               type="button"
               disabled={disabled}
@@ -226,12 +228,12 @@ export function PhotoPicker({
           ) : (
             <button type="button" disabled={disabled} onClick={openCamera} className={secondaryPickButton}>
               <Camera className="h-4 w-4 flex-shrink-0" />
-              <span className="truncate">{moreTitle ?? 'Tomar otra'}</span>
+              <span className="truncate">{moreTitle ?? (files.length > 0 ? 'Tomar otra' : title)}</span>
             </button>
           )}
           <button type="button" disabled={disabled} onClick={() => inputRef.current?.click()} className={secondaryPickButton}>
             <ImageIcon className="h-4 w-4 flex-shrink-0" />
-            <span className="truncate">{files.length > 0 ? 'De la galería' : 'Elegir de la galería'}</span>
+            <span className="truncate">{files.length > 0 || compact ? 'De la galería' : 'Elegir de la galería'}</span>
           </button>
         </div>
       )}

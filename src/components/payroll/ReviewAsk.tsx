@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mail } from 'lucide-react'
 import { missingIn, toAsk, type ReviewedJob, type ReviewedPay } from '@/lib/reviewed-pay'
 import { formatCurrency } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { JobNumber } from '../JobNumber'
 import { plural } from '../OwedBanner'
 import { FaultList } from './FaultList'
 import { ReviewEmailSheet } from './ReviewEmailSheet'
+import { keepSheets } from './sheet-photos'
 
 // Recién guardado el reporte: los trabajos que no cumplen lo acordado con la
 // compañía y el botón para pedirle que los revise.
@@ -17,6 +18,8 @@ export interface SavedJob {
   readonly id: string
   readonly companyId: string
   readonly companyName: string
+  /** Las fotos de las hojas donde sale */
+  readonly sheets: readonly File[]
 }
 
 interface AskProps {
@@ -26,21 +29,27 @@ interface AskProps {
 }
 
 /** El aviso de una compañía, con sus trabajos que no cumplen y el correo */
-function CompanyAsk({ companyId, companyName, ids, onAsked, onOpenChange }: AskProps & {
+function CompanyAsk({ companyId, companyName, saved, onAsked, onOpenChange }: AskProps & {
   readonly companyId: string
   readonly companyName: string
-  readonly ids: readonly string[]
+  readonly saved: readonly SavedJob[]
 }) {
   const [jobs, setJobs] = useState<ReviewedJob[]>([])
   const [asking, setAsking] = useState(false)
   const [asked, setAsked] = useState(false)
-  const key = ids.join(',')
+  const key = saved.map(job => job.id).join(',')
+  const savedRef = useRef(saved)
+  useEffect(() => { savedRef.current = saved })
 
   useEffect(() => {
     let active = true
-    const saved = new Set(key.split(','))
+    const sheets = new Map(savedRef.current.map(job => [job.id, job.sheets]))
     void sendJson<ReviewedPay>(`/api/companies/${companyId}/reviewed`, 'GET').then(result => {
-      if (active && result.ok) setJobs(toAsk(result.data.jobs).filter(job => saved.has(job.id)))
+      if (!result.ok || !active) return
+      const found = result.data.jobs.filter(job => sheets.has(job.id) && job.faults.length > 0)
+      // La hoja es la prueba: se queda con ellos para cuando se pida la revisión
+      if (found.length > 0) void keepSheets(found.map(job => ({ id: job.id, sheets: sheets.get(job.id) ?? [] })))
+      setJobs(toAsk(found))
     })
     return () => { active = false }
   }, [companyId, key])
@@ -75,12 +84,9 @@ function CompanyAsk({ companyId, companyName, ids, onAsked, onOpenChange }: AskP
 
 export function ReviewAsk({ jobs, onAsked, onOpenChange }: AskProps & { readonly jobs: readonly SavedJob[] }) {
   const companies = useMemo(() => {
-    const groups = new Map<string, { name: string; ids: string[] }>()
-    for (const job of jobs) {
-      const group = groups.get(job.companyId)
-      groups.set(job.companyId, { name: job.companyName, ids: [...(group?.ids ?? []), job.id] })
-    }
+    const groups = new Map<string, SavedJob[]>()
+    for (const job of jobs) groups.set(job.companyId, [...(groups.get(job.companyId) ?? []), job])
     return [...groups]
   }, [jobs])
-  return <>{companies.map(([id, { name, ids }]) => <CompanyAsk key={id} companyId={id} companyName={name} ids={ids} onAsked={onAsked} onOpenChange={onOpenChange} />)}</>
+  return <>{companies.map(([id, saved]) => <CompanyAsk key={id} companyId={id} companyName={saved[0].companyName} saved={saved} onAsked={onAsked} onOpenChange={onOpenChange} />)}</>
 }

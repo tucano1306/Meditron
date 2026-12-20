@@ -10,6 +10,9 @@ import { vehicleLabel } from './payment-jobs'
 export const FAULT_KINDS = ['rate', 'minimum', 'gratuity', 'drive', 'hours'] as const
 export type FaultKind = (typeof FAULT_KINDS)[number]
 
+/** Horas, tarifa y monto de lo pagado o de lo acordado (null: no aplica) */
+export type FaultValue = { [K in keyof PartValue]: PartValue[K] | null }
+
 export interface PayFault {
   kind: FaultKind
   /** Qué está mal: "Hora", "Propina · Mini Bus" */
@@ -17,6 +20,9 @@ export interface PayFault {
   /** Lo que pagaron y lo acordado, con su cuenta */
   paid: string
   due: string
+  /** Lo mismo en números (el correo a la compañía va en inglés) */
+  paidValue: FaultValue
+  dueValue: FaultValue
   missing: number
   /** false: la app no está segura, hay que mirarlo antes de pedir nada */
   sure: boolean
@@ -48,6 +54,9 @@ export interface FaultInput {
 
 const usd = (value: number) => `$${value.toFixed(2)}`
 const hoursText = (value: number) => `${value.toFixed(2)} h`
+const inHours = (hours: number): FaultValue => ({ hours, rate: null, amount: null })
+const inMoney = (amount: number): FaultValue => ({ hours: null, rate: null, amount })
+const atRate = (hours: number, rate: number): FaultValue => ({ hours, rate, amount: round2(hours * rate) })
 const product = (hours: number, rate: number) => `${hoursText(hours)} a ${usd(rate)} = ${usd(round2(hours * rate))}`
 
 /** Lo que se lee cuando no pagaron nada de algo acordado */
@@ -65,6 +74,7 @@ function rateFault(paid: PartValue | undefined, rate: number): PayFault | null {
   if (paidRate >= rate - SAME_MONEY) return null
   return {
     kind: 'rate', name: 'Precio de la hora', paid: product(paid.hours, paidRate), due: product(paid.hours, rate),
+    paidValue: { hours: paid.hours, rate: paidRate, amount: paid.amount }, dueValue: atRate(paid.hours, rate),
     missing: round2(round2(paid.hours * rate) - paid.amount), sure: true, why: null,
   }
 }
@@ -76,7 +86,8 @@ function minimumFault(paid: PartValue | undefined, overtime: PartValue | undefin
   const hours = round2((paid?.hours ?? 0) + (overtime?.hours ?? 0))
   if (!minHours || hours <= 0 || hours >= minHours - SAME_MONEY) return null
   return {
-    kind: 'minimum', name: minimumName(minHours), paid: hoursText(hours), due: hoursText(minHours), missing: round2((minHours - hours) * rate), sure: true, why: null,
+    kind: 'minimum', name: minimumName(minHours), paid: hoursText(hours), due: hoursText(minHours), paidValue: inHours(hours), dueValue: inHours(minHours),
+    missing: round2((minHours - hours) * rate), sure: true, why: null,
   }
 }
 
@@ -88,6 +99,7 @@ function gratuityFault(paid: PartValue | undefined, { gratuities, vehicle }: Fau
   const other = gratuities.find(item => vehicleKind(item.vehicle) !== vehicleKind(vehicle) && Math.abs(item.amount - amount) < SAME_MONEY)
   return {
     kind: 'gratuity', name: `Propina · ${vehicleLabel(vehicle) ?? ''}`, paid: amount > 0 ? usd(amount) : UNPAID.gratuity, due: usd(due),
+    paidValue: inMoney(amount), dueValue: inMoney(due),
     missing: round2(due - amount), sure: !other, why: other ? `Es la propina de ${vehicleLabel(other.vehicle) ?? other.vehicle}: comprueba qué vehículo llevaste` : null,
   }
 }
@@ -103,7 +115,8 @@ function driveFault(paid: PartValue | undefined, { note, driveHours, rate, drive
   if (driveElsewhere) why = `Ese día te pagaron ${usd(driveElsewhere.amount)} de driving time en el ${driveElsewhere.conf}`
   else if (noted !== null && driveHours > 0 && Math.abs(noted - driveHours) >= SAME_MONEY) why = `Tu nota dice ${hoursText(noted)} y en el trabajo tienes ${hoursText(driveHours)}`
   return {
-    kind: 'drive', name: 'Driving time', paid: amount > 0 ? usd(amount) : UNPAID.drive, due: product(hours, rate), missing: round2(due - amount),
+    kind: 'drive', name: 'Driving time', paid: amount > 0 ? usd(amount) : UNPAID.drive, due: product(hours, rate),
+    paidValue: inMoney(amount), dueValue: atRate(hours, rate), missing: round2(due - amount),
     sure: why === null, why,
   }
 }
@@ -115,7 +128,8 @@ function hoursFault(paid: PartValue | undefined, overtime: PartValue | undefined
   const counted = Math.max(hours, minHours ?? 0)
   if (hours <= 0 || worked - counted <= ROUNDING_HOURS) return null
   return {
-    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), missing: round2((worked - counted) * rate),
+    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), paidValue: inHours(hours), dueValue: inHours(worked),
+    missing: round2((worked - counted) * rate),
     sure: false, why: 'Sale de tu registro: comprueba tu hora de inicio y de fin',
   }
 }

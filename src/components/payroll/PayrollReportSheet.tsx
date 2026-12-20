@@ -22,6 +22,7 @@ import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type Report
 import { ReportJobWindow, type JobRef } from './ReportJobWindow'
 import { ReportTripCard, tripCardId } from './ReportTripCard'
 import { ReviewAsk } from './ReviewAsk'
+import { SHEET_PHOTO_SIDE, sheetsOf } from './sheet-photos'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
 import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, sheetPayOf, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
@@ -30,8 +31,6 @@ import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsS
 // cuenta de cada uno y la audita. Solo se guarda lo que pasó la auditoría. Desde
 // la revisión se abre cada trabajo encima, y si se sale queda guardada (report-draft).
 
-/** Hojas con letra pequeña: más grandes que las demás fotos */
-const SHEET_PHOTO_SIDE = 2400
 /** Hojas que se leen a la vez */
 const PARALLEL = 3
 
@@ -310,8 +309,10 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
 
   // Los de Por Hora que se acaban de guardar, para mirar si cumplen lo acordado
   const savedJobs = useMemo(() => items.flatMap(({ trip, job }) => (
-    job?.mode === 'hourly' && job.company.id && job.reconciled && savedNow.has(trip.conf) ? [{ id: job.id, companyId: job.company.id, companyName: job.company.name }] : []
-  )), [items, savedNow])
+    job?.mode === 'hourly' && job.company.id && job.reconciled && savedNow.has(trip.conf)
+      ? [{ id: job.id, companyId: job.company.id, companyName: job.company.name, sheets: sheetsOf(trip.conf, files, file => { const read = reads.get(file); return read?.status === 'ok' ? read.sheet : null }) }]
+      : []
+  )), [items, savedNow, files, reads])
 
   // Todo lo de la revisión queda guardado en el aparato hasta terminarla
   useEffect(() => {

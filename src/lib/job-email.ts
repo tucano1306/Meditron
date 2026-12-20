@@ -3,11 +3,10 @@
 // capturas del GPS, que se ven en el correo y van adjuntas.
 
 import { prisma } from './prisma'
+import { attachment, emailDocument, htmlLines, INK, LINE, mapsUrl, MUTED, SOFT, type EmailAttachment, type EmailPhoto } from './email-html'
 import { escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
 import { formatHM, formatMiles, formatRange, formatTripMinutes } from './display'
 import { JOB_EXTRAS, jobTotal, methodLabel, vehicleLabel } from './payment-jobs'
-import { round2 } from './job-pay'
-import { isUnpaid, type PayFault } from './pay-faults'
 import type { ReportIdentity } from './report-identity'
 import { getFloridaDateComponents } from './utils'
 
@@ -22,12 +21,6 @@ export const MAX_EMAIL_MESSAGE = 1000
 
 export function isJobEmailKind(value: unknown): value is JobEmailKind {
   return value === 'hourly' || value === 'payment'
-}
-
-interface EmailPhoto {
-  id: string
-  mimeType: string
-  data: Buffer
 }
 
 /** Un trabajo listo para el correo, sea de Por Hora o de Por Pago */
@@ -45,8 +38,6 @@ export interface EmailJob {
   note: string | null
   trip: { from: string | null; to: string | null; miles: number | null; minutes: number | null; roundTrip: boolean } | null
   photos: EmailPhoto[]
-  /** Se pide revisar el pago: lo que pagaron frente a lo acordado */
-  review?: readonly PayFault[]
 }
 
 const SERVICE_LABELS: Record<string, string> = { hourly: 'Hourly', 'point-to-point': 'Point to Point' }
@@ -57,7 +48,7 @@ function timeRange(start: Date, end: Date | null): string {
   return `${formatTime12(start)} → ${end ? formatTime12(end) : 'en curso'}`
 }
 
-function tripOf(entry: {
+export function tripOf(entry: {
   tripFrom: string | null; tripTo: string | null; tripMiles: number | null; tripMinutes: number | null; tripRoundTrip: boolean
 }): EmailJob['trip'] {
   const has = entry.tripFrom || entry.tripTo || entry.tripMiles != null || entry.tripMinutes != null
@@ -166,29 +157,9 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
   })
 }
 
-/** Lo que hace falta para encontrar el trabajo en la oficina; la nota y las capturas, si lo que falta es driving time */
-const REVIEW_ROWS = new Set(['Vehículo', 'Horas trabajadas', 'Pago de la compañía'])
-
-/** El trabajo como va en el correo que pide revisar su pago */
-export function reviewJob(job: EmailJob, review: readonly PayFault[]): EmailJob {
-  const drive = review.some(fault => fault.kind === 'drive')
-  return { ...job, review, rows: job.rows.filter(([label]) => REVIEW_ROWS.has(label)), ...(drive ? {} : { note: null, trip: null, photos: [] }) }
-}
-
-const paidText = (fault: PayFault) => (isUnpaid(fault) ? 'Sin pagar' : fault.paid)
-const missingOf = (job: EmailJob) => round2((job.review ?? []).reduce((sum, fault) => sum + fault.missing, 0))
-
 /** Bytes de todas las capturas (para no pasarse del límite del correo) */
 export function attachmentBytes(jobs: EmailJob[]): number {
   return jobs.reduce((sum, job) => sum + job.photos.reduce((s, p) => s + p.data.length, 0), 0)
-}
-
-/** Enlace a Google Maps con la ruta (A → B, o A → B → A si es de ida y vuelta) */
-function mapsUrl(from: string, to: string, roundTrip: boolean): string {
-  const params = new URLSearchParams(roundTrip
-    ? { api: '1', origin: from, destination: from, waypoints: to, travelmode: 'driving' }
-    : { api: '1', origin: from, destination: to, travelmode: 'driving' })
-  return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
 function jobHeading(job: EmailJob): string {
@@ -203,15 +174,9 @@ function fileStem(job: EmailJob): string {
   return `trabajo-${job.date}-${String(hour % 24).padStart(2, '0')}${String(minute).padStart(2, '0')}`
 }
 
-const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
-
 interface Sender extends ReportIdentity {
   email: string
 }
-
-const INK = '#37352f'
-const MUTED = '#787774'
-const LINE = '#e9e9e7'
 
 /** Asunto, cuerpo (HTML y texto) y adjuntos del correo */
 export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string | null) {
@@ -224,28 +189,21 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
     ? `${formatKeyShort(first.date)} ${first.date.slice(0, 4)}`
     : `${formatRange(first.date, last.date)} ${last.date.slice(0, 4)}`
   const what = single ? jobHeading(first) : `${jobs.length} trabajos`
-  const isReview = jobs.some(job => job.review)
-  const subject = [isReview ? 'Revisión de pago' : null, what, company?.name, when, sender.label].filter(Boolean).join(' · ')
+  const subject = [what, company?.name, when, sender.label].filter(Boolean).join(' · ')
 
   // Adjuntos: cada captura con un id para mostrarla dentro del correo
-  const attachments: { filename: string; content: Buffer; contentType: string; cid: string }[] = []
+  const attachments: EmailAttachment[] = []
   const cids = new Map<string, string>()
   for (const job of jobs) {
     job.photos.forEach((photo, i) => {
       const cid = `captura-${photo.id}@meditron`
       cids.set(photo.id, cid)
-      attachments.push({
-        filename: `${fileStem(job)}-captura-${i + 1}.${EXTENSIONS[photo.mimeType] ?? 'jpg'}`,
-        content: photo.data,
-        contentType: photo.mimeType,
-        cid,
-      })
+      attachments.push(attachment(photo, `${fileStem(job)}-captura-${i + 1}`, cid))
     })
   }
 
   const row = ([label, value]: [string, string]) =>
     `<tr><td style="padding:6px 0;border-bottom:1px solid ${LINE};color:${MUTED};font-size:13px;width:42%;vertical-align:top;">${escapeHtml(label)}</td><td style="padding:6px 0;border-bottom:1px solid ${LINE};font-size:14px;font-weight:600;vertical-align:top;">${escapeHtml(value)}</td></tr>`
-  const lines = (text: string) => escapeHtml(text).replaceAll('\n', '<br>')
 
   const tripHtml = (trip: NonNullable<EmailJob['trip']>) => {
     const stops: [string, string | null][] = [['Recogida (A)', trip.from], ['Destino (B)', trip.to]]
@@ -257,7 +215,7 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
     const link = trip.from && trip.to
       ? `<div style="margin-top:8px;"><a href="${escapeHtml(mapsUrl(trip.from, trip.to, trip.roundTrip))}" style="color:${INK};font-size:13px;font-weight:600;">Ver ruta en Google Maps</a></div>`
       : ''
-    return `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#f7f7f5;">
+    return `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:${SOFT};">
       <div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:${MUTED};margin-bottom:6px;">Viaje${trip.roundTrip ? ' · ida y vuelta' : ''}</div>
       ${stops.map(([label, place]) => `<div style="font-size:13px;color:${MUTED};margin-top:4px;">${escapeHtml(label)}</div><div style="font-size:14px;font-weight:600;">${escapeHtml(place || '—')}</div>`).join('')}
       ${numbers ? `<div style="font-size:15px;font-weight:700;margin-top:10px;">${escapeHtml(numbers)}${trip.roundTrip ? ` <span style="font-size:12px;font-weight:400;color:${MUTED};">(ida y vuelta)</span>` : ''}</div>` : ''}
@@ -270,26 +228,13 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
       ${job.photos.map((photo, i) => `<img src="cid:${cids.get(photo.id)}" alt="Captura del GPS ${i + 1}" width="170" style="width:170px;max-width:46%;height:auto;border:1px solid ${LINE};border-radius:8px;margin:0 6px 6px 0;vertical-align:top;">`).join('')}
     </div>`
 
-  const reviewHtml = (job: EmailJob) => {
-    if (!job.review) return ''
-    const detail = (label: string, value: string) => `<div style="font-size:13px;line-height:1.5;"><span style="color:${MUTED};">${escapeHtml(label)}:</span> ${escapeHtml(value)}</div>`
-    const amount = (value: number) => `<td style="padding:10px 12px;font-size:14px;font-weight:700;text-align:right;vertical-align:top;white-space:nowrap;border-bottom:1px solid ${LINE};">${escapeHtml(money(value))}</td>`
-    const faults = job.review.map(fault =>
-      `<tr><td style="padding:10px 12px;border-bottom:1px solid ${LINE};"><div style="font-size:14px;font-weight:700;">${escapeHtml(fault.name)}</div>${detail('Pagado', paidText(fault))}${detail('Acordado', fault.due)}</td>${amount(fault.missing)}</tr>`)
-    return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:14px;background:#f7f7f5;">
-      ${faults.join('')}
-      <tr><td style="padding:10px 12px;font-size:14px;font-weight:700;">Diferencia</td>${amount(missingOf(job))}</tr>
-    </table>`
-  }
-
   const jobHtml = (job: EmailJob) => `<tr><td style="padding:16px 28px 0;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid ${LINE};border-radius:12px;">
       <tr><td style="padding:14px 16px;">
         <div style="font-size:17px;font-weight:700;">${escapeHtml(jobHeading(job))}</div>
         <div style="font-size:13px;color:${MUTED};margin-top:2px;">${escapeHtml(`${formatKeyLong(job.date)} · ${timeRange(job.startTime, job.endTime)}`)}</div>
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-top:10px;">${job.rows.map(row).join('')}</table>
-        ${reviewHtml(job)}
-        ${job.note ? `<div style="margin-top:12px;font-size:13px;color:${MUTED};">Nota</div><div style="font-size:14px;line-height:1.5;">${lines(job.note)}</div>` : ''}
+        ${job.note ? `<div style="margin-top:12px;font-size:13px;color:${MUTED};">Nota</div><div style="font-size:14px;line-height:1.5;">${htmlLines(job.note)}</div>` : ''}
         ${job.trip ? tripHtml(job.trip) : ''}
         ${photosHtml(job)}
       </td></tr>
@@ -297,42 +242,33 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
   </td></tr>`
 
   const photoCount = attachments.length
-  const missing = round2(jobs.reduce((sum, job) => sum + missingOf(job), 0))
-  const intro = isReview
-    ? `Hola, ${sender.label} solicita revisar el pago de ${single ? 'este trabajo' : `estos ${jobs.length} trabajos`}. Según lo acordado, la diferencia es de ${money(missing)}. Abajo está el detalle de ${single ? 'lo pagado y lo acordado' : 'cada uno'}.`
-    : single
+  const intro = single
     ? `Hola, ${sender.label} te envía este trabajo con toda su información${photoCount ? ' y las capturas del GPS' : ''}.`
     : `Hola, ${sender.label} te envía estos ${jobs.length} trabajos con toda su información${photoCount ? ' y las capturas del GPS' : ''}.`
 
-  const html = `<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f7f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${INK};">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f7f5;padding:24px 12px;"><tr><td align="center">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid ${LINE};">
-  <tr><td style="height:6px;background:${escapeHtml(company?.color ?? INK)};"></td></tr>
-  <tr><td style="padding:24px 28px 4px;">
+  const html = emailDocument({
+    lang: 'es', subject, stripe: [company?.color ?? INK],
+    rows: `<tr><td style="padding:24px 28px 4px;">
     <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">${single ? 'Trabajo' : `${jobs.length} trabajos`}</div>
     <div style="font-size:24px;font-weight:700;margin-top:4px;">${escapeHtml(company?.name ?? sender.label)}</div>
     <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(single ? formatKeyLong(first.date) : when)}</div>
   </td></tr>
   <tr><td style="padding:12px 28px 0;font-size:14px;line-height:1.55;">${escapeHtml(intro)}</td></tr>
   ${message ? `<tr><td style="padding:14px 28px 0;">
-    <div style="border-left:4px solid ${INK};background:#f7f7f5;border-radius:6px;padding:12px 14px;">
+    <div style="border-left:4px solid ${INK};background:${SOFT};border-radius:6px;padding:12px 14px;">
       <div style="font-size:12px;color:${MUTED};margin-bottom:4px;">Mensaje de ${escapeHtml(sender.name)}</div>
-      <div style="font-size:14px;line-height:1.55;">${lines(message)}</div>
+      <div style="font-size:14px;line-height:1.55;">${htmlLines(message)}</div>
     </div>
   </td></tr>` : ''}
   ${jobs.map(jobHtml).join('')}
   <tr><td style="padding:24px 28px;font-size:12px;color:${MUTED};line-height:1.5;">
     ${photoCount ? `Las capturas del GPS también van adjuntas (${photoCount}). ` : ''}Enviado por ${escapeHtml(sender.label)} (${escapeHtml(sender.email)}) con Meditron. Si respondes a este correo, le llega a ${escapeHtml(sender.name)}.
-  </td></tr>
-</table>
-</td></tr></table>
-</body></html>`
+  </td></tr>`,
+  })
 
   const textJob = (job: EmailJob) => [
     `${jobHeading(job)} — ${formatKeyLong(job.date)}`,
     ...job.rows.map(([label, value]) => `  ${label}: ${value}`),
-    ...(job.review ?? []).map(fault => `  ${fault.name}: pagado: ${paidText(fault)}; acordado: ${fault.due}; diferencia: ${money(fault.missing)}`),
     ...(job.note ? [`  Nota: ${job.note}`] : []),
     ...(job.trip
       ? [

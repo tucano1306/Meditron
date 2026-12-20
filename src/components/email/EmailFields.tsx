@@ -20,6 +20,8 @@ export interface EmailSetup {
   recipients: string[]
   senderEmail: string
   candidates: EmailCandidate[]
+  /** Por Hora: el número que sigue para pedir que revisen un pago y el último enviado */
+  ticket: { next: number; last: number | null } | null
 }
 
 export const MAX_EMAIL_JOBS = 20
