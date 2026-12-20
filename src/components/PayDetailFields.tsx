@@ -1,5 +1,6 @@
 'use client'
 
+import { formatHoursHM, formatWorked } from '@/lib/display'
 import type { ReactNode } from 'react'
 import { BadgeCheck, CircleAlert, ShieldCheck } from 'lucide-react'
 import { PART_TEXT, paidByPart, round2, SAME_MONEY, type PaidPart, type PayPart } from '@/lib/job-pay'
@@ -110,7 +111,7 @@ function SheetTotal({ sheet, total, before, tipPending }: { readonly sheet: Shee
 }
 
 export function PayDetailFields({ rate, seconds, autoBase, followsRate, values, guarantee, total, paid, sheet, tipQuestion, tipPending = false, onBaseChange, onDriveChange, onGratuityChange, onPaidChange }: PayDetailFieldsProps) {
-  const worked = (seconds / 3600).toFixed(2)
+  const worked = formatWorked(seconds)
   const setDrive = (text: string) => onDriveChange(text, typed(text) > 0 ? String(round2(typed(text) * rate)) : '')
   const driveHours = typed(values.driveHours)
   const base = autoBase ?? typed(values.baseAmount)
@@ -120,7 +121,7 @@ export function PayDetailFields({ rate, seconds, autoBase, followsRate, values, 
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Row name={PART_TEXT.hours.name} help={`Horas · ${worked}h${followsRate ? ` @ $${rate}` : ''}`}>
+        <Row name={PART_TEXT.hours.name} help={`Horas · ${worked}${followsRate ? ` @ $${rate}` : ''}`}>
           {autoBase === null
             ? <MoneyInput id="edit-calc" value={values.baseAmount} label="Pago de las horas" onChange={onBaseChange} />
             : <span className="text-[15px] font-semibold tabular-nums text-ink">{formatCurrency(autoBase)}</span>}
@@ -131,7 +132,7 @@ export function PayDetailFields({ rate, seconds, autoBase, followsRate, values, 
               <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold"><ShieldCheck className="h-4 w-4 flex-shrink-0" />Garantía de {guarantee.minHours} horas</span>
               <span className="flex-shrink-0 text-[16px] font-bold tabular-nums">+{formatCurrency(guarantee.amount)}</span>
             </div>
-            <p className="mt-0.5 text-[12px] leading-snug">Trabajaste {worked} h y te pagan {guarantee.minHours}: {formatCurrency(base)} + {formatCurrency(guarantee.amount)} = <b>{formatCurrency(hoursPay)}</b></p>
+            <p className="mt-0.5 text-[12px] leading-snug">Trabajaste {worked} y te pagan {formatHoursHM(guarantee.minHours)}: {formatCurrency(base)} + {formatCurrency(guarantee.amount)} = <b>{formatCurrency(hoursPay)}</b></p>
           </div>
         )}
         <SheetNote sheet={sheet} part="hours" mine={hoursPay} />

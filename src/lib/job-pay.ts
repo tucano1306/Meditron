@@ -8,6 +8,8 @@
 // sumar nada aparte; la parte de las horas es el total menos esos extras. Sin
 // Prisma: lo comparten el servidor y la app.
 
+import { formatHoursHM, formatWorked } from './display'
+
 export type PayPart = 'hours' | 'overtime' | 'drive' | 'gratuity' | 'other'
 
 const PAY_PARTS: readonly PayPart[] = ['hours', 'overtime', 'drive', 'gratuity', 'other']
@@ -142,10 +144,12 @@ export function sumParts(lines: readonly Pick<PaidPart, 'amount'>[]): number {
 /** Un lado de la fila: cuántas horas, a cuánto y el monto */
 export interface PartValue {
   hours: number | null
+  /** Lo trabajado según el reloj, para mostrarlo igual que él (`hours` va redondeado a 2 decimales) */
+  seconds?: number
   rate: number | null
   amount: number
-  /** Las horas pagadas traen las garantizadas: lo trabajado y lo que puso la compañía */
-  guarantee?: { worked: number; workedPay: number; added: number }
+  /** Las horas pagadas traen las garantizadas: lo trabajado (y sus segundos) y lo que puso la compañía */
+  guarantee?: { worked: number; seconds?: number; workedPay: number; added: number }
 }
 
 export interface PayRow {
@@ -169,14 +173,15 @@ export function registeredParts(entry: JobPayLike, rate: number): Partial<Record
   const driveHours = entry.driveHours ?? 0
   const drivePay = entry.drivePay ?? 0
   const worked = hoursOf(entry.duration)
+  const clock = entry.duration == null ? {} : { seconds: entry.duration }
   const added = entry.guaranteePay ?? 0
   // La tarifa solo se muestra si el monto sale de ella (puede estar puesto a mano o traer overtime)
-  const hours: PartValue = { hours: worked, rate: followsRate(entry, rate) ? rate : null, amount: base }
+  const shownRate = followsRate(entry, rate) ? rate : null
   return {
     // El reporte pone en la misma línea las horas trabajadas y las garantizadas
     hours: added > 0 && rate > 0
-      ? { ...hours, hours: round2((entry.duration ?? 0) / 3600 + added / rate), amount: round2(base + added), guarantee: { worked, workedPay: base, added } }
-      : hours,
+      ? { hours: round2((entry.duration ?? 0) / 3600 + added / rate), rate: shownRate, amount: round2(base + added), guarantee: { worked, ...clock, workedPay: base, added } }
+      : { hours: worked, ...clock, rate: shownRate, amount: base },
     ...(drivePay > 0 || driveHours > 0 ? { drive: { hours: driveHours > 0 ? driveHours : null, rate: driveHours > 0 ? round2(drivePay / driveHours) : null, amount: drivePay } } : {}),
     ...((entry.gratuity ?? 0) > 0 ? { gratuity: { hours: null, rate: null, amount: entry.gratuity ?? 0 } } : {}),
   }
@@ -213,10 +218,10 @@ export function payRows(entry: JobPayLike, rate: number, lines: readonly PaidPar
     })
 }
 
-/** "5.00h @ $30", "2h", o null si no hay horas que mostrar */
+/** "5h 26m @ $30", "2h 00m", o null si no hay horas que mostrar (en horas y minutos: 5.43h se lee como 5:43; lo tuyo, como su reloj) */
 export function partDetail(value: PartValue | null): string | null {
   if (!value || value.hours === null) return null
-  const hours = `${value.hours.toFixed(2)}h`
+  const hours = value.seconds === undefined ? formatHoursHM(value.hours) : formatWorked(value.seconds)
   if (value.rate === null) return hours
   return `${hours} @ $${Number.isInteger(value.rate) ? value.rate : value.rate.toFixed(2)}`
 }

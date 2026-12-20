@@ -5,8 +5,8 @@ import { ChevronDown, ChevronRight, Clock, Flame, FileText, Coffee, Loader2 } fr
 import { overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
 import { extrasNames } from '@/lib/job-pay'
 import { getFloridaDateString } from '@/lib/utils'
-import { breakLabel, formatKeyShort, formatTime12, hoursDecimal, money, noteText } from '@/lib/report-format'
-import { formatHM, formatRange, withAlpha } from '@/lib/display'
+import { breakLabel, formatKeyShort, formatTime12, money, noteText } from '@/lib/report-format'
+import { formatHM, formatHMShort, formatRange, withAlpha } from '@/lib/display'
 import type { PayPeriodSummary, PeriodEntry } from '@/lib/pay-periods'
 import type { ModalEntry } from './EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
@@ -102,8 +102,8 @@ function OvertimeMeter({ period }: { readonly period: PayPeriodSummary }) {
         <span>0 h</span>
         <span className={inOvertime ? 'font-semibold text-[#9a4a0b]' : ''}>
           {inOvertime
-            ? `${hoursDecimal(-remaining)} h en overtime (${ot.multiplier}x)`
-            : `Faltan ${hoursDecimal(remaining)} h para overtime`}
+            ? `${formatHM(-remaining)} en overtime (${ot.multiplier}x)`
+            : `Faltan ${formatHM(remaining)} para overtime`}
         </span>
         <span>{ot.thresholdHours} h</span>
       </div>
@@ -154,15 +154,15 @@ function HoursBreakdown({ period }: { readonly period: PayPeriodSummary }) {
   if (!labels.extra && period.overtimeSeconds === 0) {
     return (
       <div className="grid grid-cols-2 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03]">
-        <Stat label="Horas" value={`${hoursDecimal(period.totalSeconds)} h`} />
+        <Stat label="Horas" value={formatHM(period.totalSeconds)} />
         <Stat label="Total" value={money(period.totalPay)} />
       </div>
     )
   }
   return (
     <div className="grid grid-cols-3 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03]">
-      <Stat label={labels.regular} value={`${hoursDecimal(period.regularSeconds)} h`} sub={money(period.regularPay)} />
-      <Stat label={labels.extra ?? 'Extra'} value={`${hoursDecimal(period.overtimeSeconds)} h`} sub={money(period.overtimePay)} accent={period.overtimeSeconds > 0} />
+      <Stat label={labels.regular} value={formatHM(period.regularSeconds)} sub={money(period.regularPay)} />
+      <Stat label={labels.extra ?? 'Extra'} value={formatHM(period.overtimeSeconds)} sub={money(period.overtimePay)} accent={period.overtimeSeconds > 0} />
       <Stat label="Total" value={money(period.totalPay)} />
     </div>
   )
@@ -192,7 +192,7 @@ function EntryRow({ entry, rule, company, onOpen }: { readonly entry: PeriodEntr
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="text-[14px] font-bold text-ink">{hoursDecimal(entry.duration ?? 0)} h</div>
+          <div className="text-[14px] font-bold text-ink">{formatHM(entry.duration ?? 0)}</div>
           <div className="text-[12px] font-semibold text-emerald-700">{money(entry.amount)}</div>
         </div>
       </div>
@@ -205,7 +205,7 @@ function EntryRow({ entry, rule, company, onOpen }: { readonly entry: PeriodEntr
       {entry.overtimeSeconds > 0 && (
         <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-[#9a4a0b]">
           <Flame className="h-3 w-3" />
-          {hoursDecimal(entry.overtimeSeconds)} h de overtime{ot ? ` a $${ot.baseRate * ot.multiplier}/h` : ''}
+          {formatHM(entry.overtimeSeconds)} de overtime{ot ? ` a $${ot.baseRate * ot.multiplier}/h` : ''}
         </div>
       )}
       {detail && <div className="mt-2"><PayDetail entry={entry} rate={detail.rate} trackPaid={detail.trackPaid} /></div>}
@@ -266,7 +266,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
               {period.overtimeSeconds > 0 && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#fbecdd] text-[#9a4a0b] border border-[#f5c99f]">
                   <Flame className="h-2.5 w-2.5" />
-                  OT {hoursDecimal(period.overtimeSeconds)} h
+                  OT {formatHM(period.overtimeSeconds)}
                 </span>
               )}
               {period.hasRunningEntry && (
@@ -283,7 +283,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
           </div>
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="font-semibold text-sm sm:text-base text-ink">{hoursDecimal(period.totalSeconds)} h</div>
+          <div className="font-semibold text-sm sm:text-base text-ink">{formatHM(period.totalSeconds)}</div>
           <div className="text-emerald-700 font-semibold text-sm">{money(period.totalPay)}</div>
         </div>
       </button>
@@ -457,7 +457,7 @@ export function CurrentPeriodSheet({ company, refreshTrigger = 0, onRefresh, tip
       <div className="space-y-4">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <div className="text-[30px] font-bold leading-tight tabular-nums text-ink">{hoursDecimal(period.totalSeconds)} h</div>
+            <div className="text-[30px] font-bold leading-tight tabular-nums text-ink">{formatHM(period.totalSeconds)}</div>
             <div className="text-[12px] text-ink-2">{count} {count === 1 ? noun : `${noun}s`}</div>
           </div>
           <WeeklyPdfButton companyId={company.id} date={period.start} />
@@ -553,7 +553,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
               className="group flex flex-1 flex-col items-center gap-1 touch-manipulation"
             >
               <span className={`text-[10px] font-semibold tabular-nums transition-opacity ${isSelected ? 'text-ink opacity-100' : 'text-ink-2 opacity-0 group-hover:opacity-100'}`}>
-                {week.totalSeconds > 0 ? `${(week.totalSeconds / 3600).toFixed(1)}h` : '—'}
+                {week.totalSeconds > 0 ? formatHMShort(week.totalSeconds) : '—'}
               </span>
               <div className={`relative flex h-32 w-full flex-col justify-end overflow-hidden rounded-lg transition-colors ${isSelected ? 'bg-ink/[0.07]' : 'bg-ink/[0.03] group-hover:bg-ink/[0.06]'}`}>
                 {threshold && (
@@ -687,7 +687,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
           <WeeklyPdfButton companyId={company.id} date={week.start} />
         </div>
         <div className="mt-2 text-[30px] font-bold leading-tight text-ink tabular-nums">
-          {hoursDecimal(week.totalSeconds)} h
+          {formatHM(week.totalSeconds)}
         </div>
         <OvertimeMeter period={week} />
         <div className="mt-3">

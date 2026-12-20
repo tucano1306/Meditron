@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Loader2, LogIn, LogOut, MapPin, MessageSquareWarning, ShieldCheck } from 'lucide-react'
 import { addDaysToKey } from '@/lib/companies'
 import { formatDistance } from '@/lib/geo'
-import { formatKeyShort, formatTime12, hoursDecimal, money } from '@/lib/report-format'
+import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
 import { paidSeconds, type MemberWeek, type OrgMembership, type OrgShiftInfo } from '@/lib/org-shared'
 import { ErrorBox, Pill, SuccessBox, api, cardClass, hm, inputClass } from './ui'
 
@@ -70,7 +70,7 @@ function ShiftRow({ orgId, shift, onChanged }: { readonly orgId: string; readonl
           </div>
         </div>
         <div className="text-right">
-          <div className="text-[14px] font-bold text-ink">{shift.clockOut ? `${hoursDecimal(paidSeconds(shift))} h` : '—'}</div>
+          <div className="text-[14px] font-bold text-ink">{shift.clockOut ? hm(paidSeconds(shift)) : '—'}</div>
           {shift.breakSeconds > 0 && <div className="text-[11px] text-ink-2">−{Math.round(shift.breakSeconds / 60)} min break</div>}
         </div>
       </div>
@@ -265,11 +265,11 @@ export function EmployeeClock({ membership }: { readonly membership: OrgMembersh
         <div className="mt-3 grid grid-cols-3 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03] text-center">
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Horas</div>
-            <div className="text-[15px] font-bold text-ink">{hoursDecimal(summary.totalSeconds)}</div>
+            <div className="text-[15px] font-bold text-ink">{hm(summary.totalSeconds)}</div>
           </div>
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Overtime</div>
-            <div className={`text-[15px] font-bold ${summary.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-ink'}`}>{hoursDecimal(summary.overtimeSeconds)}</div>
+            <div className={`text-[15px] font-bold ${summary.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-ink'}`}>{hm(summary.overtimeSeconds)}</div>
           </div>
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Estimado</div>

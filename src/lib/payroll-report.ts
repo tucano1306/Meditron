@@ -7,6 +7,7 @@
 import { applyPlan, chargeKey, cleanJobNumber, fareExtraOf, isBaseCharge, isFuelCharge, percentLabel, type FareCharge, type PaidLine, type PlanLine } from './fare-share'
 import { addExtras, driveTimeInNote, extrasOf, guideExtras, missingExtras, missingGuarantee, vehicleFromReport, type PayExtraParts, type VehicleGratuity } from './pay-guide'
 import { payFaults, ROUNDING_HOURS, sureMissing, type DriveElsewhere, type PayFault } from './pay-faults'
+import { formatDecimalHours, formatHoursHM, formatWorked } from './display'
 import {
   entryTotal, extrasPay, followsRate, paidByPart, PART_TEXT, partDetail, payRows, registeredParts, round2, SAME_MONEY, sumParts,
   type JobPayLike, type PaidPart, type PartValue, type PayPart, type PayRow,
@@ -431,7 +432,8 @@ function hourlyReason(row: PayRow, followed: boolean): string | null {
       if (myHours !== null && paidHours !== null && !same(myHours, paidHours)) {
         const minimum = isMinimum(myHours, paidHours) ? `: parece su mínimo de ${paidHours} horas` : ''
         const rateNote = otherRate ? `. La hora fue a ${usd(paidRate)} y tu tarifa es ${usd(myRate)}` : ''
-        return `Te pagaron ${paidHours.toFixed(2)} h y tienes ${myHours.toFixed(2)} h (${sign})${minimum}${rateNote}`
+        const mineText = row.mine?.seconds === undefined ? formatHoursHM(myHours) : formatWorked(row.mine.seconds)
+        return `Te pagaron ${formatHoursHM(paidHours)} y tienes ${mineText} (${sign})${minimum}${rateNote}`
       }
       if (otherRate) return `Te pagaron la hora a ${usd(paidRate)} y tu tarifa es ${usd(myRate)} (${sign})`
       return `Por las horas tienes ${usd(mine)} y pagaron ${usd(paid)} (${sign})`
@@ -606,7 +608,7 @@ export function compareTrip(trip: Pick<ReportTrip, 'lines' | 'durationHours' | '
   const comparison: Comparison = { ...compared, faults, claim: claimOf(compared, faults, job.rate) }
   // Pagaron menos horas de las que el propio reporte dice que duró el viaje
   if (comparison.status === 'short' && paidHours !== null && trip.durationHours !== null && trip.durationHours - paidHours > ROUNDING_HOURS) {
-    comparison.reasons.push(`El mismo reporte dice que el viaje duró ${trip.durationHours.toFixed(2)} h`)
+    comparison.reasons.push(`El mismo reporte dice que el viaje duró ${formatDecimalHours(trip.durationHours)}`)
   }
   return comparison
 }

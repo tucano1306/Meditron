@@ -2,12 +2,64 @@
 
 const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-/** "12h 30m" (o "45m" si no llega a una hora) */
+// Las horas en pantalla van siempre en horas y minutos: "5.43 h" se lee como
+// 5:43 y son 5:26. Las del reloj (segundos) se cortan al minuto como él; las
+// escritas en decimal (una hoja de pago, un talonario) van al minuto más cercano.
+
+/** "12h 30m" (o "45m" si no llega a una hora), cortado al minuto como el reloj: 5:26:50 → "5h 26m" */
 export function formatHM(seconds: number): string {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   if (hours === 0) return `${minutes}m`
   return `${hours}h ${String(minutes).padStart(2, '0')}m`
+}
+
+/**
+ * Lo trabajado en un trabajo, igual que su reloj: "5h 26m", o "5h 26m 50s" si
+ * tiene segundos (los del cronómetro), que también se cobran.
+ */
+export function formatWorked(seconds: number): string {
+  const rest = Math.floor(Math.max(0, seconds)) % 60
+  return rest === 0 ? formatHM(seconds) : `${formatHM(seconds)} ${String(rest).padStart(2, '0')}s`
+}
+
+/** Horas que salen de los segundos del reloj (segundos / 3600, sin redondear), como `formatHM` */
+export function formatClockHours(hours: number): string {
+  return formatHM(Math.round(Math.max(0, hours) * 3600))
+}
+
+/** Minutos enteros como "5h 26m" (o "26m") */
+function minutesHM(total: number): string {
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  if (hours === 0) return `${minutes}m`
+  return `${hours}h ${String(minutes).padStart(2, '0')}m`
+}
+
+/** Horas escritas en decimal (una hoja de pago, un talonario, una garantía), al minuto más cercano: 5.43 → "5h 26m" */
+export function formatHoursHM(hours: number): string {
+  return minutesHM(Math.round(Math.max(0, hours) * 60))
+}
+
+/** Segundos del reloj, cortos para las gráficas: "4h30", "38h", "45m" */
+export function formatHMShort(seconds: number): string {
+  const total = Math.floor(Math.max(0, seconds) / 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (h === 0) return `${m}m`
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`
+}
+
+/**
+ * Horas como las escribe una hoja de pago o un talonario (en decimal), con sus
+ * minutos al lado si no son horas justas: "5.43 h (5h 26m)", "5.00 h". Para las
+ * cuentas de la hoja (horas × tarifa), que se comprueban con el decimal.
+ * `seconds`: si las horas salen del reloj, para que los minutos cuadren con él.
+ */
+export function formatDecimalHours(hours: number, seconds?: number): string {
+  const decimal = hours.toFixed(2)
+  if (decimal.endsWith('.00')) return `${decimal} h`
+  return `${decimal} h (${seconds === undefined ? formatHoursHM(hours) : formatHM(seconds)})`
 }
 
 /** Tiempo de un viaje: "28 min" o "1 h 05 min" */

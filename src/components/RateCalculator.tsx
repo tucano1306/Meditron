@@ -1,5 +1,6 @@
 'use client'
 
+import { formatHoursHM } from '@/lib/display'
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -170,7 +171,7 @@ export function RateCalculator({ onSave, hourlyRate = HOURLY_RATE, companyId }: 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                   <Clock className="h-4 w-4 sm:h-5 sm:w-5 text-purple-500 flex-shrink-0" />
-                  <span className="text-sm sm:text-base text-gray-600 truncate">{result.totalHours.toFixed(2)} hrs</span>
+                  <span className="text-sm sm:text-base text-gray-600 truncate">{formatHoursHM(result.totalHours)}</span>
                 </div>
                 <ArrowRight className="h-4 w-4 text-gray-400 flex-shrink-0" />
                 <div className="flex items-center gap-1.5 sm:gap-2 bg-gradient-to-br from-green-50 to-emerald-50 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg border border-green-200">

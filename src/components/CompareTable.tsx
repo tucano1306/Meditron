@@ -1,5 +1,6 @@
 'use client'
 
+import { formatHoursHM, formatWorked } from '@/lib/display'
 import { BadgeCheck } from 'lucide-react'
 import { SAME_MONEY, round2 } from '@/lib/job-pay'
 import type { CompareLine } from '@/lib/payroll-report'
@@ -72,7 +73,7 @@ export function CompareTable({ lines, registered, paid, paidByLine = true, unrea
               <span className="block text-[11px] leading-tight text-ink-2">{line.help}</span>
               {line.guarantee && (
                 <span className="mt-0.5 block text-[11px] font-semibold leading-tight text-emerald-800">
-                  {line.guarantee.worked === null ? '' : `Trabajaste ${line.guarantee.worked.toFixed(2)}h: `}{formatCurrency(line.guarantee.workedPay)} + {formatCurrency(line.guarantee.added)} de garantía
+                  {line.guarantee.worked === null ? '' : `Trabajaste ${line.guarantee.seconds === undefined ? formatHoursHM(line.guarantee.worked) : formatWorked(line.guarantee.seconds)}: `}{formatCurrency(line.guarantee.workedPay)} + {formatCurrency(line.guarantee.added)} de garantía
                 </span>
               )}
             </th>

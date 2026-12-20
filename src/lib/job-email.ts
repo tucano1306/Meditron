@@ -5,7 +5,7 @@
 import { prisma } from './prisma'
 import { attachment, emailDocument, htmlLines, INK, LINE, mapsUrl, MUTED, SOFT, type EmailAttachment, type EmailPhoto } from './email-html'
 import { escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
-import { formatHM, formatMiles, formatRange, formatTripMinutes } from './display'
+import { formatDecimalHours, formatHM, formatMiles, formatRange, formatTripMinutes } from './display'
 import { JOB_EXTRAS, jobTotal, methodLabel, vehicleLabel } from './payment-jobs'
 import type { ReportIdentity } from './report-identity'
 import { getFloridaDateComponents } from './utils'
@@ -98,7 +98,7 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
       if (vehicle) rows.push(['Vehículo', vehicle])
       if (e.serviceType) rows.push(['Servicio', SERVICE_LABELS[e.serviceType] ?? e.serviceType])
       if ((e.guaranteePay ?? 0) > 0) rows.push(['Garantía de horas', money(e.guaranteePay ?? 0)])
-      if (e.drivePay > 0) rows.push(['Driving time', `${e.driveHours > 0 ? `${e.driveHours.toFixed(2)} h · ` : ''}${money(e.drivePay)}`])
+      if (e.drivePay > 0) rows.push(['Driving time', `${e.driveHours > 0 ? `${formatDecimalHours(e.driveHours)} · ` : ''}${money(e.drivePay)}`])
       if (e.gratuity > 0) rows.push(['Propina de la compañía', money(e.gratuity)])
       if (e.calculatedAmount != null) rows.push(['Monto calculado', money(e.calculatedAmount)])
       if (e.paidAmount != null) rows.push(['Pago de la compañía', money(e.paidAmount)])

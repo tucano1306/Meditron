@@ -6,6 +6,7 @@
 import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PartValue } from './job-pay'
 import { driveTimeInNote, gratuityOf, vehicleKind, type VehicleGratuity } from './pay-guide'
 import { vehicleLabel } from './payment-jobs'
+import { formatDecimalHours, formatHoursHM, formatWorked } from './display'
 
 /** Lo que la app sabe comprobar sola */
 export const FAULT_KINDS = ['rate', 'minimum', 'gratuity', 'drive', 'hours'] as const
@@ -57,11 +58,13 @@ export interface FaultInput {
 }
 
 const usd = (value: number) => `$${value.toFixed(2)}`
-const hoursText = (value: number) => `${value.toFixed(2)} h`
+/** Tiempo para comparar: "5h 26m" (5.43 h se lee como 5:43) */
+const hoursText = formatHoursHM
 const inHours = (hours: number): FaultValue => ({ hours, rate: null, amount: null })
 const inMoney = (amount: number): FaultValue => ({ hours: null, rate: null, amount })
 const atRate = (hours: number, rate: number): FaultValue => ({ hours, rate, amount: round2(hours * rate) })
-const product = (hours: number, rate: number) => `${hoursText(hours)} a ${usd(rate)} = ${usd(round2(hours * rate))}`
+/** Una cuenta: el decimal con el que se multiplica y sus minutos al lado */
+const product = (hours: number, rate: number) => `${formatDecimalHours(hours)} a ${usd(rate)} = ${usd(round2(hours * rate))}`
 
 /** Lo que se lee cuando no pagaron nada de algo acordado */
 const UNPAID = { gratuity: 'No la pagaron', drive: 'No lo pagaron' }
@@ -126,13 +129,14 @@ function driveFault(paid: PartValue | undefined, { note, driveHours, rate, drive
 }
 
 function hoursFault(paid: PartValue | undefined, overtime: PartValue | undefined, { seconds, rate, minHours }: FaultInput): PayFault | null {
-  const worked = round2((seconds ?? 0) / 3600)
+  // Las horas exactas del reloj: 5h 26m son 5.4333 h y a $30 dan $163.00 (con 5.43, $162.90)
+  const worked = (seconds ?? 0) / 3600
   const hours = round2((paid?.hours ?? 0) + (overtime?.hours ?? 0))
   // Hasta las horas garantizadas ya lo cuenta la falla de la garantía
   const counted = Math.max(hours, minHours ?? 0)
-  if (hours <= 0 || worked - counted <= ROUNDING_HOURS) return null
+  if (hours <= 0 || round2(worked) - counted <= ROUNDING_HOURS) return null
   return {
-    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), paidValue: inHours(hours), dueValue: inHours(worked),
+    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: formatWorked(seconds ?? 0), paidValue: inHours(hours), dueValue: { ...inHours(worked), seconds: seconds ?? 0 },
     missing: round2((worked - counted) * rate),
     sure: false, why: 'Sale de tu registro: comprueba tu hora de inicio y de fin',
   }

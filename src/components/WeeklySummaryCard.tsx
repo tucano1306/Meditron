@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClockHours, formatHM } from '@/lib/display'
 import React, { useEffect, useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -643,7 +644,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <div className="font-semibold text-sm sm:text-base">{week.totalHours.toFixed(1)}h</div>
+                    <div className="font-semibold text-sm sm:text-base">{formatClockHours(week.totalHours)}</div>
                     <div className="text-blue-600 font-semibold text-sm">{formatCurrency(totalCalculated)}</div>
                     {hasPayments && (
                       <div className="text-green-600 font-semibold text-sm">{formatCurrency(week.totalCompanyPaid)}</div>
@@ -696,7 +697,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                           <Clock className="h-3.5 w-3.5 text-emerald-600 mb-0.5" />
                           <span className="text-[11px] text-gray-500">Horas</span>
                           <span className="text-base font-black text-gray-800">
-                            {(completedEntries.reduce((s, e) => s + (e.duration ?? 0), 0) / 3600).toFixed(2)}h
+                            {formatHM(completedEntries.reduce((s, e) => s + (e.duration ?? 0), 0))}
                           </span>
                         </div>
                         <div className="flex flex-col items-center py-2 px-1">

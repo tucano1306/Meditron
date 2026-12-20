@@ -4,7 +4,7 @@
 // del GPS y la foto de la hoja del reporte. Sin Prisma.
 
 import { attachment, emailDocument, htmlLines, INK, LINE, mapsUrl, MUTED, SOFT, type EmailAttachment, type EmailPhoto } from './email-html'
-import { formatMiles, formatTripMinutes } from './display'
+import { formatDecimalHours, formatHM, formatMiles, formatTripMinutes } from './display'
 import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PayPart } from './job-pay'
 import type { FaultKind, FaultValue, PayFault } from './pay-faults'
 import { vehicleLabel } from './payment-jobs'
@@ -72,7 +72,8 @@ const shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'num
 const longDate = (key: string) => longFormat.format(utcDate(key))
 /** "Oct 24, 2026" */
 const shortDate = (key: string) => shortFormat.format(utcDate(key))
-const hours = (value: number) => `${value.toFixed(2)} h`
+/** "5.43 h (5h 26m)": la oficina paga en decimal, y así nadie lee 5.43 como 5:43 */
+const hours = formatDecimalHours
 /** "5" o "4.5" */
 const plain = (value: number) => String(round2(value))
 const list = (items: readonly string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
@@ -98,7 +99,7 @@ function faultSentence(job: ReviewEmailJob, fault: PayFault): { title: string; t
     case 'drive':
       return { title: 'Drive time', text: `${paid > 0 ? `${money(paid)} was paid` : 'it was not paid'}. This job had ${hours(dueValue.hours ?? 0)} of drive time, which is ${money(due)} at ${money(dueValue.rate ?? 0)} per hour.` }
     case 'hours':
-      return { title: 'Hours worked', text: `${hours(paidValue.hours ?? 0)} were paid. My record shows ${hours(dueValue.hours ?? 0)} worked.` }
+      return { title: 'Hours worked', text: `${hours(paidValue.hours ?? 0)} were paid. My record shows ${hours(dueValue.hours ?? 0, dueValue.seconds ?? undefined)} worked.` }
     case 'other': {
       const said = (fault.detail ?? fault.name).trim()
       const detail = /[.!?]$/.test(said) ? said : `${said}.`
@@ -162,7 +163,7 @@ function jobRows(job: ReviewEmailJob): [string, string][] {
   const rows: ([string, string | null])[] = [
     ['Job / Conf #', job.jobNumber],
     ['Date', longDate(job.date)],
-    ['Time worked', `${time}${job.seconds ? ` (${hours(job.seconds / 3600)})` : ''}`],
+    ['Time worked', `${time}${job.seconds ? ` (${formatHM(job.seconds)})` : ''}`],
     ['Unpaid break', job.breakSeconds > 0 ? `${Math.round(job.breakSeconds / 60)} min, already deducted` : null],
     ['Vehicle', vehicleName(job)],
     ['Service', job.serviceType ? SERVICES[job.serviceType] ?? job.serviceType : null],

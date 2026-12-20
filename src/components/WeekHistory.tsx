@@ -1,5 +1,6 @@
 'use client'
 
+import { formatClockHours } from '@/lib/display'
 import React, { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatCurrency, formatDuration, getMonthName, parseLocalDate, formatTimeInFlorida, formatShortDateFlorida, formatLongDateFlorida, getFloridaDateString } from '@/lib/utils'
@@ -179,7 +180,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
             <div class="week-summary">
               <div class="summary-item">
                 <div class="summary-label">Horas</div>
-                <div class="summary-value">${week.totalHours.toFixed(1)}h</div>
+                <div class="summary-value">${formatClockHours(week.totalHours)}</div>
               </div>
               <div class="summary-item">
                 <div class="summary-label">Ganancias</div>
@@ -216,7 +217,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
         <div class="total-section">
           <div class="total-row">
             <span class="total-label">Total Horas:</span>
-            <span class="total-value">${weeks.reduce((sum, w) => sum + w.totalHours, 0).toFixed(1)}h</span>
+            <span class="total-value">${formatClockHours(weeks.reduce((sum, w) => sum + w.totalHours, 0))}</span>
           </div>
           <div class="total-row">
             <span class="total-label">Total Ganancias:</span>
@@ -436,7 +437,7 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
                   </div>
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <div className="font-semibold text-sm sm:text-base">{week.totalHours.toFixed(1)}h</div>
+                  <div className="font-semibold text-sm sm:text-base">{formatClockHours(week.totalHours)}</div>
                   <div className="text-green-600 font-semibold text-sm sm:text-base">
                     {formatCurrency(week.entries.filter(e => e.duration !== null).reduce((s, e) => s + (e.calculatedAmount ?? ((e.duration ?? 0) / 3600 * hourlyRate)), 0))}
                   </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatCurrency, formatDateInFlorida, formatDuration, formatShortDateFlorida } from '@/lib/utils'
+import { formatClockHours } from '@/lib/display'
 import { Calendar, TrendingUp, TrendingDown, DollarSign, Clock, Briefcase, AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react'
 import type { ModalEntry } from '@/components/EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
@@ -183,7 +184,7 @@ export function HourlyWeeklySummary() {
                         <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-purple-600 flex-shrink-0" />
                         <div className="min-w-0">
                           <p className="text-[10px] sm:text-xs text-muted-foreground truncate">Horas</p>
-                          <p className="font-semibold text-xs sm:text-sm">{week.totalHours.toFixed(2)}</p>
+                          <p className="font-semibold text-xs sm:text-sm">{formatClockHours(week.totalHours)}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 sm:gap-2 p-2 bg-green-50 rounded">

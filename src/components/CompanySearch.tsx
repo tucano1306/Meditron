@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Hash, Loader2 } from 'lucide-react'
 import { addDaysToKey, DAY_NAMES, dateKeyToUTC, getPayPeriod, ruleFor, toDateKey, type Company } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
-import { formatHM, formatRange, textOn, withAlpha } from '@/lib/display'
+import { formatHM, formatHMShort, formatRange, textOn, withAlpha } from '@/lib/display'
 import { EntryList } from './EntryList'
 import { JobSearch } from './JobSearch'
 import { AddHoursForm } from './AddHoursForm'
@@ -203,7 +203,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
                   >
                     <span className={`text-[13px] font-semibold leading-none ${!inMonth || isFuture ? 'opacity-35' : ''}`}>{dayDate.getUTCDate()}</span>
                     {seconds > 0 && (
-                      <span className="mt-1 text-[9px] font-semibold leading-none tabular-nums opacity-80">{(seconds / 3600).toFixed(1)}h</span>
+                      <span className="mt-1 text-[9px] font-semibold leading-none tabular-nums opacity-80">{formatHMShort(seconds)}</span>
                     )}
                   </button>
                 )
@@ -213,7 +213,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
                 className={`flex items-center justify-end rounded-md pr-0.5 text-[10px] tabular-nums transition-colors ${rowSelected ? 'font-bold text-ink' : 'text-ink-3'}`}
                 title={`Semana ${formatRange(row[0], row[6])}: ${formatHM(rowTotals.seconds)} · ${formatCurrency(rowTotals.amount)}`}
               >
-                {rowTotals.seconds > 0 ? `${(rowTotals.seconds / 3600).toFixed(1)}h` : '—'}
+                {rowTotals.seconds > 0 ? formatHMShort(rowTotals.seconds) : '—'}
               </div>,
             ]
           })}

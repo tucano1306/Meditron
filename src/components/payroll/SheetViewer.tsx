@@ -1,5 +1,6 @@
 'use client'
 
+import { formatDecimalHours } from '@/lib/display'
 import { useState } from 'react'
 import { sheetTotal, type ReportTrip } from '@/lib/payroll-report'
 import { formatKeyShort } from '@/lib/report-format'
@@ -28,7 +29,7 @@ export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
   const when = [
     trip.date ? formatKeyShort(trip.date) : null,
     trip.time ? formatTimeValue(trip.time) : null,
-    trip.durationHours === null ? null : `duró ${trip.durationHours.toFixed(2)} h`,
+    trip.durationHours === null ? null : `duró ${formatDecimalHours(trip.durationHours)}`,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -47,7 +48,7 @@ export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
           <ul className="mt-1 divide-y divide-ink/[0.06] tabular-nums">
             {trip.lines.map((line, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3 py-0.5">
-                <span className="min-w-0 truncate">{line.label}{line.hours !== null && line.rate !== null && <span className="text-ink-2"> {line.hours.toFixed(2)}h @ {formatCurrency(line.rate)}</span>}</span>
+                <span className="min-w-0 truncate">{line.label}{line.hours !== null && line.rate !== null && <span className="text-ink-2"> {formatDecimalHours(line.hours)} @ {formatCurrency(line.rate)}</span>}</span>
                 <span className="font-semibold">{formatCurrency(line.amount)}</span>
               </li>
             ))}

@@ -1,5 +1,6 @@
 'use client'
 
+import { formatHM } from '@/lib/display'
 import { BadgeCheck, ChevronRight, CircleAlert, CircleCheck, FileSearch, NotebookText, PenLine, ShieldCheck } from 'lucide-react'
 import type { Audit, AuditArea, AuditConfirm } from '@/lib/payroll-audit'
 import { tripTotal, type Comparison, type JobMatch, type ReportTrip } from '@/lib/payroll-report'
@@ -25,7 +26,7 @@ function mineText(job: JobMatch | null, comparison: Comparison | null): string {
     return `Es este trabajo y lo acordado es eso: ${comparison.faults.filter(fault => fault.sure).map(fault => `${fault.name.toLowerCase()}, ${fault.due}`).join('; ')}`
   }
   const range = job.endTime ? `${formatTime12(job.startTime)} → ${formatTime12(job.endTime)}, ` : ''
-  return `Es este trabajo y mis horas están bien: ${range}${((job.duration ?? 0) / 3600).toFixed(2)} h`
+  return `Es este trabajo y mis horas están bien: ${range}${formatHM(job.duration ?? 0)}`
 }
 
 interface AuditChecklistProps {

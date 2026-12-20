@@ -1,5 +1,6 @@
 'use client'
 
+import { formatDecimalHours } from '@/lib/display'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, BadgeCheck, Banknote, Check, ChevronRight, Hourglass, Pencil, Trash2, TrendingUp } from 'lucide-react'
 import type { Company } from '@/lib/companies'
@@ -37,7 +38,8 @@ function signedMoney(value: number): string {
 
 function signedHours(value: number): string {
   if (Math.abs(value) < 0.005) return '0.00 h'
-  return `${value > 0 ? '+' : '−'}${hoursDecimal(Math.abs(value) * 3600)} h`
+  // El talonario va en decimal: se deja así, con los minutos al lado
+  return `${value > 0 ? '+' : '−'}${formatDecimalHours(Math.abs(value))}`
 }
 
 // ── Etiqueta de estado ────────────────────────────────────────────────────────
@@ -306,7 +308,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
 
       {status.hoursDifference !== null && (
         <div className="mt-2 flex items-center justify-between rounded-lg bg-white/60 px-3 py-1.5 text-[12px] text-ink">
-          <span>Horas: app {hoursDecimal(period.totalSeconds)} · talonario {hoursDecimal((payment.hours ?? 0) * 3600)}</span>
+          <span>Horas: app {formatDecimalHours(period.totalSeconds / 3600, period.totalSeconds)} · talonario {formatDecimalHours(payment.hours ?? 0)}</span>
           <span className={`font-semibold tabular-nums ${Math.abs(status.hoursDifference) < 0.01 ? 'text-emerald-700' : tone.diff}`}>{signedHours(status.hoursDifference)}</span>
         </div>
       )}

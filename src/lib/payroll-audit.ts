@@ -13,17 +13,19 @@ import {
   cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal, unreadAmount,
   type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
 } from './payroll-report'
+import { formatDecimalHours, formatHM, formatHoursHM } from './display'
 import { formatKeyShort, formatTime12 } from './report-format'
 import { floridaShiftToUTC } from './utils'
 
 const usd = (value: number) => `${value < 0 ? '−' : ''}$${Math.abs(value).toFixed(2)}`
-const hoursText = (value: number) => `${value.toFixed(2)} h`
+/** Horas de la hoja en sus cuentas (decimal, con los minutos al lado si no son exactas) */
+const sheetHours = formatDecimalHours
 const same = (a: number, b: number) => Math.abs(a - b) < SAME_MONEY
 
 // ── Dos lecturas de la misma hoja ─────────────────────────────────────────────
 
 const lineText = (line: ReportLine) =>
-  line.hours !== null && line.rate !== null ? `${hoursText(line.hours)} × ${usd(line.rate)} = ${usd(line.amount)}` : usd(line.amount)
+  line.hours !== null && line.rate !== null ? `${sheetHours(line.hours)} × ${usd(line.rate)} = ${usd(line.amount)}` : usd(line.amount)
 
 const sameNumbers = (a: ReportLine, b: ReportLine) =>
   a.amount === b.amount && a.hours === b.hours && a.rate === b.rate && (a.percent === b.percent || a.percent === null || b.percent === null)
@@ -78,7 +80,7 @@ export function crossCheckTrip(first: ReportTrip, second: ReportTrip): ReportTri
       ...fieldDoubt('Número', first.conf, second.conf, conf => conf),
       ...fieldDoubt('Fecha', first.date, second.date, formatKeyShort),
       ...fieldDoubt('Hora', first.time, second.time, time => time),
-      ...fieldDoubt('Duración', first.durationHours, second.durationHours, hoursText),
+      ...fieldDoubt('Duración', first.durationHours, second.durationHours, sheetHours),
       ...fieldDoubt('Trip Total', first.printedTotal, second.printedTotal, usd),
       ...lineDoubts(first.lines, second.lines),
     ],
@@ -213,7 +215,7 @@ function sheetChecks(trip: ReportTrip): AuditCheck[] {
     const product = round2(line.hours * line.rate)
     checks.push(same(product, line.amount)
       ? { area: 'sheet', ok: true, text: `La cuenta de la hoja está bien: ${lineText(line)}` }
-      : { area: 'sheet', ok: false, text: `${hoursText(line.hours)} × ${usd(line.rate)} son ${usd(product)} y la hoja dice ${usd(line.amount)}` })
+      : { area: 'sheet', ok: false, text: `${sheetHours(line.hours)} × ${usd(line.rate)} son ${usd(product)} y la hoja dice ${usd(line.amount)}` })
   }
   return checks
 }
@@ -295,8 +297,8 @@ function agreedChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
   if (job.minHours !== null && paidHours !== null && worked < job.minHours) {
     const name = minimumName(job.minHours)
     checks.push(paidHours >= job.minHours - SAME_MONEY
-      ? { area: 'mine', ok: true, text: `${name}: trabajaste ${hoursText(worked)} y pagaron ${hoursText(paidHours)}, como está acordado` }
-      : { area: 'mine', ok: false, text: `${name}: pagaron ${hoursText(paidHours)}` })
+      ? { area: 'mine', ok: true, text: `${name}: trabajaste ${formatHM(job.duration ?? 0)} y pagaron ${formatHoursHM(paidHours)}, como está acordado` }
+      : { area: 'mine', ok: false, text: `${name}: pagaron ${formatHoursHM(paidHours)}` })
   }
   return checks
 }
@@ -305,10 +307,11 @@ function agreedChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
 function hourlyChecks(trip: ReportTrip, job: HourlyMatch, short: boolean): AuditCheck[] {
   const checks: AuditCheck[] = []
   const hours = (job.duration ?? 0) / 3600
-  const unpaidBreak = job.breakSeconds > 0 ? ` (ya sin ${hoursText(job.breakSeconds / 3600)} de descanso)` : ''
-  if (trip.durationHours === null) checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y esta hoja no dice cuánto duró el viaje` })
-  else if (Math.abs(hours - trip.durationHours) <= HOURS_MARGIN) checks.push({ area: 'mine', ok: true, text: `Tus horas (${hoursText(hours)}) son las que la hoja dice que duró (${hoursText(trip.durationHours)})` })
-  else checks.push({ area: 'mine', ok: false, text: `Tienes ${hoursText(hours)}${unpaidBreak} y la hoja dice que duró ${hoursText(trip.durationHours)}: revisa tu hora de inicio y de fin` })
+  const unpaidBreak = job.breakSeconds > 0 ? ` (ya sin ${formatHM(job.breakSeconds)} de descanso)` : ''
+  const mine = formatHM(job.duration ?? 0)
+  if (trip.durationHours === null) checks.push({ area: 'mine', ok: false, text: `Tienes ${mine}${unpaidBreak} y esta hoja no dice cuánto duró el viaje` })
+  else if (Math.abs(hours - trip.durationHours) <= HOURS_MARGIN) checks.push({ area: 'mine', ok: true, text: `Tus horas, ${mine}, son las que la hoja dice que duró: ${sheetHours(trip.durationHours)}` })
+  else checks.push({ area: 'mine', ok: false, text: `Tienes ${mine}${unpaidBreak} y la hoja dice que duró ${sheetHours(trip.durationHours)}: revisa tu hora de inicio y de fin` })
 
   if (short) checks.push(...earlyChecks(trip, job))
 

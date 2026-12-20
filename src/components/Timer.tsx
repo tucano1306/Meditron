@@ -878,10 +878,10 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         <div className="text-[12px] text-ink-2 space-y-0.5">
           <div>{describeRule(ruleFor(activeConfig, getFloridaDateString()))}</div>
           <div className={remaining > 0 ? '' : 'font-semibold text-[#9a4a0b]'}>
-            {overtime?.kind === 'day' ? 'Hoy' : 'Semana'}: {(periodSeconds / 3600).toFixed(2)} h ·{' '}
+            {overtime?.kind === 'day' ? 'Hoy' : 'Semana'}: {formatHM(periodSeconds)} ·{' '}
             {remaining > 0
-              ? `faltan ${(remaining / 3600).toFixed(2)} h para overtime`
-              : `${(-remaining / 3600).toFixed(2)} h en overtime`}
+              ? `faltan ${formatHM(remaining)} para overtime`
+              : `${formatHM(-remaining)} en overtime`}
           </div>
         </div>
       )

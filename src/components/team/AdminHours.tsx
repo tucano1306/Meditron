@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Flame, Loader2, Plus } from 'lucide-react'
 import { addDaysToKey } from '@/lib/companies'
 import { formatDistance } from '@/lib/geo'
-import { formatKeyShort, formatTime12, hoursDecimal, money } from '@/lib/report-format'
+import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
 import { paidSeconds, type MemberWeek, type OrgSettings, type OrgShiftInfo } from '@/lib/org-shared'
-import { ErrorBox, Pill, api, cardClass, secondaryButton } from './ui'
+import { ErrorBox, Pill, api, cardClass, hm, secondaryButton } from './ui'
 import type { ShiftSheetMode } from './ShiftSheet'
 
 interface Timesheet {
@@ -32,7 +32,7 @@ function ShiftLine({ shift, radius, onOpen }: { readonly shift: OrgShiftInfo; re
             {formatTime12(shift.clockIn)} → {shift.clockOut ? formatTime12(shift.clockOut) : <span className="font-sans text-emerald-700">en curso</span>}
           </div>
         </div>
-        <div className="text-right text-[13px] font-bold text-ink">{shift.clockOut ? `${hoursDecimal(paidSeconds(shift))} h` : '—'}</div>
+        <div className="text-right text-[13px] font-bold text-ink">{shift.clockOut ? hm(paidSeconds(shift)) : '—'}</div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1">
         {shift.source === 'admin' ? <Pill tone="gray">agregado por admin</Pill> : (
@@ -94,11 +94,11 @@ export function AdminHours({ org, version, onOpenShift }: Props) {
         <div className="mt-3 grid grid-cols-3 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03] text-center">
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Horas</div>
-            <div className="text-[15px] font-bold text-ink">{hoursDecimal(sheet.totals.seconds)}</div>
+            <div className="text-[15px] font-bold text-ink">{hm(sheet.totals.seconds)}</div>
           </div>
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Overtime</div>
-            <div className={`text-[15px] font-bold ${sheet.totals.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-ink'}`}>{hoursDecimal(sheet.totals.overtimeSeconds)}</div>
+            <div className={`text-[15px] font-bold ${sheet.totals.overtimeSeconds > 0 ? 'text-[#9a4a0b]' : 'text-ink'}`}>{hm(sheet.totals.overtimeSeconds)}</div>
           </div>
           <div className="px-2 py-2">
             <div className="text-[10px] uppercase tracking-wide text-ink-3">Nómina</div>
@@ -126,7 +126,7 @@ export function AdminHours({ org, version, onOpenShift }: Props) {
                   <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink">
                     {w.member.name}
                     {w.openShift && <Pill tone="green">trabajando</Pill>}
-                    {w.overtimeSeconds > 0 && <Pill tone="amber"><Flame className="h-2.5 w-2.5" />OT {hoursDecimal(w.overtimeSeconds)} h</Pill>}
+                    {w.overtimeSeconds > 0 && <Pill tone="amber"><Flame className="h-2.5 w-2.5" />OT {hm(w.overtimeSeconds)}</Pill>}
                     {w.pendingCorrections > 0 && <Pill tone="amber">{w.pendingCorrections} pedido{w.pendingCorrections === 1 ? '' : 's'}</Pill>}
                     {w.member.status === 'inactive' && <Pill tone="gray">inactivo</Pill>}
                   </div>
@@ -134,7 +134,7 @@ export function AdminHours({ org, version, onOpenShift }: Props) {
                 </div>
               </div>
               <div className="flex-shrink-0 text-right">
-                <div className="text-[14px] font-bold text-ink">{hoursDecimal(w.totalSeconds)} h</div>
+                <div className="text-[14px] font-bold text-ink">{hm(w.totalSeconds)}</div>
                 <div className="text-[12px] font-semibold text-emerald-700">{money(w.totalPay)}</div>
               </div>
             </button>
@@ -146,8 +146,8 @@ export function AdminHours({ org, version, onOpenShift }: Props) {
                 ))}
                 {w.overtimeSeconds > 0 && (
                   <div className="flex justify-between rounded-lg bg-white px-3 py-2 text-[12px] text-ink">
-                    <span>Regular {hoursDecimal(w.regularSeconds)} h · {money(w.regularPay)}</span>
-                    <span className="font-semibold text-[#9a4a0b]">Extra {hoursDecimal(w.overtimeSeconds)} h · {money(w.overtimePay)}</span>
+                    <span>Regular {hm(w.regularSeconds)} · {money(w.regularPay)}</span>
+                    <span className="font-semibold text-[#9a4a0b]">Extra {hm(w.overtimeSeconds)} · {money(w.overtimePay)}</span>
                   </div>
                 )}
                 <button

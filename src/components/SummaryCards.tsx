@@ -39,6 +39,12 @@ interface MonthSummaryData {
 }
 
 /** Lo ganado de un periodo con o sin las propinas, y la otra cifra para comparar */
+/** Las horas grandes de la semana: "38h 30m", con la h y la m más pequeñas (en decimal, 38.50 se lee como 38:50) */
+function BigHours({ seconds, unitClass }: { readonly seconds: number; readonly unitClass: string }) {
+  const minutes = Math.floor(Math.max(0, seconds) / 60)
+  return <>{Math.floor(minutes / 60)}<span className={unitClass}>h</span> {String(minutes % 60).padStart(2, '0')}<span className={unitClass}>m</span></>
+}
+
 function EarningsWithTips({ earnings, tips = 0, withTips, light = false }: {
   readonly earnings: number
   readonly tips?: number
@@ -157,7 +163,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
         <div className="text-[40px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[46px]">
-          {(currentWeek.totalSeconds / 3600).toFixed(2)}<span className="ml-0.5 text-[24px] font-bold text-white/80">h</span>
+          <BigHours seconds={currentWeek.totalSeconds} unitClass="ml-0.5 text-[24px] font-bold text-white/80" />
         </div>
         <div className="min-w-0 text-right">
           <EarningsWithTips earnings={currentWeek.earnings} tips={currentWeek.tips} withTips={withTips} light />
@@ -207,7 +213,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
         {/* Mes calendario */}
         <div className={cardClass}>
           <CardTitle icon={<TrendingUp className="h-4 w-4 text-violet-600" />} tint="bg-violet-100" label={getMonthName(monthSummary.month)} note="Total del mes" />
-          <div className={valueClass}>{(monthSummary.totalSeconds / 3600).toFixed(2)}h</div>
+          <div className={valueClass}>{formatHM(monthSummary.totalSeconds)}</div>
           <EarningsWithTips earnings={monthSummary.earnings} tips={monthSummary.tips} withTips={withTips} />
         </div>
       </div>
