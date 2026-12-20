@@ -32,11 +32,11 @@ export async function GET(request: NextRequest) {
 
     const periods = await getPayPeriods(user.id, company, { from, to })
 
-    // Driving time y propina: solo en las compañías que los pagan
+    // Driving time, propina y garantía de horas: solo en las compañías que los pagan
     const withExtras = company.trackPayDetail || periods.some(period => period.extrasPay > 0)
     const header = [
       'Compañía', 'Semana de pago', 'Fecha', 'Día', 'Entrada', 'Salida', 'Break (min)', 'Horas',
-      'Horas regulares', 'Horas extra', ...(withExtras ? ['Driving time (h)', 'Driving time', 'Propina de la compañía'] : []), 'Monto', 'Job #', 'Vehículo', 'Servicio', 'Pagado empresa', 'Nota',
+      'Horas regulares', 'Horas extra', ...(withExtras ? ['Driving time (h)', 'Driving time', 'Propina de la compañía', 'Garantía de horas'] : []), 'Monto', 'Job #', 'Vehículo', 'Servicio', 'Pagado empresa', 'Nota',
     ]
     const rows: string[][] = []
     for (const period of [...periods].reverse()) {
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
           hoursDecimal(e.duration ?? 0),
           hoursDecimal(e.regularSeconds),
           hoursDecimal(e.overtimeSeconds),
-          ...(withExtras ? [e.driveHours, e.drivePay, e.gratuity].map(value => (value > 0 ? value.toFixed(2) : '')) : []),
+          ...(withExtras ? [e.driveHours, e.drivePay, e.gratuity, e.guaranteePay ?? 0].map(value => (value > 0 ? value.toFixed(2) : '')) : []),
           e.amount.toFixed(2),
           e.jobNumber ?? '',
           e.vehicle ?? '',

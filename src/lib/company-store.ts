@@ -48,6 +48,7 @@ export function serializeCompany(c: DbCompany): Company {
       overtimeAfterHours: r.overtimeAfterHours,
       overtimeMultiplier: r.overtimeMultiplier,
       gratuities: readGratuities(r.gratuities),
+      minHours: r.minHours,
     })),
   }
 }

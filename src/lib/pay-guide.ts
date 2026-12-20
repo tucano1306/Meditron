@@ -1,10 +1,11 @@
 // Las tarifas acordadas con la compañía, para calcular un trabajo sin esperar
 // su reporte: la hora (PayRule.hourlyRate), la propina que paga según el
-// vehículo (PayRule.gratuities) y el driving time, que se paga a la misma hora
-// cuando tu nota dice cuántas fueron. Sin Prisma: lo comparten el servidor y la app.
+// vehículo (PayRule.gratuities), las horas que garantiza en cada trabajo
+// (PayRule.minHours) y el driving time, que se paga a la misma hora cuando tu
+// nota dice cuántas fueron. Sin Prisma: lo comparten el servidor y la app.
 
 import { ruleFor, type Company } from './companies'
-import { extrasPay, followsRate, round2, SAME_MONEY, type JobPayLike } from './job-pay'
+import { extrasPay, followsRate, guaranteeFor, round2, SAME_MONEY, type JobPayExtras, type JobPayLike } from './job-pay'
 
 /** Propina que paga la compañía en cada trabajo hecho con ese vehículo */
 export interface VehicleGratuity {
@@ -189,41 +190,62 @@ export interface PayExtraParts {
   driveHours: number
   drivePay: number
   gratuity: number
+  /** Para llegar a las horas garantizadas (null: sin calcular) */
+  guaranteePay: number | null
 }
 
-export const NO_EXTRAS: PayExtraParts = { driveHours: 0, drivePay: 0, gratuity: 0 }
+export const NO_EXTRAS: PayExtraParts = { driveHours: 0, drivePay: 0, gratuity: 0, guaranteePay: 0 }
+
+/** Las partes guardadas de un trabajo */
+export function extrasOf(entry: JobPayExtras): PayExtraParts {
+  return { driveHours: entry.driveHours ?? 0, drivePay: entry.drivePay ?? 0, gratuity: entry.gratuity ?? 0, guaranteePay: entry.guaranteePay ?? null }
+}
 
 /** Lo acordado con la compañía en un día concreto */
 export interface PayGuide {
   rate: number
   gratuities: VehicleGratuity[]
+  /** Horas que paga como mínimo en cada trabajo; null: solo lo trabajado */
+  minHours: number | null
 }
 
 /** Las tarifas de la compañía ese día; null si no paga con desglose (solo las horas) */
 export function guideOf(company: Company | null | undefined, dateKey: string): PayGuide | null {
   if (!company?.trackPayDetail) return null
   const rule = ruleFor(company, dateKey)
-  return { rate: rule.hourlyRate, gratuities: company.trackVehicle ? rule.gratuities : [] }
+  return { rate: rule.hourlyRate, gratuities: company.trackVehicle ? rule.gratuities : [], minHours: rule.minHours ?? null }
 }
 
 interface GuidedJob {
   vehicle?: string | null
   /** Tu nota del trabajo */
   note?: string | null
+  /** Segundos pagados */
+  seconds: number | null
 }
 
-/** Lo que las tarifas suman a un trabajo con ese vehículo y esa nota */
+/** Lo que las tarifas suman a un trabajo con ese vehículo, esa nota y esas horas */
 export function guideExtras(guide: PayGuide | null, job: GuidedJob): PayExtraParts {
   if (!guide) return NO_EXTRAS
   const driveHours = driveTimeInNote(job.note)?.hours ?? 0
-  return { driveHours, drivePay: round2(driveHours * guide.rate), gratuity: gratuityOf(guide.gratuities, job.vehicle) ?? 0 }
+  return {
+    driveHours,
+    drivePay: round2(driveHours * guide.rate),
+    gratuity: gratuityOf(guide.gratuities, job.vehicle) ?? 0,
+    guaranteePay: guaranteeFor(job.seconds, guide.rate, guide.minHours),
+  }
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) < SAME_MONEY
 
+/** La garantía de horas no se escribe a mano: cambia con las horas, la tarifa o la compañía */
+export function followGuarantee(current: number | null, before: PayExtraParts, after: PayExtraParts): number | null {
+  return near(before.guaranteePay ?? 0, after.guaranteePay ?? 0) ? current : after.guaranteePay
+}
+
 /**
- * Cambió el vehículo, la nota o la compañía: lo que había puesto la app se pone
- * al día y lo que escribiste a mano se respeta.
+ * Cambió el vehículo, la nota, las horas o la compañía: lo que había puesto la
+ * app se pone al día y lo que escribiste a mano se respeta.
  */
 export function followGuide(current: PayExtraParts, before: PayExtraParts, after: PayExtraParts): PayExtraParts {
   const drive = near(current.driveHours, before.driveHours) && near(current.drivePay, before.drivePay) ? after : current
@@ -231,6 +253,7 @@ export function followGuide(current: PayExtraParts, before: PayExtraParts, after
     driveHours: drive.driveHours,
     drivePay: drive.drivePay,
     gratuity: near(current.gratuity, before.gratuity) ? after.gratuity : current.gratuity,
+    guaranteePay: followGuarantee(current.guaranteePay, before, after),
   }
 }
 
@@ -246,8 +269,15 @@ export function missingExtras(entry: JobPayLike, guide: PayGuide | null, job: Gu
     driveHours: noDrive ? extras.driveHours : 0,
     drivePay: noDrive ? extras.drivePay : 0,
     gratuity: (entry.gratuity ?? 0) === 0 ? extras.gratuity : 0,
+    guaranteePay: missingGuarantee(entry, guide, overtime) ?? 0,
   }
   return extrasPay(missing) > 0 ? missing : null
+}
+
+/** La garantía de horas que todavía no se le ha calculado; null si ya la tiene o el monto está puesto a mano */
+export function missingGuarantee(entry: JobPayLike, guide: PayGuide | null, overtime: boolean): number | null {
+  if (!guide?.minHours || (entry.guaranteePay ?? null) !== null || (!overtime && !followsRate(entry, guide.rate))) return null
+  return guaranteeFor(entry.duration, guide.rate, guide.minHours)
 }
 
 /** Las partes guardadas de un trabajo más las que le faltaban */
@@ -256,5 +286,11 @@ export function addExtras(entry: JobPayLike, missing: PayExtraParts): PayExtraPa
     driveHours: round2((entry.driveHours ?? 0) + missing.driveHours),
     drivePay: round2((entry.drivePay ?? 0) + missing.drivePay),
     gratuity: round2((entry.gratuity ?? 0) + missing.gratuity),
+    guaranteePay: round2((entry.guaranteePay ?? 0) + (missing.guaranteePay ?? 0)),
   }
+}
+
+/** La propina en cash que seguramente es la que paga la compañía: del mismo monto y sin ella anotada. null: no hay duda */
+export function cashTipTwin(tip: number | null | undefined, missing: Pick<PayExtraParts, 'gratuity'> | null): number | null {
+  return tip && missing && missing.gratuity > 0 && near(tip, missing.gratuity) ? tip : null
 }

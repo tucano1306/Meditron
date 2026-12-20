@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from 'react'
 import { BadgeCheck, ChevronDown, ChevronRight, CircleAlert, Info, Link2, PenLine, Plus } from 'lucide-react'
 import {
-  modeOfTrip, reportOnlyLines, tripTotal,
-  type Comparison, type JobMatch, type JobMode, type ReportTrip,
+  modeOfTrip, REPORT_LIMITS, reportOnlyLines, sheetTotal, unreadAmount,
+  type Comparison, type JobMatch, type JobMode, type ReportLine, type ReportTrip,
 } from '@/lib/payroll-report'
 import type { Audit } from '@/lib/payroll-audit'
 import type { MatchResult } from '@/lib/payroll-match'
@@ -30,6 +30,8 @@ function Pill({ tone, icon, children }: { readonly tone: string; readonly icon?:
 
 function StatusPill({ comparison, audit }: { readonly comparison: Comparison; readonly audit: Audit }) {
   const { status, diff, claim } = comparison
+  // Falta una línea por leer: es de la app, no de la compañía
+  if (audit.unread !== null) return <Pill tone="bg-amber-100 text-amber-800" icon={<CircleAlert className="h-3 w-3" />}>Falta leer bien la hoja</Pill>
   // Nada se da por bueno, ni por malo, hasta que pase la auditoría
   if (audit.verdict === 'pending') return <Pill tone="bg-amber-100 text-amber-800" icon={<CircleAlert className="h-3 w-3" />}>Por comprobar{claim > 0 ? ` −${formatCurrency(claim)}` : ''}</Pill>
   // Aunque el total cuadre o salga de más: con extras sin anotar o el mínimo de horas, no se ve lo que falta
@@ -56,30 +58,65 @@ function CandidateRow({ job, onView, onPick }: { readonly job: JobMatch; readonl
   )
 }
 
-/** Corregir los montos que la IA no leyó bien */
+function SheetAmount({ label, value, strong = false, onChange }: { readonly label: string; readonly value: string; readonly strong?: boolean; readonly onChange: (value: string) => void }) {
+  return (
+    <label className={`flex items-center justify-between gap-3 text-[13px] text-ink ${strong ? 'border-t border-ink/[0.09] pt-1.5 font-bold' : ''}`}>
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="relative w-28 flex-shrink-0">
+        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">$</span>
+        <input
+          type="number" inputMode="decimal" step="0.01" value={value} onChange={e => onChange(e.target.value)}
+          className="w-full rounded-lg border border-ink/[0.16] bg-white py-1.5 pl-6 pr-2 text-right font-semibold tabular-nums text-ink focus:border-brand focus:outline-none"
+          style={{ fontSize: '16px' }}
+        />
+      </span>
+    </label>
+  )
+}
+
+/** Las líneas que más se quedan sin leer, con la sección en que las pone la hoja */
+const MISSING_LINES: readonly Pick<ReportLine, 'section' | 'label'>[] = [
+  { section: 'trip_gratuity', label: 'Gratuity' },
+  { section: 'other', label: 'Drive Time' },
+  { section: 'other', label: 'Otro pago' },
+]
+
+/** Corregir lo que la IA no leyó bien: un monto, una línea que falta o el Trip Total */
 function LineEditor({ trip, onChange }: { readonly trip: ReportTrip; readonly onChange: (trip: ReportTrip) => void }) {
   const [drafts, setDrafts] = useState(() => trip.lines.map(line => String(line.amount)))
+  const [total, setTotal] = useState(() => (trip.printedTotal === null ? '' : String(trip.printedTotal)))
+  const change = (patch: Partial<ReportTrip>) => onChange({ ...trip, complete: true, doubts: [...new Set([...trip.doubts, 'Cambiaste un monto a mano'])], ...patch })
   const edit = (index: number, value: string) => {
     setDrafts(list => list.map((draft, i) => (i === index ? value : draft)))
     const amount = parseAmount(value)
-    if (amount !== null) onChange({ ...trip, complete: true, doubts: [...new Set([...trip.doubts, 'Cambiaste un monto a mano'])], lines: trip.lines.map((line, i) => (i === index ? { ...line, amount } : line)) })
+    if (amount !== null) change({ lines: trip.lines.map((line, i) => (i === index ? { ...line, amount } : line)) })
   }
+  const editTotal = (value: string) => {
+    setTotal(value)
+    const printedTotal = parseAmount(value)
+    if (printedTotal !== null) change({ printedTotal })
+  }
+  // Se propone con lo que falta para el Trip Total
+  const add = (line: Pick<ReportLine, 'section' | 'label'>) => {
+    const amount = Math.max(0, unreadAmount(trip) ?? 0)
+    setDrafts(list => [...list, amount > 0 ? String(amount) : ''])
+    change({ lines: [...trip.lines, { ...line, percent: null, hours: null, rate: null, amount }] })
+  }
+  const unread = unreadAmount(trip)
   return (
     <div className="space-y-1.5 rounded-lg border border-ink/[0.12] p-2.5">
       <p className="text-[12px] text-ink-2">Escribe cada monto como sale en la hoja:</p>
-      {trip.lines.map((line, i) => (
-        <label key={i} className="flex items-center justify-between gap-3 text-[13px] text-ink">
-          <span className="min-w-0 truncate">{line.label}</span>
-          <span className="relative w-28 flex-shrink-0">
-            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-ink-3">$</span>
-            <input
-              type="number" inputMode="decimal" step="0.01" value={drafts[i] ?? ''} onChange={e => edit(i, e.target.value)}
-              className="w-full rounded-lg border border-ink/[0.16] bg-white py-1.5 pl-6 pr-2 text-right font-semibold tabular-nums text-ink focus:border-brand focus:outline-none"
-              style={{ fontSize: '16px' }}
-            />
-          </span>
-        </label>
-      ))}
+      {trip.lines.map((line, i) => <SheetAmount key={i} label={line.label} value={drafts[i] ?? ''} onChange={value => edit(i, value)} />)}
+      {trip.lines.length < REPORT_LIMITS.lines && (
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
+          <span className="text-[12px] text-ink-2">Falta:</span>
+          {MISSING_LINES.map(line => (
+            <button key={line.label} type="button" onClick={() => add(line)} className="flex items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 py-1.5 text-[12px] font-semibold text-ink hover:bg-ink/[0.1] touch-manipulation"><Plus className="h-3.5 w-3.5" />{line.label}</button>
+          ))}
+        </div>
+      )}
+      <SheetAmount strong label="Trip Total de la hoja" value={total} onChange={editTotal} />
+      {unread !== null && <p className="text-[12px] font-semibold text-amber-800">{unread > 0 ? `Faltan ${formatCurrency(unread)} para el Trip Total.` : `Sobran ${formatCurrency(-unread)} para el Trip Total.`}</p>}
     </div>
   )
 }
@@ -109,7 +146,7 @@ interface ReportTripCardProps {
 export function ReportTripCard({ item, comparison, audit, companies, taken, open, onOpenChange, onChange, onViewSheet, onViewJob, onViewTrip }: ReportTripCardProps) {
   const { trip, job, match } = item
   const [editing, setEditing] = useState(false)
-  const paid = tripTotal(trip)
+  const paid = sheetTotal(trip)
   const saved = isSaved(item)
   const saveable = canSave(item)
   const pending = audit.verdict === 'pending'
@@ -155,7 +192,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
           </span>
           <span className="flex-shrink-0 text-right">
             <span className="block text-[15px] font-bold tabular-nums text-ink">{formatCurrency(paid)}</span>
-            {comparison && comparison.status !== 'match' && <span className="block text-[11px] tabular-nums text-ink-3">tienes {formatCurrency(comparison.registered)}</span>}
+            {comparison && audit.unread === null && comparison.status !== 'match' && <span className="block text-[11px] tabular-nums text-ink-3">tienes {formatCurrency(comparison.registered)}</span>}
           </span>
           <ChevronDown className={`h-4 w-4 flex-shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
@@ -230,7 +267,7 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
               )}
 
               <div className="overflow-hidden rounded-lg bg-ink/[0.03]">
-                <CompareTable lines={comparison ? comparison.lines : reportOnlyLines(trip, mode)} registered={comparison?.registered ?? null} paid={paid} />
+                <CompareTable lines={comparison ? comparison.lines : reportOnlyLines(trip, mode)} registered={comparison?.registered ?? null} paid={paid} unread={audit.unread} />
               </div>
 
               {job?.note && <p className="rounded-lg bg-ink/[0.04] px-3 py-2 text-[12px] leading-relaxed text-ink"><b>Tu nota:</b> {job.note}</p>}
@@ -244,10 +281,10 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
                 </div>
               )}
               {job && !savesHere(job) && <p className="text-[12px] text-ink-2">{job.company.name} no paga un % del viaje: aquí lo comparas y el pago lo anotas en Cobros.</p>}
-              <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onViewSheet={onViewSheet} onViewJob={job ? () => onViewJob(job) : undefined} onViewTrip={onViewTrip} />
+              <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onFixSheet={() => setEditing(true)} onViewSheet={onViewSheet} onViewJob={job ? () => onViewJob(job) : undefined} onViewTrip={onViewTrip} />
               {editing
                 ? <LineEditor trip={trip} onChange={setLines} />
-                : trip.lines.length > 0 && (
+                : trip.lines.length > 0 && audit.unread === null && (
                   <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
                     <PenLine className="h-3.5 w-3.5" />¿Se leyó mal un monto? Corregirlo
                   </button>

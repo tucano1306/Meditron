@@ -6,11 +6,11 @@
 
 import { chargeKey, isBaseCharge, percentLabel } from './fare-share'
 import { followsRate, paidByPart, round2, SAME_MONEY } from './job-pay'
-import { faultText, type DriveElsewhere, type PayFault } from './pay-faults'
+import { faultText, minimumName, type DriveElsewhere, type PayFault } from './pay-faults'
 import { differentVehicles, driveTimeInNote, gratuityOf, vehicleFromReport } from './pay-guide'
 import { vehicleLabel } from './payment-jobs'
 import {
-  cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal,
+  cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal, unreadAmount,
   type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
 } from './payroll-report'
 import { formatKeyShort, formatTime12 } from './report-format'
@@ -109,6 +109,33 @@ export function crossCheckSheets(first: ReportSheet, second: ReportSheet): Repor
   }
 }
 
+/** Viajes que las dos primeras lecturas dejaron en duda: una tercera puede resolverlos */
+export function needsThirdRead(sheet: ReportSheet): boolean {
+  return sheet.trips.some(trip => trip.doubts.length > 0 || unreadAmount(trip) !== null)
+}
+
+/**
+ * La tercera lectura decide los viajes en duda: si cuadra y dice lo mismo que una
+ * de las otras dos, es esa, siempre que la otra no sumara. Si la otra también suma
+ * y dice algo distinto, o la tercera no se parece a ninguna, se queda la duda para
+ * que lo mires en la hoja.
+ */
+export function settleDoubts(merged: ReportSheet, reads: readonly [ReportSheet, ReportSheet], third: ReportSheet): ReportSheet {
+  return {
+    ...merged,
+    trips: merged.trips.map(trip => {
+      const again = third.trips.find(candidate => candidate.conf === trip.conf)
+      if ((trip.doubts.length === 0 && unreadAmount(trip) === null) || !again || !isConsistent(again)) return trip
+      const others = reads.flatMap(read => read.trips.filter(candidate => candidate.conf === trip.conf))
+      const checked = others.map(other => ({ other, result: crossCheckTrip(again, other) }))
+      const agreed = checked.find(({ result }) => result.doubts.length === 0)
+      if (!agreed) return isConsistent(trip) ? trip : checked[0]?.result ?? trip
+      const against = checked.find(({ other, result }) => result.doubts.length > 0 && isConsistent(other))
+      return against ? { ...agreed.result, doubts: against.result.doubts } : agreed.result
+    }),
+  }
+}
+
 // ── La auditoría de un trabajo ────────────────────────────────────────────────
 
 /** sheet: cómo se leyó la hoja · job: que sea el mismo trabajo · mine: lo anotado en la app */
@@ -142,6 +169,12 @@ export interface Audit {
   needs: ('sheet' | 'mine')[]
   /** La propina en cash que puede ser la del reporte: hay que decir si es la misma */
   cashTip: number | null
+  /**
+   * Lo que falta (o sobra) para que las líneas sumen el Trip Total de la hoja. Hasta
+   * corregirlo no se puede confirmar ni guardar: lo que no pagaron puede ser una
+   * línea que no se leyó. null: suman
+   */
+  unread: number | null
   verdict: AuditVerdict
 }
 
@@ -257,6 +290,14 @@ function agreedChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
       ? { area: 'mine', ok: true, text: `${name}: ${usd(gratuity)}, como está acordado` }
       : { area: 'mine', ok: false, text: `${name}: ${amount > 0 ? `pagaron ${usd(amount)}` : 'no la pagaron'} y son ${usd(gratuity)}` })
   }
+  const paidHours = paid.hours?.hours ?? null
+  const worked = round2((job.duration ?? 0) / 3600)
+  if (job.minHours !== null && paidHours !== null && worked < job.minHours) {
+    const name = minimumName(job.minHours)
+    checks.push(paidHours >= job.minHours - SAME_MONEY
+      ? { area: 'mine', ok: true, text: `${name}: trabajaste ${hoursText(worked)} y pagaron ${hoursText(paidHours)}, como está acordado` }
+      : { area: 'mine', ok: false, text: `${name}: pagaron ${hoursText(paidHours)}` })
+  }
   return checks
 }
 
@@ -302,11 +343,13 @@ function hiddenShortage(job: JobMatch, comparison: Comparison): AuditCheck[] {
  */
 export function auditTrip(input: AuditInput): Audit {
   const { trip, job, comparison, confirmed } = input
+  const unread = unreadAmount(trip)
   const checks = sheetChecks(trip)
   // Un pago de menos: en el total, o algo que no cumple lo acordado aunque el total no lo diga
   const short = comparison !== null && comparison.claim > 0
-  if (job && comparison) {
-    checks.push(...jobChecks(input, job))
+  if (job && comparison) checks.push(...jobChecks(input, job))
+  // Con una línea sin leer no se dice qué falta: puede ser justo esa
+  if (job && comparison && unread === null) {
     // Si cuadra no hay nada que reclamar: las horas no se discuten
     if (comparison.status !== 'match') checks.push(...(job.mode === 'hourly' ? hourlyChecks(trip, job, comparison.status === 'short') : paymentChecks(trip, job)))
     if (job.mode === 'hourly') checks.push(...agreedChecks(trip, job))
@@ -317,6 +360,6 @@ export function auditTrip(input: AuditInput): Audit {
   if (short || checks.some(check => check.area === 'sheet' && !check.ok)) needs.push('sheet')
   if (short || checks.some(check => check.area !== 'sheet' && !check.ok)) needs.push('mine')
   let verdict: AuditVerdict = short ? 'proven' : 'ok'
-  if (needs.some(need => !confirmed[need]) || (cashTip !== null && confirmed.sameTip === null)) verdict = 'pending'
-  return { checks, needs, cashTip, verdict }
+  if (unread !== null || needs.some(need => !confirmed[need]) || (cashTip !== null && confirmed.sameTip === null)) verdict = 'pending'
+  return { checks, needs, cashTip, unread, verdict }
 }

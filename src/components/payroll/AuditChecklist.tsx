@@ -1,11 +1,12 @@
 'use client'
 
-import { BadgeCheck, ChevronRight, CircleAlert, CircleCheck, FileSearch, NotebookText, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, ChevronRight, CircleAlert, CircleCheck, FileSearch, NotebookText, PenLine, ShieldCheck } from 'lucide-react'
 import type { Audit, AuditArea, AuditConfirm } from '@/lib/payroll-audit'
 import { tripTotal, type Comparison, type JobMatch, type ReportTrip } from '@/lib/payroll-report'
 import { formatTime12 } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
 import { PAY_ACCENT } from '../payment/shared'
+import { CashTipQuestion } from './CashTipQuestion'
 
 // La auditoría de un trabajo del reporte: lo que la app comprobó, lo que solo
 // puede confirmar el usuario y si la diferencia ya está comprobada.
@@ -27,22 +28,6 @@ function mineText(job: JobMatch | null, comparison: Comparison | null): string {
   return `Es este trabajo y mis horas están bien: ${range}${((job.duration ?? 0) / 3600).toFixed(2)} h`
 }
 
-/** La propina en cash es del mismo monto que la de la compañía: ¿es la misma? Sin saberlo se contaría dos veces */
-function CashTipQuestion({ amount, answer, onAnswer }: { readonly amount: number; readonly answer: boolean | null; readonly onAnswer: (same: boolean) => void }) {
-  const options = [{ value: true, label: 'Sí, es la misma' }, { value: false, label: 'No, son dos' }]
-  return (
-    <div className={`rounded-lg border p-2.5 text-[13px] leading-snug text-ink ${answer === null ? 'border-ink/[0.16]' : 'border-emerald-300 bg-emerald-50'}`}>
-      <p>Tienes <b>{formatCurrency(amount)}</b> de propina en cash y la hoja paga <b>{formatCurrency(amount)}</b> de Gratuity. ¿Es la misma propina?</p>
-      <div className="mt-2 grid grid-cols-2 gap-1.5">
-        {options.map(({ value, label }) => (
-          <button key={label} type="button" aria-pressed={answer === value} onClick={() => onAnswer(value)} className={`rounded-lg py-2 text-[13px] font-semibold touch-manipulation ${answer === value ? 'bg-brand text-white' : 'bg-white text-ink ring-1 ring-ink/[0.16]'}`}>{label}</button>
-        ))}
-      </div>
-      {answer !== null && <p className="mt-1.5 text-[12px] text-ink-2">{answer ? 'Al guardar pasa de cash a Gratuity: no se cuenta dos veces.' : 'Se quedan las dos: la de cash y la de la compañía.'}</p>}
-    </div>
-  )
-}
-
 interface AuditChecklistProps {
   readonly audit: Audit
   readonly trip: ReportTrip
@@ -50,6 +35,8 @@ interface AuditChecklistProps {
   readonly comparison: Comparison | null
   readonly confirmed: AuditConfirm
   readonly onConfirm: (confirmed: AuditConfirm) => void
+  /** Corregir lo que se leyó de la hoja */
+  readonly onFixSheet: () => void
   /** Abre la foto de la hoja de este trabajo */
   readonly onViewSheet?: () => void
   /** Abre tu trabajo encima de la revisión */
@@ -60,7 +47,7 @@ interface AuditChecklistProps {
 
 const viewButton = 'flex w-full items-center justify-center gap-2 rounded-lg border border-ink/[0.16] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation'
 
-export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onViewSheet, onViewJob, onViewTrip }: AuditChecklistProps) {
+export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConfirm, onFixSheet, onViewSheet, onViewJob, onViewTrip }: AuditChecklistProps) {
   const short = comparison !== null && comparison.claim > 0
   const questions: Record<'sheet' | 'mine', string> = {
     sheet: `Miré la hoja y los montos son esos: Trip Total ${formatCurrency(tripTotal(trip))}`,
@@ -104,10 +91,17 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
         </div>
       )}
 
-      {(audit.needs.length > 0 || audit.cashTip !== null) && (
+      {audit.unread !== null && (
+        <div className="rounded-lg bg-amber-50 px-2.5 py-2.5 text-[12px] leading-relaxed text-amber-900">
+          <p><b>{audit.unread > 0 ? `La app no leyó ${formatCurrency(audit.unread)} de esta hoja.` : `La app leyó ${formatCurrency(-audit.unread)} de más en esta hoja.`}</b> Esto es un error de lectura, no de la compañía: hasta corregirlo no se compara, no se guarda y no se puede pedir revisión.</p>
+          <button type="button" onClick={onFixSheet} className="mt-2 flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-brand-dark touch-manipulation"><PenLine className="h-4 w-4" />Corregir la lectura</button>
+        </div>
+      )}
+
+      {audit.unread === null && (audit.needs.length > 0 || audit.cashTip !== null) && (
         <div className="space-y-1.5">
           <div className="text-[12px] font-bold text-ink">Confírmalo tú</div>
-          {audit.cashTip !== null && <CashTipQuestion amount={audit.cashTip} answer={confirmed.sameTip} onAnswer={sameTip => onConfirm({ ...confirmed, sameTip })} />}
+          {audit.cashTip !== null && <CashTipQuestion amount={audit.cashTip} payer="sheet" answer={confirmed.sameTip} onAnswer={sameTip => onConfirm({ ...confirmed, sameTip })} />}
           {audit.needs.map(need => (
             <label key={need} className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-[13px] leading-snug text-ink touch-manipulation ${confirmed[need] ? 'border-emerald-300 bg-emerald-50' : 'border-ink/[0.16]'}`}>
               <input type="checkbox" checked={confirmed[need]} onChange={e => onConfirm({ ...confirmed, [need]: e.target.checked })} className="h-5 w-5 flex-shrink-0" style={{ accentColor: PAY_ACCENT }} />
@@ -117,7 +111,7 @@ export function AuditChecklist({ audit, trip, job, comparison, confirmed, onConf
         </div>
       )}
 
-      {audit.verdict === 'pending' && (
+      {audit.unread === null && audit.verdict === 'pending' && (
         <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] leading-relaxed text-amber-900">
           <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
           <span><b>{short ? 'No reclames todavía.' : 'Falta tu confirmación.'}</b> Si algo no es así, corrige el monto aquí abajo o abre tu trabajo y corrígelo: la revisión no se pierde. Sin confirmar no se guarda.</span>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { tripTotal, type ReportTrip } from '@/lib/payroll-report'
+import { sheetTotal, type ReportTrip } from '@/lib/payroll-report'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatCurrency } from '@/lib/utils'
 import { JobNumber } from '../JobNumber'
@@ -51,7 +51,7 @@ export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
                 <span className="font-semibold">{formatCurrency(line.amount)}</span>
               </li>
             ))}
-            <li className="flex items-baseline justify-between gap-3 py-1 font-bold"><span>Trip Total</span><span>{formatCurrency(trip.printedTotal ?? tripTotal(trip))}</span></li>
+            <li className="flex items-baseline justify-between gap-3 py-1 font-bold"><span>Trip Total</span><span>{formatCurrency(sheetTotal(trip))}</span></li>
           </ul>
         </div>
       )}

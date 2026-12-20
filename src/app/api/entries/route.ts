@@ -9,7 +9,7 @@ import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parsePayExtras, parseTripFields } from '@/lib/input'
 import { extrasPay, followsRate, hourlyAmount, SAME_MONEY } from '@/lib/job-pay'
-import { followGuide, guideExtras, guideOf } from '@/lib/pay-guide'
+import { extrasOf, followGuarantee, followGuide, guideExtras, guideOf, type PayExtraParts } from '@/lib/pay-guide'
 import { findBreakEntry, setEntryBreaks } from '@/lib/breaks'
 
 export const runtime = 'nodejs'
@@ -250,10 +250,10 @@ export async function POST(request: NextRequest) {
     if (jobNumber) entryExtraData.jobNumber = jobNumber
     if (vehicle) entryExtraData.vehicle = vehicle
     // Si no viene calculatedAmount del body, calcularlo con lo acordado con la
-    // compañía: la hora, la propina del vehículo y el driving time de la nota
+    // compañía: la hora y su mínimo, la propina del vehículo y el driving time de la nota
     const dateKey = toDateKey(targetDate)
     const parts = calculatedAmount === undefined
-      ? { ...guideExtras(guideOf(company, dateKey), { vehicle, note: observation }), ...extras.value }
+      ? { ...guideExtras(guideOf(company, dateKey), { vehicle, note: observation, seconds: totalSeconds }), ...extras.value }
       : extras.value
     const resolvedCalculatedAmount = calculatedAmount === undefined
       ? hourlyAmount(totalSeconds, ruleFor(company, dateKey).hourlyRate, parts)
@@ -339,7 +339,7 @@ async function createTimedEntry(userId: string, company: Company, body: Record<s
   }
   const observation = texts.value.observation ?? null
   const dateKey = toDateKey(date)
-  const extras = guideExtras(guideOf(company, dateKey), { note: observation })
+  const extras = guideExtras(guideOf(company, dateKey), { note: observation, seconds: duration })
 
   const entry = await prisma.timeEntry.create({
     data: {
@@ -439,7 +439,7 @@ export async function PATCH(request: NextRequest) {
     if (!parsedExtras.ok) {
       return NextResponse.json({ success: false, error: parsedExtras.error }, { status: 400 })
     }
-    const manualExtras = { driveHours: entry.driveHours, drivePay: entry.drivePay, gratuity: entry.gratuity, ...parsedExtras.value }
+    const manualExtras = { ...extrasOf(entry), ...parsedExtras.value }
     if (calculatedAmount !== undefined && calculatedAmount < extrasPay(manualExtras) - SAME_MONEY) {
       return NextResponse.json({ success: false, error: TOTAL_BELOW_EXTRAS }, { status: 400 })
     }
@@ -467,20 +467,26 @@ export async function PATCH(request: NextRequest) {
     }
     const companyChanged = newCompany.id !== oldCompany.id
 
-    // Lo acordado con la compañía (la propina del vehículo y el driving time de la
-    // nota) sigue al vehículo, la nota y la compañía nuevos. Lo escrito a mano, lo
-    // que viene en el body y lo ya cotejado con el reporte no se tocan.
+    // Lo acordado con la compañía (la propina del vehículo, el driving time de la
+    // nota y las horas garantizadas) sigue al vehículo, la nota, las horas y la
+    // compañía nuevos. Lo escrito a mano y lo que viene en el body no se tocan; de
+    // lo ya cotejado con el reporte solo cambia la garantía, que sale de las horas.
     const oldDateKey = toDateKey(entry.date)
-    const followsGuide = calculatedAmount === undefined && entry.endTime !== null && entry.reconciledAt === null
+    const followsGuide = calculatedAmount === undefined && entry.endTime !== null
       && (payScopeOf(oldCompany, oldDateKey, id).kind !== 'entry' || followsRate(entry, ruleFor(oldCompany, oldDateKey).hourlyRate))
-    const extrasOn = (dateKey: string) => {
+    const extrasOn = (dateKey: string, seconds: number | null): PayExtraParts => {
       if (!followsGuide) return manualExtras
-      const before = guideExtras(guideOf(oldCompany, oldDateKey), { vehicle: entry.vehicle, note: entry.observation })
+      const before = guideExtras(guideOf(oldCompany, oldDateKey), { vehicle: entry.vehicle, note: entry.observation, seconds: entry.duration })
       const after = guideExtras(guideOf(newCompany, dateKey), {
         vehicle: vehicle === undefined ? entry.vehicle : vehicle,
         note: observation === undefined ? entry.observation : observation,
+        seconds,
       })
-      return { ...followGuide(entry, before, after), ...parsedExtras.value }
+      const current = extrasOf(entry)
+      const next = entry.reconciledAt === null
+        ? followGuide(current, before, after)
+        : { ...current, guaranteePay: followGuarantee(current.guaranteePay, before, after) }
+      return { ...next, ...parsedExtras.value }
     }
 
     // Recalcula el overtime en los grupos (semana o día) afectados por el cambio
@@ -498,7 +504,7 @@ export async function PATCH(request: NextRequest) {
 
     if (isOnlyJobUpdate) {
       const dateKey = oldDateKey
-      const extras = extrasOn(dateKey)
+      const extras = extrasOn(dateKey, entry.duration)
       const extrasChange = extrasPay(extras) - extrasPay(entry)
       if (payScopeOf(newCompany, dateKey, id).kind !== 'entry') {
         // Con overtime el monto lo calcula el sistema, no se edita a mano
@@ -573,7 +579,9 @@ export async function PATCH(request: NextRequest) {
     // Si no se mandó calculatedAmount explícito (o la compañía paga overtime),
     // calcular con la tarifa vigente; el overtime se ajusta después
     const newDateKey = toDateKey(entryDate)
-    const extras = extrasOn(newDateKey)
+    const extras = extrasOn(newDateKey, duration)
+    // Una versión anterior de la app manda el total de las horas nuevas sin la garantía: se calcula después
+    if (calculatedAmount !== undefined && parsedExtras.value.guaranteePay === undefined) extras.guaranteePay = null
     let resolvedCalculatedAmount: number
     if (calculatedAmount === undefined || payScopeOf(newCompany, newDateKey, id).kind !== 'entry') {
       resolvedCalculatedAmount = hourlyAmount(duration, ruleFor(newCompany, newDateKey).hourlyRate, extras)

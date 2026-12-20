@@ -10,6 +10,7 @@ import { prisma } from './prisma'
 import { updateMonthSummary, updateWeekTotals } from './week-utils'
 import { recalculateCompanyAmounts } from './pay-periods'
 import { followsRate, hourlyAmount } from './job-pay'
+import { followGuarantee, guideExtras, guideOf } from './pay-guide'
 import {
   breakRuleOf,
   breakToDeduct,
@@ -22,7 +23,7 @@ import {
 
 const breakEntrySelect = {
   id: true, startTime: true, endTime: true, duration: true, breakSeconds: true,
-  date: true, calculatedAmount: true, driveHours: true, drivePay: true, gratuity: true, weekId: true,
+  date: true, calculatedAmount: true, driveHours: true, drivePay: true, gratuity: true, guaranteePay: true, weekId: true,
   week: { select: { year: true, month: true } },
 } satisfies Prisma.TimeEntrySelect
 
@@ -58,9 +59,15 @@ export async function setEntryBreaks(
     const duration = worked - next
     const dateKey = toDateKey(entry.date)
     const data: Prisma.TimeEntryUpdateInput = { duration, breakSeconds: next }
-    if (payScopeOf(company, dateKey, entry.id).kind === 'entry') {
-      const rate = ruleFor(company, dateKey).hourlyRate
-      if (followsRate(entry, rate)) data.calculatedAmount = hourlyAmount(duration, rate, entry)
+    const rate = ruleFor(company, dateKey).hourlyRate
+    const isHourly = payScopeOf(company, dateKey, entry.id).kind === 'entry'
+    if (!isHourly || followsRate(entry, rate)) {
+      // Las horas garantizadas se cuentan sobre las horas que se pagan
+      const guide = guideOf(company, dateKey)
+      const extrasWith = (seconds: number | null) => guideExtras(guide, { seconds })
+      const guaranteePay = followGuarantee(entry.guaranteePay, extrasWith(entry.duration), extrasWith(duration))
+      data.guaranteePay = guaranteePay
+      if (isHourly) data.calculatedAmount = hourlyAmount(duration, rate, { ...entry, guaranteePay })
     }
     updates.push({ entry, data })
   }

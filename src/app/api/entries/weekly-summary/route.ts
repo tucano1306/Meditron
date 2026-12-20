@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { entryCardFields } from '@/lib/entry-card'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getWeekNumberFromUTCDate, getFloridaDateComponents, getWeekStartEndFromWeekNumber, HOURLY_RATE } from '@/lib/utils'
@@ -110,6 +111,8 @@ export async function GET() {
           startTime: e.startTime.toISOString(),
           endTime: e.endTime?.toISOString() ?? null,
           duration: e.duration,
+          breakSeconds: e.breakSeconds,
+          companyId: e.companyId,
           date: e.date.toISOString(),
           jobNumber: e.jobNumber,
           vehicle: e.vehicle,
@@ -121,7 +124,9 @@ export async function GET() {
           driveHours: e.driveHours,
           drivePay: e.drivePay,
           gratuity: e.gratuity,
+          guaranteePay: e.guaranteePay,
           paidLines: e.paidLines,
+          ...entryCardFields(e),
           correctionPending: e.correctionPending,
           correctionNote: e.correctionNote,
           correctionResolved: e.correctionResolved,

@@ -31,8 +31,9 @@ export async function PUT(request: NextRequest, context: Context) {
 
     const data = {
       ...rule.value,
-      // Cambiar solo la hora no borra las propinas por vehículo que había
+      // Cambiar solo la hora no borra las propinas por vehículo ni las horas garantizadas que había
       gratuities: gratuitiesJson(rule.value.gratuities ?? ruleFor(before, effectiveFrom).gratuities),
+      minHours: rule.value.minHours === undefined ? ruleFor(before, effectiveFrom).minHours : rule.value.minHours,
       effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom),
     }
     await prisma.companyPayRule.upsert({

@@ -1,11 +1,12 @@
 // Lee con IA una hoja del reporte de pago de la compañía: los viajes con todo
 // su detalle, la tabla resumen de la semana o la última hoja con el total.
-// Cada hoja se lee dos veces por separado y se comparan las lecturas: de aquí
-// puede salir un reclamo. Solo servidor.
+// Cada hoja se lee dos veces por separado y se comparan las lecturas; si algo no
+// coincide o no suma, se lee una tercera: de aquí puede salir un reclamo. Solo
+// servidor.
 
 import { nullable, readDateKey, readImagesAsJson, readNumber, readText, readTime, type VisionFailure, type VisionImage } from './ai-vision'
 import { round2 } from './job-pay'
-import { crossCheckSheets } from './payroll-audit'
+import { crossCheckSheets, needsThirdRead, settleDoubts } from './payroll-audit'
 import { LINE_SECTIONS, parseReportTrip, REPORT_LIMITS, type ReportSheet, type ReportTrip } from './payroll-report'
 
 const SYSTEM = `You read one photo of one sheet of a chauffeur/limousine driver payroll report (often printed on paper and photographed with a phone). The photo may be rotated, tilted, curved or taken at an angle: read it in the orientation that makes the text upright.
@@ -116,19 +117,34 @@ const PROMPTS = [
   'Read this sheet of the payroll report. Start with the last trip on the sheet and work up to the first one, and look at every digit of each number, hour and amount again before you write it.',
 ] as const
 
-/** Si una lectura se atrasa, se responde con la otra antes de que venza la función (60 s) */
-const READ_DEADLINE_MS = 52_000
+const THIRD_PROMPT = 'Read this sheet of the payroll report. Two earlier readings did not agree or their lines did not add up to the Trip Total. For each trip, go through every pay column in turn (Base Charges Pay, Other Charges Pay, Trip Gratuity Pay, Fixed Base Pay, Overtime Pay, Other Inc./Ded./Reimb./Grat.) and write down every printed amount, also the small ones beside a wrapped label.'
 
-/** Lee la hoja dos veces a la vez. Con una sola lectura buena sigue, pero queda dicho (`readTwice`) */
+/** Si una lectura se atrasa, se responde con lo que haya antes de que venza la función (60 s) */
+const READ_DEADLINE_MS = 52_000
+/** Con menos tiempo que este no se empieza la tercera lectura */
+const MIN_READ_MS = 15_000
+
+/**
+ * Lee la hoja dos veces a la vez y, si queda alguna duda, una tercera. Con una
+ * sola lectura buena sigue, pero queda dicho (`readTwice`).
+ */
 export async function readPayrollSheet(image: VisionImage): Promise<SheetReadResult> {
+  const startedAt = Date.now()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<SheetReadResult>(resolve => {
     timer = setTimeout(() => resolve({ ok: false, reason: 'unavailable' }), READ_DEADLINE_MS)
   })
-  const [first, second] = await Promise.all(PROMPTS.map(prompt => Promise.race([readOnce(image, prompt), late])))
-  clearTimeout(timer)
-  if (first.ok && second.ok) return { ok: true, sheet: crossCheckSheets(first.sheet, second.sheet) }
-  return second.ok ? second : first
+  const read = (prompt: string) => Promise.race([readOnce(image, prompt), late])
+  try {
+    const [first, second] = await Promise.all(PROMPTS.map(read))
+    if (!first.ok || !second.ok) return second.ok ? second : first
+    const sheet = crossCheckSheets(first.sheet, second.sheet)
+    if (!needsThirdRead(sheet) || READ_DEADLINE_MS - (Date.now() - startedAt) < MIN_READ_MS) return { ok: true, sheet }
+    const third = await read(THIRD_PROMPT)
+    return { ok: true, sheet: third.ok ? settleDoubts(sheet, [first.sheet, second.sheet], third.sheet) : sheet }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function readOnce(image: VisionImage, prompt: string): Promise<SheetReadResult> {

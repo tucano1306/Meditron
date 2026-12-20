@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { overtimeRulesOf, tracksJobDetails, weekLabel, type Company } from './companies'
+import { extrasNames } from './job-pay'
 import { capitalize, payFrequencyOf, periodWords } from './pay-schedule'
 import type { PayPeriodSummary, PeriodEntry } from './pay-periods'
 import type { ReportIdentity } from './report-identity'
@@ -61,8 +62,11 @@ function buildColumns(company: Company, period: PayPeriodSummary): Column[] {
       { header: 'Extra', width: 42, align: 'right', value: e => (e.overtimeSeconds > 0 ? hoursDecimal(e.overtimeSeconds) : '—') },
     )
   }
-  // Driving time y propina que paga la compañía: solo si los hubo en el periodo
-  if (period.extrasPay > 0) {
+  // Garantía de horas, driving time y propina que paga la compañía: solo si los hubo en el periodo
+  if (period.entries.some(e => (e.guaranteePay ?? 0) > 0)) {
+    columns.push({ header: 'Garantía', width: 50, align: 'right', value: e => ((e.guaranteePay ?? 0) > 0 ? money(e.guaranteePay ?? 0) : '—') })
+  }
+  if (period.entries.some(e => e.drivePay > 0 || e.gratuity > 0)) {
     columns.push(
       { header: 'Driving', width: 50, align: 'right', value: e => (e.drivePay > 0 ? money(e.drivePay) : '—') },
       { header: 'Propina', width: 50, align: 'right', value: e => (e.gratuity > 0 ? money(e.gratuity) : '—') },
@@ -141,7 +145,7 @@ function summaryRows(company: Company, period: PayPeriodSummary): { label: strin
       ]
     : []
   const extrasRow = period.extrasPay > 0
-    ? [{ label: 'Driving time y propina de la compañía', value: money(period.extrasPay) }]
+    ? [{ label: extrasNames(period.entries), value: money(period.extrasPay) }]
     : []
   if (ot) {
     const unit = period.rule.payType === 'daily_overtime' ? 'día' : 'semana'

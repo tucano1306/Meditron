@@ -1,13 +1,13 @@
 // Las fallas de un reporte de pago: lo que la compañía pagó en un trabajo
-// frente a lo acordado con ella (la hora, la propina del vehículo y el driving
-// time de tu nota), con la cuenta de cuánto falta en cada cosa. Sin Prisma: lo
-// comparten el servidor y la app.
+// frente a lo acordado con ella (la hora, las horas garantizadas, la propina del
+// vehículo y el driving time de tu nota), con la cuenta de cuánto falta en cada
+// cosa. Sin Prisma: lo comparten el servidor y la app.
 
 import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PartValue } from './job-pay'
 import { driveTimeInNote, gratuityOf, vehicleKind, type VehicleGratuity } from './pay-guide'
 import { vehicleLabel } from './payment-jobs'
 
-export const FAULT_KINDS = ['rate', 'gratuity', 'drive', 'hours'] as const
+export const FAULT_KINDS = ['rate', 'minimum', 'gratuity', 'drive', 'hours'] as const
 export type FaultKind = (typeof FAULT_KINDS)[number]
 
 export interface PayFault {
@@ -34,6 +34,8 @@ export interface FaultInput {
   /** La hora acordada ese día */
   rate: number
   gratuities: readonly VehicleGratuity[]
+  /** Horas que garantiza en cada trabajo (null: paga solo lo trabajado) */
+  minHours: number | null
   vehicle: string | null
   note: string | null
   /** Horas de driving time anotadas en el trabajo */
@@ -67,6 +69,17 @@ function rateFault(paid: PartValue | undefined, rate: number): PayFault | null {
   }
 }
 
+/** "5" o "4.5": las horas garantizadas, como se dicen */
+export const minimumName = (minHours: number) => `Garantía de ${round2(minHours)} horas`
+
+function minimumFault(paid: PartValue | undefined, overtime: PartValue | undefined, { minHours, rate }: FaultInput): PayFault | null {
+  const hours = round2((paid?.hours ?? 0) + (overtime?.hours ?? 0))
+  if (!minHours || hours <= 0 || hours >= minHours - SAME_MONEY) return null
+  return {
+    kind: 'minimum', name: minimumName(minHours), paid: hoursText(hours), due: hoursText(minHours), missing: round2((minHours - hours) * rate), sure: true, why: null,
+  }
+}
+
 function gratuityFault(paid: PartValue | undefined, { gratuities, vehicle }: FaultInput): PayFault | null {
   const due = gratuityOf(gratuities, vehicle)
   const amount = paid?.amount ?? 0
@@ -95,12 +108,14 @@ function driveFault(paid: PartValue | undefined, { note, driveHours, rate, drive
   }
 }
 
-function hoursFault(paid: PartValue | undefined, overtime: PartValue | undefined, { seconds, rate }: FaultInput): PayFault | null {
+function hoursFault(paid: PartValue | undefined, overtime: PartValue | undefined, { seconds, rate, minHours }: FaultInput): PayFault | null {
   const worked = round2((seconds ?? 0) / 3600)
   const hours = round2((paid?.hours ?? 0) + (overtime?.hours ?? 0))
-  if (hours <= 0 || worked - hours <= ROUNDING_HOURS) return null
+  // Hasta las horas garantizadas ya lo cuenta la falla de la garantía
+  const counted = Math.max(hours, minHours ?? 0)
+  if (hours <= 0 || worked - counted <= ROUNDING_HOURS) return null
   return {
-    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), missing: round2((worked - hours) * rate),
+    kind: 'hours', name: 'Horas', paid: hoursText(hours), due: hoursText(worked), missing: round2((worked - counted) * rate),
     sure: false, why: 'Sale de tu registro: comprueba tu hora de inicio y de fin',
   }
 }
@@ -111,6 +126,7 @@ export function payFaults(input: FaultInput): PayFault[] {
   const paid = paidByPart(input.parts)
   return [
     rateFault(paid.hours, input.rate),
+    minimumFault(paid.hours, paid.overtime, input),
     gratuityFault(paid.gratuity, input),
     driveFault(paid.drive, input),
     hoursFault(paid.hours, paid.overtime, input),

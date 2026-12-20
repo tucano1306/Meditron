@@ -8,7 +8,7 @@ import { ruleFor, type Company } from './companies'
 import { correctionNote } from './correction-note'
 import { toDateKey } from './date-keys'
 import { TEXT_LIMITS } from './input'
-import { paidByPart, readPaidParts } from './job-pay'
+import { paidByPart, readPaidParts, SAME_MONEY, sumParts } from './job-pay'
 import { payFaults, type DriveElsewhere, type PayFault } from './pay-faults'
 import { driveTimeInNote, guideOf } from './pay-guide'
 import { unfilledSummary } from './pay-guide-store'
@@ -44,16 +44,20 @@ function driveElsewhereOf(row: ReviewedRow, rows: readonly ReviewedRow[]): Drive
 function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Company): PayFault[] {
   // Ya lo corrigieron: lo que dice la hoja vieja no cuenta
   if (row.correctionResolved) return []
+  // Las líneas guardadas no suman lo que pagaron: no se sabe qué falta de verdad
+  const parts = readPaidParts(row.paidLines) ?? []
+  if (Math.abs(sumParts(parts) - (row.companyPaid ?? 0)) >= SAME_MONEY) return []
   const date = toDateKey(row.date)
   const guide = guideOf(company, date)
   return payFaults({
     rate: ruleFor(company, date).hourlyRate,
     gratuities: guide?.gratuities ?? [],
+    minHours: guide?.minHours ?? null,
     vehicle: row.vehicle,
     note: guide ? row.observation : null,
     driveHours: row.driveHours,
     seconds: row.duration,
-    parts: readPaidParts(row.paidLines) ?? [],
+    parts,
     driveElsewhere: driveElsewhereOf(row, rows),
   })
 }

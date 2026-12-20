@@ -5,11 +5,11 @@
 // pagado. Sin Prisma: lo comparten el servidor y la app.
 
 import { applyPlan, chargeKey, cleanJobNumber, fareExtraOf, isBaseCharge, isFuelCharge, percentLabel, type FareCharge, type PaidLine, type PlanLine } from './fare-share'
-import { addExtras, driveTimeInNote, guideExtras, missingExtras, vehicleFromReport, type VehicleGratuity } from './pay-guide'
+import { addExtras, driveTimeInNote, extrasOf, guideExtras, missingExtras, missingGuarantee, vehicleFromReport, type PayExtraParts, type VehicleGratuity } from './pay-guide'
 import { payFaults, ROUNDING_HOURS, sureMissing, type DriveElsewhere, type PayFault } from './pay-faults'
 import {
-  entryTotal, extrasPay, followsRate, paidByPart, PART_TEXT, partDetail, payRows, round2, SAME_MONEY, sumParts,
-  type JobPayLike, type PaidPart, type PayPart, type PayRow,
+  entryTotal, extrasPay, followsRate, paidByPart, PART_TEXT, partDetail, payRows, registeredParts, round2, SAME_MONEY, sumParts,
+  type JobPayLike, type PaidPart, type PartValue, type PayPart, type PayRow,
 } from './job-pay'
 
 export type JobMode = 'hourly' | 'payment'
@@ -138,6 +138,22 @@ export function tripTotal(trip: Pick<ReportTrip, 'lines'>): number {
 /** Las líneas suman el total impreso y se ve completo: se leyó bien */
 export function isConsistent(trip: ReportTrip): boolean {
   return trip.complete && trip.lines.length > 0 && trip.printedTotal !== null && Math.abs(tripTotal(trip) - trip.printedTotal) < SAME_MONEY
+}
+
+/**
+ * Lo que falta (o sobra, en negativo) para que las líneas sumen el Trip Total
+ * impreso: se leyó mal un monto o no se leyó una línea, y no se puede decir qué
+ * pagaron ni qué no. null: suman, o la hoja no trae el total.
+ */
+export function unreadAmount(trip: Pick<ReportTrip, 'lines' | 'printedTotal'>): number | null {
+  if (trip.printedTotal === null) return null
+  const missing = round2(trip.printedTotal - tripTotal(trip))
+  return Math.abs(missing) < SAME_MONEY ? null : missing
+}
+
+/** Lo que dice la hoja que pagaron en total: el Trip Total impreso, aunque falte leer una línea */
+export function sheetTotal(trip: Pick<ReportTrip, 'lines' | 'printedTotal'>): number {
+  return trip.printedTotal ?? tripTotal(trip)
 }
 
 /** Se paga por hora (Fixed Base Pay) o por viaje (% de la tarifa); null si no se puede saber */
@@ -284,10 +300,14 @@ export interface HourlyMatch extends MatchBase, JobPayLike {
   /** Propina en cash (aparte de lo que paga la compañía) */
   tip: number
   vehicle: string | null
-  /** La compañía paga con desglose: se le aplica lo acordado (propina del vehículo y driving time de tu nota) */
+  /** La compañía paga con desglose: se le aplica lo acordado (propina del vehículo, driving time de tu nota y horas garantizadas) */
   guided: boolean
   gratuities: VehicleGratuity[]
+  minHours: number | null
 }
+
+/** Lo que hace falta de un trabajo para ponerle lo acordado con la compañía */
+export type AgreedJob = JobPayLike & Pick<HourlyMatch, 'rate' | 'overtime' | 'reconciled' | 'vehicle' | 'note' | 'guided' | 'gratuities' | 'minHours'>
 
 export interface PaymentMatch extends MatchBase {
   mode: 'payment'
@@ -326,13 +346,12 @@ export interface CompareLine {
   mine: number | null
   paid: number | null
   diff: number
+  /** Las horas traen las garantizadas: lo trabajado y lo que pone la compañía */
+  guarantee?: PartValue['guarantee']
 }
 
 /** Lo que falta anotar en un trabajo Por Hora según el reporte */
-export interface PayFill {
-  driveHours: number
-  drivePay: number
-  gratuity: number
+export interface PayFill extends PayExtraParts {
   calculatedAmount: number
 }
 
@@ -369,13 +388,13 @@ export function fillFrom(entry: JobPayLike, rate: number, parts: readonly PaidPa
   const paid = paidByPart(parts)
   const drivePay = (entry.drivePay ?? 0) > 0 ? entry.drivePay ?? 0 : Math.max(0, paid.drive?.amount ?? 0)
   const gratuity = (entry.gratuity ?? 0) > 0 ? entry.gratuity ?? 0 : Math.max(0, paid.gratuity?.amount ?? 0)
-  const added = round2(drivePay + gratuity - extrasPay(entry))
+  const added = round2(drivePay + gratuity - (entry.drivePay ?? 0) - (entry.gratuity ?? 0))
   if (added <= 0) return null
   const driveHours = (entry.driveHours ?? 0) > 0 ? entry.driveHours ?? 0 : paid.drive?.hours ?? 0
   const current = entryTotal(entry, rate)
   const total = sumParts(parts)
   const inside = !followsRate(entry, rate) && current >= drivePay + gratuity && Math.abs(total - current) < Math.abs(total - current - added)
-  return { driveHours, drivePay: round2(drivePay), gratuity: round2(gratuity), calculatedAmount: round2(inside ? current : current + added) }
+  return { driveHours, drivePay: round2(drivePay), gratuity: round2(gratuity), guaranteePay: entry.guaranteePay ?? null, calculatedAmount: round2(inside ? current : current + added) }
 }
 
 /** Una parte del pago por hora, lista para mostrarla como en el reporte */
@@ -391,6 +410,7 @@ export function hourlyLine(row: PayRow): CompareLine {
     mine: row.mine?.amount ?? null,
     paid: row.paid?.amount ?? null,
     diff: row.diff ?? 0,
+    ...(row.mine?.guarantee ? { guarantee: row.mine.guarantee } : {}),
   }
 }
 
@@ -527,18 +547,34 @@ export function driveMoved(job: JobMatch, trip: Pick<ReportTrip, 'lines'>, elsew
  * Tu trabajo con lo acordado puesto: la propina de ese vehículo y el driving
  * time de tu nota, si todavía no los tenía. Es con lo que se compara la hoja.
  */
-export function expectedJob(job: HourlyMatch, trip: Pick<ReportTrip, 'vehicle'>, moved: boolean): HourlyMatch {
+export function expectedJob<T extends AgreedJob>(job: T, trip: Pick<ReportTrip, 'vehicle'>, moved: boolean): T {
   const vehicle = job.vehicle ?? vehicleFromReport(trip.vehicle)
-  if (job.reconciled || !job.guided) return { ...job, vehicle }
-  const guide = { rate: job.rate, gratuities: job.gratuities }
-  const own = guideExtras(guide, job)
-  const change = (extras: { driveHours: number; drivePay: number; gratuity: number }): HourlyMatch => ({
+  if (!job.guided) return { ...job, vehicle }
+  const guide = { rate: job.rate, gratuities: job.gratuities, minHours: job.minHours }
+  const change = (extras: PayExtraParts): T => ({
     ...job, vehicle, ...extras, calculatedAmount: round2(entryTotal(job, job.rate) + extrasPay(extras) - extrasPay(job)),
   })
+  // Ya cotejado: solo le puede faltar la garantía de horas, si es de antes de que la app la sumara
+  if (job.reconciled) {
+    const guaranteePay = missingGuarantee(job, guide, job.overtime)
+    return guaranteePay ? change({ ...extrasOf(job), guaranteePay }) : { ...job, vehicle }
+  }
+  const seconds = job.duration
+  const own = guideExtras(guide, { vehicle: job.vehicle, note: job.note, seconds })
   // Lo había puesto la app con tu nota y la hoja lo paga en otro trabajo: aquí no se espera
-  const base = moved && same(job.drivePay ?? 0, own.drivePay) ? change({ driveHours: 0, drivePay: 0, gratuity: job.gratuity ?? 0 }) : { ...job, vehicle }
-  const missing = missingExtras(base, guide, { vehicle, note: moved ? null : job.note }, job.overtime)
+  const base = moved && same(job.drivePay ?? 0, own.drivePay) ? change({ ...extrasOf(job), driveHours: 0, drivePay: 0 }) : { ...job, vehicle }
+  const missing = missingExtras(base, guide, { vehicle, note: moved ? null : job.note, seconds }, job.overtime)
   return missing ? change(addExtras(base, missing)) : base
+}
+
+/**
+ * Tu trabajo como queda al guardar la revisión: con lo acordado y con lo que
+ * pagó la hoja y no tenías anotado. Es lo que se ve al abrirlo desde la revisión.
+ */
+export function filledJob<T extends AgreedJob>(job: T, trip: Pick<ReportTrip, 'vehicle' | 'lines'>, moved: boolean): T {
+  const expected = expectedJob(job, trip, moved)
+  const fill = fillFrom(expected, job.rate, hourlyParts(trip.lines))
+  return fill ? { ...expected, ...fill } : expected
 }
 
 /** Cuánto se puede pedir: lo que suman las fallas o, si falta algo más que el redondeo de las horas, toda la diferencia */
@@ -554,15 +590,17 @@ export function compareTrip(trip: Pick<ReportTrip, 'lines' | 'durationHours' | '
   const expected = expectedJob(job, trip, driveMoved(job, trip, elsewhere))
   const parts = hourlyParts(trip.lines)
   const faults = payFaults({
-    rate: job.rate, gratuities: job.gratuities, vehicle: expected.vehicle, note: job.guided ? job.note : null,
+    rate: job.rate, gratuities: job.gratuities, minHours: job.minHours, vehicle: expected.vehicle, note: job.guided ? job.note : null,
     driveHours: expected.driveHours ?? 0, seconds: job.duration, parts, driveElsewhere: elsewhere,
   })
   const paidHours = paidByPart(parts).hours?.hours ?? null
-  // Con las mismas horas, lo único distinto de esa línea es el precio de la hora
-  const sameHours = paidHours !== null && same(round2((job.duration ?? 0) / 3600), paidHours)
+  // Con las mismas horas (contando las garantizadas), lo único distinto de esa línea es el precio de la hora
+  const myHours = registeredParts(expected, job.rate).hours?.hours ?? null
+  const sameHours = paidHours !== null && myHours !== null && same(myHours, paidHours)
+  const onlyMinimum = job.minHours !== null && myHours !== null && myHours <= job.minHours + SAME_MONEY
   const explained = new Set<PayPart>(faults.flatMap(({ kind }): PayPart[] => {
     if (kind === 'gratuity' || kind === 'drive') return [kind]
-    return kind === 'rate' && sameHours ? ['hours'] : []
+    return (kind === 'rate' && sameHours) || (kind === 'minimum' && onlyMinimum) ? ['hours'] : []
   }))
   const compared = compareHourly(expected, job.rate, trip.lines, explained)
   const comparison: Comparison = { ...compared, faults, claim: claimOf(compared, faults, job.rate) }
@@ -580,11 +618,12 @@ export function paysDriveTime(trip: Pick<ReportTrip, 'lines'>): boolean {
 
 /**
  * La propina en cash que parece ser la que paga la compañía en el reporte: el
- * mismo monto y sin propina de la compañía anotada. Sin sacarla del cash
+ * mismo monto que la de la hoja. Sin sacarla del cash
  * quedaría contada dos veces. null: no hay duda.
  */
-export function cashTipInReport(job: Pick<HourlyMatch, 'tip' | 'gratuity'>, trip: Pick<ReportTrip, 'lines'>): number | null {
-  if (job.tip <= 0 || (job.gratuity ?? 0) > 0) return null
+export function cashTipInReport(job: Pick<HourlyMatch, 'tip' | 'gratuity' | 'reconciled'>, trip: Pick<ReportTrip, 'lines'>): number | null {
+  // Ya cotejado con las dos anotadas: se contestó entonces
+  if (job.tip <= 0 || (job.reconciled && (job.gratuity ?? 0) > 0)) return null
   return same(job.tip, paidByPart(hourlyParts(trip.lines)).gratuity?.amount ?? 0) ? job.tip : null
 }
 

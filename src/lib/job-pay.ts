@@ -3,9 +3,10 @@
 // Time), la propina que paga ella (Gratuity) y el total del viaje (Trip Total).
 //
 // `calculatedAmount` es siempre el TOTAL que debe pagar la compañía: las horas
-// más el driving time y la propina. Así las semanas, lo que te deben y los
-// reportes salen bien sin sumar nada aparte; la parte de las horas es el total
-// menos esos extras. Sin Prisma: lo comparten el servidor y la app.
+// más el driving time, la propina y lo que falte para llegar a sus horas
+// garantizadas. Así las semanas, lo que te deben y los reportes salen bien sin
+// sumar nada aparte; la parte de las horas es el total menos esos extras. Sin
+// Prisma: lo comparten el servidor y la app.
 
 export type PayPart = 'hours' | 'overtime' | 'drive' | 'gratuity' | 'other'
 
@@ -34,6 +35,8 @@ export interface JobPayExtras {
   driveHours?: number | null
   drivePay?: number | null
   gratuity?: number | null
+  /** Lo que falta de las horas trabajadas a las garantizadas (null: sin calcular) */
+  guaranteePay?: number | null
 }
 
 /** Lo que se necesita de un trabajo para ver su pago por partes */
@@ -57,12 +60,26 @@ export const SAME_MONEY = 0.005
 
 export const round2 = (value: number): number => Math.round(value * 100) / 100
 
-/** Driving time + propina de la compañía: lo que se suma a las horas */
+/** Driving time + propina de la compañía + garantía de horas: lo que se suma a las horas trabajadas */
 export function extrasPay(entry: JobPayExtras): number {
-  return round2((entry.drivePay ?? 0) + (entry.gratuity ?? 0))
+  return round2((entry.drivePay ?? 0) + (entry.gratuity ?? 0) + (entry.guaranteePay ?? 0))
 }
 
-/** Horas pagadas × tarifa + driving time + propina de la compañía */
+/** Lo que pone la compañía cuando el trabajo dura menos que sus horas garantizadas */
+export function guaranteeFor(seconds: number | null | undefined, rate: number, minHours: number | null | undefined): number {
+  if (!minHours || !seconds || seconds <= 0) return 0
+  return round2(Math.max(0, minHours - seconds / 3600) * rate)
+}
+
+/** "Garantía de horas, driving time y propina de la compañía": los que hubo en esos trabajos */
+export function extrasNames(entries: readonly JobPayExtras[]): string {
+  const has = (part: 'guaranteePay' | 'drivePay' | 'gratuity') => entries.some(entry => (entry[part] ?? 0) > 0)
+  const names = [has('guaranteePay') && 'garantía de horas', has('drivePay') && 'driving time', has('gratuity') && 'propina de la compañía'].filter((name): name is string => name !== false)
+  const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0] ?? 'extras'
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
+}
+
+/** Horas pagadas × tarifa + driving time + propina de la compañía + garantía de horas */
 export function hourlyAmount(seconds: number | null | undefined, rate: number, extras: JobPayExtras): number {
   return (Math.max(0, seconds ?? 0) / 3600) * rate + extrasPay(extras)
 }
@@ -88,7 +105,7 @@ export function entryTotal(entry: JobPayLike, rate: number): number {
 
 /** ¿Tiene algo que desglosar además de las horas? */
 export function hasPayDetail(entry: JobPayLike): boolean {
-  return (entry.drivePay ?? 0) > 0 || (entry.gratuity ?? 0) > 0 || readPaidParts(entry.paidLines) !== null
+  return extrasPay(entry) > 0 || readPaidParts(entry.paidLines) !== null
 }
 
 const finite = (value: unknown, max: number): number | null =>
@@ -127,6 +144,8 @@ export interface PartValue {
   hours: number | null
   rate: number | null
   amount: number
+  /** Las horas pagadas traen las garantizadas: lo trabajado y lo que puso la compañía */
+  guarantee?: { worked: number; workedPay: number; added: number }
 }
 
 export interface PayRow {
@@ -149,9 +168,15 @@ export function registeredParts(entry: JobPayLike, rate: number): Partial<Record
   const base = round2(entryTotal(entry, rate) - extrasPay(entry))
   const driveHours = entry.driveHours ?? 0
   const drivePay = entry.drivePay ?? 0
+  const worked = hoursOf(entry.duration)
+  const added = entry.guaranteePay ?? 0
+  // La tarifa solo se muestra si el monto sale de ella (puede estar puesto a mano o traer overtime)
+  const hours: PartValue = { hours: worked, rate: followsRate(entry, rate) ? rate : null, amount: base }
   return {
-    // La tarifa solo se muestra si el monto sale de ella (puede estar puesto a mano o traer overtime)
-    hours: { hours: hoursOf(entry.duration), rate: followsRate(entry, rate) ? rate : null, amount: base },
+    // El reporte pone en la misma línea las horas trabajadas y las garantizadas
+    hours: added > 0 && rate > 0
+      ? { ...hours, hours: round2((entry.duration ?? 0) / 3600 + added / rate), amount: round2(base + added), guarantee: { worked, workedPay: base, added } }
+      : hours,
     ...(drivePay > 0 || driveHours > 0 ? { drive: { hours: driveHours > 0 ? driveHours : null, rate: driveHours > 0 ? round2(drivePay / driveHours) : null, amount: drivePay } } : {}),
     ...((entry.gratuity ?? 0) > 0 ? { gratuity: { hours: null, rate: null, amount: entry.gratuity ?? 0 } } : {}),
   }

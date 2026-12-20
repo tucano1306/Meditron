@@ -31,9 +31,11 @@ interface PayDetailProps {
   readonly rate: number
   /** La compañía anota lo que pagó en cada trabajo */
   readonly trackPaid: boolean
+  /** La propina en cash puede ser la que paga la compañía y no se ha contestado */
+  readonly tipPending?: boolean
 }
 
-export function PayDetail({ entry, rate, trackPaid }: PayDetailProps) {
+export function PayDetail({ entry, rate, trackPaid, tipPending }: PayDetailProps) {
   const total = round2(entryTotal(entry, rate))
   const paid = trackPaid ? entry.companyPaid ?? entry.paidAmount ?? null : null
   const parts = paid === null ? null : readPaidParts(entry.paidLines)
@@ -45,7 +47,7 @@ export function PayDetail({ entry, rate, trackPaid }: PayDetailProps) {
         <div className="px-2.5 py-1.5 text-left text-[12px]">
           {paid === null
             ? <span className="font-medium text-amber-700">Todavía no anotas lo que pagaron</span>
-            : <PayDiffText diff={round2(paid - total)} />}
+            : <PayDiffText diff={round2(paid - total)} tipPending={tipPending} />}
         </div>
       )}
     </div>

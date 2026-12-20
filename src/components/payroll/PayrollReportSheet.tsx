@@ -23,7 +23,7 @@ import { ReportJobWindow, type JobRef } from './ReportJobWindow'
 import { ReportTripCard, tripCardId } from './ReportTripCard'
 import { ReviewAsk } from './ReviewAsk'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
-import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
+import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, sheetPayOf, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
 // Cotejar el reporte de pago de la compañía: subes las hojas, la IA las lee y
 // la app busca cada trabajo por su número en Por Hora y en Por Pago, hace la
@@ -482,6 +482,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   }
 
   const filled = step.kind === 'done' ? step.filled : []
+  // La hoja se enseña solo en el trabajo con el que se coteja, no en uno que todavía estás eligiendo
+  const openItem = jobOpen ? compared.find(({ item }) => item.job?.id === jobOpen.job.id) : undefined
 
   let footer: React.ReactNode
   if (step.kind === 'review') {
@@ -609,7 +611,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
             {totals.comparedCount > 0 && (
               <div className="mt-3 border-t border-white/20 pt-3">
                 {/* Los que no están en la app no tienen con qué compararse: no entran en la diferencia */}
-                {totals.comparedCount < items.length && <div className="mb-1.5 text-[12px] font-semibold text-white/80">{totals.comparedCount === 1 ? 'En el que tienes en la app' : `En los ${totals.comparedCount} que tienes en la app`}</div>}
+                {totals.comparedCount < items.length && <div className="mb-1.5 text-[12px] font-semibold text-white/80">{totals.comparedCount === 1 ? 'En el que tienes en la app' : `En los ${totals.comparedCount} que tienes en la app`}{totals.unreadCount > 0 ? ` y se ley${totals.comparedCount === 1 ? 'ó' : 'eron'} bien` : ''}</div>}
                 <div className={`grid gap-2 tabular-nums ${totals.comparedCount < items.length ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <SummaryFigure label="Tienes anotado" value={formatCurrency(totals.registered)} />
                   {totals.comparedCount < items.length && <SummaryFigure label="Te pagaron" value={formatCurrency(totals.compared)} />}
@@ -619,7 +621,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
             )}
           </section>
 
-          <AuditSummary totals={totals} unknown={items.length - totals.comparedCount}>
+          <AuditSummary totals={totals} unknown={items.length - totals.comparedCount - totals.unreadCount}>
             <>
               {controls.map(control => <ControlNotice key={`${control.period?.start ?? 'total'}-${control.printed}`} control={control} />)}
               {failed.length > 0 && (
@@ -700,7 +702,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
         </div>
       )}
 
-      {jobOpen && <ReportJobWindow job={jobOpen.job} onClose={closeJob} onChanged={jobChanged} />}
+      {jobOpen && <ReportJobWindow job={jobOpen.job} sheet={openItem ? sheetPayOf(openItem) : null} onClose={closeJob} onChanged={jobChanged} />}
 
       {viewing && viewed && <SheetViewer photos={viewing.photos} trip={viewed.trip} onClose={closeSheet} />}
 

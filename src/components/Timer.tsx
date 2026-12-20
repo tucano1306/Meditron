@@ -71,7 +71,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [observation, setObservation] = useState('')
   const [isEditingObservation, setIsEditingObservation] = useState(false)
   const [observationInput, setObservationInput] = useState('')
-  const [result, setResult] = useState<{ duration: number; earnings: number; breakSeconds: number; gratuity: number; drivePay: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
+  const [result, setResult] = useState<{ duration: number; earnings: number; breakSeconds: number; gratuity: number; drivePay: number; guaranteePay: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
   // Compañía del trabajo en curso (sale de su nota); sin trabajo en curso manda la vista elegida
   const [entryCompany, setEntryCompany] = useState<string | null>(null)
   // Confirmación de "cambiar de trabajo" (detener el turno de una compañía y empezar el de la otra)
@@ -289,6 +289,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           breakSeconds: data.data?.entry?.breakSeconds ?? 0,
           gratuity: data.data?.entry?.gratuity ?? 0,
           drivePay: data.data?.entry?.drivePay ?? 0,
+          guaranteePay: data.data?.entry?.guaranteePay ?? 0,
           jobNumber: savedJobNumber || data.data.entry?.jobNumber,
           vehicle: savedVehicle || data.data.entry?.vehicle,
           company: savedCompany
@@ -792,6 +793,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             </button>
           ))}
         </div>
+        {guide?.minHours && <p className="mt-2 text-[12px] text-emerald-800">Garantía de {guide.minHours} horas: cobras al menos <b>{formatCurrency(guide.minHours * guide.rate)}</b> por las horas.</p>}
         {vehicleGratuity !== null && <p className="mt-2 text-[12px] text-emerald-800">Propina de {getVehicleLabel(vehicleType)}: <b>{formatCurrency(vehicleGratuity)}</b>, se suma al terminar.</p>}
       </div>
     )
@@ -852,9 +854,9 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             <div className="text-[18px] font-semibold text-ink">{formatCurrency(result.earnings)}</div>
           </div>
         </div>
-        {result.gratuity + result.drivePay > 0 && (
+        {result.gratuity + result.drivePay + result.guaranteePay > 0 && (
           <p className="mt-3 text-center text-[12px] text-ink-2">
-            Incluye {[result.gratuity > 0 && `${formatCurrency(result.gratuity)} de propina`, result.drivePay > 0 && `${formatCurrency(result.drivePay)} de driving time`].filter(Boolean).join(' y ')}
+            Incluye {[result.guaranteePay > 0 && `${formatCurrency(result.guaranteePay)} de la garantía de horas`, result.gratuity > 0 && `${formatCurrency(result.gratuity)} de propina`, result.drivePay > 0 && `${formatCurrency(result.drivePay)} de driving time`].filter(Boolean).join(' y ')}
           </p>
         )}
         {result.breakSeconds > 0 && (

@@ -24,6 +24,17 @@ export interface ReviewedJob {
   period: { start: string; end: string }
 }
 
+/** Trabajos de antes a los que les falta algo de lo acordado con la compañía */
+export interface UnfilledPay {
+  /** Por cobrar, sin la propina del vehículo, el driving time de su nota o las horas garantizadas */
+  count: number
+  amount: number
+  /** Ya cobrados o cotejados, sin la garantía de horas */
+  settled: number
+  /** De los que están por cobrar: la propina que falta es igual a la que tienen en cash (puede ser la misma) */
+  cashTips: { id: string; jobNumber: string | null; date: string; amount: number }[]
+}
+
 export interface ReviewedPay {
   /** Revisado y por cobrar: es la suma de `jobs` */
   total: number
@@ -33,8 +44,7 @@ export interface ReviewedPay {
   collected: ReviewedJob[]
   /** Marcaste alguno en estos días: por si hay que corregirlo */
   justCollected: boolean
-  /** Trabajos sin cobrar a los que les falta sumar la propina del vehículo o el driving time de su nota */
-  unfilled: { count: number; amount: number }
+  unfilled: UnfilledPay
 }
 
 /** Qué fallas de un trabajo se piden revisar */

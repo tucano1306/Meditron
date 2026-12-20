@@ -61,6 +61,8 @@ interface RuleDraft {
   overtimeMultiplier: string
   /** Propina que paga la compañía con cada vehículo, como se escribe */
   gratuities: Record<string, string>
+  /** Horas que garantiza en cada trabajo; vacío: paga solo lo trabajado */
+  minHours: string
 }
 
 /** Las propinas escritas, para guardarlas (sin monto: no paga una fija con ese vehículo) */
@@ -80,6 +82,7 @@ function draftFromRule(rule?: PayRule): RuleDraft {
     overtimeAfterHours: rule?.overtimeAfterHours == null ? '' : String(rule.overtimeAfterHours),
     overtimeMultiplier: rule?.overtimeMultiplier == null ? '1.5' : String(rule.overtimeMultiplier),
     gratuities: Object.fromEntries((rule?.gratuities ?? []).map(({ vehicle, amount }) => [vehicleKind(vehicle) ?? vehicle, String(amount)])),
+    minHours: rule?.minHours == null ? '' : String(rule.minHours),
   }
 }
 
@@ -103,11 +106,30 @@ function GratuityFields({ values, onChange }: { readonly values: RuleDraft['grat
   )
 }
 
-function RuleFields({ draft, onChange, gratuities }: {
+/** Las horas que la compañía paga aunque el trabajo dure menos */
+function MinHoursField({ value, rate, onChange }: { readonly value: string; readonly rate: string; readonly onChange: (value: string) => void }) {
+  const hours = Number.parseFloat(value)
+  const pay = hours * Number.parseFloat(rate)
+  return (
+    <div className="rounded-lg border border-ink/[0.16] p-3">
+      <label className="flex items-center justify-between gap-3">
+        <span className="min-w-0 text-[13px] font-semibold text-ink">Horas garantizadas por trabajo</span>
+        <input type="number" inputMode="decimal" step="0.5" min="0" max="24" placeholder="—" value={value} onChange={e => onChange(e.target.value)} className={`${inputClass} !mt-0 !w-20 flex-shrink-0 text-right`} style={{ fontSize: '16px' }} />
+      </label>
+      <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
+        {pay > 0 ? `Si un trabajo dura menos de ${hours} horas, cobras igual $${pay.toFixed(2)}. Lo que falte se suma solo.` : 'Lo mínimo que te pagan aunque el trabajo dure menos. Vacío: te pagan solo lo trabajado.'}
+      </p>
+    </div>
+  )
+}
+
+function RuleFields({ draft, onChange, gratuities, minHours }: {
   readonly draft: RuleDraft
   readonly onChange: (draft: RuleDraft) => void
   /** Registra el vehículo y paga con desglose: se puede acordar una propina por vehículo */
   readonly gratuities: boolean
+  /** Paga con desglose: se pueden acordar horas garantizadas */
+  readonly minHours: boolean
 }) {
   const set = (patch: Partial<RuleDraft>) => onChange({ ...draft, ...patch })
   const hasOvertime = draft.payType !== 'hourly'
@@ -152,6 +174,7 @@ function RuleFields({ draft, onChange, gratuities }: {
           </>
         )}
       </div>
+      {minHours && <MinHoursField value={draft.minHours} rate={draft.hourlyRate} onChange={value => set({ minHours: value })} />}
       {gratuities && <GratuityFields values={draft.gratuities} onChange={values => set({ gratuities: values })} />}
     </div>
   )
@@ -249,6 +272,7 @@ function ruleShape(rule: RuleDraft) {
     overtimeAfterHours: overtime ? num(rule.overtimeAfterHours) : null,
     overtimeMultiplier: overtime ? num(rule.overtimeMultiplier) : null,
     gratuities: gratuityList(rule.gratuities),
+    minHours: num(rule.minHours) || null,
   }
 }
 
@@ -262,6 +286,7 @@ const RULE_CHANGE_FIELDS: readonly ChangeField<ReturnType<typeof ruleShape>>[] =
   ['hourlyRate', 'tarifa'],
   [['overtimeAfterHours', 'overtimeMultiplier'], 'overtime'],
   ['gratuities', 'propina por vehículo'],
+  ['minHours', 'horas garantizadas'],
 ]
 
 /** Lo que se manda al salir: los datos y/o una versión nueva de la tarifa */
@@ -498,7 +523,7 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
       </section>
       <section className="space-y-2">
         <div className={sectionTitle}>Cómo te pagan</div>
-        <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} />
+        <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
       </section>
       {error && <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>}
       <button type="button" onClick={handleSave} disabled={saving} className="w-full py-3 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
@@ -666,6 +691,7 @@ function EditCompany({ company, autoSave, onChanged, onDeleted }: {
             <div key={r.id ?? r.effectiveFrom} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-ink">{describeRule(r)}</div>
+                {r.minHours !== null && <div className="text-[12px] text-ink">Garantiza {r.minHours} h por trabajo</div>}
                 {r.gratuities.length > 0 && <div className="text-[12px] text-ink">Propina: {describeGratuities(r.gratuities)}</div>}
                 <div className="text-[11px] text-ink-2">
                   {r.effectiveFrom === FIRST_RULE_DATE ? 'Desde el inicio' : `Desde ${formatKeyLong(r.effectiveFrom)}`}
@@ -682,7 +708,7 @@ function EditCompany({ company, autoSave, onChanged, onDeleted }: {
         </div>
         <div className="rounded-lg border border-brand p-3 space-y-3">
           <div className="text-[13px] font-semibold text-ink">Cambiar tarifa o esquema</div>
-          <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} />
+          <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
           <label className="block text-[11px] text-ink-2">
             Aplica desde
             <input type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />

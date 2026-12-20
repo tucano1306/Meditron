@@ -40,6 +40,7 @@ interface Entry {
   driveHours?: number | null
   drivePay?: number | null
   gratuity?: number | null
+  guaranteePay?: number | null
   paidLines?: unknown
   /** Propina (aparte del pago de la compañía) */
   tip?: number | null

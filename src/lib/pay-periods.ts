@@ -1,3 +1,4 @@
+import { entryCardFields, type EntryCardFields } from './entry-card'
 import { prisma } from './prisma'
 import { updateWeekTotals, updateMonthSummary } from './week-utils'
 import {
@@ -29,7 +30,7 @@ async function findCompletedEntries(userId: string, companyId: string, from?: st
   const rows = await prisma.timeEntry.findMany({
     where: { userId, companyId, endTime: { not: null }, duration: { not: null }, ...(from || to ? { date } : {}) },
     select: {
-      id: true, startTime: true, duration: true, date: true, calculatedAmount: true, drivePay: true, gratuity: true, weekId: true,
+      id: true, startTime: true, duration: true, date: true, calculatedAmount: true, drivePay: true, gratuity: true, guaranteePay: true, weekId: true,
       week: { select: { year: true, month: true } },
     },
   })
@@ -69,7 +70,7 @@ export async function recalculateCompanyAmounts(userId: string, company: Company
   const entries = (await findCompletedEntries(userId, company.id, from, to))
     .filter(e => keys.has(payScopeOf(company, e.date, e.id).key))
 
-  // Las horas con su overtime, más el driving time y la propina de la compañía
+  // Las horas con su overtime, más el driving time, la propina y la garantía de horas de la compañía
   const computed = computeCompanyAmounts(company, entries)
   const amounts = Object.fromEntries(entries.map(e => [e.id, computed[e.id].amount + extrasPay(e)]))
   await saveAmounts(userId, entries, amounts)
@@ -121,7 +122,7 @@ export async function recalculateAfterCompanyChange(userId: string, before: Comp
 
 // ── Semanas de pago ───────────────────────────────────────────────────────────
 
-export interface PeriodEntry {
+export interface PeriodEntry extends EntryCardFields {
   id: string
   startTime: string
   endTime: string | null
@@ -148,6 +149,7 @@ export interface PeriodEntry {
   driveHours: number
   drivePay: number
   gratuity: number
+  guaranteePay: number | null
   /** Lo que pagaron de cada parte según el reporte; null sin reporte */
   paidLines: PaidPart[] | null
   /** Desglose del pago de este trabajo dentro de su semana */
@@ -169,7 +171,7 @@ export interface PayPeriodSummary {
   overtimeSeconds: number
   regularPay: number
   overtimePay: number
-  /** Driving time y propinas que paga la compañía (aparte de las horas) */
+  /** Driving time, propinas y garantía de horas que paga la compañía (aparte de las horas trabajadas) */
   extrasPay: number
   totalPay: number
   companyPaidTotal: number
@@ -237,7 +239,9 @@ function summarizePeriod(company: Company, start: string, end: string, entries: 
       driveHours: e.driveHours,
       drivePay: e.drivePay,
       gratuity: e.gratuity,
+      guaranteePay: e.guaranteePay,
       paidLines: readPaidParts(e.paidLines),
+      ...entryCardFields(e),
       ...pay,
     })
     summary.totalSeconds += duration

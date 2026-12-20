@@ -6,7 +6,7 @@ import { clientNow, parseClientDateTime, getFloridaDateComponents } from '@/lib/
 import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { hourlyAmount } from '@/lib/job-pay'
-import { followGuide, guideExtras, guideOf, NO_EXTRAS } from '@/lib/pay-guide'
+import { extrasOf, followGuide, guideExtras, guideOf, NO_EXTRAS } from '@/lib/pay-guide'
 import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
 import { moveShiftStart, shiftWorkedSeconds } from '@/lib/shift-clock'
@@ -184,13 +184,13 @@ export async function PUT(request: NextRequest) {
     const breakSeconds = activeEntry.breakSeconds === 0 ? 0 : breakToDeduct(breakRuleOf(company), shiftSeconds, duration)
     duration -= breakSeconds
 
-    // Lo acordado con la compañía: la propina de ese vehículo y el driving time de la nota
+    // Lo acordado con la compañía: la propina de ese vehículo, el driving time de la nota y las horas garantizadas
     const dateKey = toDateKey(correctDate)
     const job = {
       vehicle: vehicle || activeEntry.vehicle,
       observation: observation === undefined ? activeEntry.observation : observation,
     }
-    const extras = followGuide(activeEntry, NO_EXTRAS, guideExtras(guideOf(company, dateKey), { vehicle: job.vehicle, note: job.observation }))
+    const extras = followGuide(extrasOf(activeEntry), NO_EXTRAS, guideExtras(guideOf(company, dateKey), { vehicle: job.vehicle, note: job.observation, seconds: duration }))
     const calculatedAmount = hourlyAmount(duration, ruleFor(company, dateKey).hourlyRate, extras)
 
     // Recalcular la semana correcta basada en la fecha de fin (por si cruzó límite de semana)

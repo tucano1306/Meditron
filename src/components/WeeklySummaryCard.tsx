@@ -33,6 +33,7 @@ interface TimeEntry {
   driveHours?: number | null
   drivePay?: number | null
   gratuity?: number | null
+  guaranteePay?: number | null
   paidLines?: unknown
   correctionPending: boolean
   correctionNote: string | null

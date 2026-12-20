@@ -231,6 +231,8 @@ model CompanyPayRule {
   /// Propina que paga la compañía en cada trabajo según el vehículo:
   /// [{ vehicle: 'motorcoach', amount: 50 }]. null = no paga una fija
   gratuities         Json?
+  /// Horas que la compañía paga como mínimo en cada trabajo (null: solo lo trabajado)
+  minHours           Float?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -275,6 +277,9 @@ model TimeEntry {
   /// Propina que paga la compañía en su reporte (no la de cash, que es `tip`).
   /// Ya va dentro de calculatedAmount
   gratuity               Float     @default(0)
+  /// Lo que suma la compañía para llegar a sus horas garantizadas cuando el
+  /// trabajo dura menos. Ya va dentro de calculatedAmount. null: sin calcular
+  guaranteePay           Float?
   /// Reporte de pago: lo que pagaron de cada parte, [{ part, label, hours, rate, amount }].
   /// Su suma es companyPaid
   paidLines              Json?

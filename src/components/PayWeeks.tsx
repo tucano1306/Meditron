@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Clock, Flame, FileText, Coffee, Loader2 } from 'lucide-react'
 import { overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
+import { extrasNames } from '@/lib/job-pay'
 import { getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort, formatTime12, hoursDecimal, money, noteText } from '@/lib/report-format'
 import { formatHM, formatRange, withAlpha } from '@/lib/display'
@@ -128,12 +129,12 @@ function rateLabel(rule: PayRule): { regular: string; extra: string | null } {
   }
 }
 
-/** Driving time y propinas que paga la compañía en el periodo, dentro del total */
+/** Garantía de horas, driving time y propinas que paga la compañía en el periodo, dentro del total */
 function ExtrasLine({ period }: { readonly period: PayPeriodSummary }) {
   if (period.extrasPay <= 0) return null
   return (
     <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-ink/[0.03] px-3 py-1.5 text-[12px]">
-      <span className="text-ink-2">Driving time y propina de la compañía (ya en el total)</span>
+      <span className="text-ink-2">{extrasNames(period.entries)} (ya en el total)</span>
       <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{money(period.extrasPay)}</span>
     </div>
   )

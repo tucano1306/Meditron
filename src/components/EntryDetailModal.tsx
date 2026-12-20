@@ -33,8 +33,10 @@ import { BackToReport } from './payroll/BackToReport'
 import { useStackedEscape } from '@/hooks/useStackedEscape'
 import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
 import { correctionNote } from '@/lib/correction-note'
-import { followGuide, guideExtras, guideOf, type PayGuide } from '@/lib/pay-guide'
-import { entryTotal, extrasPay, hasPayDetail, isRateAmount, round2 } from '@/lib/job-pay'
+import { extrasOf, followGuide, guideExtras, guideOf, type PayExtraParts, type PayGuide } from '@/lib/pay-guide'
+import { entryTotal, extrasNames, extrasPay, guaranteeFor, hasPayDetail, isRateAmount, round2, SAME_MONEY } from '@/lib/job-pay'
+import { cashTipToAsk, filledPay, missingPay, sheetAmounts, sheetGratuity, type SheetPay } from '@/lib/agreed-pay'
+import { CashTipQuestion } from './payroll/CashTipQuestion'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
 const CARD = 'block overflow-hidden rounded-xl border border-gray-100 bg-gray-50'
@@ -72,6 +74,8 @@ export interface ModalEntry {
   driveHours?: number | null
   drivePay?: number | null
   gratuity?: number | null
+  /** Lo que suma la compañía para llegar a sus horas garantizadas (null: sin calcular) */
+  guaranteePay?: number | null
   /** Lo que pagaron de cada parte según el reporte de pago */
   paidLines?: unknown
   reconciledAt?: string | null
@@ -102,6 +106,8 @@ interface EntryDetailModalProps {
   readonly startInEditMode?: boolean
   /** Abierto encima de la revisión del reporte de pago: se vuelve a ella al cerrarlo */
   readonly fromReport?: boolean
+  /** Lo que dice la hoja de este trabajo: se ve en su tarjeta, junto a lo tuyo */
+  readonly sheet?: SheetPay | null
   /** Lo que dice el botón para volver */
   readonly backLabel?: string
   readonly onClose: () => void
@@ -408,10 +414,15 @@ interface AmountSectionProps {
 }
 
 /** El pago por partes (horas, driving time, propina y total), como en el reporte de la compañía */
-function PayDetailSection({ entry, rate, showPaid, children, onEdit }: {
+function PayDetailSection({ entry, rate, showPaid, missing, sheet, cashTip, children, onEdit }: {
   readonly entry: ModalEntry
   readonly rate: number
   readonly showPaid: boolean
+  /** Lo acordado con la compañía que todavía no tiene sumado */
+  readonly missing: PayExtraParts | null
+  readonly sheet: SheetPay | null
+  /** Propina en cash que puede ser la que paga la compañía */
+  readonly cashTip: number | null
   /** Con la edición abierta, sus campos */
   readonly children?: React.ReactNode
   readonly onEdit: () => void
@@ -422,7 +433,20 @@ function PayDetailSection({ entry, rate, showPaid, children, onEdit }: {
     <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar el pago: horas, driving time y propina" className={CARD}>
       <CardHeader icon={<DollarSign className="h-3.5 w-3.5 text-gray-400" />} title="Pago del trabajo" editable={!editing} />
       <div className="p-3">
-        {editing ? children : <PayDetail entry={entry} rate={rate} trackPaid={showPaid} />}
+        {editing ? children : <PayDetail entry={entry} rate={rate} trackPaid={showPaid} tipPending={cashTip !== null} />}
+        {!editing && missing && (
+          <p className="mt-2 rounded-lg bg-brand-soft px-2.5 py-2 text-[12px] leading-snug text-ink">
+            <b>Falta sumar {formatCurrency(extrasPay(missing))}.</b> {extrasNames([missing])}. Toca aquí para ponerlo.
+          </p>
+        )}
+        {!editing && cashTip !== null && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-900">
+            Tienes {formatCurrency(cashTip)} de propina en cash y la compañía paga {formatCurrency(cashTip)} de Gratuity. Toca aquí para decir si es la misma.
+          </p>
+        )}
+        {!editing && sheet && !reconciled && (
+          <p className="mt-2 text-[11px] text-gray-500">{sheet.trusted ? 'Así queda al guardar la revisión del reporte.' : 'Falta comprobar la hoja en la revisión.'}</p>
+        )}
         {!editing && reconciled && (
           <p className="mt-2 flex items-center gap-1 text-[11px] text-gray-500"><BadgeCheck className="h-3 w-3 text-emerald-600" />Cotejado con el reporte de pago · {reconciled}</p>
         )}
@@ -650,11 +674,15 @@ interface EntryDraft {
   readonly vehicle: string
   readonly serviceType: string
   readonly paidAmount: string
-  /** Lo de las horas (sin driving time ni propina de la compañía) */
+  /** Lo de las horas trabajadas (sin la garantía, el driving time ni la propina de la compañía) */
   readonly baseAmount: string
   readonly driveHours: string
   readonly drivePay: string
   readonly gratuity: string
+  /** Para llegar a las horas garantizadas: sale de las horas, no se escribe */
+  readonly guaranteePay: number
+  /** La propina en cash era la de la compañía: deja de contar como cash */
+  readonly tipMoved: boolean
   readonly observation: string
   readonly trip: TripValues
   /** La compañía anota lo pagado en cada trabajo */
@@ -675,7 +703,9 @@ const ENTRY_CHANGE_FIELDS: readonly ChangeField<EntryDraft>[] = [
   ['serviceType', 'servicio'],
   ['baseAmount', 'monto'],
   [['driveHours', 'drivePay'], 'driving time'],
+  ['guaranteePay', 'garantía de horas'],
   ['gratuity', 'propina de la compañía'],
+  ['tipMoved', 'propina en cash'],
   ['paidAmount', 'pagado'],
   ['trip', 'ruta'],
   ['observation', 'nota'],
@@ -688,6 +718,16 @@ function amountField(value: number | null | undefined): string {
   return value ? String(value) : ''
 }
 
+/** Las partes del pago como se ven en sus casillas */
+function payFields(extras: PayExtraParts, total: number) {
+  return {
+    baseAmount: (total - extrasPay(extras)).toFixed(2),
+    driveHours: amountField(extras.driveHours),
+    drivePay: amountField(extras.drivePay),
+    gratuity: amountField(extras.gratuity),
+  }
+}
+
 /** Para comparar lo escrito con lo guardado: los montos, sin importar cómo se escribieron */
 function comparable(d: EntryDraft, baseAmount: string): EntryDraft {
   return {
@@ -697,6 +737,7 @@ function comparable(d: EntryDraft, baseAmount: string): EntryDraft {
     driveHours: typed(d.driveHours).toFixed(2),
     drivePay: typed(d.drivePay).toFixed(2),
     gratuity: typed(d.gratuity).toFixed(2),
+    guaranteePay: round2(d.guaranteePay),
   }
 }
 
@@ -712,9 +753,9 @@ function typed(value: string): number {
   return Number.isFinite(n) ? n : 0
 }
 
-/** El total del trabajo: las horas más el driving time y la propina de la compañía */
-function totalOf(d: Pick<EntryDraft, 'baseAmount' | 'drivePay' | 'gratuity'>): number {
-  return round2(typed(d.baseAmount) + typed(d.drivePay) + typed(d.gratuity))
+/** El total del trabajo: las horas y su garantía, más el driving time y la propina de la compañía */
+function totalOf(d: Pick<EntryDraft, 'baseAmount' | 'drivePay' | 'gratuity' | 'guaranteePay'>): number {
+  return round2(typed(d.baseAmount) + d.guaranteePay + typed(d.drivePay) + typed(d.gratuity))
 }
 
 /** Lo que se manda al guardar; null si las horas no sirven */
@@ -729,7 +770,8 @@ function entryEditBody(d: EntryDraft, trip: TripValues): Record<string, unknown>
     companyId: d.companyId ?? undefined,
     paidAmount: d.sendPaid ? (d.paidAmount ? Number.parseFloat(d.paidAmount) : null) : undefined,
     calculatedAmount: d.sendAmount && d.baseAmount ? totalOf(d) : undefined,
-    ...(d.sendExtras ? { driveHours: typed(d.driveHours), drivePay: typed(d.drivePay), gratuity: typed(d.gratuity) } : {}),
+    ...(d.sendExtras ? { driveHours: typed(d.driveHours), drivePay: typed(d.drivePay), gratuity: typed(d.gratuity), guaranteePay: d.guaranteePay } : {}),
+    ...(d.tipMoved ? { tip: 0 } : {}),
     ...(d.sendTrip ? tripPayload(trip) : {}),
     startTime: times.start.toISOString(),
     endTime: times.end.toISOString(),
@@ -747,6 +789,7 @@ interface DetailTabProps {
   readonly hourlyRate: number
   readonly startInEditMode?: boolean
   readonly fromReport: boolean
+  readonly sheet: SheetPay | null
   readonly onUpdate: () => void
   /** Vuelve a leer la entrada guardada (y actualiza las listas) */
   readonly onRefresh: () => Promise<void>
@@ -755,7 +798,7 @@ interface DetailTabProps {
   readonly onEditExit: (exit: EntryEditExit | null) => void
 }
 
-function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, fromReport, onUpdate, onRefresh, onClose, onEditExit }: DetailTabProps) {
+function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode = false, fromReport, sheet, onUpdate, onRefresh, onClose, onEditExit }: DetailTabProps) {
   // edit mode
   const [editing, setEditing] = useState(startInEditMode)
   const [jobNumber, setJobNumber] = useState(entry.jobNumber ?? '')
@@ -778,11 +821,19 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // La ruta se muestra si la compañía la pide o si el trabajo ya tiene algo guardado
   const showTrip = Boolean(company?.trackTrip) || hasTripData(entry)
   const calc = entryTotal(entry, hourlyRate)
-  // Las partes del pago: lo de las horas, el driving time y la propina de la compañía
-  const [baseAmount, setBaseAmount] = useState((calc - extrasPay(entry)).toFixed(2))
-  const [driveHours, setDriveHours] = useState(() => amountField(entry.driveHours))
-  const [drivePay, setDrivePay] = useState(() => amountField(entry.drivePay))
-  const [gratuity, setGratuity] = useState(() => amountField(entry.gratuity))
+  // Las partes del pago: lo de las horas, el driving time y la propina de la
+  // compañía. La edición se abre con lo que falta de lo acordado (o de la hoja del
+  // reporte) ya puesto; lo guardado es con lo que se compara para saber qué cambió.
+  const filled = filledPay(entry, entryCompany, sheet)
+  const missing = missingPay(entry, filled.extras)
+  const stored = payFields(extrasOf(entry), calc)
+  const [opening] = useState(() => payFields(filled.extras, filled.total))
+  const [baseAmount, setBaseAmount] = useState(opening.baseAmount)
+  const [driveHours, setDriveHours] = useState(opening.driveHours)
+  const [drivePay, setDrivePay] = useState(opening.drivePay)
+  const [gratuity, setGratuity] = useState(opening.gratuity)
+  /** Si la propina en cash es la que paga la compañía (null: sin contestar) */
+  const [sameTip, setSameTip] = useState<boolean | null>(sheet?.sameTip ?? null)
   const showDetail = Boolean(company?.trackPayDetail) || hasPayDetail(entry) || typed(drivePay) > 0 || typed(gratuity) > 0
   const [editStart, setEditStart] = useState(() => {
     const c = getFloridaDateComponents(new Date(entry.startTime))
@@ -847,21 +898,35 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // sigue a lo que se edita; lo escrito a mano y lo ya cotejado no se toca
   const rawSeconds = computeDurationSeconds(editDate, editStart, editEnd)
   const paidSeconds = rawSeconds === null ? entry.duration ?? 0 : Math.max(0, rawSeconds - (entry.breakSeconds ?? 0))
-  const followsGuide = !entry.reconciledAt && (hasOvertime || isRateAmount(typed(baseAmount), paidSeconds, hourlyRate))
-  const guide = followsGuide ? guideOf(company, editDate) : null
+  const followsHours = hasOvertime || isRateAmount(typed(baseAmount), paidSeconds, hourlyRate)
+  const followsGuide = !entry.reconciledAt && followsHours
+  const agreed = guideOf(company, editDate)
+  const guide = followsGuide ? agreed : null
+  // Las horas garantizadas salen siempre de las horas; un monto escrito a mano ya es el total
+  const minHours = followsHours ? agreed?.minHours ?? null : null
+  const guaranteePay = guaranteeFor(paidSeconds, hourlyRate, minHours)
+  // La propina en cash del mismo monto que la de la compañía puede ser la misma
+  const cashTip = cashTipToAsk(entry, vehicle || null, company ?? null, sheet)
+  const tipMoved = cashTip !== null && sameTip === true
+  const answerTip = (same: boolean) => {
+    setSameTip(same)
+    if (cashTip !== null) setGratuity(amountField(sheet ? sheetGratuity(sheet) : cashTip))
+  }
   const updateGuide = (next: { company?: Company; date?: string; vehicle?: string; note?: string }) => {
     if (!followsGuide) return
-    const current = { driveHours: typed(driveHours), drivePay: typed(drivePay), gratuity: typed(gratuity) }
+    const current = { driveHours: typed(driveHours), drivePay: typed(drivePay), gratuity: typed(gratuity), guaranteePay }
     const parts = followGuide(
       current,
-      guideExtras(guide, { vehicle, note: observation }),
-      guideExtras(guideOf(next.company ?? company, next.date ?? editDate), { vehicle: next.vehicle ?? vehicle, note: next.note ?? observation }),
+      guideExtras(guide, { vehicle, note: observation, seconds: paidSeconds }),
+      guideExtras(guideOf(next.company ?? company, next.date ?? editDate), { vehicle: next.vehicle ?? vehicle, note: next.note ?? observation, seconds: paidSeconds }),
     )
     if (parts.driveHours !== current.driveHours || parts.drivePay !== current.drivePay) {
       setDriveHours(amountField(parts.driveHours))
       setDrivePay(amountField(parts.drivePay))
     }
-    if (parts.gratuity !== current.gratuity) setGratuity(amountField(parts.gratuity))
+    // Igual a la de cash: primero hay que decir si es la misma
+    const asks = sameTip === null && Math.abs((entry.tip ?? 0) - parts.gratuity) < SAME_MONEY
+    if (parts.gratuity !== current.gratuity && !asks) setGratuity(amountField(parts.gratuity))
   }
   const handleVehicleChange = (next: string) => { setVehicle(next); updateGuide({ vehicle: next }) }
   const handleDateChange = (next: string) => { setEditDate(next); if (next) updateGuide({ date: next }) }
@@ -881,10 +946,11 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // pestaña) se guarda lo que cambió y se avisa qué; si no se puede, se queda.
   const draft: EntryDraft = {
     date: editDate, start: editStart, end: editEnd, companyId: company?.id ?? null,
-    jobNumber, vehicle, serviceType, paidAmount, baseAmount, driveHours, drivePay, gratuity, observation, trip,
-    sendPaid: Boolean(company?.trackCompanyPaid), sendAmount: !hasOvertime, sendExtras: showDetail, sendTrip: showTrip,
+    jobNumber, vehicle, serviceType, paidAmount, baseAmount, driveHours, drivePay, gratuity, guaranteePay, tipMoved, observation, trip,
+    sendPaid: Boolean(company?.trackCompanyPaid) && !sheet, sendAmount: !hasOvertime, sendExtras: showDetail, sendTrip: showTrip,
   }
-  const [initialDraft] = useState(draft)
+  const [openingDraft] = useState(draft)
+  const initialDraft: EntryDraft = { ...openingDraft, ...stored, guaranteePay: entry.guaranteePay ?? 0, tipMoved: false }
   // El monto recalculado por las horas o la compañía va con esas partes; "monto" es el escrito a mano
   const amountShown = amountTouched && !hasOvertime ? baseAmount : initialDraft.baseAmount
   const changes = editing
@@ -962,9 +1028,17 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   /** Abre la edición; con `fieldId`, con el cursor en ese campo */
   const startEdit = (fieldId?: string) => {
     setAmountTouched(false)
+    // Mientras se veía pudo cambiar (el break, un dato corregido): se edita lo último
+    const latest = payFields(filled.extras, filled.total)
+    setBaseAmount(latest.baseAmount)
+    setDriveHours(latest.driveHours)
+    setDrivePay(latest.drivePay)
+    setGratuity(latest.gratuity)
     editFocusRef.current = fieldId ?? null
     setEditing(true)
   }
+
+  const sheetValues = sheet ? sheetAmounts(sheet) : null
 
   return (
     <div className="space-y-4">
@@ -981,7 +1055,15 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       {showTrip && <TripSection entry={entry} editing={editing} values={trip} onChange={setTrip} onRefresh={onUpdate} />}
       {company && hasOvertime && <OvertimeAmountSection calc={calc} company={company} dateKey={editDate} />}
       {showDetail ? (
-        <PayDetailSection entry={entry} rate={hourlyRate} showPaid={company?.trackCompanyPaid ?? true} onEdit={() => startEdit('edit-drive-hours')}>
+        <PayDetailSection
+          entry={sheetValues ? { ...entry, ...filled.extras, calculatedAmount: filled.total, companyPaid: sheetValues.total, paidLines: sheetValues.complete ? sheetValues.parts : null } : entry}
+          rate={hourlyRate}
+          showPaid={company?.trackCompanyPaid ?? true}
+          missing={sheet ? null : missing}
+          sheet={sheet}
+          cashTip={cashTip}
+          onEdit={() => startEdit('edit-drive-hours')}
+        >
           {editing && (
             <PayDetailFields
               rate={hourlyRate}
@@ -989,7 +1071,11 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
               autoBase={hasOvertime ? round2(calc - extrasPay(entry)) : null}
               followsRate={isRateAmount(typed(baseAmount), paidSeconds, hourlyRate)}
               values={{ baseAmount, driveHours, drivePay, gratuity }}
-              total={hasOvertime ? round2(calc - extrasPay(entry) + typed(drivePay) + typed(gratuity)) : totalOf(draft)}
+              guarantee={minHours !== null && guaranteePay > 0 ? { minHours, amount: guaranteePay } : null}
+              total={totalOf(hasOvertime ? { ...draft, baseAmount: stored.baseAmount } : draft)}
+              sheet={sheetValues}
+              tipQuestion={cashTip !== null && <CashTipQuestion amount={cashTip} payer={sheet ? 'sheet' : 'company'} answer={sameTip} onAnswer={answerTip} />}
+              tipPending={cashTip !== null && sameTip === null}
               paid={company?.trackCompanyPaid === false ? null : paidAmount}
               onBaseChange={handleAmountChange}
               onDriveChange={(hours, pay) => { setDriveHours(hours); setDrivePay(pay) }}
@@ -1332,7 +1418,7 @@ function CorrectionForm({ title, placeholder, color, note, saving, onNoteChange,
 
 // ── Main Modal ────────────────────────────────────────────────────────────────
 
-export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, fromReport = false, backLabel, onClose, onUpdate }: EntryDetailModalProps) {
+export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = false, fromReport = false, sheet = null, backLabel, onClose, onUpdate }: EntryDetailModalProps) {
   const companies = useCompanies() ?? []
   const [activeTab, setActiveTab] = useState<ActiveTab>('detail')
   const [mounted, setMounted] = useState(false)
@@ -1381,12 +1467,13 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
 
   const isPending = !!(localEntry.correctionPending && !localEntry.correctionResolved)
   const isResolved = !!localEntry.correctionResolved
-  const calc = entryTotal(localEntry, hourlyRate)
+  const entryCompany = companyOfEntry(localEntry.companyId, companies)
+  // Desde la revisión del reporte, el total es el mismo que se ve en su tarjeta
+  const calc = sheet ? filledPay(localEntry, entryCompany, sheet).total : entryTotal(localEntry, hourlyRate)
   const tip = localEntry.tip ?? 0
   const { withTips } = useTipsSwitch()
   const resolvedBadge = isResolved ? '✓' : undefined
   const corrBadge = isPending ? 'pendiente' : resolvedBadge
-  const entryCompany = companyOfEntry(localEntry.companyId, companies)
 
   if (!mounted) return null
 
@@ -1474,6 +1561,7 @@ export function EntryDetailModal({ entry, hourlyRate = 25, startInEditMode = fal
               hourlyRate={hourlyRate}
               startInEditMode={editFirst}
               fromReport={fromReport}
+              sheet={sheet}
               onUpdate={handleUpdate}
               onRefresh={handleUpdate}
               onClose={onClose}

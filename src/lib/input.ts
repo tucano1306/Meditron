@@ -131,6 +131,7 @@ export interface PayExtraValues {
   driveHours?: number
   drivePay?: number
   gratuity?: number
+  guaranteePay?: number
 }
 
 /**
@@ -148,6 +149,9 @@ export function parsePayExtras(body: Record<string, unknown>): Result<PayExtraVa
   const gratuity = optionalMoney(body.gratuity, 'La propina de la compañía')
   if (!gratuity.ok) return gratuity
   if (gratuity.value !== undefined) value.gratuity = gratuity.value ?? 0
+  const guarantee = optionalMoney(body.guaranteePay, 'La garantía de horas')
+  if (!guarantee.ok) return guarantee
+  if (guarantee.value !== undefined) value.guaranteePay = guarantee.value ?? 0
   return { ok: true, value }
 }
 

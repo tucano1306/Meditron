@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { companyOfEntry, ruleFor } from '@/lib/companies'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
+import type { SheetPay } from '@/lib/agreed-pay'
 import type { JobMode } from '@/lib/payroll-report'
 import { useCompanies } from '@/hooks/useCompanies'
 import type { ModalEntry } from '../EntryDetailModal'
@@ -43,6 +44,8 @@ async function loadJob({ mode, id }: JobRef): Promise<Loaded | string> {
 
 interface ReportJobWindowProps {
   readonly job: JobRef
+  /** Lo que dice la hoja de ese trabajo: su tarjeta lo muestra junto a lo tuyo */
+  readonly sheet?: SheetPay | null
   readonly onClose: () => void
   /** Se corrigió algo del trabajo */
   readonly onChanged: (message: string) => void
@@ -50,7 +53,7 @@ interface ReportJobWindowProps {
   readonly backLabel?: string
 }
 
-export function ReportJobWindow({ job, onClose, onChanged, backLabel }: ReportJobWindowProps) {
+export function ReportJobWindow({ job, sheet, onClose, onChanged, backLabel }: ReportJobWindowProps) {
   const { mode, id } = job
   const companies = useCompanies()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -78,6 +81,7 @@ export function ReportJobWindow({ job, onClose, onChanged, backLabel }: ReportJo
         entry={loaded.entry}
         hourlyRate={company ? ruleFor(company, loaded.entry.date.slice(0, 10)).hourlyRate : undefined}
         fromReport
+        sheet={sheet}
         backLabel={backLabel}
         onClose={onClose}
         onUpdate={() => onChanged('Trabajo actualizado')}

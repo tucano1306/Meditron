@@ -106,6 +106,7 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
       const vehicle = vehicleLabel(e.vehicle)
       if (vehicle) rows.push(['Vehículo', vehicle])
       if (e.serviceType) rows.push(['Servicio', SERVICE_LABELS[e.serviceType] ?? e.serviceType])
+      if ((e.guaranteePay ?? 0) > 0) rows.push(['Garantía de horas', money(e.guaranteePay ?? 0)])
       if (e.drivePay > 0) rows.push(['Driving time', `${e.driveHours > 0 ? `${e.driveHours.toFixed(2)} h · ` : ''}${money(e.drivePay)}`])
       if (e.gratuity > 0) rows.push(['Propina de la compañía', money(e.gratuity)])
       if (e.calculatedAmount != null) rows.push(['Monto calculado', money(e.calculatedAmount)])

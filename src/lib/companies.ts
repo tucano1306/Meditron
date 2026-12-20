@@ -36,6 +36,8 @@ export interface PayRule {
   overtimeMultiplier: number | null
   /** Propina que paga la compañía en cada trabajo, según el vehículo (vacío: no paga una fija) */
   gratuities: VehicleGratuity[]
+  /** Horas que paga como mínimo en cada trabajo, aunque dure menos (null: solo lo trabajado) */
+  minHours: number | null
 }
 
 export interface Company {
