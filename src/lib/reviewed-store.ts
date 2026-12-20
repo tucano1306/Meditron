@@ -25,7 +25,7 @@ const JUST_COLLECTED_MS = 14 * 24 * 60 * 60 * 1000
 
 const reviewedSelect = {
   id: true, date: true, startTime: true, duration: true, jobNumber: true, vehicle: true, observation: true, companyPaid: true, paidLines: true, driveHours: true,
-  correctionPending: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true,
+  correctionPending: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true, reconciledAt: true,
   reviewTickets: { where: { sentAt: { not: null } }, select: { number: true }, orderBy: { createdAt: 'desc' }, take: 1 },
 } satisfies Prisma.TimeEntrySelect
 
@@ -33,6 +33,13 @@ type ReviewedRow = Prisma.TimeEntryGetPayload<{ select: typeof reviewedSelect }>
 
 const reviewedWhere = (userId: string, companyId: string) =>
   ({ userId, companyId, endTime: { not: null }, reconciledAt: { not: null }, companyPaid: { gt: 0 } }) satisfies Prisma.TimeEntryWhereInput
+
+/** Cualquier trabajo terminado de la compañía: para pedir revisión de algo que la app no ve */
+const finishedWhere = (userId: string, companyId: string) =>
+  ({ userId, companyId, endTime: { not: null } }) satisfies Prisma.TimeEntryWhereInput
+
+/** Ya se cotejó con el reporte de pago */
+const isReviewed = (row: Pick<ReviewedRow, 'reconciledAt' | 'companyPaid'>) => row.reconciledAt !== null && (row.companyPaid ?? 0) > 0
 
 const drivePaid = (row: ReviewedRow) => paidByPart(readPaidParts(row.paidLines) ?? []).drive?.amount ?? 0
 
@@ -44,8 +51,8 @@ function driveElsewhereOf(row: ReviewedRow, rows: readonly ReviewedRow[]): Drive
 }
 
 function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Company): PayFault[] {
-  // Ya lo corrigieron: lo que dice la hoja vieja no cuenta
-  if (row.correctionResolved) return []
+  // Ya lo corrigieron (lo que dice la hoja vieja no cuenta) o no se ha cotejado
+  if (row.correctionResolved || !isReviewed(row)) return []
   // Las líneas guardadas no suman lo que pagaron: no se sabe qué falta de verdad
   const parts = readPaidParts(row.paidLines) ?? []
   if (Math.abs(sumParts(parts) - (row.companyPaid ?? 0)) >= SAME_MONEY) return []
@@ -64,6 +71,44 @@ function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Compa
   })
 }
 
+/** `rows`: los del mismo día, para ver si el driving time se pagó en otro trabajo */
+function serializeRow(row: ReviewedRow, rows: readonly ReviewedRow[], company: Company): ReviewedJob {
+  const date = toDateKey(row.date)
+  const { start, end } = payPeriodOf(company, date)
+  return {
+    id: row.id,
+    date,
+    startTime: row.startTime.toISOString(),
+    jobNumber: row.jobNumber,
+    vehicle: row.vehicle,
+    paid: row.companyPaid ?? 0,
+    faults: faultsOf(row, rows, company),
+    asked: row.correctionPending && !row.correctionResolved,
+    ticket: row.reviewTickets[0]?.number ?? null,
+    gpsPhotos: row.tripPhotoCount,
+    emailedAt: row.emailedAt?.toISOString() ?? null,
+    period: { start, end },
+    reviewed: isReviewed(row),
+    collected: row.collectedAt !== null,
+  }
+}
+
+const MAX_FOUND = 8
+
+/** Los trabajos terminados de la compañía cuyo número tiene lo escrito, el exacto primero */
+export async function findJobsByNumber(userId: string, company: Company, query: string): Promise<ReviewedJob[]> {
+  const typed = query.replaceAll(/[^A-Za-z0-9]/g, '')
+  if (!typed) return []
+  const where = finishedWhere(userId, company.id)
+  const found = await prisma.timeEntry.findMany({
+    where: { ...where, jobNumber: { contains: typed, mode: 'insensitive' } },
+    select: reviewedSelect, orderBy: { startTime: 'desc' }, take: MAX_FOUND,
+  })
+  const sameDays = found.length === 0 ? [] : await prisma.timeEntry.findMany({ where: { ...reviewedWhere(userId, company.id), date: { in: found.map(row => row.date) } }, select: reviewedSelect })
+  const exact = (row: ReviewedRow) => Number((row.jobNumber ?? '').replaceAll(/[^A-Za-z0-9]/g, '').toLowerCase() === typed.toLowerCase())
+  return [...found].sort((a, b) => exact(b) - exact(a)).map(row => serializeRow(row, sameDays, company))
+}
+
 export async function reviewedPayOf(userId: string, company: Company): Promise<ReviewedPay> {
   const where = reviewedWhere(userId, company.id)
   const [open, collected, unfilled, tickets] = await Promise.all([
@@ -73,24 +118,7 @@ export async function reviewedPayOf(userId: string, company: Company): Promise<R
     ticketsOf(company.id),
   ])
   const rows = [...open, ...collected]
-  const serialize = (row: ReviewedRow): ReviewedJob => {
-    const date = toDateKey(row.date)
-    const { start, end } = payPeriodOf(company, date)
-    return {
-      id: row.id,
-      date,
-      startTime: row.startTime.toISOString(),
-      jobNumber: row.jobNumber,
-      vehicle: row.vehicle,
-      paid: row.companyPaid ?? 0,
-      faults: faultsOf(row, rows, company),
-      asked: row.correctionPending && !row.correctionResolved,
-      ticket: row.reviewTickets[0]?.number ?? null,
-      gpsPhotos: row.tripPhotoCount,
-      emailedAt: row.emailedAt?.toISOString() ?? null,
-      period: { start, end },
-    }
-  }
+  const serialize = (row: ReviewedRow) => serializeRow(row, rows, company)
   const jobs = open.map(serialize)
   const since = Date.now() - JUST_COLLECTED_MS
   const justCollected = collected.some(row => row.collectedAt !== null && row.collectedAt.getTime() >= since)
@@ -117,17 +145,25 @@ function otherFault({ text, missing, english }: OtherFault): PayFault {
 }
 
 /** Lo que se pide revisar en cada trabajo, junto con lo que pagaron */
-export type RequestedFaults = ReadonlyMap<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>
+export type RequestedFaults = ReadonlyMap<string, RequestedJob>
+
+interface RequestedJob {
+  faults: PayFault[]
+  notAsked: FaultKind[]
+  parts: PaidPart[]
+  /** false: no se ha cotejado con el reporte y no se sabe lo que pagaron */
+  reviewed: boolean
+}
 
 /**
  * Las fallas que se piden revisar, calculadas otra vez con lo guardado: al
  * correo no llega nada que no salga de los trabajos. null si alguna ya no está.
  */
 export async function requestedFaults(userId: string, company: Company, requests: readonly ReviewRequest[]): Promise<RequestedFaults | null> {
-  const where = reviewedWhere(userId, company.id)
-  const asked = await prisma.timeEntry.findMany({ where: { ...where, id: { in: requests.map(request => request.jobId) } }, select: reviewedSelect })
-  const sameDays = await prisma.timeEntry.findMany({ where: { ...where, date: { in: asked.map(row => row.date) } }, select: reviewedSelect })
-  const result = new Map<string, { faults: PayFault[]; notAsked: FaultKind[]; parts: PaidPart[] }>()
+  // Cualquier trabajo terminado: si no se ha cotejado, solo se puede pedir lo que escribiste
+  const asked = await prisma.timeEntry.findMany({ where: { ...finishedWhere(userId, company.id), id: { in: requests.map(request => request.jobId) } }, select: reviewedSelect })
+  const sameDays = await prisma.timeEntry.findMany({ where: { ...reviewedWhere(userId, company.id), date: { in: asked.map(row => row.date) } }, select: reviewedSelect })
+  const result = new Map<string, RequestedJob>()
   for (const { jobId, kinds, other } of requests) {
     const row = asked.find(candidate => candidate.id === jobId)
     const all = row ? faultsOf(row, sameDays, company) : []
@@ -139,7 +175,8 @@ export async function requestedFaults(userId: string, company: Company, requests
     result.set(jobId, {
       faults,
       notAsked: all.filter(fault => !kinds.includes(fault.kind)).map(fault => fault.kind),
-      parts: readPaidParts(row.paidLines) ?? [],
+      parts: isReviewed(row) ? readPaidParts(row.paidLines) ?? [] : [],
+      reviewed: isReviewed(row),
     })
   }
   return result

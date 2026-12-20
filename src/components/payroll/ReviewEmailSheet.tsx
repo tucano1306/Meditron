@@ -32,8 +32,8 @@ interface ReviewEmailSheetProps {
   readonly companyName: string
   /** Los trabajos con algo que no cumple lo acordado */
   readonly jobs: readonly ReviewedJob[]
-  /** Otros trabajos revisados que se pueden agregar para pedir algo que la app no ve */
-  readonly more?: readonly ReviewedJob[]
+  /** Un trabajo de la compañía para preparar el correo si `jobs` viene vacío */
+  readonly setupJobId?: string
   readonly onClose: () => void
   /** Se envió: cada trabajo queda con la revisión pedida */
   readonly onSent: () => void
@@ -130,24 +130,57 @@ function OtherOption({ value, onChange }: { readonly value: OtherDraft; readonly
 
 /** "#260-269" → "260269": para comparar números de trabajo como se escriban */
 const plainNumber = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
-const MAX_FOUND = 5
+/** Desde cuántos caracteres se busca */
+const MIN_SEARCH = 3
 
-/** Escribes el número del trabajo y sale para agregarlo al correo */
-function JobSearch({ jobs, added, first, onAdd }: {
-  readonly jobs: readonly ReviewedJob[]
+/** Cómo está el trabajo: si ya se cotejó con el reporte o ya se cobró */
+function jobState(job: ReviewedJob): string {
+  if (!job.reviewed) return 'Sin cotejar con el reporte'
+  return `${formatCurrency(job.paid)}${job.collected ? ' · Ya cobrado' : ''}`
+}
+
+/**
+ * Escribes el número del trabajo y se busca entre todos los de la compañía. Si
+ * el número es exacto se agrega solo; si no, sale para tocarlo.
+ */
+function JobSearch({ companyId, added, first, onAdd }: {
+  readonly companyId: string
   /** Los que ya van en el correo */
   readonly added: readonly ReviewedJob[]
   readonly first: boolean
-  readonly onAdd: (jobId: string) => void
+  readonly onAdd: (job: ReviewedJob) => void
 }) {
   const [query, setQuery] = useState('')
+  const [result, setResult] = useState<{ typed: string; jobs: ReviewedJob[] } | null>(null)
+  /** El error de la última búsqueda, con lo que se buscó */
+  const [failed, setFailed] = useState<{ typed: string; error: string } | null>(null)
   const typed = plainNumber(query)
-  const matches = (job: ReviewedJob) => job.jobNumber !== null && plainNumber(job.jobNumber).includes(typed)
-  const found = typed ? jobs.filter(job => matches(job) && !added.some(item => item.id === job.id)) : []
-  // El número exacto primero
-  found.sort((a, b) => Number(plainNumber(b.jobNumber ?? '') === typed) - Number(plainNumber(a.jobNumber ?? '') === typed))
-  const already = typed !== '' && found.length === 0 && added.some(matches)
-  const add = (jobId: string) => { onAdd(jobId); setQuery('') }
+  const error = failed?.typed === typed ? failed.error : null
+  const addedRef = useRef(added)
+  const onAddRef = useRef(onAdd)
+  useEffect(() => { addedRef.current = added; onAddRef.current = onAdd })
+
+  useEffect(() => {
+    if (typed.length < MIN_SEARCH) return
+    let active = true
+    const timer = setTimeout(() => {
+      void sendJson<ReviewedJob[]>(`/api/companies/${companyId}/reviewed?job=${encodeURIComponent(typed)}`, 'GET').then(response => {
+        if (!active) return
+        if (!response.ok) { setFailed({ typed, error: response.error }); return }
+        const fresh = response.data.filter(job => !addedRef.current.some(item => item.id === job.id))
+        const exact = fresh.filter(job => plainNumber(job.jobNumber ?? '') === typed)
+        // El número completo: se agrega solo
+        if (exact.length === 1) { onAddRef.current(exact[0]); setQuery(''); setResult(null); return }
+        setResult({ typed, jobs: response.data })
+      })
+    }, 350)
+    return () => { active = false; clearTimeout(timer) }
+  }, [companyId, typed])
+
+  const current = result?.typed === typed ? result.jobs : null
+  const found = (current ?? []).filter(job => !added.some(item => item.id === job.id))
+  const already = current !== null && current.length > 0 && found.length === 0
+  const add = (job: ReviewedJob) => { onAdd(job); setQuery(''); setResult(null) }
 
   return (
     <div className="mt-3">
@@ -162,19 +195,20 @@ function JobSearch({ jobs, added, first, onAdd }: {
           placeholder="Ej.: 260269"
           value={query}
           onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Enter' && found.length > 0) { event.preventDefault(); add(found[0].id) } }}
+          onKeyDown={event => { if (event.key === 'Enter' && found.length > 0) { event.preventDefault(); add(found[0]) } }}
           className={`${inputClass} pl-9 tabular-nums`}
           style={{ fontSize: '16px' }}
         />
       </div>
+      {typed.length >= MIN_SEARCH && current === null && !error && <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Buscando…</p>}
       {found.length > 0 && (
         <ul className="mt-2 space-y-1.5">
-          {found.slice(0, MAX_FOUND).map(job => (
+          {found.map(job => (
             <li key={job.id}>
-              <button type="button" onClick={() => add(job.id)} className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] px-3 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
+              <button type="button" onClick={() => add(job)} className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] px-3 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
                 <span className="min-w-0 flex-1">
                   <JobNumber value={job.jobNumber ?? ''} className="text-ink" />
-                  <span className="block text-[12px] text-ink-2">{formatKeyShort(job.date)} · {formatCurrency(job.paid)}</span>
+                  <span className="block text-[12px] text-ink-2">{formatKeyShort(job.date)} · {jobState(job)}</span>
                 </span>
                 <span className="flex flex-shrink-0 items-center gap-1 text-[13px] font-semibold text-brand"><Plus className="h-4 w-4" />Agregar</span>
               </button>
@@ -182,9 +216,10 @@ function JobSearch({ jobs, added, first, onAdd }: {
           ))}
         </ul>
       )}
-      {typed !== '' && found.length === 0 && (
-        <p className="mt-2 text-[12px] text-ink-2">{already ? 'Ese trabajo ya va en el correo.' : 'No hay un trabajo revisado con ese número en lo que llevas para cobrar.'}</p>
+      {current !== null && found.length === 0 && (
+        <p className="mt-2 text-[12px] text-ink-2">{already ? 'Ese trabajo ya va en el correo.' : `No hay un trabajo terminado de esta compañía con el número ${query.trim()}.`}</p>
       )}
+      {error && <p className="mt-2 text-[12px] font-semibold text-red-600">{error}</p>}
     </div>
   )
 }
@@ -206,11 +241,10 @@ function FaultOption({ fault, checked, onChange }: { readonly fault: PayFault; r
   )
 }
 
-export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onClose, onSent }: ReviewEmailSheetProps) {
+export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, onClose, onSent }: ReviewEmailSheetProps) {
   // La lista con la que se abrió (y los que agregues): al enviar se actualiza la de atrás y aquí no debe cambiar
   const [list, setList] = useState(jobs)
-  const [extra] = useState(more)
-  const [setupJob] = useState(() => (jobs[0] ?? more[0]).id)
+  const [setupJob] = useState(() => jobs[0]?.id ?? setupJobId ?? '')
   const { setup, loadError, to, setTo } = useEmailSetup('hourly', setupJob)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => firstChoice(list))
   const [others, setOthers] = useState<Readonly<Record<string, OtherDraft>>>({})
@@ -249,13 +283,18 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
     .map(job => ({ jobId: job.id, faults: job.faults.filter(fault => chosen.has(keyOf(job.id, fault.kind))), other: otherOf(job.id) }))
     .filter(({ faults, other }) => faults.length > 0 || other !== null)
   const badAmount = review.some(({ other }) => other !== null && other.missing === null)
+  /** Lo que falta para poder ver el correo, dicho claro */
+  const missingStep = list.length === 0 ? 'Escribe el número del trabajo para agregarlo.'
+    : review.length === 0 ? 'Escribe qué está mal en «Otra cosa» (o marca qué pedir).'
+      : badAmount ? 'Revisa el monto de lo que falta.'
+        : !to.trim() ? 'Escribe a quién va el correo.'
+          : null
   const total = round2(review.reduce((sum, { faults, other }) => sum + faults.reduce((part, fault) => part + fault.missing, 0) + (other?.missing ?? 0), 0))
-  const addJob = (jobId: string) => {
-    const job = extra.find(item => item.id === jobId)
-    if (!job) return
-    setList(current => [...current, job])
-    setOthers(current => ({ ...current, [job.id]: { ...NO_OTHER, on: true } }))
+  const addJob = (job: ReviewedJob) => {
+    setList(current => (current.some(item => item.id === job.id) ? current : [...current, job]))
+    setOthers(current => ({ ...current, [job.id]: { ...(current[job.id] ?? NO_OTHER), on: true } }))
   }
+  const removeJob = (jobId: string) => setList(current => current.filter(job => job.id !== jobId))
   const tooMany = review.length > MAX_EMAIL_JOBS
   const reminder = sharedTicket(list.filter(job => review.some(({ jobId }) => jobId === job.id)))
   const ticket = Number(typedTicket ?? reminder ?? setup?.ticket?.next ?? 1)
@@ -390,10 +429,12 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
                 <div className="flex flex-wrap items-baseline gap-x-2 px-2.5 pt-1 text-[12px] text-ink-2">
                   {job.jobNumber ? <JobNumber value={job.jobNumber} className="text-ink" /> : <b className="text-[14px] text-ink">Sin número</b>}
                   {formatKeyShort(job.date)}
+                  {(!job.reviewed || job.collected) && <span>· {jobState(job)}</span>}
+                  <button type="button" onClick={() => removeJob(job.id)} className="ml-auto rounded-md px-2 py-1 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.06] touch-manipulation">Quitar</button>
                 </div>
                 {job.asked && <div className="px-2.5 text-[12px] font-semibold text-emerald-700">Ya pediste su revisión{job.ticket === null ? '' : ` · Ticket #${job.ticket}`}{job.emailedAt ? ` · ${sentLabel(job.emailedAt)}` : ''}</div>}
                 <div className="mt-1 space-y-1">
-                  {job.faults.length === 0 && <p className="px-2.5 text-[12px] text-ink-2">La app no ve nada que no cumpla lo acordado en este trabajo.</p>}
+                  {job.faults.length === 0 && <p className="px-2.5 text-[12px] text-ink-2">{job.reviewed ? 'La app no ve nada que no cumpla lo acordado en este trabajo.' : 'Todavía no está cotejado con el reporte: escribe qué está mal.'}</p>}
                   {job.faults.map(fault => (
                     <FaultOption key={fault.kind} fault={fault} checked={chosen.has(keyOf(job.id, fault.kind))} onChange={() => toggle(keyOf(job.id, fault.kind))} />
                   ))}
@@ -410,7 +451,7 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
             ))}
           </ul>
           {list.length === 0 && <p className="mt-1 text-[13px] text-ink-2">Escribe el número del trabajo del que pides la revisión.</p>}
-          {extra.length > 0 && <JobSearch jobs={extra} added={list} first={list.length === 0} onAdd={addJob} />}
+          <JobSearch companyId={companyId} added={list} first={list.length === 0} onAdd={addJob} />
         </section>
         <div>
           <label htmlFor="review-ticket" className={labelClass}>Número de ticket</label>
@@ -438,12 +479,13 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, more = [], onCl
         <EmailCopyMe checked={copyMe} onChange={setCopyMe} email={setup.senderEmail} />
         {tooMany && <ErrorBox text={`Se pueden pedir hasta ${MAX_EMAIL_JOBS} trabajos por correo`} />}
         {error && <ErrorBox text={error} />}
+        {missingStep && <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] font-semibold text-amber-900"><CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" />{missingStep}</p>}
       </div>
     )
     footer = (
       <button type="button" onClick={() => void prepare(edits?.texts ?? {}, [])} disabled={sending || photos === null || review.length === 0 || badAmount || tooMany || !to.trim() || !(ticket > 0)} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
         {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-        {sending ? 'Preparando el correo…' : review.length === 0 ? 'Elige qué pedir' : total > 0 ? `Ver el correo · faltan ${formatCurrency(total)}` : 'Ver el correo'}
+        {sending ? 'Preparando el correo…' : total > 0 ? `Ver el correo · faltan ${formatCurrency(total)}` : 'Ver el correo antes de enviar'}
       </button>
     )
   }

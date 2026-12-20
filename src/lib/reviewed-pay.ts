@@ -26,6 +26,10 @@ export interface ReviewedJob {
   emailedAt: string | null
   /** Periodo de pago en el que cae */
   period: { start: string; end: string }
+  /** Ya se cotejó con el reporte de pago */
+  reviewed: boolean
+  /** Ya lo marcaste como cobrado */
+  collected: boolean
 }
 
 /** Trabajos de antes a los que les falta algo de lo acordado con la compañía */

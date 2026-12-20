@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompany } from '@/lib/company-store'
-import { MAX_COLLECT, reviewedPayOf, setCollected } from '@/lib/reviewed-store'
+import { findJobsByNumber, MAX_COLLECT, reviewedPayOf, setCollected } from '@/lib/reviewed-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -11,14 +11,17 @@ type Context = { params: Promise<{ id: string }> }
 const bad = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status })
 
 // GET - Lo que llevas para cobrar según el reporte: los trabajos ya revisados,
-// lo que no cumple lo acordado y los que ya cobraste
-export async function GET(_request: NextRequest, context: Context) {
+// lo que no cumple lo acordado y los que ya cobraste. Con ?job=260269: los
+// trabajos terminados de la compañía con ese número, para pedir su revisión
+export async function GET(request: NextRequest, context: Context) {
   try {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const { id } = await context.params
     const company = await getUserCompany(authResult.user.id, id)
     if (!company) return bad('Compañía no encontrada', 404)
+    const job = new URL(request.url).searchParams.get('job')
+    if (job !== null) return NextResponse.json({ success: true, data: await findJobsByNumber(authResult.user.id, company, job.slice(0, 40)) })
     return NextResponse.json({ success: true, data: await reviewedPayOf(authResult.user.id, company) })
   } catch (error) {
     console.error('Error getting reviewed jobs:', error)

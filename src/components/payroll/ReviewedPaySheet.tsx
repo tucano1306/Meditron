@@ -167,7 +167,7 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
       </div>
 
       {openJob && <ReportJobWindow job={{ mode: 'hourly', id: openJob }} backLabel="Volver a lo que llevas para cobrar" onClose={() => setOpenJob(null)} onChanged={onChanged} />}
-      {asking && <ReviewEmailSheet companyId={company.id} companyName={company.name} jobs={faulty} more={data.jobs.filter(job => job.faults.length === 0)} onClose={() => setAsking(false)} onSent={onChanged} />}
+      {asking && <ReviewEmailSheet companyId={company.id} companyName={company.name} jobs={faulty} setupJobId={data.jobs[0]?.id} onClose={() => setAsking(false)} onSent={onChanged} />}
     </BottomSheet>
   )
 }

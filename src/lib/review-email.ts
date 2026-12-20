@@ -40,6 +40,8 @@ export interface ReviewEmailJob {
   faults: PayFault[]
   /** Otras fallas que no se piden (p. ej. la app no está segura) */
   notAsked: FaultKind[]
+  /** false: no se ha cotejado con el reporte; no se sabe lo que pagaron y no va la cuenta */
+  reviewed: boolean
 }
 
 export interface ReviewSender extends ReportIdentity {
@@ -227,9 +229,9 @@ export function reviewTexts({ jobs, sender, ticket, holiday, followUp }: Pick<Re
     opening: [
       'Hello,',
       'I hope you are doing well, and thank you for all the work you do with payroll.',
-      missing > 0
+      missing > 0 && jobs.every(job => job.reviewed)
         ? `${reason} The report shows ${money(paid)} and it should be ${money(round2(paid + missing))}, so ${money(missing)} is missing. Could you please help me by reviewing it?`
-        : `${reason} Could you please help me by reviewing it?`,
+        : `${reason}${missing > 0 ? ` I believe ${money(missing)} is missing.` : ''} Could you please help me by reviewing it?`,
       `To make it easier to check, all the details are below${photos.length > 0 ? `, along with ${list(photos)}` : ''}.`,
     ].join('\n\n'),
     closing: [
@@ -287,8 +289,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
       <div style="font-size:13px;color:${MUTED};margin-top:2px;">${escapeHtml(longDate(job.date))}</div>
       ${label('What needs to be corrected')}
       ${job.faults.map(fault => faultSentence(job, fault)).map(({ title, text }) => `<div style="font-size:14px;line-height:1.55;margin-bottom:6px;"><b>${escapeHtml(title)}:</b> ${escapeHtml(text)}</div>`).join('')}
-      <div style="height:8px;"></div>
-      ${payTable(job)}
+      ${job.reviewed ? `<div style="height:8px;"></div>${payTable(job)}` : ''}
       ${label('Job details')}
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${jobRows(job).map(([name, value]) =>
         `<tr><td style="padding:6px 0;border-bottom:1px solid ${LINE};color:${MUTED};font-size:13px;width:34%;vertical-align:top;">${escapeHtml(name)}</td><td style="padding:6px 0;border-bottom:1px solid ${LINE};font-size:14px;font-weight:600;vertical-align:top;">${escapeHtml(value)}</td></tr>`).join('')}</table>
@@ -326,10 +327,12 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
     return [
       `${heading(job).toUpperCase()} - ${longDate(job.date)}`,
       ...job.faults.map(fault => faultSentence(job, fault)).map(({ title, text }) => `* ${title}: ${text}`),
-      '',
-      ...reviewRows(job).map(row => `  ${row.name}: paid ${amounts(row.paid)}; correct pay ${amounts(row.due)}`),
-      `  Trip Total: paid ${money(own)}; correct pay ${money(round2(own + short))}`,
-      ...(short > 0 ? [`  Amount missing: ${money(short)}`] : []),
+      ...(job.reviewed ? [
+        '',
+        ...reviewRows(job).map(row => `  ${row.name}: paid ${amounts(row.paid)}; correct pay ${amounts(row.due)}`),
+        `  Trip Total: paid ${money(own)}; correct pay ${money(round2(own + short))}`,
+        ...(short > 0 ? [`  Amount missing: ${money(short)}`] : []),
+      ] : []),
       '',
       ...jobRows(job).map(([name, value]) => `  ${name}: ${value}`),
     ].join('\n')
