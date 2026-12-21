@@ -4,6 +4,7 @@
 
 import { round2 } from './job-pay'
 import type { FaultKind, PayFault } from './pay-faults'
+import type { Comparison, ReportTrip } from './payroll-report'
 
 export interface ReviewedJob {
   id: string
@@ -30,6 +31,22 @@ export interface ReviewedJob {
   reviewed: boolean
   /** Ya lo marcaste como cobrado */
   collected: boolean
+}
+
+/** La revisión de un trabajo ya cotejado con el reporte de pago, como quedó guardada */
+export interface SavedReview {
+  /** Lo que se leyó de su hoja, rehecho con lo que se guardó de cada parte */
+  trip: ReportTrip
+  /** Lo tuyo frente a la hoja, con la misma cuenta de la revisión del reporte */
+  comparison: Comparison
+  /** Cuándo se cotejó */
+  reconciledAt: string
+  /** La compañía ya lo corrigió: lo que dice esta hoja ya no cuenta */
+  resolved: boolean
+  /** Ya pediste que lo revisen y no se ha resuelto */
+  asked: boolean
+  /** El último ticket con el que se pidió su revisión */
+  ticket: number | null
 }
 
 /** Trabajos de antes a los que les falta algo de lo acordado con la compañía */

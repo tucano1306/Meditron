@@ -5,9 +5,10 @@ import type { ReportPhotoIds } from '@/lib/report-photos'
 import { sendImages, sendJson, type ApiResult } from '../fare/shared'
 import { loadDraft } from './report-draft'
 
-// Las fotos de las hojas del reporte que se quedan con los trabajos que no
-// cumplen lo acordado: van en el correo que pide la revisión. Se suben solas al
-// guardar el reporte y también se pueden poner o quitar a mano.
+// Las fotos de las hojas del reporte que se quedan con cada trabajo guardado:
+// se ven en su revisión (SavedReviewSheet) y van en el correo que pide que lo
+// revisen. Se suben solas al guardar el reporte y también se pueden poner o
+// quitar a mano.
 
 /** Hojas con letra pequeña: más grandes que las demás fotos */
 export const SHEET_PHOTO_SIDE = 2400

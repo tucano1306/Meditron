@@ -8,13 +8,16 @@ import { rateFor, type Company } from './companies'
 import { correctionNote } from './correction-note'
 import { toDateKey } from './date-keys'
 import { TEXT_LIMITS } from './input'
+import { getUserCompanies } from './company-store'
 import { paidByPart, readPaidParts, round2, SAME_MONEY, sumParts, type PaidPart } from './job-pay'
 import { payFaults, type DriveElsewhere, type FaultKind, type PayFault } from './pay-faults'
 import { driveTimeInNote, guideOf } from './pay-guide'
 import { unfilledSummary } from './pay-guide-store'
 import { payPeriodOf } from './pay-schedule'
+import { entrySelect, hourlyMatch } from './payroll-match'
+import { compareTrip, savedTrip } from './payroll-report'
 import { ticketsOf } from './review-tickets'
-import { sumPaid, type OtherFault, type ReviewedJob, type ReviewedPay, type ReviewRequest } from './reviewed-pay'
+import { sumPaid, type OtherFault, type ReviewedJob, type ReviewedPay, type ReviewRequest, type SavedReview } from './reviewed-pay'
 
 /** Por cobrar caben todos los de meses; de los cobrados se muestran los últimos */
 const MAX_OPEN = 500
@@ -44,7 +47,7 @@ const isReviewed = (row: Pick<ReviewedRow, 'reconciledAt' | 'companyPaid'>) => r
 const drivePaid = (row: ReviewedRow) => paidByPart(readPaidParts(row.paidLines) ?? []).drive?.amount ?? 0
 
 /** Otro trabajo de ese día con un driving time que su nota no pide: puede ser el de este */
-function driveElsewhereOf(row: ReviewedRow, rows: readonly ReviewedRow[]): DriveElsewhere | null {
+function driveElsewhereOf(row: Pick<ReviewedRow, 'id' | 'date'>, rows: readonly ReviewedRow[]): DriveElsewhere | null {
   const date = toDateKey(row.date)
   const other = rows.find(candidate => candidate.id !== row.id && toDateKey(candidate.date) === date && drivePaid(candidate) > 0 && !driveTimeInNote(candidate.observation)?.hours)
   return other ? { conf: other.jobNumber ?? 'otro trabajo', amount: drivePaid(other) } : null
@@ -123,6 +126,34 @@ export async function reviewedPayOf(userId: string, company: Company): Promise<R
   const since = Date.now() - JUST_COLLECTED_MS
   const justCollected = collected.some(row => row.collectedAt !== null && row.collectedAt.getTime() >= since)
   return { total: sumPaid(jobs), jobs, collected: collected.map(serialize), justCollected, unfilled, tickets }
+}
+
+/**
+ * La revisión guardada de un trabajo ya cotejado: lo que dice su hoja (rehecho
+ * con lo que se guardó de cada parte) frente a lo tuyo de ahora, con la misma
+ * cuenta de la revisión del reporte. null si no se cotejó con sus líneas.
+ */
+export async function savedReviewOf(userId: string, jobId: string): Promise<SavedReview | null> {
+  const row = await prisma.timeEntry.findFirst({
+    where: { id: jobId, userId, endTime: { not: null }, reconciledAt: { not: null } },
+    select: { ...entrySelect, correctionResolved: true, reviewTickets: reviewedSelect.reviewTickets },
+  })
+  const parts = readPaidParts(row?.paidLines)
+  if (!row?.reconciledAt || !parts) return null
+  const [companies, sameDay] = await Promise.all([
+    getUserCompanies(userId),
+    // Los del mismo día: el driving time de su nota puede estar pagado en otro
+    row.companyId ? prisma.timeEntry.findMany({ where: { ...reviewedWhere(userId, row.companyId), date: row.date }, select: reviewedSelect }) : [],
+  ])
+  const trip = savedTrip(row.jobNumber ?? '', toDateKey(row.date), row.vehicle, parts)
+  return {
+    trip,
+    comparison: compareTrip(trip, hourlyMatch(row, companies), driveElsewhereOf(row, sameDay)),
+    reconciledAt: row.reconciledAt.toISOString(),
+    resolved: row.correctionResolved,
+    asked: row.correctionPending && !row.correctionResolved,
+    ticket: row.reviewTickets[0]?.number ?? null,
+  }
 }
 
 /** Marca (o desmarca) como cobrados trabajos ya revisados. Devuelve cuántos cambió */

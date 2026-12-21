@@ -22,7 +22,7 @@ import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type Report
 import { ReportJobWindow, type JobRef } from './ReportJobWindow'
 import { ReportTripCard, tripCardId } from './ReportTripCard'
 import { ReviewAsk } from './ReviewAsk'
-import { SHEET_PHOTO_SIDE, sheetsOf } from './sheet-photos'
+import { keepSheets, SHEET_PHOTO_SIDE, sheetsOf } from './sheet-photos'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
 import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, sheetPayOf, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
@@ -313,6 +313,15 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
       ? [{ id: job.id, companyId: job.company.id, companyName: job.company.name, sheets: sheetsOf(trip.conf, files, file => { const read = reads.get(file); return read?.status === 'ok' ? read.sheet : null }) }]
       : []
   )), [items, savedNow, files, reads])
+
+  // La hoja se queda con cada trabajo guardado: con ella se ve después su revisión y va en el correo si se pide
+  const kept = useRef(new Set<string>())
+  useEffect(() => {
+    const fresh = savedJobs.filter(job => job.sheets.length > 0 && !kept.current.has(job.id))
+    if (fresh.length === 0) return
+    for (const job of fresh) kept.current.add(job.id)
+    void keepSheets(fresh)
+  }, [savedJobs])
 
   // Todo lo de la revisión queda guardado en el aparato hasta terminarla
   useEffect(() => {

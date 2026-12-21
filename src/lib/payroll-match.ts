@@ -26,13 +26,14 @@ import { floridaShiftToUTC } from './utils'
 
 // ── Leer los trabajos ─────────────────────────────────────────────────────────
 
-const entrySelect = {
+/** Lo que hace falta de un trabajo Por Hora para cotejarlo */
+export const entrySelect = {
   id: true, date: true, startTime: true, endTime: true, duration: true, breakSeconds: true, correctionPending: true, jobNumber: true, companyId: true, weekId: true,
   calculatedAmount: true, companyPaid: true, paidAmount: true, driveHours: true, drivePay: true, gratuity: true, guaranteePay: true,
   paidLines: true, reconciledAt: true, tip: true, observation: true, vehicle: true,
 } satisfies Prisma.TimeEntrySelect
 
-type HourlyRow = Prisma.TimeEntryGetPayload<{ select: typeof entrySelect }>
+export type HourlyRow = Prisma.TimeEntryGetPayload<{ select: typeof entrySelect }>
 type PaymentRow = Prisma.PaymentEntryGetPayload<{ include: typeof jobInclude }>
 
 /** Los números que hay en el campo: "#123456", "123456 / 123789" */
@@ -54,7 +55,7 @@ function couldBe(job: JobMatch, conf: string): boolean {
   return numbers.length === 0 || numbers.some(number => looksLike(number, conf.toUpperCase()))
 }
 
-function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch {
+export function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch {
   const date = toDateKey(row.date)
   const company = companies.find(c => c.id === row.companyId) ?? null
   return {

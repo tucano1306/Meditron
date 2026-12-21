@@ -9,7 +9,6 @@ import { JobNumber } from '../JobNumber'
 import { plural } from '../OwedBanner'
 import { FaultList } from './FaultList'
 import { ReviewEmailSheet } from './ReviewEmailSheet'
-import { keepSheets } from './sheet-photos'
 
 // Recién guardado el reporte: los trabajos que no cumplen lo acordado con la
 // compañía y el botón para pedirle que los revise.
@@ -18,8 +17,6 @@ export interface SavedJob {
   readonly id: string
   readonly companyId: string
   readonly companyName: string
-  /** Las fotos de las hojas donde sale */
-  readonly sheets: readonly File[]
 }
 
 interface AskProps {
@@ -43,13 +40,11 @@ function CompanyAsk({ companyId, companyName, saved, onAsked, onOpenChange }: As
 
   useEffect(() => {
     let active = true
-    const sheets = new Map(savedRef.current.map(job => [job.id, job.sheets]))
+    // La hoja de cada uno ya se guardó con él al guardar el reporte: va en el correo como prueba
+    const savedIds = new Set(savedRef.current.map(job => job.id))
     void sendJson<ReviewedPay>(`/api/companies/${companyId}/reviewed`, 'GET').then(result => {
       if (!result.ok || !active) return
-      const found = result.data.jobs.filter(job => sheets.has(job.id) && job.faults.length > 0)
-      // La hoja es la prueba: se queda con ellos para cuando se pida la revisión
-      if (found.length > 0) void keepSheets(found.map(job => ({ id: job.id, sheets: sheets.get(job.id) ?? [] })))
-      setJobs(toAsk(found))
+      setJobs(toAsk(result.data.jobs.filter(job => savedIds.has(job.id) && job.faults.length > 0)))
     })
     return () => { active = false }
   }, [companyId, key])

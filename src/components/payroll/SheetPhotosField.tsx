@@ -7,16 +7,31 @@ import { PhotoViewer } from '../ui/PhotoViewer'
 import { removeSheet, sheetPhotoSrc, SHEET_PHOTO_SIDE, uploadSheet } from './sheet-photos'
 
 // La foto de la hoja del reporte de un trabajo, para el correo que pide su
-// revisión: se ve, se quita y se pone otra (cámara o galería).
+// revisión o para ver otra vez lo cotejado: se ve, se quita y se pone otra
+// (cámara o galería).
+
+/** Lo que dice junto a las fotos y cuando no hay */
+export interface SheetPhotosTexts {
+  readonly kept: (count: number) => string
+  readonly missing: string
+}
+
+const EMAIL_TEXTS: SheetPhotosTexts = {
+  kept: count => `${count === 1 ? 'La foto de la hoja va' : 'Las fotos de la hoja van'} en el correo. Tócala para ver que sea la de este trabajo.`,
+  missing: 'Falta la foto de la hoja: agrégala para que vean lo que pagaron',
+}
 
 interface SheetPhotosFieldProps {
   readonly jobId: string
   /** null: todavía cargando */
   readonly photos: readonly string[] | null
   readonly onChange: (photos: string[]) => void
+  /** Al tocar una foto (si no, se abre grande aquí) */
+  readonly onView?: (index: number) => void
+  readonly texts?: SheetPhotosTexts
 }
 
-export function SheetPhotosField({ jobId, photos, onChange }: SheetPhotosFieldProps) {
+export function SheetPhotosField({ jobId, photos, onChange, onView, texts = EMAIL_TEXTS }: SheetPhotosFieldProps) {
   const [viewing, setViewing] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,7 +63,7 @@ export function SheetPhotosField({ jobId, photos, onChange }: SheetPhotosFieldPr
         <div className="flex flex-wrap items-center gap-2">
           {photos.map((id, i) => (
             <span key={id} className="relative h-20 w-16 overflow-hidden rounded-lg border border-ink/[0.16] bg-ink/[0.04]">
-              <button type="button" onClick={() => setViewing(i)} aria-label={`Ver la foto ${i + 1} de la hoja`} className="block h-full w-full touch-manipulation">
+              <button type="button" onClick={() => (onView ? onView(i) : setViewing(i))} aria-label={`Ver la foto ${i + 1} de la hoja`} className="block h-full w-full touch-manipulation">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={sheetPhotoSrc(id)} alt="" className="h-full w-full object-cover" />
               </button>
@@ -57,11 +72,11 @@ export function SheetPhotosField({ jobId, photos, onChange }: SheetPhotosFieldPr
               </button>
             </span>
           ))}
-          <span className="min-w-0 flex-1 text-[12px] leading-snug text-ink-2">{photos.length === 1 ? 'La foto de la hoja va' : 'Las fotos de la hoja van'} en el correo. Tócala para ver que sea la de este trabajo.</span>
+          <span className="min-w-0 flex-1 text-[12px] leading-snug text-ink-2">{texts.kept(photos.length)}</span>
         </div>
       ) : (
         <>
-          <p className="flex items-start gap-1.5 text-[12px] font-semibold text-amber-800"><CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />Falta la foto de la hoja: agrégala para que vean lo que pagaron</p>
+          <p className="flex items-start gap-1.5 text-[12px] font-semibold text-amber-800"><CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />{texts.missing}</p>
           <PhotoPicker
             files={[]}
             max={1}

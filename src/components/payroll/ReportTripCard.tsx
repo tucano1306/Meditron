@@ -28,7 +28,8 @@ function Pill({ tone, icon, children }: { readonly tone: string; readonly icon?:
   return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{icon}{children}</span>
 }
 
-function StatusPill({ comparison, audit }: { readonly comparison: Comparison; readonly audit: Audit }) {
+/** Cómo quedó el trabajo frente a la hoja: Cuadra, comprobado, por comprobar… */
+export function StatusPill({ comparison, audit }: { readonly comparison: Comparison; readonly audit: Pick<Audit, 'unread' | 'verdict'> }) {
   const { status, diff, claim } = comparison
   // Falta una línea por leer: es de la app, no de la compañía
   if (audit.unread !== null) return <Pill tone="bg-amber-100 text-amber-800" icon={<CircleAlert className="h-3 w-3" />}>Falta leer bien la hoja</Pill>

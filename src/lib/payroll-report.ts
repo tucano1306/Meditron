@@ -193,6 +193,23 @@ export function hourlyParts(lines: readonly ReportLine[]): PaidPart[] {
   })
 }
 
+/** La sección de la hoja de cada parte guardada: al repartirla otra vez da la misma parte */
+const SECTION_OF: Readonly<Record<PayPart, LineSection>> = { hours: 'fixed_base', overtime: 'overtime', drive: 'other', gratuity: 'trip_gratuity', other: 'charges' }
+
+/**
+ * El viaje de la hoja rehecho con lo que se guardó al cotejarlo (lo pagado de
+ * cada parte): con él se ve otra vez su revisión sin leer la foto. No trae lo
+ * que no se guarda, como la hora de recogida o lo que duró según la hoja.
+ */
+export function savedTrip(conf: string, date: string, vehicle: string | null, parts: readonly PaidPart[]): ReportTrip {
+  return {
+    conf, date, time: null, durationHours: null, vehicle, pickup: null, dropoff: null,
+    lines: parts.map(({ part, label, hours, rate, amount }) => ({ section: SECTION_OF[part], label, percent: null, hours, rate, amount })),
+    printedTotal: sumParts(parts),
+    complete: true, summary: false, readTwice: false, doubts: [],
+  }
+}
+
 /** Las líneas de un viaje que paga un % de la tarifa, como las guarda Por Pago */
 export function farePaidLines(lines: readonly ReportLine[]): PaidLine[] {
   return lines.map(({ label, percent, amount }) => ({ label, percent, amount }))

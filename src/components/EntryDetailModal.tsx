@@ -27,14 +27,14 @@ import { EditHint, TapToEdit } from './TapToEdit'
 import { PayDetail } from './PayDetail'
 import { PayDetailFields } from './PayDetailFields'
 import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
-import { PayrollReportSheet } from './lazy'
+import { PayrollReportSheet, SavedReviewSheet } from './lazy'
 import { ReportFillButton } from './payroll/ReportFillButton'
 import { BackToReport } from './payroll/BackToReport'
 import { useStackedEscape } from '@/hooks/useStackedEscape'
 import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
 import { correctionNote } from '@/lib/correction-note'
 import { extrasOf, followGuide, guideExtras, guideOf, vehicleFromReport, type PayExtraParts, type PayGuide } from '@/lib/pay-guide'
-import { entryTotal, extrasNames, extrasPay, guaranteeFor, hasPayDetail, isRateAmount, round2, SAME_MONEY } from '@/lib/job-pay'
+import { entryTotal, extrasNames, extrasPay, guaranteeFor, hasPayDetail, isRateAmount, readPaidParts, round2, SAME_MONEY } from '@/lib/job-pay'
 import { cashTipToAsk, filledPay, missingPay, sheetAmounts, sheetGratuity, type SheetPay } from '@/lib/agreed-pay'
 import { CashTipQuestion } from './payroll/CashTipQuestion'
 
@@ -851,6 +851,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const [confirmDelete, setConfirmDelete] = useState(false)
   /** Llenando el pago con la foto del reporte */
   const [reportOpen, setReportOpen] = useState(false)
+  /** La revisión guardada de cuando se cotejó: su hoja y lo tuyo frente a lo que pagaron */
+  const [savedOpen, setSavedOpen] = useState(false)
   const [noteSheetOpen, setNoteSheetOpen] = useState(false)
   const [noteSheetValue, setNoteSheetValue] = useState('')
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -1050,6 +1052,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   }
 
   const sheetValues = sheet ? sheetAmounts(sheet) : null
+  // Cotejado con lo que pagaron de cada parte: su revisión se puede ver otra vez sin leer la hoja
+  const savedReview = Boolean(entry.reconciledAt) && readPaidParts(entry.paidLines) !== null
 
   return (
     <div className="space-y-4">
@@ -1099,7 +1103,15 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         <AmountSection entry={entry} showPaid={company?.trackCompanyPaid ?? true} calc={calc} editing={editing} customAmount={baseAmount} paidAmount={paidAmount} onAmountChange={handleAmountChange} onPaidChange={setPaidAmount} onEdit={() => startEdit('edit-calc')} />
       )}
       {!editing && !fromReport && entry.endTime && company?.trackPayDetail && company.trackCompanyPaid && (
-        <ReportFillButton jobId={entry.id} filled={Boolean(entry.reconciledAt)} onClick={() => setReportOpen(true)} />
+        <ReportFillButton jobId={entry.id} filled={Boolean(entry.reconciledAt)} saved={savedReview} onClick={reading => (savedReview && !reading ? setSavedOpen(true) : setReportOpen(true))} />
+      )}
+      {savedOpen && company && (
+        <SavedReviewSheet
+          job={{ id: entry.id, jobNumber: entry.jobNumber ?? null, date: entry.date }}
+          companyName={company.name}
+          onReadAgain={() => { setSavedOpen(false); setReportOpen(true) }}
+          onClose={() => setSavedOpen(false)}
+        />
       )}
       {reportOpen && company && (
         <PayrollReportSheet

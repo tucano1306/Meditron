@@ -21,11 +21,13 @@ export interface SheetPhoto {
 interface SheetViewerProps {
   readonly photos: readonly SheetPhoto[]
   readonly trip: ReportTrip
+  /** La foto con la que se abre */
+  readonly start?: number
   readonly onClose: () => void
 }
 
-export function SheetViewer({ photos, trip, onClose }: SheetViewerProps) {
-  const [index, setIndex] = useState(0)
+export function SheetViewer({ photos, trip, start = 0, onClose }: SheetViewerProps) {
+  const [index, setIndex] = useState(start)
   const when = [
     trip.date ? formatKeyShort(trip.date) : null,
     trip.time ? formatTimeValue(trip.time) : null,
