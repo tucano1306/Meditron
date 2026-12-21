@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { formOf, imagesFromForm } from '@/lib/image-upload'
 import { countHits, recordHit } from '@/lib/rate-limit'
-import { MAX_JOBS_PER_SHEET, MAX_REPORT_UPLOADS_PER_HOUR, reportPhotoIds, saveReportPhoto } from '@/lib/report-photos'
+import { lostReviews, MAX_JOBS_PER_SHEET, MAX_REPORT_UPLOADS_PER_HOUR, reportPhotoIds, saveReportPhoto } from '@/lib/report-photos'
+import { REPORT_LIMITS } from '@/lib/payroll-report'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,12 +20,19 @@ function jobIdsOf(value: unknown, max: number): string[] | null {
   return ids.length > 0 && ids.length <= max && ids.every(id => id.length <= 64) ? ids : null
 }
 
-// GET - Qué fotos del reporte tiene cada trabajo (?jobIds=a,b)
+// GET - Qué fotos del reporte tiene cada trabajo (?jobIds=a,b), o los trabajos de
+// una compañía con su hoja guardada y sin lo que pagaron, con sus hojas (?lostOf=compañía)
 export async function GET(request: NextRequest) {
   try {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
-    const jobIds = jobIdsOf(new URL(request.url).searchParams.get('jobIds'), MAX_LISTED)
+    const params = new URL(request.url).searchParams
+    const lostOf = params.get('lostOf')
+    if (lostOf !== null) {
+      if (!lostOf || lostOf.length > 64) return bad('Falta la compañía')
+      return NextResponse.json({ success: true, data: await lostReviews(authResult.user.id, lostOf, REPORT_LIMITS.sheets) })
+    }
+    const jobIds = jobIdsOf(params.get('jobIds'), MAX_LISTED)
     if (!jobIds) return bad('Falta el trabajo')
     return NextResponse.json({ success: true, data: await reportPhotoIds(authResult.user.id, jobIds) })
   } catch (error) {

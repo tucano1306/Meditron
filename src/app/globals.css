@@ -1231,3 +1231,111 @@ html, body {
     animation: none;
   }
 }
+
+/* ── Tarjetas con dimensión ───────────────────────────────────────────────
+   Como la tarjeta del tablero del carro: el borde brilla (blanco arriba, del
+   tono de la tarjeta abajo), el relleno va en degradado, hay un brillo arriba
+   y una sombra que la despega del fondo. Así nada se ve plano y cada tarjeta
+   se distingue de la de al lado por su tono (--card-rgb).
+   · .card-depth: la tarjeta clara, con .card-tone-* para su color.
+   · .card-night: la del tablero (azul de noche con montañas), para los totales.
+   · Las tarjetas blancas de siempre (redondeadas, con borde o sombra) toman
+     sola la profundidad; .card-flat se la quita a una que no la quiera. */
+:root {
+  --card-rgb: 99 102 241;
+  --night-hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 120' preserveAspectRatio='none'%3E%3Cpath d='M0 78 L36 60 L70 70 L118 38 L160 62 L204 44 L246 66 L298 30 L346 56 L400 46 L400 120 L0 120 Z' fill='%23ffffff' fill-opacity='0.07'/%3E%3Cpath d='M0 96 L44 80 L92 90 L148 70 L196 88 L254 72 L306 92 L356 78 L400 86 L400 120 L0 120 Z' fill='%23061433' fill-opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.card-tone-brand { --card-rgb: 91 61 245; }
+.card-tone-violet { --card-rgb: 139 92 246; }
+.card-tone-blue { --card-rgb: 37 99 235; }
+.card-tone-sky { --card-rgb: 14 165 233; }
+.card-tone-teal { --card-rgb: 13 148 136; }
+.card-tone-emerald { --card-rgb: 16 185 129; }
+.card-tone-amber { --card-rgb: 217 119 6; }
+.card-tone-rose { --card-rgb: 225 29 72; }
+.card-tone-slate { --card-rgb: 100 116 139; }
+
+.card-depth {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.95) 0%, rgb(255 255 255 / 0) 38%) padding-box,
+    linear-gradient(180deg, rgb(var(--card-rgb) / 0.03) 0%, rgb(var(--card-rgb) / 0.15) 100%) padding-box,
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(155deg, #ffffff 0%, rgb(var(--card-rgb) / 0.35) 40%, rgb(var(--card-rgb) / 0.75) 100%) border-box;
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 0 0 1px rgb(255 255 255 / 0.7),
+    inset 0 -14px 22px -18px rgb(var(--card-rgb) / 0.45),
+    0 0 16px -8px rgb(var(--card-rgb) / 0.55),
+    0 1px 2px rgb(20 20 43 / 0.08),
+    0 16px 30px -18px rgb(var(--card-rgb) / 0.7);
+}
+
+.card-night {
+  color: #ffffff;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0) 36%) padding-box,
+    var(--night-hills) bottom / 100% 44% no-repeat padding-box,
+    radial-gradient(95% 55% at 50% 100%, rgb(125 211 252 / 0.5) 0%, rgb(125 211 252 / 0) 70%) padding-box,
+    radial-gradient(80% 70% at 100% 0%, rgb(139 92 246 / 0.38) 0%, rgb(139 92 246 / 0) 60%) padding-box,
+    linear-gradient(170deg, #071640 0%, #0c2f7a 45%, #1859c9 80%, #2f7ae8 100%) padding-box,
+    linear-gradient(160deg, rgb(255 255 255 / 0.95) 0%, rgb(191 219 254 / 0.45) 45%, rgb(255 255 255 / 0.85) 100%) border-box;
+  box-shadow:
+    0 0 0 1px rgb(147 197 253 / 0.3),
+    0 0 20px -4px rgb(96 165 250 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 0 24px rgb(96 165 250 / 0.22),
+    0 22px 40px -20px rgb(8 30 90 / 0.85);
+}
+
+:where(div, section, article, li, details, a, button):is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.border, .shadow-sm, .shadow, .ring-1):not(.absolute, .fixed, .sticky, .border-dashed, .card-depth, .card-night, .card-flat, [class*="bg-white/"], [class*="ring-white"], [class*="border-white"], .card-night *, .bg-hero *) {
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 -10px 16px -14px rgb(var(--card-rgb) / 0.28),
+    0 1px 2px rgb(20 20 43 / 0.07),
+    0 10px 22px -14px rgb(var(--card-rgb) / 0.45);
+}
+
+:where(div, section, article, li, details, a, button).bg-white:is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.border, .shadow-sm, .shadow, .ring-1):not(.absolute, .fixed, .sticky, .border-dashed, .card-depth, .card-night, .card-flat, [class*="bg-white/"], [class*="ring-white"], [class*="border-white"], .card-night *, .bg-hero *) {
+  /* Transparente arriba: el color al tocar (active:, hover:) se sigue viendo */
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0) 40%, rgb(var(--card-rgb) / 0.07) 100%);
+}
+
+/* Una tarjeta que ya tiene su degradado (la compañía elegida): solo el borde
+   que brilla, el brillo de arriba y la sombra de color */
+.card-lit {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.32),
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 0 18px -5px rgb(var(--card-rgb) / 0.7),
+    0 16px 28px -16px rgb(var(--card-rgb) / 0.9);
+}
+
+/* Un trabajo dentro de su tarjeta: una tarjetita con la raya y el color de su
+   vehículo (Sprinter celeste, Mini Bus morado, Motorcoach verde azulado) */
+.card-row {
+  --row-rgb: var(--card-rgb);
+  border-radius: 0.875rem;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 45%, rgb(var(--row-rgb) / 0.07) 100%);
+  box-shadow:
+    inset 3px 0 0 rgb(var(--row-rgb) / 0.85),
+    inset 0 1px 0 #ffffff,
+    0 0 0 1px rgb(var(--row-rgb) / 0.18),
+    0 6px 14px -10px rgb(var(--row-rgb) / 0.65);
+}
+.row-tone-sprinter { --row-rgb: 14 165 233; }
+.row-tone-mini-bus { --row-rgb: 139 92 246; }
+.row-tone-motorcoach { --row-rgb: 13 148 136; }
+.row-tone-other { --row-rgb: 100 116 139; }
+.row-fix { --row-rgb: 234 88 12; }
+.row-hit { --row-rgb: 217 119 6; }
+.card-row.row-hit { background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%); }
+.card-row .day-chip { background: rgb(var(--row-rgb) / 0.1); }
+.card-row .day-chip > span:first-child { color: rgb(var(--row-rgb)); }
+
+/* El encabezado de una tarjeta con color: su ícono y una raya del mismo tono */
+.card-depth > .card-head { border-bottom: 1px solid rgb(var(--card-rgb) / 0.16); }
+.card-depth > .card-head > svg:first-child { color: rgb(var(--card-rgb)); }

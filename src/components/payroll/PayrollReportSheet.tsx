@@ -22,7 +22,7 @@ import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type Report
 import { ReportJobWindow, type JobRef } from './ReportJobWindow'
 import { ReportTripCard, tripCardId } from './ReportTripCard'
 import { ReviewAsk } from './ReviewAsk'
-import { keepSheets, SHEET_PHOTO_SIDE, sheetsOf } from './sheet-photos'
+import { keepSheets, loadSavedSheets, SHEET_PHOTO_SIDE, sheetsOf } from './sheet-photos'
 import { SheetViewer, type SheetPhoto } from './SheetViewer'
 import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsSaving, reviewed, reviewTotals, sheetPayOf, type ReviewGroup, type ReviewItem, type ReviewTotals } from './report-review'
 
@@ -178,6 +178,8 @@ interface PayrollReportSheetProps {
   readonly onManual?: () => void
   /** Dueño con chofer: el reporte es el de su chofer */
   readonly onDriverReport?: () => void
+  /** Hojas ya guardadas con los trabajos: se leen otra vez sin tomar otra foto (recuperar lo que pagaron) */
+  readonly savedPhotos?: readonly string[]
   readonly onClose: () => void
   /** Se guardó (refresca la lista) */
   readonly onApplied: (message: string) => void
@@ -191,10 +193,12 @@ interface Start {
 }
 
 export function PayrollReportSheet(props: PayrollReportSheetProps) {
-  const { companyId, focus } = props
+  const { companyId, focus, savedPhotos } = props
   const userId = useSession().data?.user?.id ?? null
   const focusId = focus?.id ?? null
   const focusNumber = focus?.jobNumber?.replace(/^#/, '') ?? null
+  // Con las hojas guardadas de varios trabajos se empieza con ellas, no con la revisión a medias de la compañía
+  const withSaved = (savedPhotos?.length ?? 0) > 0
   const [start, setStart] = useState<Start | null>(null)
 
   useEffect(() => {
@@ -205,12 +209,12 @@ export function PayrollReportSheet(props: PayrollReportSheetProps) {
       // Se sigue sola si es la de este trabajo o, desde la compañía, si a la de esta compañía le falta algo
       const here = draft !== null && (focusId
         ? draft.items.some(item => item.job?.id === focusId || item.trip.conf === focusNumber)
-        : draft.companyId === companyId && isUnfinished(draft))
+        : !withSaved && draft.companyId === companyId && isUnfinished(draft))
       // Se decide una vez, al abrir
       setStart(current => current ?? { run: 0, draft: here ? draft : null, offer: here ? null : draft })
     })
     return () => { active = false }
-  }, [userId, companyId, focusId, focusNumber])
+  }, [userId, companyId, focusId, focusNumber, withSaved])
 
   if (!start || !userId) return null
   return (
@@ -245,7 +249,7 @@ const readsOf = (draft: ReportDraft): ReadonlyMap<File, SheetRead> => new Map(dr
   return [file, sheet ? { status: 'ok', sheet } : { status: 'error', error: 'No se pudo leer' }]
 }))
 
-function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacked, hint, onManual, onDriverReport, onClose, onApplied, ...opened }: ReportReviewProps) {
+function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacked, hint, onManual, onDriverReport, savedPhotos, onClose, onApplied, ...opened }: ReportReviewProps) {
   // Al seguir una revisión, la compañía es la de cuando se leyó
   const companyId = draft?.companyId ?? opened.companyId
   const companyName = draft?.companyName ?? opened.companyName
@@ -283,6 +287,24 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     closed.current = false
     return () => { closed.current = true }
   }, [])
+  /** Las hojas guardadas con los trabajos: se bajan, se ponen como fotos y se leen solas */
+  const [seeding, setSeeding] = useState(() => !draft && (savedPhotos?.length ?? 0) > 0)
+  const readRef = useRef<(list?: readonly File[]) => Promise<void>>(async () => {})
+  useEffect(() => {
+    if (!seeding || !savedPhotos) return
+    let active = true
+    void loadSavedSheets(savedPhotos).then(found => {
+      if (!active) return
+      setSeeding(false)
+      if (found.length === 0) {
+        setError('No se pudieron abrir las hojas guardadas. Toma otra foto del reporte.')
+        return
+      }
+      setFiles(found)
+      void readRef.current(found)
+    })
+    return () => { active = false }
+  }, [seeding, savedPhotos])
 
   const compared = useMemo(() => items.map(reviewed), [items])
   const totals = useMemo(() => reviewTotals(compared), [compared])
@@ -360,9 +382,10 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   useEffect(() => { refreshRef.current = refresh })
   useEffect(() => { if (draft) void refreshRef.current(draft.items) }, [draft])
 
-  const read = async () => {
-    const pending = files.filter(file => reads.get(file)?.status !== 'ok')
-    const done = new Map([...reads].filter(([file, value]) => files.includes(file) && value.status === 'ok'))
+  /** Lee las fotos que faltan y busca sus trabajos (`list`: las que se acaban de poner, antes de que se vean) */
+  const read = async (list: readonly File[] = files) => {
+    const pending = list.filter(file => reads.get(file)?.status !== 'ok')
+    const done = new Map([...reads].filter(([file, value]) => list.includes(file) && value.status === 'ok'))
     setError(null)
     setReads(new Map(done))
     setStep({ kind: 'reading' })
@@ -379,7 +402,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     await Promise.all(Array.from({ length: Math.min(PARALLEL, pending.length) }, worker))
     if (closed.current) return
 
-    const loaded = files.flatMap(file => { const value = done.get(file); return value?.status === 'ok' ? [value.sheet] : [] })
+    const loaded = list.flatMap(file => { const value = done.get(file); return value?.status === 'ok' ? [value.sheet] : [] })
     const found = mergeTrips(loaded).slice(0, REPORT_LIMITS.trips)
     // Con otra hoja más, lo corregido y confirmado en las de antes se conserva
     const trips = keepCorrections(found, items)
@@ -407,6 +430,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     if (focused) toggleCard(focused.trip.conf, true)
     setStep({ kind: 'review' })
   }
+  useEffect(() => { readRef.current = read })
 
   const apply = async () => {
     if (chosen.length === 0) return
@@ -515,7 +539,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     ) : <button type="button" onClick={onClose} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}><Check className="h-4 w-4" />Listo</button>
   } else if (step.kind === 'pick' && files.length > 0) {
     footer = (
-      <button type="button" onClick={read} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+      <button type="button" onClick={() => void read()} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
         {allRead ? 'Volver a la revisión' : <><ScanText className="h-4 w-4" />Leer y comparar · {sheetsLabel(files.length)}</>}
       </button>
     )
@@ -558,6 +582,11 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
               </li>
             ))}
           </ol>
+          {seeding && (
+            <p className="flex items-center gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-[13px] font-semibold text-ink" aria-live="polite">
+              <FileScan className="h-4 w-4 flex-shrink-0 text-brand" />Abriendo las hojas del reporte que se guardaron con tus trabajos…
+            </p>
+          )}
           <PhotoPicker
             files={files}
             max={REPORT_LIMITS.sheets}
@@ -615,7 +644,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
               <button type="button" onClick={retrySync} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><RotateCcw className="h-3 w-3" />Intentar otra vez</button>
             </Notice>
           )}
-          <section className="rounded-2xl bg-hero p-4 text-white">
+          <section className="card-night rounded-2xl p-4">
             <div className="text-[12px] font-semibold text-white/80">Te pagaron en {jobsLabel(items.length)}</div>
             <div className="mt-0.5 text-[32px] font-bold leading-none tabular-nums">{formatCurrency(totals.paid)}</div>
             {totals.comparedCount > 0 && (
@@ -637,7 +666,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
               {failed.length > 0 && (
                 <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
                   {failed.length === 1 ? 'Una hoja no se pudo leer' : `${failed.length} hojas no se pudieron leer`}.{' '}
-                  <button type="button" onClick={read} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><RotateCcw className="h-3 w-3" />Leer otra vez</button>
+                  <button type="button" onClick={() => void read()} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><RotateCcw className="h-3 w-3" />Leer otra vez</button>
                 </Notice>
               )}
               {unread > 0 && (

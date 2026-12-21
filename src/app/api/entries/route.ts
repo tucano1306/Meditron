@@ -434,7 +434,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: trip.error }, { status: 400 })
     }
     const tripData = trip.value
-    const paidAmount = paid.value
+    // En un trabajo ya cotejado con el reporte, lo pagado cambia solo si se escribió
+    // (`paidEdited`): una ventana de antes lo manda como estaba al abrirla y borraría
+    // lo que pagaron y la revisión
+    const keepsReview = entry.reconciledAt !== null && body.paidEdited !== true
+    const paidAmount = keepsReview ? undefined : paid.value
     let calculatedAmount = calculated.value ?? undefined
 
     // Driving time y propina que paga la compañía: van dentro del total

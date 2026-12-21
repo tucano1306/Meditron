@@ -12,6 +12,7 @@ import type { PayFilter } from '@/lib/pay-period-page'
 import { PaymentsBanner } from '@/components/WeekPayment'
 import { WeeklyReportSender } from '@/components/WeeklyReportSender'
 import { ReviewedPayBanner } from '@/components/payroll/ReviewedPayBanner'
+import { LostReviewsBanner } from '@/components/payroll/LostReviewsBanner'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
   CompanyManager, CompanySearch, CurrentPeriodSheet, ExportCard, HOURLY_PRELOADS, PayrollReportSheet, PayWeeksList, PayWeeksSummary, RateCalculator,
@@ -129,7 +130,7 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
               aria-label={active ? `${company.name}: configurar` : undefined}
               title={active ? 'Toca para configurar' : undefined}
               onClick={() => (active ? onEdit(company.id) : onChange(company.id))}
-              className={`group relative min-h-[92px] overflow-hidden rounded-2xl py-4 pl-5 pr-4 text-left transition-[background-color,transform,box-shadow] active:scale-[0.98] touch-manipulation sm:min-h-[104px] sm:py-5 ${active ? 'bg-brand-gradient text-white shadow-md hover:bg-brand-dark' : 'bg-white text-ink border border-ink/[0.16] shadow-sm hover:bg-ink/[0.03] hover:shadow-md'}`}
+              className={`group relative min-h-[92px] overflow-hidden rounded-2xl py-4 pl-5 pr-4 text-left transition-[background-color,transform,box-shadow] active:scale-[0.98] touch-manipulation sm:min-h-[104px] sm:py-5 ${active ? 'card-lit card-tone-brand bg-brand-gradient text-white hover:bg-brand-dark' : 'bg-white text-ink border border-ink/[0.16] shadow-sm hover:bg-ink/[0.03]'}`}
             >
               <span className="absolute left-0 top-0 bottom-0 w-2" style={{ backgroundColor: company.color }} />
               {active && (
@@ -179,6 +180,8 @@ export default function HourlyDashboardPage() {
   const [periodOpen, setPeriodOpen] = useState(false)
   // Hoja para cotejar el reporte de pago de la compañía con los trabajos
   const [reportOpen, setReportOpen] = useState(false)
+  /** Hojas guardadas de trabajos que perdieron lo que pagaron: el reporte se abre con ellas */
+  const [recoverPhotos, setRecoverPhotos] = useState<string[] | null>(null)
   // Pestaña abierta y filtro de semanas (el aviso de pagos lleva a "Por cobrar")
   const [tab, setTab] = useState('today')
   const [weeksView, setWeeksView] = useState<{ filter: PayFilter; n: number }>({ filter: 'all', n: 0 })
@@ -402,7 +405,7 @@ export default function HourlyDashboardPage() {
           <button
             type="button"
             onClick={() => setReportOpen(true)}
-            className="mb-6 flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] bg-white px-4 py-3.5 text-left shadow-sm transition-shadow hover:shadow-md touch-manipulation"
+            className="card-depth card-tone-blue mb-6 flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left touch-manipulation"
           >
             <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><FileScan className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1">
@@ -421,6 +424,8 @@ export default function HourlyDashboardPage() {
         <div className="mb-6 space-y-3 empty:hidden">
           {/* Lo que ya se revisó con el reporte de pago: lo que de verdad vas a cobrar */}
           {usesPayReport && <ReviewedPayBanner key={`reviewed-${company.id}`} company={company} refreshTrigger={refreshKey} onChanged={handleEntryUpdate} />}
+          {/* Ya revisados que perdieron lo que pagaron: se leen otra vez sus hojas guardadas */}
+          {usesPayReport && <LostReviewsBanner key={`lost-${company.id}`} company={company} refreshTrigger={refreshKey} onRecover={photos => { setRecoverPhotos(photos); setReportOpen(true) }} />}
           {/* Lo que la empresa todavía no paga (o pagó de menos), en cualquier compañía */}
           <PaymentsBanner
             key={company.id}
@@ -517,7 +522,8 @@ export default function HourlyDashboardPage() {
         <PayrollReportSheet
           companyId={company.id}
           companyName={company.name}
-          onClose={() => setReportOpen(false)}
+          savedPhotos={recoverPhotos ?? undefined}
+          onClose={() => { setReportOpen(false); setRecoverPhotos(null) }}
           onApplied={handleEntryUpdate}
         />
       )}

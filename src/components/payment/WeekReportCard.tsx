@@ -167,7 +167,7 @@ export function WeekReportCard({ scope, companyName, refreshKey, withTips }: Wee
         <div className="mt-4 space-y-2">{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-lg bg-ink/[0.05]" />)}</div>
       ) : (
         <div className="animate-fade-in">
-          <div className="mt-3 rounded-2xl bg-hero px-4 py-3 text-white shadow-hero">
+          <div className="card-night mt-3 rounded-2xl px-4 py-3">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Te queda</div>
             <div className="text-[30px] font-extrabold leading-tight tabular-nums">{net.kept < 0 ? '−' : ''}{formatCurrency(Math.abs(net.kept))}</div>
             <div className="text-[11px] text-white/75">{only ? 'Lo ganado menos los gastos del viaje, sin contar la gasolina' : 'Lo ganado menos tus gastos, sin contar la gasolina'}</div>

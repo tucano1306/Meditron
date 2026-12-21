@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { recalculateCompanyAmounts } from './pay-periods'
+import { recalculateAfterCompanyChange, recalculateCompanyAmounts } from './pay-periods'
+import { followNewGuide } from './pay-guide-store'
+import { presetRulesOf } from './vehicle-rate-presets'
 import { splitEmails } from './company-input'
 import { readGratuities, readVehicleRates, vehicleTerms, type VehicleGratuity, type VehicleRate } from './pay-guide'
 import { readSchedules } from './pay-schedule'
@@ -155,7 +157,37 @@ export async function getUserCompanies(userId: string): Promise<Company[]> {
     companies = await loadCompanies(userId)
   }
   await adoptOrphanEntries(userId, companies)
-  return companies
+  return applyVehicleRatePresets(userId, companies)
+}
+
+/**
+ * La hora según el vehículo que ya se sabe de la compañía (Larry's Private:
+ * Sprinter $25, Mini Bus y Motorcoach $30) se escribe una vez en su tarifa y
+ * sus trabajos se recalculan como al cambiar la tarifa (lo escrito a mano se
+ * queda). Varias pantallas piden las compañías a la vez: con el candado solo
+ * una la escribe.
+ */
+async function applyVehicleRatePresets(userId: string, companies: Company[]): Promise<Company[]> {
+  const pending = companies.filter(company => presetRulesOf(company).length > 0)
+  if (pending.length === 0) return companies
+  for (const before of pending) {
+    const from = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vehicle-rates:${before.id}`}))`
+      const fresh = await tx.company.findFirst({ where: { id: before.id, userId }, include: companyInclude })
+      // Otra petición ya la escribió (o la compañía ya no está)
+      const rules = fresh ? presetRulesOf(serializeCompany(fresh)) : []
+      for (const { rule, rates } of rules) {
+        await tx.companyPayRule.update({ where: { id: rule.id }, data: { gratuities: vehicleTermsJson(rule.gratuities, rates) } })
+      }
+      return rules.length > 0 ? rules[0].rule.effectiveFrom : null
+    })
+    if (!from) continue
+    const after = (await loadCompanies(userId)).find(company => company.id === before.id)
+    if (!after) continue
+    await recalculateAfterCompanyChange(userId, before, after, from)
+    await followNewGuide(userId, before, after, from)
+  }
+  return loadCompanies(userId)
 }
 
 /** Compañía del usuario por id, o null si no existe o es de otra persona. */

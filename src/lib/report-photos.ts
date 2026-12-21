@@ -84,3 +84,37 @@ export async function saveReportPhoto(userId: string, jobIds: readonly string[],
   }
   return { ok: true, photos: await reportPhotoIds(userId, jobIds) }
 }
+
+/** Hasta cuántos trabajos sin lo pagado se buscan de una vez */
+const MAX_LOST = 60
+
+export interface LostReviews {
+  /** Los trabajos, del más nuevo al más viejo */
+  jobs: { id: string; jobNumber: string | null; date: string }[]
+  /** Sus hojas, cada una una sola vez (la misma hoja se guarda con cada trabajo que trae) */
+  photos: string[]
+}
+
+/**
+ * Trabajos terminados de la compañía que tienen su hoja del reporte guardada
+ * pero ya no lo que pagaron (se cotejaron y luego se borró, o se le puso la hoja
+ * a mano): leyendo otra vez sus hojas se llenan sin tomar otra foto.
+ */
+export async function lostReviews(userId: string, companyId: string, maxPhotos: number): Promise<LostReviews> {
+  const rows = await prisma.timeEntry.findMany({
+    where: { userId, companyId, endTime: { not: null }, reconciledAt: null, reportPhotos: { some: {} } },
+    select: { id: true, jobNumber: true, date: true, reportPhotos: { select: { id: true, hash: true }, orderBy: { createdAt: 'asc' } } },
+    orderBy: { date: 'desc' },
+    take: MAX_LOST,
+  })
+  const seen = new Set<string>()
+  const photos: string[] = []
+  for (const { reportPhotos } of rows) {
+    for (const { id, hash } of reportPhotos) {
+      if (seen.has(hash) || photos.length >= maxPhotos) continue
+      seen.add(hash)
+      photos.push(id)
+    }
+  }
+  return { jobs: rows.map(({ id, jobNumber, date }) => ({ id, jobNumber, date: date.toISOString().slice(0, 10) })), photos }
+}

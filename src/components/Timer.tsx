@@ -565,14 +565,16 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   }, [])
 
   const handleSelectVehicle = async (selectedVehicle: string) => {
-    setVehicleType(prev => prev === selectedVehicle ? '' : selectedVehicle)
-    
+    // Tocar el que ya está elegido lo quita (también en el servidor, para que al terminar no vuelva)
+    const next = vehicleType === selectedVehicle ? '' : selectedVehicle
+    setVehicleType(next)
+
     // Guardar el vehículo en el servidor
     try {
       await fetch('/api/timer', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vehicle: selectedVehicle })
+        body: JSON.stringify({ vehicle: next })
       })
     } catch (err) {
       console.error('Error saving vehicle:', err)
@@ -1083,7 +1085,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
     const runningName = nameOf(entryCompany)
     const viewName = nameOf(company)
     return (
-      <div className="w-full rounded-xl border border-ink/[0.09] bg-white overflow-hidden">
+      <div className="card-depth card-tone-brand w-full rounded-2xl overflow-hidden">
         <div className="space-y-3 px-4 py-5">
           <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-ink-2">{viewName}</div>
           <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3">
@@ -1173,7 +1175,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   }
 
   return (
-    <div className="w-full rounded-xl border border-ink/[0.09] bg-white overflow-hidden">
+    <div className="card-depth card-tone-brand w-full rounded-2xl overflow-hidden">
       <div className="space-y-3 px-4 pt-5 pb-5">
         {/* Timer Display */}
         <div className="text-center py-4">

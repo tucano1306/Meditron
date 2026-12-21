@@ -57,7 +57,7 @@ function ReviewView({ review, photos, email }: { readonly review: SavedReview; r
   const reasons = resolved ? [] : comparison.reasons
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl bg-hero p-4 text-white">
+      <section className="card-night rounded-2xl p-4">
         <div className="text-[12px] font-semibold text-white/80">Cotejado el {formatShortDateFlorida(review.reconciledAt)}</div>
         <div className="mt-2 flex items-end justify-between gap-3">
           <div className="min-w-0">

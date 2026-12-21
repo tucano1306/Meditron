@@ -79,7 +79,7 @@ interface SummaryCardsProps {
   readonly onOpenPeriod?: () => void
 }
 
-const cardClass = 'rounded-2xl border border-ink/[0.06] bg-white p-4 shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md touch-manipulation select-none'
+const cardClass = 'card-depth rounded-2xl p-4 transition-transform duration-200 hover:-translate-y-0.5 touch-manipulation select-none'
 const valueClass = 'text-[24px] font-extrabold leading-tight tracking-tight tabular-nums text-ink'
 
 function CardTitle({ icon, tint, label, note }: { readonly icon: ReactNode; readonly tint: string; readonly label: string; readonly note?: string }) {
@@ -175,7 +175,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
   return (
     <div className="space-y-3">
       {/* Periodo de pago actual (semana, quincena o mes) sobre el degradado; al tocarlo, sus trabajos */}
-      <section className="relative overflow-hidden rounded-3xl bg-hero text-white shadow-hero">
+      <section className="card-night relative overflow-hidden rounded-3xl">
         {onOpenPeriod ? (
           <button
             type="button"
@@ -192,7 +192,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
 
       <div className="grid grid-cols-2 gap-3">
         {/* Hoy */}
-        <div className={cardClass}>
+        <div className={`${cardClass} card-tone-sky`}>
           <CardTitle
             icon={<Clock className="h-4 w-4 text-sky-600" />}
             tint="bg-sky-100"
@@ -210,7 +210,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
         </div>
 
         {/* Mes calendario */}
-        <div className={cardClass}>
+        <div className={`${cardClass} card-tone-violet`}>
           <CardTitle icon={<TrendingUp className="h-4 w-4 text-violet-600" />} tint="bg-violet-100" label={getMonthName(monthSummary.month)} note="Total del mes" />
           <div className={valueClass}>{formatHM(monthSummary.totalSeconds)}</div>
           <EarningsWithTips earnings={monthSummary.earnings} tips={monthSummary.tips} withTips={withTips} />
@@ -218,7 +218,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
       </div>
 
       {/* Tarifa (editable: crea una versión nueva desde esta semana) */}
-      <div className="rounded-2xl border border-ink/[0.06] bg-white p-4 shadow-sm">
+      <div className="card-depth card-tone-amber rounded-2xl p-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-amber-100">
             <DollarSign className="h-4 w-4 text-amber-600" />

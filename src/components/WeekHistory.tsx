@@ -15,6 +15,7 @@ import { vehicleLabel } from '@/lib/payment-jobs'
 import { isJobPaid, PAY_TOLERANCE, weekPayStatus, type WeekPayStatus } from '@/lib/week-payments'
 import type { PayFilter } from '@/lib/pay-period-page'
 import type { ModalEntry } from './EntryDetailModal'
+import { vehicleKind } from '@/lib/vehicle-kind'
 // La ventana del trabajo se baja aparte: se abre al tocarlo
 import { EntryDetailModal } from './lazy'
 import { JobNumber } from './JobNumber'
@@ -164,7 +165,7 @@ function WeekBadges({ entries, status, trackPaid, isCurrent }: { readonly entrie
 /** El día del trabajo como en un calendario: "LUN" y "7" */
 function DayChip({ date }: { readonly date: string }) {
   return (
-    <span className="flex w-9 flex-shrink-0 flex-col items-center rounded-lg bg-ink/[0.05] py-1 leading-none">
+    <span className="day-chip flex w-9 flex-shrink-0 flex-col items-center rounded-lg bg-ink/[0.05] py-1 leading-none">
       <span className="text-[10px] font-semibold uppercase text-ink-3">{weekdayShort(date)}</span>
       <span className="mt-0.5 text-[17px] font-bold text-ink">{Number(date.slice(8, 10))}</span>
     </span>
@@ -176,12 +177,10 @@ interface JobRowProps {
   readonly amount: number
   readonly trackPaid: boolean
   readonly weekEnded: boolean
-  /** Coincide con lo que se busca */
-  readonly hit: boolean
   readonly onOpen: (entry: ModalEntry) => void
 }
 
-function JobRow({ entry, amount, trackPaid, weekEnded, hit, onOpen }: JobRowProps) {
+function JobRow({ entry, amount, trackPaid, weekEnded, onOpen }: JobRowProps) {
   const date = keyOf(entry.date)
   const name = entry.jobNumber
     ? <JobNumber value={entry.jobNumber} size="sm" className="block text-ink" />
@@ -190,7 +189,7 @@ function JobRow({ entry, amount, trackPaid, weekEnded, hit, onOpen }: JobRowProp
   // En curso: se ve, pero se abre al detener el cronómetro
   if (!isFinished(entry)) {
     return (
-      <div className={`flex items-center gap-2 px-2.5 py-2.5 ${hit ? 'bg-amber-50' : ''}`}>
+      <div className="flex items-center gap-2 py-2.5 pl-3 pr-2.5">
         <DayChip date={date} />
         <div className="min-w-0 flex-1">
           {name}
@@ -205,15 +204,12 @@ function JobRow({ entry, amount, trackPaid, weekEnded, hit, onOpen }: JobRowProp
   }
 
   const details = [formatHM(entry.duration ?? 0), vehicleLabel(entry.vehicle)].filter(Boolean).join(' · ')
-  let tint = 'hover:bg-ink/[0.03]'
-  if (hit) tint = 'bg-amber-50 hover:bg-amber-100/70'
-  else if (needsFix(entry)) tint = 'bg-orange-50/60 hover:bg-orange-50'
   return (
     <button
       type="button"
       onClick={() => onOpen(entry)}
       data-guide={trackPaid ? 'week-job' : undefined}
-      className={`flex w-full items-center gap-2 px-2.5 py-2.5 text-left transition-colors touch-manipulation active:bg-ink/[0.06] ${tint}`}
+      className="flex w-full items-center gap-2 rounded-[inherit] py-2.5 pl-3 pr-2.5 text-left touch-manipulation"
     >
       <DayChip date={date} />
       <span className="min-w-0 flex-1">
@@ -241,9 +237,22 @@ interface WeekCardProps {
   readonly companyId?: string
   readonly isHit: (entry: ModalEntry) => boolean
   readonly onOpen: (entry: ModalEntry) => void
+  /** El color de la tarjeta: la de al lado tiene otro (la semana en curso, verde) */
+  readonly tone: string
 }
 
-function WeekCard({ week, status, hourlyRate, today, trackPaid, words, companyId, isHit, onOpen }: WeekCardProps) {
+/** Cada semana con otro color que la de al lado */
+const WEEK_TONES = ['card-tone-sky', 'card-tone-violet', 'card-tone-teal'] as const
+
+/** El color de cada trabajo: el de su vehículo, o el aviso si se busca o hay que corregirlo */
+function rowTone(entry: ModalEntry, hit: boolean): string {
+  if (hit) return 'row-hit'
+  if (needsFix(entry)) return 'row-fix'
+  const kind = vehicleKind(entry.vehicle)
+  return kind === 'sprinter' || kind === 'mini-bus' || kind === 'motorcoach' ? `row-tone-${kind}` : 'row-tone-other'
+}
+
+function WeekCard({ week, status, hourlyRate, today, trackPaid, words, companyId, isHit, onOpen, tone }: WeekCardProps) {
   const start = keyOf(week.startDate)
   const end = keyOf(week.endDate)
   const isCurrent = start <= today && today <= end
@@ -253,8 +262,8 @@ function WeekCard({ week, status, hourlyRate, today, trackPaid, words, companyId
   const paidCount = finished.filter(isPaid).length
 
   return (
-    <div className={`overflow-hidden rounded-xl bg-white shadow-sm ${isCurrent ? 'ring-2 ring-emerald-400' : 'ring-1 ring-gray-200'}`}>
-      <div className={`flex items-start justify-between gap-3 px-3 pt-3 pb-2.5 ${isCurrent ? 'bg-emerald-50' : ''}`}>
+    <div className={`card-depth overflow-hidden rounded-2xl ${isCurrent ? 'card-tone-emerald ring-2 ring-emerald-400/70' : tone}`}>
+      <div className="flex items-start justify-between gap-3 px-3 pt-3 pb-2.5">
         <div className="min-w-0">
           <div className="text-[15px] font-bold leading-snug text-ink">{formatWeekTitle(start, end)}</div>
           <div className="mt-0.5 text-[11px] text-ink-2">
@@ -268,15 +277,14 @@ function WeekCard({ week, status, hourlyRate, today, trackPaid, words, companyId
         </div>
       </div>
 
-      <ul className="divide-y divide-ink/[0.07] border-t border-ink/[0.08]">
+      <ul className="space-y-1.5 px-2 pb-2">
         {entries.map(entry => (
-          <li key={entry.id}>
+          <li key={entry.id} className={`card-row ${rowTone(entry, isHit(entry))}`}>
             <JobRow
               entry={entry}
               amount={entryAmount(entry, hourlyRate)}
               trackPaid={trackPaid}
               weekEnded={end < today}
-              hit={isHit(entry)}
               onOpen={onOpen}
             />
           </li>
@@ -644,9 +652,10 @@ export function WeekHistory({ onRefresh, refreshTrigger = 0, companyId, trackCom
           )}
 
           <div className="mt-3 space-y-3">
-            {pageWeeks.map(week => (
+            {pageWeeks.map((week, i) => (
               <WeekCard
                 key={week.id}
+                tone={WEEK_TONES[i % WEEK_TONES.length]}
                 week={week}
                 status={statuses.get(week.id) ?? null}
                 hourlyRate={hourlyRate}

@@ -37,7 +37,7 @@ export function CollectSummaryCard({ jobs, weekDates, today }: CollectSummaryCar
   const shown = selected ?? week
 
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-hero p-5 text-white shadow-hero">
+    <section className="card-night relative overflow-hidden rounded-3xl p-5">
       <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
         <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Hourglass className="h-3.5 w-3.5" /></span>
         <span className="min-w-0 truncate">Por cobrar · con gastos</span>

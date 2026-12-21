@@ -58,7 +58,7 @@ function FillOffer({ company, unfilled, onFilled }: {
   }
 
   return (
-    <section className="flex items-start gap-3 rounded-xl border border-ink/[0.12] bg-white px-4 py-3 shadow-sm">
+    <section className="card-depth card-tone-emerald flex items-start gap-3 rounded-2xl px-4 py-3">
       <Sparkles className="mt-0.5 h-5 w-5 flex-shrink-0 text-brand" />
       <div className="min-w-0 flex-1 space-y-2">
         <div>

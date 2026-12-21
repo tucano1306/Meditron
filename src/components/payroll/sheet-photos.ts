@@ -72,3 +72,35 @@ export async function loadSheetPhotos(userId: string | null, jobs: readonly { id
   await keepSheets(found)
   return photoIds(ids)
 }
+
+/** Las hojas guardadas con los trabajos, como fotos para leerlas otra vez (las que no se pudieron bajar se dejan) */
+export async function loadSavedSheets(photoIds: readonly string[]): Promise<File[]> {
+  const files = await Promise.all(photoIds.map(async (id, i) => {
+    try {
+      const response = await fetch(sheetPhotoSrc(id))
+      if (!response.ok) return null
+      const blob = await response.blob()
+      const type = blob.type || 'image/jpeg'
+      return new File([blob], `hoja-guardada-${i + 1}.${type.split('/')[1] ?? 'jpg'}`, { type })
+    } catch {
+      return null
+    }
+  }))
+  return files.filter((file): file is File => file !== null)
+}
+
+export interface LostReviews {
+  jobs: { id: string; jobNumber: string | null; date: string }[]
+  photos: string[]
+}
+
+/** Los trabajos de la compañía con su hoja guardada y sin lo que pagaron, con sus hojas */
+export function loadLostReviews(companyId: string): Promise<ApiResult<LostReviews>> {
+  return sendJson<LostReviews>(`${URL}?lostOf=${encodeURIComponent(companyId)}`, 'GET')
+}
+
+/** Las hojas guardadas con un trabajo (vacío si no tiene; null si no se pudo saber) */
+export async function jobSheetIds(jobId: string): Promise<string[] | null> {
+  const result = await photoIds([jobId])
+  return result.ok ? result.data[jobId] ?? [] : null
+}

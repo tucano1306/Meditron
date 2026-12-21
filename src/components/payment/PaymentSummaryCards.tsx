@@ -117,7 +117,7 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, sh
   return (
     <div className="space-y-3">
       {/* El mes y la semana sobre el degradado */}
-      <section className="relative overflow-hidden rounded-3xl bg-hero p-5 text-white shadow-hero">
+      <section className="card-night relative overflow-hidden rounded-3xl p-5">
         <button type="button" onClick={() => onPeriodClick('month')} className="group block w-full text-left touch-manipulation">
           <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
             <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><TrendingUp className="h-3.5 w-3.5" /></span>

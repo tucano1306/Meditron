@@ -107,7 +107,7 @@ export function ReviewedPaySheet({ company, data, onData, onChanged, onClose }: 
   return (
     <BottomSheet title="Lo que llevas para cobrar" subtitle={company.name} wide locked={busy || asking || openJob !== null} onClose={onClose}>
       <div className="space-y-5">
-        <section className="rounded-2xl bg-hero p-4 text-white">
+        <section className="card-night rounded-2xl p-4">
           <div className="text-[12px] font-semibold text-white/80">Revisado con el reporte de pago</div>
           <div className="mt-0.5 text-[34px] font-bold leading-none tabular-nums">{formatCurrency(data.total)}</div>
           <div className="mt-2 text-[13px] text-white/85">
