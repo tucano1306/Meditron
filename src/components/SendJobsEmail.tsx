@@ -2,15 +2,17 @@
 
 // Enviar uno o varios trabajos por correo en cualquier momento (p. ej. a la
 // oficina para que lo revisen): toda la información del trabajo y las capturas
-// del GPS. Se abre desde el trabajo y se pueden agregar otros de la misma compañía.
+// del GPS. Se abre desde el trabajo y se pueden agregar otros de la misma
+// compañía. Antes de enviarlo se ve tal como va a llegar y se puede modificar.
 
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Camera, CheckCircle2, Loader2, Mail, Send, X } from 'lucide-react'
+import { useState } from 'react'
+import { Camera, CheckCircle2, Eye, Loader2, Mail, Pencil, Send } from 'lucide-react'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import { getFloridaDateComponents } from '@/lib/utils'
 import type { JobEmailKind } from '@/lib/job-email'
 import { EmailCopyMe, EmailMessage, EmailTo, MAX_EMAIL_JOBS, useEmailSetup, type EmailCandidate } from './email/EmailFields'
+import { EmailPreview } from './email/EmailPreview'
+import { BottomSheet } from './ui/BottomSheet'
 
 export type { JobEmailKind }
 
@@ -22,7 +24,7 @@ export function sentLabel(iso: string): string {
 }
 
 /** Botón "Enviar por correo" del trabajo, con cuándo y a quién se envió la última vez */
-export function SendJobsButton({ kind, jobId, emailedAt, emailedTo, onSent, className }: {
+export function SendJobsButton({ kind, jobId, emailedAt, emailedTo, onSent, className, compact = false }: {
   readonly kind: JobEmailKind
   readonly jobId: string
   readonly emailedAt?: string | null
@@ -30,26 +32,34 @@ export function SendJobsButton({ kind, jobId, emailedAt, emailedTo, onSent, clas
   /** Se envió: refrescar el trabajo (para que diga "Enviado") */
   readonly onSent?: () => void
   readonly className?: string
+  /** Un enlace discreto debajo de otro correo (p. ej. el que pide la revisión del pago) */
+  readonly compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={className ?? 'flex w-full items-center gap-3 rounded-xl border border-ink/[0.16] px-4 py-3 text-left hover:bg-ink/[0.03] touch-manipulation'}
-      >
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
-          <Mail className="h-4 w-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold text-ink">Enviar por correo</span>
-          <span className="block truncate text-[12px] text-ink-2">
-            {emailedAt ? `Enviado ${sentLabel(emailedAt)}${emailedTo ? ` a ${emailedTo}` : ''}` : 'A la oficina, con toda la información y las capturas'}
+      {compact ? (
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-center gap-1.5 py-1.5 text-[12px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
+          <Mail className="h-3.5 w-3.5" />Enviar solo los datos del trabajo por correo
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={className ?? 'flex w-full items-center gap-3 rounded-xl border border-ink/[0.16] px-4 py-3 text-left hover:bg-ink/[0.03] touch-manipulation'}
+        >
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink">
+            <Mail className="h-4 w-4" />
           </span>
-        </span>
-        {emailedAt && <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-600" aria-label="Ya se envió" />}
-      </button>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold text-ink">Enviar por correo</span>
+            <span className="block truncate text-[12px] text-ink-2">
+              {emailedAt ? `Enviado ${sentLabel(emailedAt)}${emailedTo ? ` a ${emailedTo}` : ''}` : 'A la oficina, con toda la información y las capturas'}
+            </span>
+          </span>
+          {emailedAt && <CheckCircle2 className="h-4 w-4 flex-shrink-0 text-emerald-600" aria-label="Ya se envió" />}
+        </button>
+      )}
       {open && (
         <SendJobsEmail
           kind={kind}
@@ -76,17 +86,9 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   const [showOthers, setShowOthers] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** El correo tal como va a llegar, antes de enviarlo */
+  const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null)
   const [sent, setSent] = useState<{ recipients: string[]; copiedTo: string | null; count: number } | null>(null)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      onClose()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
 
   const toggle = (id: string) => setSelected(current => {
     const next = new Set(current)
@@ -103,27 +105,56 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
   const count = selected.size
   const photoCount = candidates.filter(c => selected.has(c.id)).reduce((sum, c) => sum + c.photos, 0)
 
+  /** En el orden de la lista (el servidor los ordena por hora) */
+  const chosenIds = () => {
+    const jobIds = candidates.filter(c => selected.has(c.id)).map(c => c.id)
+    if (!jobIds.includes(jobId) && selected.has(jobId)) jobIds.unshift(jobId)
+    return jobIds
+  }
+
+  /** Con `preview` el servidor arma el correo y no lo envía */
+  const post = async <T,>(jobIds: readonly string[], asPreview: boolean): Promise<T> => {
+    const res = await fetch('/api/job-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, jobIds, to, message, copyMe, ...(asPreview ? { preview: true } : {}) }),
+    })
+    const data = await res.json().catch(() => null)
+    if (!data?.success) throw new Error(data?.error || (asPreview ? 'No se pudo preparar el correo' : 'No se pudo enviar el correo'))
+    return data.data as T
+  }
+
+  const showPreview = async () => {
+    setSending(true)
+    setError(null)
+    try {
+      setPreview(await post<{ subject: string; html: string }>(chosenIds(), true))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo preparar el correo')
+    } finally {
+      setSending(false)
+    }
+  }
+
   const send = async () => {
     setSending(true)
     setError(null)
     try {
-      // En el orden de la lista (el servidor los ordena por hora)
-      const jobIds = candidates.filter(c => selected.has(c.id)).map(c => c.id)
-      if (!jobIds.includes(jobId) && selected.has(jobId)) jobIds.unshift(jobId)
-      const res = await fetch('/api/job-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, jobIds, to, message, copyMe }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!data?.success) throw new Error(data?.error || 'No se pudo enviar el correo')
-      setSent({ recipients: data.data.recipients, copiedTo: data.data.copiedTo, count: jobIds.length })
+      const jobIds = chosenIds()
+      const data = await post<{ recipients: string[]; copiedTo: string | null }>(jobIds, false)
+      setPreview(null)
+      setSent({ recipients: data.recipients, copiedTo: data.copiedTo, count: jobIds.length })
       onSent?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo enviar el correo')
     } finally {
       setSending(false)
     }
+  }
+
+  const modify = () => {
+    setError(null)
+    setPreview(null)
   }
 
   const row = (c: EmailCandidate, pinned: boolean) => {
@@ -148,7 +179,9 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
     )
   }
 
+  const primary = 'flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand py-3 text-[15px] font-semibold text-white hover:bg-brand-dark disabled:opacity-50 touch-manipulation'
   let body: React.ReactNode
+  let footer: React.ReactNode
   if (sent) {
     body = (
       <div className="py-6 text-center">
@@ -157,17 +190,35 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
         <p className="mt-1 break-words text-[13px] text-ink-2">
           A {sent.recipients.join(', ')}{sent.copiedTo ? `. Te llegó una copia a ${sent.copiedTo}.` : '.'}
         </p>
-        <button type="button" onClick={onClose} className="mt-5 w-full rounded-xl bg-brand py-3 text-[15px] font-semibold text-white hover:bg-brand-dark touch-manipulation">
-          Listo
-        </button>
       </div>
     )
+    footer = <button type="button" onClick={onClose} className={primary}>Listo</button>
   } else if (loadError) {
     body = <p className="py-6 text-center text-[14px] text-red-600">{loadError}</p>
   } else if (!setup) {
     body = <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-ink-3" /></div>
   } else if (!setup.configured) {
     body = <p className="py-6 text-center text-[14px] text-ink-2">El envío de correos no está configurado en el servidor de la app.</p>
+  } else if (preview) {
+    body = (
+      <div className="space-y-3">
+        <p className="text-[13px] leading-relaxed text-ink-2">Así le va a llegar a <b className="break-words text-ink">{to}</b>. Si quieres cambiar el mensaje o los trabajos, toca <b className="text-ink">Modificar</b>.</p>
+        {error && <p className="text-[13px] text-red-600">{error}</p>}
+        <div className="-mx-5 border-y border-ink/[0.12]">
+          <div className="px-5 py-2.5 text-[13px] text-ink-2">Asunto: <span className="break-words font-semibold text-ink">{preview.subject}</span></div>
+          <EmailPreview subject={preview.subject} html={preview.html} />
+        </div>
+      </div>
+    )
+    footer = (
+      <>
+        <button type="button" onClick={modify} disabled={sending} className="flex items-center gap-1.5 rounded-xl px-4 py-3 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.06] disabled:opacity-50"><Pencil className="h-4 w-4" />Modificar</button>
+        <button type="button" onClick={() => void send()} disabled={sending} className={primary}>
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {sending ? 'Enviando…' : 'Enviar'}
+        </button>
+      </>
+    )
   } else {
     body = (
       <div className="space-y-4">
@@ -199,39 +250,31 @@ export function SendJobsEmail({ kind, jobId, onClose, onSent }: {
         <p className="text-[12px] text-ink-2">
           Va toda la información {count === 1 ? 'del trabajo' : 'de cada trabajo'}
           {photoCount > 0 ? ` y ${photoCount === 1 ? 'la captura' : `las ${photoCount} capturas`} del GPS.` : '.'}
+          {' '}Antes de enviarlo lo ves tal como va a llegar.
         </p>
         {error && <p className="text-[13px] text-red-600">{error}</p>}
-
-        <button
-          type="button"
-          onClick={() => void send()}
-          disabled={sending || count === 0 || !to.trim()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-[15px] font-semibold text-white hover:bg-brand-dark disabled:opacity-50 touch-manipulation"
-        >
-          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          {sending ? 'Enviando…' : count === 1 ? 'Enviar trabajo' : `Enviar ${count} trabajos`}
-        </button>
       </div>
+    )
+    footer = (
+      <button type="button" onClick={() => void showPreview()} disabled={sending || count === 0 || !to.trim()} className={primary}>
+        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+        {sending ? 'Preparando el correo…' : 'Ver el correo antes de enviar'}
+      </button>
     )
   }
 
-  return createPortal(
-    <dialog open aria-label="Enviar por correo" className="fixed inset-0 z-[10000] m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center">
-      <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/50 animate-fade-in-backdrop" onClick={onClose} />
-      <div className="relative flex max-h-[92vh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-2xl animate-slide-up-modal sm:rounded-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-ink/[0.09] px-5 py-3.5">
-          <div className="flex items-center gap-2 text-[16px] font-bold text-ink">
-            <Mail className="h-4 w-4" /> Enviar por correo
-          </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-ink-2 hover:bg-ink/[0.06]">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="overflow-y-auto px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {body}
-        </div>
-      </div>
-    </dialog>,
-    document.body,
+  return (
+    <BottomSheet
+      title="Enviar por correo"
+      subtitle={count === 1 ? 'Los datos del trabajo y las capturas del GPS' : `${count} trabajos con sus datos y capturas`}
+      stacked
+      wide
+      locked={sending}
+      onClose={onClose}
+      onBack={preview && !sent ? modify : undefined}
+      footer={footer}
+    >
+      {body}
+    </BottomSheet>
   )
 }

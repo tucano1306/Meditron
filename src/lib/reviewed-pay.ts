@@ -21,6 +21,8 @@ export interface ReviewedJob {
   asked: boolean
   /** El último ticket con el que se pidió su revisión */
   ticket: number | null
+  /** De lo que no cumple, lo que se pidió con ese ticket según quedó anotado en el trabajo (null: no se sabe) */
+  askedKinds: FaultKind[] | null
   /** Capturas del GPS guardadas en el trabajo */
   gpsPhotos: number
   /** Cuándo se envió por correo por última vez */

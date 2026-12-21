@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompany } from '@/lib/company-store'
-import { findJobsByNumber, MAX_COLLECT, reviewedPayOf, setCollected } from '@/lib/reviewed-store'
+import { findJobById, findJobsByNumber, MAX_COLLECT, reviewedPayOf, setCollected } from '@/lib/reviewed-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,8 @@ const bad = (error: string, status = 400) => NextResponse.json({ success: false,
 
 // GET - Lo que llevas para cobrar según el reporte: los trabajos ya revisados,
 // lo que no cumple lo acordado y los que ya cobraste. Con ?job=260269: los
-// trabajos terminados de la compañía con ese número, para pedir su revisión
+// trabajos terminados de la compañía con ese número, para pedir su revisión.
+// Con ?jobId=: ese trabajo, para pedir su revisión desde el mismo trabajo
 export async function GET(request: NextRequest, context: Context) {
   try {
     const authResult = await validateSession()
@@ -20,7 +21,13 @@ export async function GET(request: NextRequest, context: Context) {
     const { id } = await context.params
     const company = await getUserCompany(authResult.user.id, id)
     if (!company) return bad('Compañía no encontrada', 404)
-    const job = new URL(request.url).searchParams.get('job')
+    const { searchParams } = new URL(request.url)
+    const jobId = searchParams.get('jobId')
+    if (jobId !== null) {
+      const found = jobId.length > 64 ? null : await findJobById(authResult.user.id, company, jobId)
+      return found ? NextResponse.json({ success: true, data: found }) : bad('Este trabajo no está terminado o no es de esta compañía', 404)
+    }
+    const job = searchParams.get('job')
     if (job !== null) return NextResponse.json({ success: true, data: await findJobsByNumber(authResult.user.id, company, job.slice(0, 40)) })
     return NextResponse.json({ success: true, data: await reviewedPayOf(authResult.user.id, company) })
   } catch (error) {

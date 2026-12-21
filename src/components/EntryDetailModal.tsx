@@ -20,6 +20,7 @@ import { notify } from './ui/SaveNotice'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
 import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 import { SendJobsButton } from './SendJobsEmail'
+import { ReviewEmailButton } from './payroll/ReviewEmailButton'
 import { JobFuelCard } from './fuel/JobFuelCard'
 import { EntryTipCard } from './EntryTipCard'
 import { useTipsSwitch } from './TipsToggle'
@@ -1054,6 +1055,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const sheetValues = sheet ? sheetAmounts(sheet) : null
   // Cotejado con lo que pagaron de cada parte: su revisión se puede ver otra vez sin leer la hoja
   const savedReview = Boolean(entry.reconciledAt) && readPaidParts(entry.paidLines) !== null
+  // La compañía paga con un reporte por número de trabajo: el correo del trabajo es el que pide revisar su pago
+  const reviewCompany = entry.endTime && entryCompany?.trackJobNumber && entryCompany.trackCompanyPaid ? entryCompany : null
 
   return (
     <div className="space-y-4">
@@ -1108,8 +1111,10 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       {savedOpen && company && (
         <SavedReviewSheet
           job={{ id: entry.id, jobNumber: entry.jobNumber ?? null, date: entry.date }}
+          companyId={company.id}
           companyName={company.name}
           onReadAgain={() => { setSavedOpen(false); setReportOpen(true) }}
+          onSent={onUpdate}
           onClose={() => setSavedOpen(false)}
         />
       )}
@@ -1146,7 +1151,14 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         </div>
       ) : (
         <>
-          <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
+          {reviewCompany ? (
+            <div className="space-y-1">
+              <ReviewEmailButton companyId={reviewCompany.id} companyName={reviewCompany.name} jobId={entry.id} onSent={onUpdate} />
+              <SendJobsButton kind="hourly" jobId={entry.id} onSent={onUpdate} compact />
+            </div>
+          ) : (
+            <SendJobsButton kind="hourly" jobId={entry.id} emailedAt={entry.emailedAt} emailedTo={entry.emailedTo} onSent={onUpdate} />
+          )}
           <DetailActions
             deleting={deleting}
             confirmDelete={confirmDelete}

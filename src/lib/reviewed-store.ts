@@ -28,7 +28,7 @@ const JUST_COLLECTED_MS = 14 * 24 * 60 * 60 * 1000
 
 const reviewedSelect = {
   id: true, date: true, startTime: true, duration: true, jobNumber: true, vehicle: true, observation: true, companyPaid: true, paidLines: true, driveHours: true,
-  correctionPending: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true, reconciledAt: true,
+  correctionPending: true, correctionNote: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true, reconciledAt: true,
   reviewTickets: { where: { sentAt: { not: null } }, select: { number: true }, orderBy: { createdAt: 'desc' }, take: 1 },
 } satisfies Prisma.TimeEntrySelect
 
@@ -74,10 +74,29 @@ function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Compa
   })
 }
 
+/** Lo que queda anotado en el trabajo al pedir su revisión: el ticket y lo que se pidió */
+const ASKED_NOTE = 'Pedí revisión por correo'
+function askedNote(ticket: number, faults: readonly PayFault[]): string {
+  return `${ASKED_NOTE} (ticket #${ticket}). ${faults.map(fault => (fault.missing > 0 ? `${fault.name}: faltan $${fault.missing.toFixed(2)}` : fault.name)).join('; ')}`
+}
+
+/** De lo que no cumple, lo que se pidió con el ticket según la nota del trabajo; null si la nota no es de ese ticket */
+function askedKindsOf(note: string | null, ticket: number | null, faults: readonly PayFault[]): FaultKind[] | null {
+  if (!note || ticket === null) return null
+  const marker = `${ASKED_NOTE} (ticket #${ticket}). `
+  const at = note.indexOf(marker)
+  if (at < 0) return null
+  const names = new Set(note.slice(at + marker.length).split('; ').map(part => part.replace(/: faltan \$[\d.]*$/, '').trim()))
+  return faults.filter(fault => names.has(fault.name)).map(fault => fault.kind)
+}
+
 /** `rows`: los del mismo día, para ver si el driving time se pagó en otro trabajo */
 function serializeRow(row: ReviewedRow, rows: readonly ReviewedRow[], company: Company): ReviewedJob {
   const date = toDateKey(row.date)
   const { start, end } = payPeriodOf(company, date)
+  const faults = faultsOf(row, rows, company)
+  const asked = row.correctionPending && !row.correctionResolved
+  const ticket = row.reviewTickets[0]?.number ?? null
   return {
     id: row.id,
     date,
@@ -85,9 +104,10 @@ function serializeRow(row: ReviewedRow, rows: readonly ReviewedRow[], company: C
     jobNumber: row.jobNumber,
     vehicle: row.vehicle,
     paid: row.companyPaid ?? 0,
-    faults: faultsOf(row, rows, company),
-    asked: row.correctionPending && !row.correctionResolved,
-    ticket: row.reviewTickets[0]?.number ?? null,
+    faults,
+    asked,
+    ticket,
+    askedKinds: asked ? askedKindsOf(row.correctionNote, ticket, faults) : null,
     gpsPhotos: row.tripPhotoCount,
     emailedAt: row.emailedAt?.toISOString() ?? null,
     period: { start, end },
@@ -110,6 +130,14 @@ export async function findJobsByNumber(userId: string, company: Company, query: 
   const sameDays = found.length === 0 ? [] : await prisma.timeEntry.findMany({ where: { ...reviewedWhere(userId, company.id), date: { in: found.map(row => row.date) } }, select: reviewedSelect })
   const exact = (row: ReviewedRow) => Number((row.jobNumber ?? '').replaceAll(/[^A-Za-z0-9]/g, '').toLowerCase() === typed.toLowerCase())
   return [...found].sort((a, b) => exact(b) - exact(a)).map(row => serializeRow(row, sameDays, company))
+}
+
+/** Un trabajo terminado de la compañía, para pedir su revisión desde el mismo trabajo */
+export async function findJobById(userId: string, company: Company, jobId: string): Promise<ReviewedJob | null> {
+  const row = await prisma.timeEntry.findFirst({ where: { ...finishedWhere(userId, company.id), id: jobId }, select: reviewedSelect })
+  if (!row) return null
+  const sameDay = await prisma.timeEntry.findMany({ where: { ...reviewedWhere(userId, company.id), date: row.date }, select: reviewedSelect })
+  return serializeRow(row, sameDay, company)
 }
 
 export async function reviewedPayOf(userId: string, company: Company): Promise<ReviewedPay> {
@@ -215,11 +243,8 @@ export async function requestedFaults(userId: string, company: Company, requests
 
 /** Queda anotado en cada trabajo qué se pidió revisar (sin pisar una corrección que ya estaba abierta) */
 export async function noteReviewAsked(userId: string, requested: RequestedFaults, ticket: number): Promise<void> {
-  await prisma.$transaction([...requested].map(([id, { faults }]) => {
-    const text = `Pedí revisión por correo (ticket #${ticket}). ${faults.map(fault => (fault.missing > 0 ? `${fault.name}: faltan $${fault.missing.toFixed(2)}` : fault.name)).join('; ')}`
-    return prisma.timeEntry.updateMany({
-      where: { id, userId, OR: [{ correctionPending: false }, { correctionNote: null }] },
-      data: { correctionPending: true, correctionNote: correctionNote(text).slice(0, TEXT_LIMITS.correctionNote), correctionResolved: false, correctionResolvedNote: null },
-    })
-  }))
+  await prisma.$transaction([...requested].map(([id, { faults }]) => prisma.timeEntry.updateMany({
+    where: { id, userId, OR: [{ correctionPending: false }, { correctionNote: null }] },
+    data: { correctionPending: true, correctionNote: correctionNote(askedNote(ticket, faults)).slice(0, TEXT_LIMITS.correctionNote), correctionResolved: false, correctionResolvedNote: null },
+  })))
 }

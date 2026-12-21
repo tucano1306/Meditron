@@ -222,7 +222,8 @@ export async function GET(request: NextRequest) {
 // [{ jobId, kinds }], ticket (su número) y texts (lo que se modificó del correo);
 // va en inglés con la foto de la hoja y las capturas del GPS, y cada trabajo
 // queda con la corrección pendiente. Con `preview` no se envía nada: devuelve el
-// correo tal como va a llegar, con lo recién escrito (`written`) en inglés.
+// correo tal como va a llegar (el de revisión, con lo recién escrito (`written`)
+// en inglés; el de los datos del trabajo, con su asunto).
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -246,7 +247,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: `Se pueden enviar hasta ${MAX_JOBS_PER_EMAIL} trabajos por correo` }, { status: 400 })
     }
 
-    const preview = body.preview === true && review !== null
+    // Los dos correos se ven antes de enviarlos: el de revisión y el de los datos del trabajo
+    const preview = body.preview === true
     if (review && body.ticket === undefined) {
       return NextResponse.json({ success: false, error: 'Actualiza la app para pedir la revisión: ahora ves el correo antes de enviarlo.' }, { status: 400 })
     }
@@ -311,6 +313,10 @@ export async function POST(request: NextRequest) {
       const othersEnglish = Object.fromEntries((others?.review ?? []).flatMap(request => (request.other?.english ? [[request.jobId, request.other.english]] : [])))
       return NextResponse.json({ success: true, data: { html, texts, defaults: parts.defaults, translated: english.translated && (others?.translated ?? true), others: othersEnglish } })
     }
+    if (preview && !review) {
+      const { subject, html } = buildJobsEmail(jobs, sender, message || null, { holiday, imageSrc: photo => `/api/trip-photos/${photo.id}` })
+      return NextResponse.json({ success: true, data: { subject, html } })
+    }
 
     const limitKey = `job-email:${user.id}`
     if (await countHits(limitKey, DAY_MS) >= MAX_SENDS_PER_DAY) {
@@ -319,7 +325,7 @@ export async function POST(request: NextRequest) {
     await recordHit(limitKey)
 
     const reviewEmail = parts && buildReviewEmail({ ...parts, texts: { ...parts.defaults, ...written.value } })
-    const email = reviewEmail ?? buildJobsEmail(jobs, sender, message || null)
+    const email = reviewEmail ?? buildJobsEmail(jobs, sender, message || null, { holiday })
     const copy = body.copyMe !== false && !recipients.value.includes(user.email.toLowerCase())
     const emailedTo = recipients.value.join(', ')
     const details = reviewEmail && { subject: reviewEmail.subject, recipients: emailedTo, missing: reviewEmail.missing }

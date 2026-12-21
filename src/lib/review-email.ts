@@ -8,7 +8,7 @@ import { formatDecimalHours, formatHM, formatMiles, formatTripMinutes } from './
 import { paidByPart, round2, SAME_MONEY, sumParts, type PaidPart, type PayPart } from './job-pay'
 import type { FaultKind, FaultValue, PayFault } from './pay-faults'
 import { vehicleLabel } from './payment-jobs'
-import { HOLIDAY_STRIPE, type Holiday } from './holiday'
+import { HOLIDAY_STRIPE, holidayIcon, type Holiday } from './holiday'
 import { escapeHtml, formatTime12, money } from './report-format'
 import type { ReportIdentity } from './report-identity'
 import type { ReviewTexts } from './reviewed-pay'
@@ -246,8 +246,6 @@ export function reviewTexts({ jobs, sender, ticket, holiday, followUp }: Pick<Re
 
 // ── El correo ─────────────────────────────────────────────────────────────────
 
-const HOLIDAY_ICONS: Record<Holiday, string> = { christmas: '🎄', newYear: '🎉' }
-
 const cidOf = (kind: 'sheet' | 'gps', photo: EmailPhoto) => `${kind}-${photo.id}@meditron`
 
 /** Cuerpo (HTML y texto) y adjuntos */
@@ -261,7 +259,9 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
 
   // ── HTML ──
   const label = (text: string) => `<div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:${MUTED};margin:18px 0 6px;">${escapeHtml(text)}</div>`
-  const cell = (value: ReviewRow['due'], style: string) => `<td style="padding:9px 8px;border-bottom:1px solid ${LINE};text-align:right;vertical-align:top;font-size:14px;${style}">${value === null ? '—' : `${escapeHtml(money(value.amount))}${value.detail ? `<div style="font-size:12px;font-weight:400;color:${MUTED};white-space:nowrap;">${escapeHtml(value.detail)}</div>` : ''}`}</td>`
+  // La cuenta de debajo del monto se parte antes del «×» (nunca en medio de las horas o del precio): así el correo cabe en un teléfono de 360
+  const detail = (text: string) => text.split(' × ').map((part, i) => `<span style="white-space:nowrap;">${i > 0 ? '× ' : ''}${escapeHtml(part)}</span>`).join(' ')
+  const cell = (value: ReviewRow['due'], style: string) => `<td style="padding:9px 8px;border-bottom:1px solid ${LINE};text-align:right;vertical-align:top;font-size:14px;${style}">${value === null ? '—' : `${escapeHtml(money(value.amount))}${value.detail ? `<div style="font-size:12px;font-weight:400;color:${MUTED};">${detail(value.detail)}</div>` : ''}`}</td>`
   const head = (text: string, align: string) => `<th align="${align}" style="padding:8px;border-bottom:1px solid ${LINE};font-size:12px;font-weight:600;color:${MUTED};text-align:${align};">${text}</th>`
   const total = (name: string, left: string, right: string, style: string) =>
     `<tr style="${style}"><td style="padding:10px 8px;font-size:14px;font-weight:700;">${name}</td><td style="padding:10px 8px;font-size:14px;font-weight:700;text-align:right;">${left}</td><td style="padding:10px 8px;font-size:14px;font-weight:700;text-align:right;">${right}</td></tr>`
@@ -310,7 +310,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
     lang: 'en', subject, stripe: holiday ? HOLIDAY_STRIPE : [company.color],
     rows: `<tr><td style="padding:24px 16px 0;">
     <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">Pay review request</div>
-    <div style="font-size:24px;font-weight:700;margin-top:4px;">${holiday ? `<span style="float:right;font-size:26px;line-height:1.2;" aria-hidden="true">${HOLIDAY_ICONS[holiday]}</span>` : ''}Ticket #${ticket}</div>
+    <div style="font-size:24px;font-weight:700;margin-top:4px;">${holidayIcon(holiday)}Ticket #${ticket}</div>
     <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(company.name)}${missing > 0 ? ` · ${escapeHtml(money(missing))} missing` : ''}</div>
   </td></tr>
   <tr><td style="padding:16px 16px 0;font-size:14px;line-height:1.6;">${htmlLines(opening)}</td></tr>

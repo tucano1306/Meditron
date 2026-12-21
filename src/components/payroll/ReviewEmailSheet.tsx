@@ -34,6 +34,8 @@ interface ReviewEmailSheetProps {
   readonly jobs: readonly ReviewedJob[]
   /** Un trabajo de la compañía para preparar el correo si `jobs` viene vacío */
   readonly setupJobId?: string
+  /** Se abrió desde el mismo trabajo: ya va marcado lo que se pide, aunque ya se haya pedido (es el recordatorio) */
+  readonly fromJob?: boolean
   readonly onClose: () => void
   /** Se envió: cada trabajo queda con la revisión pedida */
   readonly onSent: () => void
@@ -84,10 +86,19 @@ function sharedTicket(jobs: readonly ReviewedJob[]): number | null {
   return jobs.every(job => job.asked && job.ticket === ticket) ? ticket : null
 }
 
-/** De entrada, lo que la app tiene claro y todavía no has pedido */
-function firstChoice(jobs: readonly ReviewedJob[]): Set<string> {
-  const ready = jobs.filter(job => !job.asked && job.faults.some(fault => fault.sure)).slice(0, MAX_EMAIL_JOBS)
-  return new Set(ready.flatMap(job => job.faults.filter(fault => fault.sure).map(fault => keyOf(job.id, fault.kind))))
+/**
+ * De entrada, lo que la app tiene claro y todavía no has pedido. Con `reminder`
+ * (desde el mismo trabajo) también va un trabajo ya pedido, con lo que se pidió
+ * en su ticket si quedó anotado: el recordatorio pide lo mismo.
+ */
+function firstChoice(jobs: readonly ReviewedJob[], reminder = false): Set<string> {
+  const kindsOf = (job: ReviewedJob): readonly FaultKind[] => {
+    if (job.asked && !reminder) return []
+    if (job.asked && job.askedKinds) return job.askedKinds
+    return job.faults.filter(fault => fault.sure).map(fault => fault.kind)
+  }
+  const ready = jobs.map(job => ({ job, kinds: kindsOf(job) })).filter(({ kinds }) => kinds.length > 0).slice(0, MAX_EMAIL_JOBS)
+  return new Set(ready.flatMap(({ job, kinds }) => kinds.map(kind => keyOf(job.id, kind))))
 }
 
 function OtherOption({ value, onChange }: { readonly value: OtherDraft; readonly onChange: (value: OtherDraft) => void }) {
@@ -241,13 +252,16 @@ function FaultOption({ fault, checked, onChange }: { readonly fault: PayFault; r
   )
 }
 
-export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, onClose, onSent }: ReviewEmailSheetProps) {
+export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fromJob = false, onClose, onSent }: ReviewEmailSheetProps) {
   // La lista con la que se abrió (y los que agregues): al enviar se actualiza la de atrás y aquí no debe cambiar
   const [list, setList] = useState(jobs)
   const [setupJob] = useState(() => jobs[0]?.id ?? setupJobId ?? '')
   const { setup, loadError, to, setTo } = useEmailSetup('hourly', setupJob)
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => firstChoice(list))
-  const [others, setOthers] = useState<Readonly<Record<string, OtherDraft>>>({})
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => firstChoice(list, fromJob))
+  // Desde el trabajo, si la app no ve nada que no cumpla lo acordado (o en su ticket se pidió solo otra cosa), se abre «Otra cosa» para escribirlo
+  const [others, setOthers] = useState<Readonly<Record<string, OtherDraft>>>(() => (fromJob
+    ? Object.fromEntries(jobs.filter(job => job.faults.length === 0 || (job.asked && job.askedKinds?.length === 0)).map(job => [job.id, { ...NO_OTHER, on: true }]))
+    : {}))
   /** Lo de "otra cosa" ya en inglés, con el texto del que salió */
   const [english, setEnglish] = useState<Readonly<Record<string, { text: string; english: string }>>>({})
   /** El número escrito a mano; null: el que propone la app */

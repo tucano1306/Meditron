@@ -9,6 +9,7 @@ import { formatDecimalHours, formatHM, formatMiles, formatRange, formatTripMinut
 import { JOB_EXTRAS, jobTotal, methodLabel, vehicleLabel } from './payment-jobs'
 import type { ReportIdentity } from './report-identity'
 import { getFloridaDateComponents } from './utils'
+import { HOLIDAY_STRIPE, holidayIcon, type Holiday } from './holiday'
 
 export type JobEmailKind = 'hourly' | 'payment'
 
@@ -178,8 +179,15 @@ interface Sender extends ReportIdentity {
   email: string
 }
 
+interface JobsEmailOptions {
+  /** En diciembre lleva los mismos detalles navideños que el correo de revisión */
+  holiday?: Holiday | null
+  /** De dónde sale cada captura: en el correo va adjunta (cid) y en la vista previa, de la app */
+  imageSrc?: (photo: EmailPhoto) => string
+}
+
 /** Asunto, cuerpo (HTML y texto) y adjuntos del correo */
-export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string | null) {
+export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string | null, { holiday = null, imageSrc }: JobsEmailOptions = {}) {
   const companies = [...new Map(jobs.filter(j => j.company).map(j => [j.company!.id, j.company!])).values()]
   const company = companies.length === 1 && jobs.every(j => j.company) ? companies[0] : null
   const single = jobs.length === 1
@@ -225,7 +233,7 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
 
   const photosHtml = (job: EmailJob) => job.photos.length === 0 ? '' : `<div style="margin-top:14px;">
       <div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:${MUTED};margin-bottom:6px;">Capturas del GPS (${job.photos.length})</div>
-      ${job.photos.map((photo, i) => `<img src="cid:${cids.get(photo.id)}" alt="Captura del GPS ${i + 1}" width="170" style="width:170px;max-width:46%;height:auto;border:1px solid ${LINE};border-radius:8px;margin:0 6px 6px 0;vertical-align:top;">`).join('')}
+      ${job.photos.map((photo, i) => `<img src="${escapeHtml(imageSrc ? imageSrc(photo) : `cid:${cids.get(photo.id)}`)}" alt="Captura del GPS ${i + 1}" width="170" style="width:170px;max-width:46%;height:auto;border:1px solid ${LINE};border-radius:8px;margin:0 6px 6px 0;vertical-align:top;">`).join('')}
     </div>`
 
   const jobHtml = (job: EmailJob) => `<tr><td style="padding:16px 28px 0;">
@@ -247,10 +255,10 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
     : `Hola, ${sender.label} te envía estos ${jobs.length} trabajos con toda su información${photoCount ? ' y las capturas del GPS' : ''}.`
 
   const html = emailDocument({
-    lang: 'es', subject, stripe: [company?.color ?? INK],
+    lang: 'es', subject, stripe: holiday ? HOLIDAY_STRIPE : [company?.color ?? INK],
     rows: `<tr><td style="padding:24px 28px 4px;">
     <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${MUTED};">${single ? 'Trabajo' : `${jobs.length} trabajos`}</div>
-    <div style="font-size:24px;font-weight:700;margin-top:4px;">${escapeHtml(company?.name ?? sender.label)}</div>
+    <div style="font-size:24px;font-weight:700;margin-top:4px;">${holidayIcon(holiday)}${escapeHtml(company?.name ?? sender.label)}</div>
     <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(single ? formatKeyLong(first.date) : when)}</div>
   </td></tr>
   <tr><td style="padding:12px 28px 0;font-size:14px;line-height:1.55;">${escapeHtml(intro)}</td></tr>
