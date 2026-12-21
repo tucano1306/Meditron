@@ -1,7 +1,7 @@
 // Correo del reporte semanal: asunto, cuerpo HTML (estilos en línea para que se
 // vea bien en Gmail/Outlook) y texto plano. El detalle completo va en el PDF.
 
-import { overtimeRulesOf, tracksJobDetails, type Company } from './companies'
+import { overtimeRulesOf, singleRateOf, tracksJobDetails, type Company } from './companies'
 import type { PayPeriodSummary } from './pay-periods'
 import { breakLabel, dailyTotals, escapeHtml, formatKeyLong, formatKeyShort, formatTime12, hoursDecimal, money } from './report-format'
 import { formatRange } from './display'
@@ -43,9 +43,11 @@ export function buildWeeklyReportEmail(period: PayPeriodSummary, company: Compan
   const hasBreaks = period.breakSeconds > 0
   if (hasBreaks) totals.push(['Break sin pago (ya descontado)', `${hoursDecimal(period.breakSeconds)} h`])
   if (ot) {
+    // Con una hora por vehículo no hay un solo precio: cada trabajo va con el suyo
+    const rate = singleRateOf(period.rule, company.trackVehicle)
     totals.push(
-      [`Regulares × ${money(ot.baseRate)}`, `${hoursDecimal(period.regularSeconds)} h`],
-      [`Extra ${ot.multiplier}x × ${money(ot.baseRate * ot.multiplier)}`, `${hoursDecimal(period.overtimeSeconds)} h`],
+      [`Regulares${rate === null ? '' : ` × ${money(rate)}`}`, `${hoursDecimal(period.regularSeconds)} h`],
+      [`Extra ${ot.multiplier}x${rate === null ? '' : ` × ${money(rate * ot.multiplier)}`}`, `${hoursDecimal(period.overtimeSeconds)} h`],
     )
   }
   totals.push(['Días trabajados', String(workedDays)], [kind === 'trabajos' ? 'Trabajos' : 'Turnos', String(period.entries.length)])

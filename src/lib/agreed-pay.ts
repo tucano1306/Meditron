@@ -3,7 +3,7 @@
 // tarjeta del trabajo, igual que en la revisión. Sin Prisma: lo comparten el
 // servidor y la app.
 
-import { overtimeRulesOf, ruleFor, type Company } from './companies'
+import { overtimeRulesOf, rateOf, ruleFor, type Company } from './companies'
 import { entryTotal, extrasPay, readPaidParts, round2, SAME_MONEY, sumParts, type JobPayLike } from './job-pay'
 import { extrasOf, gratuityOf, guideOf, type PayExtraParts } from './pay-guide'
 import { expectedJob, filledJob, hourlyParts, unreadAmount, type AgreedJob, type ReportTrip } from './payroll-report'
@@ -18,12 +18,14 @@ export interface SheetPay extends Pick<ReportTrip, 'vehicle' | 'lines' | 'printe
   trusted: boolean
 }
 
-/** Lo acordado con la compañía que vale ese día */
-export function agreementOf(company: Company | null, dateKey: string): Pick<AgreedJob, 'rate' | 'overtime' | 'guided' | 'gratuities' | 'minHours'> {
+/** Lo acordado con la compañía que vale ese día, para un trabajo con ese vehículo */
+export function agreementOf(company: Company | null, dateKey: string, vehicle: string | null | undefined): Pick<AgreedJob, 'rate' | 'vehicleRates' | 'overtime' | 'guided' | 'gratuities' | 'minHours'> {
   const rule = company ? ruleFor(company, dateKey) : null
-  const guide = guideOf(company, dateKey)
+  const vehicles = rule !== null && company?.trackVehicle === true
+  const guide = guideOf(company, dateKey, vehicle)
   return {
-    rate: rule?.hourlyRate ?? 0,
+    rate: rule ? rateOf(rule, vehicles ? vehicle : null) : 0,
+    vehicleRates: vehicles ? rule.vehicleRates ?? [] : [],
     overtime: rule !== null && overtimeRulesOf(rule) !== null,
     guided: guide !== null,
     gratuities: guide?.gratuities ?? [],
@@ -55,7 +57,7 @@ export function cashTipToAsk(entry: PayableEntry, vehicle: string | null, compan
   const noted = entry.gratuity ?? 0
   if (tip <= 0 || (noted > 0 && (entry.reconciledAt || !sheet))) return null
   if (!sheet && entry.reconciledAt) return null
-  const paid = sheet ? sheetGratuity(sheet) : gratuityOf(agreementOf(company, entry.date.slice(0, 10)).gratuities, vehicle) ?? 0
+  const paid = sheet ? sheetGratuity(sheet) : gratuityOf(agreementOf(company, entry.date.slice(0, 10), vehicle).gratuities, vehicle) ?? 0
   return Math.abs(tip - paid) < SAME_MONEY ? tip : null
 }
 
@@ -65,7 +67,7 @@ export function cashTipToAsk(entry: PayableEntry, vehicle: string | null, compan
  * no vuelve a salir. La propina que puede ser la de cash espera tu respuesta.
  */
 export function filledPay(entry: PayableEntry, company: Company | null, sheet: SheetPay | null): { extras: PayExtraParts; total: number } {
-  const agreement = agreementOf(company, entry.date.slice(0, 10))
+  const agreement = agreementOf(company, entry.date.slice(0, 10), entry.vehicle)
   const stored = { extras: extrasOf(entry), total: round2(entryTotal(entry, agreement.rate)) }
   if (!entry.endTime || !company || (!sheet && stored.extras.guaranteePay !== null)) return stored
   const job: AgreedJob = {
@@ -76,7 +78,7 @@ export function filledPay(entry: PayableEntry, company: Company | null, sheet: S
     ? filledJob(job, sheet, sheet.driveMoved)
     : expectedJob(job, { vehicle: sheet?.vehicle ?? null }, sheet?.driveMoved ?? false)
   const extras = extrasOf(filled)
-  const total = round2(entryTotal(filled, agreement.rate))
+  const total = round2(entryTotal(filled, filled.rate))
   const added = round2(extras.gratuity - stored.extras.gratuity)
   const waits = added > 0 && (sheet?.sameTip ?? null) === null && cashTipToAsk(entry, filled.vehicle, company, sheet) !== null
   return waits ? { extras: { ...extras, gratuity: stored.extras.gratuity }, total: round2(total - added) } : { extras, total }

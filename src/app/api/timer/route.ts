@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getOrCreateWeek, updateWeekTotals, updateMonthSummary } from '@/lib/week-utils'
 import { clientNow, parseClientDateTime, getFloridaDateComponents } from '@/lib/utils'
-import { breakRuleOf, breakToDeduct, ruleFor, toDateKey } from '@/lib/companies'
+import { breakRuleOf, breakToDeduct, rateFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { hourlyAmount } from '@/lib/job-pay'
 import { extrasOf, followGuide, guideExtras, guideOf, NO_EXTRAS } from '@/lib/pay-guide'
@@ -184,14 +184,14 @@ export async function PUT(request: NextRequest) {
     const breakSeconds = activeEntry.breakSeconds === 0 ? 0 : breakToDeduct(breakRuleOf(company), shiftSeconds, duration)
     duration -= breakSeconds
 
-    // Lo acordado con la compañía: la propina de ese vehículo, el driving time de la nota y las horas garantizadas
+    // Lo acordado con la compañía: la hora y la propina de ese vehículo, el driving time de la nota y las horas garantizadas
     const dateKey = toDateKey(correctDate)
     const job = {
       vehicle: vehicle || activeEntry.vehicle,
       observation: observation === undefined ? activeEntry.observation : observation,
     }
-    const extras = followGuide(extrasOf(activeEntry), NO_EXTRAS, guideExtras(guideOf(company, dateKey), { vehicle: job.vehicle, note: job.observation, seconds: duration }))
-    const calculatedAmount = hourlyAmount(duration, ruleFor(company, dateKey).hourlyRate, extras)
+    const extras = followGuide(extrasOf(activeEntry), NO_EXTRAS, guideExtras(guideOf(company, dateKey, job.vehicle), { vehicle: job.vehicle, note: job.observation, seconds: duration }))
+    const calculatedAmount = hourlyAmount(duration, rateFor(company, dateKey, job.vehicle), extras)
 
     // Recalcular la semana correcta basada en la fecha de fin (por si cruzó límite de semana)
     const correctWeek = await getOrCreateWeek(now, userId)

@@ -231,8 +231,10 @@ model CompanyPayRule {
   hourlyRate         Float
   overtimeAfterHours Float?
   overtimeMultiplier Float?
-  /// Propina que paga la compañía en cada trabajo según el vehículo:
-  /// [{ vehicle: 'motorcoach', amount: 50 }]. null = no paga una fija
+  /// Lo que paga la compañía según el vehículo: su propina fija en cada
+  /// trabajo (amount; 0 = ninguna) y, si tiene una propia, su hora (rate):
+  /// [{ vehicle: 'motorcoach', amount: 50 }, { vehicle: 'sprinter', amount: 0, rate: 25 }].
+  /// null = nada por vehículo
   gratuities         Json?
   /// Horas que la compañía paga como mínimo en cada trabajo (null: solo lo trabajado)
   minHours           Float?

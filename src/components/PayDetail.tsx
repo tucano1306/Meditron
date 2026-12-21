@@ -2,7 +2,7 @@
 
 import { entryTotal, hasPayDetail, payRows, readPaidParts, round2, type JobPayLike } from '@/lib/job-pay'
 import { hourlyLine } from '@/lib/payroll-report'
-import { companyOfEntry, ruleFor, type Company } from '@/lib/companies'
+import { companyOfEntry, rateFor, type Company } from '@/lib/companies'
 import { CompareTable, PayDiffText } from './CompareTable'
 
 // El pago de un trabajo Por Hora con el mismo esquema del reporte de la
@@ -13,14 +13,16 @@ export interface PayDetailEntry extends JobPayLike {
   date: string
   companyId?: string | null
   paidAmount?: number | null
+  /** Su vehículo: decide la hora si la compañía tiene una por vehículo */
+  vehicle?: string | null
 }
 
-/** La compañía del trabajo y su tarifa ese día, si se muestra desglosado; null si no */
+/** La compañía del trabajo y su tarifa ese día (la de su vehículo), si se muestra desglosado; null si no */
 export function payDetailOf(entry: PayDetailEntry, companies: readonly Company[] | null | undefined, fallbackRate: number): { rate: number; trackPaid: boolean } | null {
   const company = companies ? companyOfEntry(entry.companyId, [...companies]) : null
   if (!company?.trackPayDetail && !hasPayDetail(entry)) return null
   return {
-    rate: company ? ruleFor(company, entry.date.slice(0, 10)).hourlyRate : fallbackRate,
+    rate: company ? rateFor(company, entry.date.slice(0, 10), entry.vehicle) : fallbackRate,
     trackPaid: company?.trackCompanyPaid ?? true,
   }
 }

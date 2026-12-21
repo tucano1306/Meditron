@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Play, Square, Pause, Clock, Smartphone, Settings, Hash, Pencil, Bus, MessageSquare, ArrowLeftRight, Repeat, ArrowRightLeft, Check, Undo2, History, Coffee } from 'lucide-react'
 import { formatDuration, formatCurrency, HOURLY_RATE, getFloridaDateString } from '@/lib/utils'
-import { breakRuleOf, breakToDeduct, describeRule, overtimeAmount, ruleFor, type Company, type OvertimeRules } from '@/lib/companies'
+import { breakRuleOf, breakToDeduct, describeRule, overtimeAmount, rateFor, ruleFor, type Company, type OvertimeRules } from '@/lib/companies'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
 import { useWakeLock } from '@/hooks/useWakeLock'
 import type { TimerState } from '@/types'
@@ -197,11 +197,15 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   // El overtime en vivo usa las horas ya cerradas de la compañía vista
   const overtimeRules = activeCompany === company ? overtime?.rules ?? null : null
   const priorSeconds = overtime?.completedSeconds ?? 0
-  const activeRate = activeConfig ? ruleFor(activeConfig, getFloridaDateString()).hourlyRate : hourlyRate
+  // La hora del vehículo elegido, si la compañía tiene una por vehículo; si no, la general
+  const generalRate = activeConfig ? ruleFor(activeConfig, getFloridaDateString()).hourlyRate : hourlyRate
+  const activeRate = activeConfig ? rateFor(activeConfig, getFloridaDateString(), vehicleType || null) : hourlyRate
+  const vehicleRateOf = vehicleType && activeRate !== generalRate ? getVehicleLabel(vehicleType) : null
+  const hasVehicleRates = Boolean(activeConfig?.trackVehicle) && (activeConfig ? ruleFor(activeConfig, getFloridaDateString()).vehicleRates ?? [] : []).length > 0
   // Break sin pago de la compañía del turno: lo que se descontaría si terminara ahora
   const breakRule = breakRuleOf(activeConfig)
   // Lo acordado con la compañía: se suma solo al terminar
-  const guide = guideOf(activeConfig, getFloridaDateString())
+  const guide = guideOf(activeConfig, getFloridaDateString(), vehicleType || null)
   const vehicleGratuity = guide ? gratuityOf(guide.gratuities, vehicleType) : null
   const hasShift = isRunning || isPaused
   const pendingBreak = hasShift && applyBreak ? breakToDeduct(breakRule, Math.max(shiftSeconds, elapsedSeconds), elapsedSeconds) : 0
@@ -377,7 +381,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
 
   // Lo que se cobraría al terminar ahora (ya sin el break, si aplica)
   const currentEarnings = overtimeRules
-    ? overtimeAmount(priorSeconds, paidSeconds, overtimeRules)
+    ? overtimeAmount(priorSeconds, paidSeconds, { ...overtimeRules, baseRate: activeRate })
     : (paidSeconds / 3600) * activeRate
 
   // Quitar o volver a poner el break en este turno
@@ -793,6 +797,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             </button>
           ))}
         </div>
+        {hasVehicleRates && vehicleType && <p className="mt-2 text-[12px] text-emerald-800">La hora con {getVehicleLabel(vehicleType)}: <b>{formatCurrency(activeRate)}</b></p>}
         {guide?.minHours && <p className="mt-2 text-[12px] text-emerald-800">Garantía de {guide.minHours} horas: cobras al menos <b>{formatCurrency(guide.minHours * guide.rate)}</b> por las horas.</p>}
         {vehicleGratuity !== null && <p className="mt-2 text-[12px] text-emerald-800">Propina de {getVehicleLabel(vehicleType)}: <b>{formatCurrency(vehicleGratuity)}</b>, se suma al terminar.</p>}
       </div>
@@ -885,6 +890,10 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
           </div>
         </div>
       )
+    }
+    if (vehicleRateOf) {
+      // La del vehículo se cambia en la compañía, con su esquema de pago
+      return <p className="text-center text-[12px] text-ink-2 py-1">Tarifa de {vehicleRateOf}: ${activeRate}/hora</p>
     }
     if (!isEditingRate) {
       return (

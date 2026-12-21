@@ -7,6 +7,7 @@ import {
   dateKeyToUTC,
   overtimeRulesOf,
   payScopeOf,
+  rateOf,
   ruleFor,
   toDateKey,
   type AmountInput,
@@ -30,7 +31,7 @@ async function findCompletedEntries(userId: string, companyId: string, from?: st
   const rows = await prisma.timeEntry.findMany({
     where: { userId, companyId, endTime: { not: null }, duration: { not: null }, ...(from || to ? { date } : {}) },
     select: {
-      id: true, startTime: true, duration: true, date: true, calculatedAmount: true, drivePay: true, gratuity: true, guaranteePay: true, weekId: true,
+      id: true, startTime: true, duration: true, date: true, vehicle: true, calculatedAmount: true, drivePay: true, gratuity: true, guaranteePay: true, weekId: true,
       week: { select: { year: true, month: true } },
     },
   })
@@ -213,7 +214,7 @@ function summarizePeriod(company: Company, start: string, end: string, entries: 
       ? { ...computed[e.id], amount: computed[e.id].amount + extras }
       : { regularSeconds: duration, overtimeSeconds: 0, amount: e.calculatedAmount ?? computed[e.id].amount + extras }
     const hoursPay = pay.amount - extras
-    const regularPay = ot ? (pay.regularSeconds / 3600) * ot.baseRate : hoursPay
+    const regularPay = ot ? (pay.regularSeconds / 3600) * rateOf(scope.rule, company.trackVehicle ? e.vehicle : null) : hoursPay
 
     summary.entries.push({
       id: e.id,

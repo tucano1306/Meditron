@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { getUserCompany, gratuitiesJson } from '@/lib/company-store'
+import { getUserCompany, vehicleTermsJson } from '@/lib/company-store'
 import { isDateKey, parseRuleInput } from '@/lib/company-input'
 import { recalculateAfterCompanyChange } from '@/lib/pay-periods'
 import { followNewGuide } from '@/lib/pay-guide-store'
@@ -29,11 +29,13 @@ export async function PUT(request: NextRequest, context: Context) {
     const rule = parseRuleInput(body, effectiveFrom)
     if (!rule.ok) return NextResponse.json({ success: false, error: rule.error }, { status: 400 })
 
+    // Cambiar solo la hora no borra lo de cada vehículo (propina y hora) ni las horas garantizadas que había
+    const previous = ruleFor(before, effectiveFrom)
+    const { vehicleRates, ...value } = rule.value
     const data = {
-      ...rule.value,
-      // Cambiar solo la hora no borra las propinas por vehículo ni las horas garantizadas que había
-      gratuities: gratuitiesJson(rule.value.gratuities ?? ruleFor(before, effectiveFrom).gratuities),
-      minHours: rule.value.minHours === undefined ? ruleFor(before, effectiveFrom).minHours : rule.value.minHours,
+      ...value,
+      gratuities: vehicleTermsJson(value.gratuities ?? previous.gratuities, vehicleRates ?? previous.vehicleRates),
+      minHours: value.minHours === undefined ? previous.minHours : value.minHours,
       effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom),
     }
     await prisma.companyPayRule.upsert({

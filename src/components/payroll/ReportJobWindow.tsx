@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2 } from 'lucide-react'
-import { companyOfEntry, ruleFor } from '@/lib/companies'
+import { companyOfEntry, rateFor } from '@/lib/companies'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import type { SheetPay } from '@/lib/agreed-pay'
@@ -79,7 +79,7 @@ export function ReportJobWindow({ job, sheet, onClose, onChanged, backLabel }: R
     return (
       <EntryDetailModal
         entry={loaded.entry}
-        hourlyRate={company ? ruleFor(company, loaded.entry.date.slice(0, 10)).hourlyRate : undefined}
+        hourlyRate={company ? rateFor(company, loaded.entry.date.slice(0, 10), loaded.entry.vehicle) : undefined}
         fromReport
         sheet={sheet}
         backLabel={backLabel}

@@ -65,7 +65,7 @@ export function keepCorrections(reads: readonly ReportTrip[], before: readonly R
 function mineOf(job: JobMatch | null): unknown {
   if (job?.mode === 'payment') return [job.id, job.date, job.startTime, job.registered, job.charges, job.plan]
   if (job?.mode !== 'hourly') return null
-  return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, job.vehicle, job.gratuities, job.minHours, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
+  return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, job.vehicleRates ?? [], job.vehicle, job.gratuities, job.minHours, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
 }
 
 const cashTipOf = (job: JobMatch | null) => (job?.mode === 'hourly' ? job.tip : null)

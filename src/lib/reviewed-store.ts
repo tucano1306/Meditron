@@ -4,7 +4,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { ruleFor, type Company } from './companies'
+import { rateFor, type Company } from './companies'
 import { correctionNote } from './correction-note'
 import { toDateKey } from './date-keys'
 import { TEXT_LIMITS } from './input'
@@ -57,9 +57,9 @@ function faultsOf(row: ReviewedRow, rows: readonly ReviewedRow[], company: Compa
   const parts = readPaidParts(row.paidLines) ?? []
   if (Math.abs(sumParts(parts) - (row.companyPaid ?? 0)) >= SAME_MONEY) return []
   const date = toDateKey(row.date)
-  const guide = guideOf(company, date)
+  const guide = guideOf(company, date, row.vehicle)
   return payFaults({
-    rate: ruleFor(company, date).hourlyRate,
+    rate: rateFor(company, date, row.vehicle),
     gratuities: guide?.gratuities ?? [],
     minHours: guide?.minHours ?? null,
     vehicle: row.vehicle,

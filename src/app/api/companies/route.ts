@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
-import { getUserCompanies, gratuitiesJson } from '@/lib/company-store'
+import { getUserCompanies, vehicleTermsJson } from '@/lib/company-store'
 import type { Prisma } from '@prisma/client'
 import { parseCompanyInput, parseRuleInput, parseScheduleChange } from '@/lib/company-input'
 import { dateKeyToUTC, FIRST_RULE_DATE } from '@/lib/companies'
@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
     if (!schedule.ok) return NextResponse.json({ success: false, error: schedule.error }, { status: 400 })
 
     const existing = await getUserCompanies(userId)
+    const { vehicleRates, ...ruleValue } = rule.value
     const company = await prisma.company.create({
       data: {
         ...fields.value,
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
         archived: false,
         sortOrder: fields.value.sortOrder ?? Math.max(-1, ...existing.map(c => c.sortOrder)) + 1,
         userId,
-        payRules: { create: { ...rule.value, gratuities: gratuitiesJson(rule.value.gratuities), effectiveFrom: dateKeyToUTC(rule.value.effectiveFrom) } },
+        payRules: { create: { ...ruleValue, gratuities: vehicleTermsJson(ruleValue.gratuities, vehicleRates), effectiveFrom: dateKeyToUTC(ruleValue.effectiveFrom) } },
       },
     })
 

@@ -1,11 +1,11 @@
-// Pone en los trabajos ya registrados lo acordado con la compañía: la propina del
-// vehículo, el driving time de su nota y las horas garantizadas. En los que ya se
+// Pone en los trabajos ya registrados lo acordado con la compañía: la hora y la
+// propina del vehículo, el driving time de su nota y las horas garantizadas. En los que ya se
 // cobraron o se cotejaron con el reporte solo pone la garantía de horas, para que
 // el trabajo diga lo mismo que la hoja. Nunca toca lo puesto a mano. Solo servidor.
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { overtimeRulesOf, ruleFor, type Company } from './companies'
+import { overtimeRulesOf, rateFor, ruleFor, type Company } from './companies'
 import { dateKeyToUTC, toDateKey } from './date-keys'
 import { entryTotal, extrasPay, followsRate, round2, SAME_MONEY } from './job-pay'
 import { addExtras, cashTipTwin, extrasOf, followGuarantee, followGuide, guideExtras, guideOf, missingExtras, missingGuarantee, type PayExtraParts } from './pay-guide'
@@ -43,7 +43,7 @@ async function saveExtras(userId: string, company: Company, changes: readonly Ex
   await prisma.$transaction(changes.map(({ row, extras, tipMoved }) => {
     const date = toDateKey(row.date)
     touch(touched, row.weekId, company.id, date)
-    const calculatedAmount = entryTotal(row, ruleFor(company, date).hourlyRate) + extrasPay(extras) - extrasPay(row)
+    const calculatedAmount = entryTotal(row, rateFor(company, date, row.vehicle)) + extrasPay(extras) - extrasPay(row)
     // Si mientras tanto se cotejó, ya quedó con lo del reporte
     const guard = isOpen(row) ? { reconciledAt: null } : {}
     return prisma.timeEntry.updateMany({ where: { id: row.id, userId, ...guard }, data: { ...extras, calculatedAmount, ...(tipMoved ? { tip: 0 } : {}) } })
@@ -67,7 +67,7 @@ async function findUnfilled(userId: string, company: Company): Promise<{ open: U
   if (!company.trackPayDetail) return { open, settled }
   for (const row of await findEnded(userId, company.id)) {
     const date = toDateKey(row.date)
-    const guide = guideOf(company, date)
+    const guide = guideOf(company, date, row.vehicle)
     const overtime = overtimeRulesOf(ruleFor(company, date)) !== null
     if (isOpen(row)) {
       const missing = missingExtras(row, guide, jobOf(row), overtime)
@@ -114,11 +114,10 @@ const sameExtras = (a: PayExtraParts, b: PayExtraParts) =>
 export async function followNewGuide(userId: string, before: Company, after: Company, fromKey: string): Promise<void> {
   const changes = (await findEnded(userId, after.id, fromKey)).flatMap((row): ExtrasChange[] => {
     const date = toDateKey(row.date)
-    const rule = ruleFor(after, date)
-    if (overtimeRulesOf(rule) === null && !followsRate(row, rule.hourlyRate)) return []
+    if (overtimeRulesOf(ruleFor(after, date)) === null && !followsRate(row, rateFor(after, date, row.vehicle))) return []
     const current = extrasOf(row)
-    const old = guideExtras(guideOf(before, date), jobOf(row))
-    const next = guideExtras(guideOf(after, date), jobOf(row))
+    const old = guideExtras(guideOf(before, date, row.vehicle), jobOf(row))
+    const next = guideExtras(guideOf(after, date, row.vehicle), jobOf(row))
     // En lo ya cobrado o cotejado solo se mueve la garantía que ya tenía: sus horas valen lo que diga la tarifa
     const settled = current.guaranteePay === null ? current : { ...current, guaranteePay: followGuarantee(current.guaranteePay, old, next) }
     const extras = isOpen(row) ? followGuide(current, old, next) : settled

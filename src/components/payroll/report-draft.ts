@@ -86,7 +86,7 @@ const changed = () => listeners.forEach(listener => listener())
 
 /** De antes de que cada trabajo trajera lo acordado con la compañía: al abrirla se busca otra vez y se completa */
 function fromShapeOne(saved: SavedReview): SavedReview {
-  const complete = <T extends JobMatch | null>(job: T): T => (job?.mode === 'hourly' ? { vehicle: null, guided: false, gratuities: [], minHours: null, ...job } : job)
+  const complete = <T extends JobMatch | null>(job: T): T => (job?.mode === 'hourly' ? { vehicle: null, vehicleRates: [], guided: false, gratuities: [], minHours: null, ...job } : job)
   const matchOf = (match: TripMatch): TripMatch => ({ ...match, job: complete(match.job), candidates: match.candidates.map(complete) })
   return {
     ...saved,

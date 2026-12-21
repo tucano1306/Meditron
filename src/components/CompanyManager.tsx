@@ -8,7 +8,7 @@ import {
   breakRuleOf, describeBreak, describeRule, ruleFor, scheduleShortLabel, weekShortLabel,
   type Company, type PayRule, type PayType,
 } from '@/lib/companies'
-import { vehicleKind, type VehicleGratuity } from '@/lib/pay-guide'
+import { vehicleKind, type VehicleGratuity, type VehicleRate } from '@/lib/pay-guide'
 import { HOURLY_VEHICLES, vehicleLabel } from '@/lib/payment-jobs'
 import { payPeriodOf, periodWords, type ScheduleOwner } from '@/lib/pay-schedule'
 import { PayScheduleField, sameScheduleDraft, scheduleBody, scheduleDraftOf, type ScheduleDraft } from './PayScheduleField'
@@ -61,6 +61,8 @@ interface RuleDraft {
   overtimeMultiplier: string
   /** Propina que paga la compañía con cada vehículo, como se escribe */
   gratuities: Record<string, string>
+  /** La hora con cada vehículo, como se escribe (vacío: la tarifa general) */
+  vehicleRates: Record<string, string>
   /** Horas que garantiza en cada trabajo; vacío: paga solo lo trabajado */
   minHours: string
 }
@@ -73,7 +75,15 @@ function gratuityList(gratuities: RuleDraft['gratuities']): VehicleGratuity[] {
     .sort((a, b) => a.vehicle.localeCompare(b.vehicle))
 }
 
-const ruleBody = (rule: RuleDraft) => ({ ...rule, gratuities: gratuityList(rule.gratuities) })
+/** Las horas por vehículo escritas, para guardarlas (sin monto: la tarifa general) */
+function vehicleRateList(rates: RuleDraft['vehicleRates']): VehicleRate[] {
+  return Object.entries(rates)
+    .map(([vehicle, value]) => ({ vehicle, rate: Number.parseFloat(value.replace(',', '.')) }))
+    .filter(({ rate }) => Number.isFinite(rate) && rate > 0)
+    .sort((a, b) => a.vehicle.localeCompare(b.vehicle))
+}
+
+const ruleBody = (rule: RuleDraft) => ({ ...rule, gratuities: gratuityList(rule.gratuities), vehicleRates: vehicleRateList(rule.vehicleRates) })
 
 function draftFromRule(rule?: PayRule): RuleDraft {
   return {
@@ -82,6 +92,7 @@ function draftFromRule(rule?: PayRule): RuleDraft {
     overtimeAfterHours: rule?.overtimeAfterHours == null ? '' : String(rule.overtimeAfterHours),
     overtimeMultiplier: rule?.overtimeMultiplier == null ? '1.5' : String(rule.overtimeMultiplier),
     gratuities: Object.fromEntries((rule?.gratuities ?? []).map(({ vehicle, amount }) => [vehicleKind(vehicle) ?? vehicle, String(amount)])),
+    vehicleRates: Object.fromEntries((rule?.vehicleRates ?? []).map(({ vehicle, rate }) => [vehicleKind(vehicle) ?? vehicle, String(rate)])),
     minHours: rule?.minHours == null ? '' : String(rule.minHours),
   }
 }
@@ -106,6 +117,28 @@ function GratuityFields({ values, onChange }: { readonly values: RuleDraft['grat
   )
 }
 
+/** La hora según el vehículo del trabajo: la que no se escribe es la tarifa general */
+function VehicleRateFields({ values, general, onChange }: { readonly values: RuleDraft['vehicleRates']; readonly general: string; readonly onChange: (values: RuleDraft['vehicleRates']) => void }) {
+  // Los de la lista y cualquier otro que ya tenga una hora guardada
+  const vehicles = [...HOURLY_VEHICLES, ...Object.keys(values).filter(key => !HOURLY_VEHICLES.some(v => v.value === key)).map(key => ({ value: key, label: vehicleLabel(key) ?? key }))]
+  const generalRate = Number.parseFloat(general)
+  const hasGeneral = Number.isFinite(generalRate) && generalRate > 0
+  return (
+    <div className="rounded-lg border border-ink/[0.16] p-3">
+      <div className="text-[13px] font-semibold text-ink">Tarifa por hora según el vehículo ($/hora)</div>
+      <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">Cada trabajo se paga con la hora del vehículo que elijas. Vacío: {hasGeneral ? `$${general}` : 'la tarifa de arriba'} la hora.</p>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {vehicles.map(vehicle => (
+          <label key={vehicle.value} className="block min-w-0 text-[11px] text-ink-2">
+            <span className="block truncate">{vehicle.label}</span>
+            <input type="number" inputMode="decimal" step="0.01" min="0" placeholder={hasGeneral ? general : '—'} value={values[vehicle.value] ?? ''} onChange={e => onChange({ ...values, [vehicle.value]: e.target.value })} className={inputClass} style={{ fontSize: '16px' }} />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Las horas que la compañía paga aunque el trabajo dure menos */
 function MinHoursField({ value, rate, onChange }: { readonly value: string; readonly rate: string; readonly onChange: (value: string) => void }) {
   const hours = Number.parseFloat(value)
@@ -123,9 +156,11 @@ function MinHoursField({ value, rate, onChange }: { readonly value: string; read
   )
 }
 
-function RuleFields({ draft, onChange, gratuities, minHours }: {
+function RuleFields({ draft, onChange, vehicleRates, gratuities, minHours }: {
   readonly draft: RuleDraft
   readonly onChange: (draft: RuleDraft) => void
+  /** Registra el vehículo: se puede acordar una hora por vehículo */
+  readonly vehicleRates: boolean
   /** Registra el vehículo y paga con desglose: se puede acordar una propina por vehículo */
   readonly gratuities: boolean
   /** Paga con desglose: se pueden acordar horas garantizadas */
@@ -174,6 +209,7 @@ function RuleFields({ draft, onChange, gratuities, minHours }: {
           </>
         )}
       </div>
+      {vehicleRates && <VehicleRateFields values={draft.vehicleRates} general={draft.hourlyRate} onChange={values => set({ vehicleRates: values })} />}
       {minHours && <MinHoursField value={draft.minHours} rate={draft.hourlyRate} onChange={value => set({ minHours: value })} />}
       {gratuities && <GratuityFields values={draft.gratuities} onChange={values => set({ gratuities: values })} />}
     </div>
@@ -271,6 +307,7 @@ function ruleShape(rule: RuleDraft) {
     hourlyRate: num(rule.hourlyRate),
     overtimeAfterHours: overtime ? num(rule.overtimeAfterHours) : null,
     overtimeMultiplier: overtime ? num(rule.overtimeMultiplier) : null,
+    vehicleRates: vehicleRateList(rule.vehicleRates),
     gratuities: gratuityList(rule.gratuities),
     minHours: num(rule.minHours) || null,
   }
@@ -284,6 +321,7 @@ function describeGratuities(gratuities: readonly VehicleGratuity[]): string {
 const RULE_CHANGE_FIELDS: readonly ChangeField<ReturnType<typeof ruleShape>>[] = [
   ['payType', 'esquema de pago'],
   ['hourlyRate', 'tarifa'],
+  ['vehicleRates', 'tarifa por vehículo'],
   [['overtimeAfterHours', 'overtimeMultiplier'], 'overtime'],
   ['gratuities', 'propina por vehículo'],
   ['minHours', 'horas garantizadas'],
@@ -523,7 +561,7 @@ function CreateCompany({ onDone }: { readonly onDone: (error: string | null) => 
       </section>
       <section className="space-y-2">
         <div className={sectionTitle}>Cómo te pagan</div>
-        <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
+        <RuleFields draft={rule} onChange={setRule} vehicleRates={details.trackVehicle} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
       </section>
       {error && <div className="text-[13px] text-[#dc2626] bg-[#fef2f2] border border-[#fecaca] py-2 px-3 rounded-lg">{error}</div>}
       <button type="button" onClick={handleSave} disabled={saving} className="w-full py-3 rounded-xl bg-brand-gradient text-white text-[14px] font-semibold disabled:opacity-50 touch-manipulation">
@@ -690,7 +728,7 @@ function EditCompany({ company, autoSave, onChanged, onDeleted }: {
           {rules.map(r => (
             <div key={r.id ?? r.effectiveFrom} className="flex items-center justify-between gap-2 px-3 py-2">
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-ink">{describeRule(r)}</div>
+                <div className="text-[13px] font-semibold text-ink">{describeRule(r, company.trackVehicle)}</div>
                 {r.minHours !== null && <div className="text-[12px] text-ink">Garantiza {r.minHours} h por trabajo</div>}
                 {r.gratuities.length > 0 && <div className="text-[12px] text-ink">Propina: {describeGratuities(r.gratuities)}</div>}
                 <div className="text-[11px] text-ink-2">
@@ -708,7 +746,7 @@ function EditCompany({ company, autoSave, onChanged, onDeleted }: {
         </div>
         <div className="rounded-lg border border-brand p-3 space-y-3">
           <div className="text-[13px] font-semibold text-ink">Cambiar tarifa o esquema</div>
-          <RuleFields draft={rule} onChange={setRule} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
+          <RuleFields draft={rule} onChange={setRule} vehicleRates={details.trackVehicle} gratuities={details.trackVehicle && details.trackPayDetail} minHours={details.trackPayDetail} />
           <label className="block text-[11px] text-ink-2">
             Aplica desde
             <input type="date" value={effectiveFrom} onChange={e => setEffectiveFrom(e.target.value)} className={inputClass} style={{ fontSize: '16px' }} />
@@ -764,7 +802,7 @@ function CompanyRow({ company, onOpen }: { readonly company: Company; readonly o
           {company.archived && <span className="ml-1.5 text-[11px] font-normal text-ink-2">(archivada)</span>}
         </div>
         <div className="text-[12px] text-ink-2 truncate">
-          {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today))}
+          {scheduleShortLabel(company, today)} · {describeRule(ruleFor(company, today), company.trackVehicle)}
         </div>
       </div>
       <ChevronRight className="h-4 w-4 text-ink-2 flex-shrink-0" />

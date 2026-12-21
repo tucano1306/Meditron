@@ -5,7 +5,7 @@
 
 import type { JobFare, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
-import { dateKeyToUTC, ruleFor, toDateKey, type Company } from './companies'
+import { dateKeyToUTC, rateFor, toDateKey, type Company } from './companies'
 import { loadCompanies } from './company-store'
 import { fareFuelBackOf, fareRefundsOf } from './fare-store'
 import { jobEarned } from './payment-jobs'
@@ -44,6 +44,8 @@ interface ShiftEarnedRow {
   duration: number | null
   calculatedAmount: number | null
   companyId: string | null
+  /** Su vehículo: decide la hora si la compañía tiene una por vehículo */
+  vehicle?: string | null
 }
 
 /** La propina cash de un turno de Por Hora, si se cuenta */
@@ -62,7 +64,7 @@ export async function shiftsEarned(userId: string, shifts: readonly ShiftEarnedR
     if (shift.calculatedAmount !== null) return shift.calculatedAmount
     const company = shift.companyId ? companies.get(shift.companyId) : undefined
     if (!company || company.payRules.length === 0) return 0
-    return ((shift.duration ?? 0) / 3600) * ruleFor(company, toDateKey(shift.date)).hourlyRate
+    return ((shift.duration ?? 0) / 3600) * rateFor(company, toDateKey(shift.date), shift.vehicle)
   })
 }
 
@@ -81,7 +83,7 @@ export async function earningsByDay(userId: string, start: string, end: string, 
     }),
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date },
-      select: { date: true, duration: true, calculatedAmount: true, companyId: true, tip: true },
+      select: { date: true, duration: true, calculatedAmount: true, companyId: true, vehicle: true, tip: true },
     }),
   ])
 

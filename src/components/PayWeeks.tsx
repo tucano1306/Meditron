@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Clock, Flame, FileText, Coffee, Loader2 } from 'lucide-react'
-import { overtimeRulesOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
+import { overtimeRulesOf, rateOf, weekLabel, type Company, type PayRule } from '@/lib/companies'
 import { extrasNames } from '@/lib/job-pay'
 import { getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort, formatTime12, money, noteText } from '@/lib/report-format'
@@ -121,11 +121,20 @@ function Stat({ label, value, sub, accent = false }: { readonly label: string; r
   )
 }
 
-function rateLabel(rule: PayRule): { regular: string; extra: string | null } {
+/** "$30" o, con una hora por vehículo, "$25–$30" */
+function ratesText(rates: readonly number[]): string {
+  const low = Math.min(...rates)
+  const high = Math.max(...rates)
+  return low === high ? `$${low}` : `$${low}–$${high}`
+}
+
+/** `vehicles`: la compañía registra el vehículo (cada trabajo va con la hora del suyo) */
+function rateLabel(rule: PayRule, vehicles: boolean): { regular: string; extra: string | null } {
   const ot = overtimeRulesOf(rule)
+  const rates = [rule.hourlyRate, ...(vehicles ? (rule.vehicleRates ?? []).map(item => item.rate) : [])]
   return {
-    regular: `Regular · $${rule.hourlyRate}`,
-    extra: ot ? `Extra · $${ot.baseRate * ot.multiplier}` : null,
+    regular: `Regular · ${ratesText(rates)}`,
+    extra: ot ? `Extra · ${ratesText(rates.map(rate => rate * ot.multiplier))}` : null,
   }
 }
 
@@ -140,17 +149,17 @@ function ExtrasLine({ period }: { readonly period: PayPeriodSummary }) {
   )
 }
 
-function PayBreakdown({ period }: { readonly period: PayPeriodSummary }) {
+function PayBreakdown({ period, vehicles }: { readonly period: PayPeriodSummary; readonly vehicles: boolean }) {
   return (
     <div>
-      <HoursBreakdown period={period} />
+      <HoursBreakdown period={period} vehicles={vehicles} />
       <ExtrasLine period={period} />
     </div>
   )
 }
 
-function HoursBreakdown({ period }: { readonly period: PayPeriodSummary }) {
-  const labels = rateLabel(period.rule)
+function HoursBreakdown({ period, vehicles }: { readonly period: PayPeriodSummary; readonly vehicles: boolean }) {
+  const labels = rateLabel(period.rule, vehicles)
   if (!labels.extra && period.overtimeSeconds === 0) {
     return (
       <div className="grid grid-cols-2 divide-x divide-ink/[0.08] rounded-lg bg-ink/[0.03]">
@@ -205,7 +214,7 @@ function EntryRow({ entry, rule, company, onOpen }: { readonly entry: PeriodEntr
       {entry.overtimeSeconds > 0 && (
         <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-[#9a4a0b]">
           <Flame className="h-3 w-3" />
-          {formatHM(entry.overtimeSeconds)} de overtime{ot ? ` a $${ot.baseRate * ot.multiplier}/h` : ''}
+          {formatHM(entry.overtimeSeconds)} de overtime{ot ? ` a $${rateOf(rule, company.trackVehicle ? entry.vehicle : null) * ot.multiplier}/h` : ''}
         </div>
       )}
       {detail && <div className="mt-2"><PayDetail entry={entry} rate={detail.rate} trackPaid={detail.trackPaid} /></div>}
@@ -295,7 +304,7 @@ function PeriodCard({ period, company, today, expanded, onToggle, onOpenEntry, o
             <WeeklyPdfButton companyId={company.id} date={period.start} label="Descargar PDF" />
           </div>
           <EntryGrid period={period} company={company} onOpenEntry={onOpenEntry} />
-          <PayBreakdown period={period} />
+          <PayBreakdown period={period} vehicles={company.trackVehicle} />
           <WeekPaymentPanel company={company} period={period} onChanged={onPaymentChanged} />
         </div>
       )}
@@ -463,7 +472,7 @@ export function CurrentPeriodSheet({ company, refreshTrigger = 0, onRefresh, tip
           <WeeklyPdfButton companyId={company.id} date={period.start} />
         </div>
         <OvertimeMeter period={period} />
-        <PayBreakdown period={period} />
+        <PayBreakdown period={period} vehicles={company.trackVehicle} />
         {tips > 0 && (
           <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900">
             <span>Propinas en cash (aparte del pago)</span>
@@ -691,7 +700,7 @@ export function PayWeeksSummary({ company, refreshTrigger = 0, onRefresh }: PayW
         </div>
         <OvertimeMeter period={week} />
         <div className="mt-3">
-          <PayBreakdown period={week} />
+          <PayBreakdown period={week} vehicles={company.trackVehicle} />
         </div>
         <div className="mt-3">
           <WeekPaymentPanel company={company} period={week} onChanged={() => { reload(); onRefresh?.() }} />

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { formatDuration, formatCurrency, getMonthName, formatDateInFlorida } from '@/lib/utils'
-import { overtimeRulesOf, ruleFor, type Company } from '@/lib/companies'
+import { describeVehicleRates, overtimeRulesOf, ruleFor, type Company } from '@/lib/companies'
 import { formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { isSingleWeek } from '@/lib/date-keys'
@@ -119,6 +119,8 @@ function WeekOvertime({ week, thresholdHours }: { readonly week: PayWeekSummary;
 export function SummaryCards({ company, today, currentWeek, monthSummary, runningHere = false, onSaveRate, onOpenPeriod }: Readonly<SummaryCardsProps>) {
   const rule = ruleFor(company, today.date)
   const rateOvertime = overtimeRulesOf(rule)
+  // La hora de cada vehículo que no es la general: "Sprinter $25/h"
+  const vehicleRates = company.trackVehicle ? describeVehicleRates(rule) : ''
   // El overtime de la semana sigue la regla vigente al empezar la semana de pago;
   // en periodos más largos (quincena, mes) la barra no aplica: el cronómetro
   // muestra el avance de la semana de trabajo
@@ -239,6 +241,7 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
                 )}
               </div>
             )}
+            {!isEditingRate && vehicleRates && <div className="text-[12px] text-ink-2">{vehicleRates}</div>}
           </div>
           {!isEditingRate && (
             <button

@@ -64,9 +64,12 @@ function lastWorkedLabel(lastDate: string | null, today: string): string {
   return `Último turno: hace ${days} días`
 }
 
-/** "$28/h + overtime": el detalle del overtime se ve en la barra de progreso */
-function shortRule(rule: PayRule): string {
-  const rate = `$${Number.isInteger(rule.hourlyRate) ? rule.hourlyRate : rule.hourlyRate.toFixed(2)}/h`
+/** "$28/h + overtime", "$25–$30/h" con una hora por vehículo: el detalle del overtime se ve en la barra de progreso */
+function shortRule(rule: PayRule, vehicles: boolean): string {
+  const money = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`
+  const rates = [rule.hourlyRate, ...(vehicles ? (rule.vehicleRates ?? []).map(item => item.rate) : [])]
+  const [low, high] = [Math.min(...rates), Math.max(...rates)]
+  const rate = `${low === high ? money(low) : `${money(low)}–${money(high)}`}/h`
   return rule.payType === 'hourly' ? rate : `${rate} + overtime`
 }
 
@@ -296,7 +299,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
             {badge}
           </div>
           <p className="mt-0.5 truncate text-[12px] text-ink-2">
-            {frequency === 'weekly' ? 'Semana ' : ''}{scheduleShortLabel(company, today)} · {shortRule(rule)}
+            {frequency === 'weekly' ? 'Semana ' : ''}{scheduleShortLabel(company, today)} · {shortRule(rule, company.trackVehicle)}
           </p>
         </div>
       </div>

@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { getOrCreateWeek, getOrCreateWeekFromCalendarDate, updateWeekTotals, updateMonthSummary } from '@/lib/week-utils'
 import { getFloridaDateComponents } from '@/lib/utils'
-import { breakRuleOf, breakToDeduct, payScopeOf, ruleFor, toDateKey, type Company } from '@/lib/companies'
+import { breakRuleOf, breakToDeduct, payScopeOf, rateFor, toDateKey, type Company } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { getUserCompany, resolveWriteCompany } from '@/lib/company-store'
 import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parsePayExtras, parseTripFields } from '@/lib/input'
@@ -250,13 +250,13 @@ export async function POST(request: NextRequest) {
     if (jobNumber) entryExtraData.jobNumber = jobNumber
     if (vehicle) entryExtraData.vehicle = vehicle
     // Si no viene calculatedAmount del body, calcularlo con lo acordado con la
-    // compañía: la hora y su mínimo, la propina del vehículo y el driving time de la nota
+    // compañía: la hora del vehículo y su mínimo, su propina y el driving time de la nota
     const dateKey = toDateKey(targetDate)
     const parts = calculatedAmount === undefined
-      ? { ...guideExtras(guideOf(company, dateKey), { vehicle, note: observation, seconds: totalSeconds }), ...extras.value }
+      ? { ...guideExtras(guideOf(company, dateKey, vehicle), { vehicle, note: observation, seconds: totalSeconds }), ...extras.value }
       : extras.value
     const resolvedCalculatedAmount = calculatedAmount === undefined
-      ? hourlyAmount(totalSeconds, ruleFor(company, dateKey).hourlyRate, parts)
+      ? hourlyAmount(totalSeconds, rateFor(company, dateKey, vehicle), parts)
       : Number(calculatedAmount)
     entryExtraData.calculatedAmount = resolvedCalculatedAmount
     if (paidAmount !== undefined) {
@@ -333,13 +333,15 @@ async function createTimedEntry(userId: string, company: Company, body: Record<s
   const date = new Date(Date.UTC(day.year, day.month - 1, day.day))
   const week = await getOrCreateWeekFromCalendarDate(day.year, day.month, day.day, userId)
 
-  const texts = parseEntryTexts({ observation: body.observation })
+  const texts = parseEntryTexts({ observation: body.observation, vehicle: body.vehicle })
   if (!texts.ok) {
     return NextResponse.json({ success: false, error: texts.error }, { status: 400 })
   }
   const observation = texts.value.observation ?? null
+  const vehicle = texts.value.vehicle || null
   const dateKey = toDateKey(date)
-  const extras = guideExtras(guideOf(company, dateKey), { note: observation, seconds: duration })
+  // Lo acordado con la compañía: la hora y la propina del vehículo, el driving time de la nota y la garantía
+  const extras = guideExtras(guideOf(company, dateKey, vehicle), { vehicle, note: observation, seconds: duration })
 
   const entry = await prisma.timeEntry.create({
     data: {
@@ -351,10 +353,11 @@ async function createTimedEntry(userId: string, company: Company, body: Record<s
       userId,
       companyId: company.id,
       observation,
+      vehicle,
       breakSeconds,
       ...extras,
-      // Tarifa vigente; si la compañía paga overtime lo ajusta el recálculo de abajo
-      calculatedAmount: hourlyAmount(duration, ruleFor(company, dateKey).hourlyRate, extras),
+      // Tarifa vigente (la del vehículo); si la compañía paga overtime lo ajusta el recálculo de abajo
+      calculatedAmount: hourlyAmount(duration, rateFor(company, dateKey, vehicle), extras),
     }
   })
 
@@ -467,18 +470,20 @@ export async function PATCH(request: NextRequest) {
     }
     const companyChanged = newCompany.id !== oldCompany.id
 
-    // Lo acordado con la compañía (la propina del vehículo, el driving time de la
-    // nota y las horas garantizadas) sigue al vehículo, la nota, las horas y la
-    // compañía nuevos. Lo escrito a mano y lo que viene en el body no se tocan; de
-    // lo ya cotejado con el reporte solo cambia la garantía, que sale de las horas.
+    // Lo acordado con la compañía (la hora y la propina del vehículo, el driving
+    // time de la nota y las horas garantizadas) sigue al vehículo, la nota, las
+    // horas y la compañía nuevos. Lo escrito a mano y lo que viene en el body no se
+    // tocan; de lo ya cotejado con el reporte solo cambia la garantía, que sale de las horas.
     const oldDateKey = toDateKey(entry.date)
+    const nextVehicle = vehicle === undefined ? entry.vehicle : vehicle || null
+    const oldRate = rateFor(oldCompany, oldDateKey, entry.vehicle)
     const followsGuide = calculatedAmount === undefined && entry.endTime !== null
-      && (payScopeOf(oldCompany, oldDateKey, id).kind !== 'entry' || followsRate(entry, ruleFor(oldCompany, oldDateKey).hourlyRate))
+      && (payScopeOf(oldCompany, oldDateKey, id).kind !== 'entry' || followsRate(entry, oldRate))
     const extrasOn = (dateKey: string, seconds: number | null): PayExtraParts => {
       if (!followsGuide) return manualExtras
-      const before = guideExtras(guideOf(oldCompany, oldDateKey), { vehicle: entry.vehicle, note: entry.observation, seconds: entry.duration })
-      const after = guideExtras(guideOf(newCompany, dateKey), {
-        vehicle: vehicle === undefined ? entry.vehicle : vehicle,
+      const before = guideExtras(guideOf(oldCompany, oldDateKey, entry.vehicle), { vehicle: entry.vehicle, note: entry.observation, seconds: entry.duration })
+      const after = guideExtras(guideOf(newCompany, dateKey, nextVehicle), {
+        vehicle: nextVehicle,
         note: observation === undefined ? entry.observation : observation,
         seconds,
       })
@@ -506,16 +511,20 @@ export async function PATCH(request: NextRequest) {
       const dateKey = oldDateKey
       const extras = extrasOn(dateKey, entry.duration)
       const extrasChange = extrasPay(extras) - extrasPay(entry)
+      const newRate = rateFor(newCompany, dateKey, nextVehicle)
       if (payScopeOf(newCompany, dateKey, id).kind !== 'entry') {
         // Con overtime el monto lo calcula el sistema, no se edita a mano
         calculatedAmount = undefined
       } else if (companyChanged && calculatedAmount === undefined) {
-        // Pasa a una compañía por hora: su tarifa vigente
-        calculatedAmount = hourlyAmount(entry.duration, ruleFor(newCompany, dateKey).hourlyRate, extras)
+        // Pasa a una compañía por hora: su tarifa vigente (la del vehículo)
+        calculatedAmount = hourlyAmount(entry.duration, newRate, extras)
+      } else if (calculatedAmount === undefined && followsGuide && entry.duration !== null && Math.abs(newRate - oldRate) > SAME_MONEY) {
+        // Cambió el vehículo y con él la hora: el monto, que seguía la tarifa, sigue la del vehículo nuevo
+        calculatedAmount = hourlyAmount(entry.duration, newRate, extras)
       } else if (calculatedAmount === undefined && Math.abs(extrasChange) > SAME_MONEY && entry.duration !== null) {
         // Solo cambió el driving time o la propina: las horas se quedan como estaban
         calculatedAmount = entry.calculatedAmount === null
-          ? hourlyAmount(entry.duration, ruleFor(newCompany, dateKey).hourlyRate, extras)
+          ? hourlyAmount(entry.duration, newRate, extras)
           : entry.calculatedAmount + extrasChange
       }
       let updatedEntry = await prisma.timeEntry.update({
@@ -584,7 +593,7 @@ export async function PATCH(request: NextRequest) {
     if (calculatedAmount !== undefined && parsedExtras.value.guaranteePay === undefined) extras.guaranteePay = null
     let resolvedCalculatedAmount: number
     if (calculatedAmount === undefined || payScopeOf(newCompany, newDateKey, id).kind !== 'entry') {
-      resolvedCalculatedAmount = hourlyAmount(duration, ruleFor(newCompany, newDateKey).hourlyRate, extras)
+      resolvedCalculatedAmount = hourlyAmount(duration, rateFor(newCompany, newDateKey, nextVehicle), extras)
     } else {
       resolvedCalculatedAmount = Number(calculatedAmount)
     }

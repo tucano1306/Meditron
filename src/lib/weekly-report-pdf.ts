@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
-import { overtimeRulesOf, tracksJobDetails, weekLabel, type Company } from './companies'
+import { overtimeRulesOf, singleRateOf, tracksJobDetails, weekLabel, type Company } from './companies'
 import { extrasNames } from './job-pay'
 import { capitalize, payFrequencyOf, periodWords } from './pay-schedule'
 import type { PayPeriodSummary, PeriodEntry } from './pay-periods'
@@ -149,11 +149,14 @@ function summaryRows(company: Company, period: PayPeriodSummary): { label: strin
     : []
   if (ot) {
     const unit = period.rule.payType === 'daily_overtime' ? 'día' : 'semana'
+    // Con una hora por vehículo no hay un solo precio: cada trabajo va con el suyo
+    const rate = singleRateOf(period.rule, company.trackVehicle)
+    const times = (value: number) => (rate === null ? '' : ` × ${money(value)}`)
     return [
       ...breakRow,
       { label: 'Horas totales', value: `${hoursDecimal(period.totalSeconds)} h` },
-      { label: `Horas regulares (hasta ${ot.thresholdHours} h/${unit}) × ${money(ot.baseRate)}`, value: `${hoursDecimal(period.regularSeconds)} h = ${money(period.regularPay)}` },
-      { label: `Horas extra (${ot.multiplier}x) × ${money(ot.baseRate * ot.multiplier)}`, value: `${hoursDecimal(period.overtimeSeconds)} h = ${money(period.overtimePay)}` },
+      { label: `Horas regulares (hasta ${ot.thresholdHours} h/${unit})${times(rate ?? 0)}`, value: `${hoursDecimal(period.regularSeconds)} h = ${money(period.regularPay)}` },
+      { label: `Horas extra (${ot.multiplier}x)${times((rate ?? 0) * ot.multiplier)}`, value: `${hoursDecimal(period.overtimeSeconds)} h = ${money(period.overtimePay)}` },
       ...extrasRow,
       { label: 'TOTAL A COBRAR', value: money(period.totalPay), strong: true },
       ...paymentRows,

@@ -193,7 +193,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string, wi
     prisma.timeEntry.findMany({
       where: { userId, duration: { not: null }, date, company: { usesVehicle: true } },
       select: {
-        id: true, date: true, startTime: true, duration: true, jobNumber: true, calculatedAmount: true, companyId: true, tripMiles: true, tip: true,
+        id: true, date: true, startTime: true, duration: true, jobNumber: true, calculatedAmount: true, companyId: true, vehicle: true, tripMiles: true, tip: true,
         company: { select: { name: true, color: true } },
       },
     }),

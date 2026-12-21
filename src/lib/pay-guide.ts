@@ -1,11 +1,13 @@
 // Las tarifas acordadas con la compañía, para calcular un trabajo sin esperar
-// su reporte: la hora (PayRule.hourlyRate), la propina que paga según el
+// su reporte: la hora (PayRule.hourlyRate, o la de su vehículo en
+// PayRule.vehicleRates), la propina que paga según el
 // vehículo (PayRule.gratuities), las horas que garantiza en cada trabajo
 // (PayRule.minHours) y el driving time, que se paga a la misma hora cuando tu
 // nota dice cuántas fueron. Sin Prisma: lo comparten el servidor y la app.
 
-import { ruleFor, type Company } from './companies'
+import { rateFor, ruleFor, type Company } from './companies'
 import { extrasPay, followsRate, guaranteeFor, round2, SAME_MONEY, type JobPayExtras, type JobPayLike } from './job-pay'
+import { plain, vehicleKind } from './vehicle-kind'
 
 /** Propina que paga la compañía en cada trabajo hecho con ese vehículo */
 export interface VehicleGratuity {
@@ -15,39 +17,24 @@ export interface VehicleGratuity {
 
 export const GRATUITY_LIMITS = { vehicles: 12, name: 60, amount: 10_000 } as const
 
+/** La hora que paga la compañía en los trabajos hechos con ese vehículo (los demás, la tarifa general) */
+export interface VehicleRate {
+  vehicle: string
+  rate: number
+}
+
+/** Lo de un vehículo como se guarda en la tarifa: su propina fija (0: ninguna) y su hora, si tiene una propia */
+export interface VehicleTerms {
+  vehicle: string
+  amount: number
+  rate?: number
+}
+
+const MAX_RATE = 10_000
+
 // ── El vehículo ───────────────────────────────────────────────────────────────
 
-const plain = (text: string) => text.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
-
-const KNOWN_VEHICLES: readonly { value: string; test: RegExp }[] = [
-  { value: 'mini-bus', test: /\bmini ?(?:bus|coach)/ },
-  { value: 'motorcoach', test: /\bmotor ?coach/ },
-  { value: 'sprinter', test: /\bsprinter/ },
-]
-
-/** El de la lista que es, escrito como sea: "56 Passenger Motor Coach" → motorcoach, "Mini Coach" → mini-bus */
-function knownVehicle(text: string): string | null {
-  const clean = plain(text).replaceAll(/[^a-z0-9]+/g, ' ')
-  return KNOWN_VEHICLES.find(known => known.test.test(clean))?.value ?? null
-}
-
-/** Para comparar vehículos: el de la lista o, si no está, su nombre sin mayúsculas ni signos */
-export function vehicleKind(vehicle: string | null | undefined): string | null {
-  if (!vehicle?.trim()) return null
-  return knownVehicle(vehicle) ?? plain(vehicle).replaceAll(/[^a-z0-9]+/g, ' ').trim()
-}
-
-/** El vehículo de la hoja como se guarda en el trabajo */
-export function vehicleFromReport(vehicle: string | null): string | null {
-  const text = vehicle?.replaceAll(/\s+/g, ' ').trim()
-  return text ? knownVehicle(text) ?? text : null
-}
-
-/** Dos nombres de vehículos de la lista que no son el mismo (los demás no se pueden comparar) */
-export function differentVehicles(a: string | null | undefined, b: string | null | undefined): boolean {
-  const [first, second] = [a ? knownVehicle(a) : null, b ? knownVehicle(b) : null]
-  return first !== null && second !== null && first !== second
-}
+export { differentVehicles, vehicleFromReport, vehicleKind } from './vehicle-kind'
 
 // ── La propina según el vehículo ──────────────────────────────────────────────
 
@@ -84,6 +71,56 @@ export function parseGratuities(value: unknown): { ok: true; value: VehicleGratu
 export function gratuityOf(gratuities: readonly VehicleGratuity[], vehicle: string | null | undefined): number | null {
   const kind = vehicleKind(vehicle)
   return kind === null ? null : gratuities.find(item => vehicleKind(item.vehicle) === kind)?.amount ?? null
+}
+
+// ── La hora según el vehículo ─────────────────────────────────────────────────
+// Va en la misma lista que las propinas, una entrada por vehículo con su `rate`:
+// así no hace falta otra columna, y una versión de la app que no la conoce sigue
+// leyendo bien las propinas (se salta las de monto 0 y no mira `rate`).
+
+/** Las horas por vehículo guardadas en la tarifa */
+export function readVehicleRates(json: unknown): VehicleRate[] {
+  if (!Array.isArray(json)) return []
+  const list = new Map<string, VehicleRate>()
+  for (const raw of json.slice(0, GRATUITY_LIMITS.vehicles)) {
+    const item = raw as Record<string, unknown> | null
+    const vehicle = typeof item?.vehicle === 'string' ? item.vehicle.trim().slice(0, GRATUITY_LIMITS.name) : ''
+    const rate = typeof item?.rate === 'number' && Number.isFinite(item.rate) ? round2(item.rate) : 0
+    const kind = vehicleKind(vehicle)
+    if (kind && rate > 0 && rate <= MAX_RATE && !list.has(kind)) list.set(kind, { vehicle, rate })
+  }
+  return [...list.values()]
+}
+
+/** Las horas por vehículo que llegan a la API. undefined: no las mandó */
+export function parseVehicleRates(value: unknown): { ok: true; value: VehicleRate[] | undefined } | { ok: false; error: string } {
+  if (value === undefined) return { ok: true, value: undefined }
+  if (value === null) return { ok: true, value: [] }
+  if (!Array.isArray(value) || value.length > GRATUITY_LIMITS.vehicles) return { ok: false, error: 'Revisa la tarifa de cada vehículo' }
+  for (const raw of value) {
+    const item = raw as Record<string, unknown> | null
+    const rate = item?.rate
+    if (typeof item?.vehicle !== 'string' || !item.vehicle.trim() || typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0 || rate > MAX_RATE) {
+      return { ok: false, error: 'Revisa la tarifa de cada vehículo' }
+    }
+  }
+  return { ok: true, value: readVehicleRates(value) }
+}
+
+/** Lo de cada vehículo para guardarlo en la tarifa: una entrada por vehículo, con su propina y su hora */
+export function vehicleTerms(gratuities: readonly VehicleGratuity[], rates: readonly VehicleRate[]): VehicleTerms[] {
+  const terms = new Map<string, VehicleTerms>()
+  for (const { vehicle, amount } of gratuities) {
+    const kind = vehicleKind(vehicle)
+    if (kind && !terms.has(kind)) terms.set(kind, { vehicle, amount })
+  }
+  for (const { vehicle, rate } of rates) {
+    const kind = vehicleKind(vehicle)
+    const term = kind ? terms.get(kind) : undefined
+    if (term) term.rate ??= rate
+    else if (kind) terms.set(kind, { vehicle, amount: 0, rate })
+  }
+  return [...terms.values()]
 }
 
 // ── El driving time en la nota ────────────────────────────────────────────────
@@ -201,19 +238,24 @@ export function extrasOf(entry: JobPayExtras): PayExtraParts {
   return { driveHours: entry.driveHours ?? 0, drivePay: entry.drivePay ?? 0, gratuity: entry.gratuity ?? 0, guaranteePay: entry.guaranteePay ?? null }
 }
 
-/** Lo acordado con la compañía en un día concreto */
+/** Lo acordado con la compañía en un día concreto, para un trabajo */
 export interface PayGuide {
+  /** La hora: la de su vehículo, si tiene una propia */
   rate: number
   gratuities: VehicleGratuity[]
   /** Horas que paga como mínimo en cada trabajo; null: solo lo trabajado */
   minHours: number | null
 }
 
-/** Las tarifas de la compañía ese día; null si no paga con desglose (solo las horas) */
-export function guideOf(company: Company | null | undefined, dateKey: string): PayGuide | null {
+/**
+ * Lo acordado ese día para un trabajo con ese vehículo: la hora (la de su
+ * vehículo, si tiene una), las propinas y la garantía. null si la compañía no
+ * paga con desglose (solo las horas).
+ */
+export function guideOf(company: Company | null | undefined, dateKey: string, vehicle: string | null | undefined): PayGuide | null {
   if (!company?.trackPayDetail) return null
   const rule = ruleFor(company, dateKey)
-  return { rate: rule.hourlyRate, gratuities: company.trackVehicle ? rule.gratuities : [], minHours: rule.minHours ?? null }
+  return { rate: rateFor(company, dateKey, vehicle), gratuities: company.trackVehicle ? rule.gratuities : [], minHours: rule.minHours ?? null }
 }
 
 interface GuidedJob {

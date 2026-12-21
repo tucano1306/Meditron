@@ -7,7 +7,7 @@
 //
 // Este módulo no usa Prisma: lo comparten el backend y el frontend.
 
-import { ruleFor, type Company } from './companies'
+import { rateFor, ruleFor, type Company } from './companies'
 import { JOB_EXTRAS, jobEarned, methodLabel, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { formatCurrency } from './utils'
 
@@ -37,10 +37,10 @@ export function plainHourlyOn(company: Company, dateKey: string): boolean {
   return ruleFor(company, dateKey).payType === 'hourly'
 }
 
-/** Monto que tendrá el registro en Por Hora */
-export function hourlyAmountFor(company: Company, job: Pick<PaymentJob, 'date' | 'duration' | 'amount' | 'tip'>, mode: MoveAmount): number {
+/** Monto que tendrá el registro en Por Hora (con la hora de su vehículo, si la compañía tiene una) */
+export function hourlyAmountFor(company: Company, job: Pick<PaymentJob, 'date' | 'duration' | 'amount' | 'tip' | 'vehicle'>, mode: MoveAmount): number {
   if (mode === 'keep' && plainHourlyOn(company, job.date)) return round(jobEarned(job))
-  return round((job.duration / 3600) * ruleFor(company, job.date).hourlyRate)
+  return round((job.duration / 3600) * rateFor(company, job.date, job.vehicle))
 }
 
 /** Lo que la compañía te pagó por el trabajo (solo si ya lo cobraste) */

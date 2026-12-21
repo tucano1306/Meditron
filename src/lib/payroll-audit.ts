@@ -10,7 +10,7 @@ import { faultText, minimumName, type DriveElsewhere, type PayFault } from './pa
 import { differentVehicles, driveTimeInNote, gratuityOf, vehicleFromReport } from './pay-guide'
 import { vehicleLabel } from './payment-jobs'
 import {
-  cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal, unreadAmount,
+  agreedRate, cashTipInReport, hourlyParts, isConsistent, paysDriveTime, tripTotal, unreadAmount,
   type Comparison, type HourlyMatch, type JobMatch, type PaymentMatch, type ReportLine, type ReportSheet, type ReportTrip,
 } from './payroll-report'
 import { formatDecimalHours, formatHM, formatHoursHM } from './display'
@@ -265,8 +265,11 @@ function noteChecks(trip: ReportTrip, job: JobMatch, driveElsewhere: DriveElsewh
 function faultChecks(trip: ReportTrip, job: JobMatch, { faults, status }: Comparison): AuditCheck[] {
   if (job.mode !== 'hourly') return []
   const checks: AuditCheck[] = []
-  if (job.gratuities.length > 0 && differentVehicles(job.vehicle, trip.vehicle)) {
-    checks.push({ area: 'mine', ok: false, text: `Tú anotaste ${vehicleLabel(job.vehicle)} y la hoja dice ${vehicleLabel(vehicleFromReport(trip.vehicle))}: la propina depende del vehículo` })
+  // Lo que cambia con el vehículo: la hora (si tiene una por vehículo) y la propina
+  const depends = [(job.vehicleRates ?? []).length > 0 ? 'la hora' : null, job.gratuities.length > 0 ? 'la propina' : null].filter(Boolean)
+  if (depends.length > 0 && differentVehicles(job.vehicle, trip.vehicle)) {
+    const verb = depends.length > 1 ? 'dependen' : 'depende'
+    checks.push({ area: 'mine', ok: false, text: `Tú anotaste ${vehicleLabel(job.vehicle)} y la hoja dice ${vehicleLabel(vehicleFromReport(trip.vehicle))}: ${depends.join(' y ')} ${verb} del vehículo` })
   }
   // Las horas de un pago de menos ya las revisa hourlyChecks
   const doubtful = (fault: PayFault) => !fault.sure && !(fault.kind === 'hours' && status === 'short')
@@ -278,12 +281,15 @@ function agreedChecks(trip: ReportTrip, job: HourlyMatch): AuditCheck[] {
   const checks: AuditCheck[] = []
   const paid = paidByPart(hourlyParts(trip.lines))
   const paidRate = paid.hours?.rate ?? null
-  if (paidRate !== null && same(paidRate, job.rate)) checks.push({ area: 'mine', ok: true, text: `Misma tarifa: ${usd(job.rate)} la hora` })
-  else if (paidRate !== null) {
-    const end = paidRate < job.rate ? 'es menos de lo acordado' : 'es más de lo que tienes anotado'
-    checks.push({ area: 'mine', ok: false, text: `La hoja paga la hora a ${usd(paidRate)} y tu tarifa es ${usd(job.rate)}: ${end}` })
-  }
+  // La hora de su vehículo (o del de la hoja, si no anotaste cuál)
   const vehicle = job.vehicle ?? vehicleFromReport(trip.vehicle)
+  const rate = agreedRate(job, trip)
+  const rateName = vehicle && (job.vehicleRates ?? []).length > 0 ? `tu tarifa con ${vehicleLabel(vehicle)}` : 'tu tarifa'
+  if (paidRate !== null && same(paidRate, rate)) checks.push({ area: 'mine', ok: true, text: `Misma tarifa: ${usd(rate)} la hora` })
+  else if (paidRate !== null) {
+    const end = paidRate < rate ? 'es menos de lo acordado' : 'es más de lo que tienes anotado'
+    checks.push({ area: 'mine', ok: false, text: `La hoja paga la hora a ${usd(paidRate)} y ${rateName} es ${usd(rate)}: ${end}` })
+  }
   const gratuity = gratuityOf(job.gratuities, vehicle)
   if (gratuity !== null) {
     const amount = paid.gratuity?.amount ?? 0

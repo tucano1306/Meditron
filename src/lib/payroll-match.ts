@@ -18,7 +18,7 @@ import { extrasOf, guideOf, vehicleFromReport } from './pay-guide'
 import { jobInclude, serializeJob } from './payment-store'
 import { jobOwed, type PaymentJob } from './payment-jobs'
 import {
-  cashTipInReport, farePaidLines, filledJob, fillFrom, hourlyParts, isConsistent, modeOfTrip, unreadAmount,
+  atVehicleRate, cashTipInReport, farePaidLines, filledJob, fillFrom, hourlyParts, isConsistent, modeOfTrip, unreadAmount,
   type AbsentJob, type HourlyMatch, type JobMatch, type JobMode, type PaymentMatch, type ReportTrip,
 } from './payroll-report'
 import { getOrCreateWeekFromCalendarDate } from './week-utils'
@@ -80,7 +80,7 @@ function hourlyMatch(row: HourlyRow, companies: readonly Company[]): HourlyMatch
     tip: row.tip,
     note: row.observation?.trim() || null,
     vehicle: row.vehicle?.trim() || null,
-    ...agreementOf(company, date),
+    ...agreementOf(company, date, row.vehicle?.trim() || null),
   }
 }
 
@@ -297,13 +297,17 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
   const { trip } = item
   const row = await prisma.timeEntry.findFirst({ where: { id: item.jobId ?? '', userId, endTime: { not: null } }, select: entrySelect })
   if (!row) return fail(trip.conf, GONE)
-  // Con lo acordado puesto (propina del vehículo, driving time de la nota y horas garantizadas) más lo que pagó la hoja y no estaba
-  const match = filledJob(hourlyMatch(row, companies), trip, item.driveMoved)
+  // Con lo acordado puesto (hora y propina del vehículo, driving time de la nota y horas garantizadas) más lo que pagó la hoja y no estaba
+  const own = hourlyMatch(row, companies)
+  const match = filledJob(own, trip, item.driveMoved)
   const parts = hourlyParts(trip.lines)
   const fill = item.fill && extrasPay(match) !== extrasPay(row)
   const tracksVehicle = companies.some(c => c.id === row.companyId && c.trackVehicle)
+  const vehicleData = tracksVehicle && !row.vehicle && match.vehicle ? { vehicle: match.vehicle } : null
+  // El vehículo sale de la hoja y puede tener otra hora: lo que seguía la tarifa pasa a la suya (con overtime, el recálculo)
+  const rebased = vehicleData && !fill && !own.overtime ? atVehicleRate(own, vehicleData.vehicle) : null
   const paid = sumParts(parts)
-  const tipMoved = item.sameTip && cashTipInReport(hourlyMatch(row, companies), trip) !== null
+  const tipMoved = item.sameTip && cashTipInReport(own, trip) !== null
   await prisma.timeEntry.updateMany({
     where: { id: row.id, userId },
     data: {
@@ -313,9 +317,10 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
       paidLines: parts as unknown as Prisma.InputJsonValue,
       reconciledAt: now,
       ...(item.link || !row.jobNumber ? { jobNumber: trip.conf } : {}),
-      ...(tracksVehicle && !row.vehicle && match.vehicle ? { vehicle: match.vehicle } : {}),
+      ...vehicleData,
       // Con overtime el monto lo pone el recálculo de abajo, con estos extras
       ...(fill ? { ...extrasOf(match), ...(match.overtime ? {} : { calculatedAmount: round2(entryTotal(match, match.rate)) }) } : {}),
+      ...(rebased ? { ...extrasOf(rebased), calculatedAmount: round2(entryTotal(rebased, rebased.rate)) } : {}),
       ...(tipMoved ? { tip: 0 } : {}),
     },
   })
@@ -342,7 +347,8 @@ async function createEntry(userId: string, item: ApplyItem, companies: readonly 
   const seconds = Math.min(24 * 3600, Math.max(60, Math.round(hours * 3600)))
   // Los extras del reporte van aparte; lo demás es el pago de las horas, con las garantizadas si duró menos
   const extras = fillFrom({ duration: seconds, calculatedAmount: paid }, 0, parts)
-  const guide = guideOf(company, trip.date)
+  const vehicle = company.trackVehicle ? vehicleFromReport(trip.vehicle) : null
+  const guide = guideOf(company, trip.date, vehicle)
   const guarantee = guide ? guaranteeFor(seconds, guide.rate, guide.minHours) : 0
   const hoursPay = paid - (extras?.drivePay ?? 0) - (extras?.gratuity ?? 0)
   const guaranteePay = guide && guarantee > 0 && isRateAmount(hoursPay - guarantee, seconds, guide.rate) ? guarantee : null
@@ -359,7 +365,7 @@ async function createEntry(userId: string, item: ApplyItem, companies: readonly 
       breakSeconds: 0,
       date: dateKeyToUTC(trip.date),
       jobNumber: trip.conf,
-      vehicle: company.trackVehicle ? vehicleFromReport(trip.vehicle) : null,
+      vehicle,
       driveHours: extras?.driveHours ?? 0,
       drivePay: extras?.drivePay ?? 0,
       gratuity: extras?.gratuity ?? 0,

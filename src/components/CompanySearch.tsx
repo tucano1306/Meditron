@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Hash, Loader2 } from 'lucide-react'
-import { addDaysToKey, DAY_NAMES, dateKeyToUTC, getPayPeriod, ruleFor, toDateKey, type Company } from '@/lib/companies'
+import { addDaysToKey, DAY_NAMES, dateKeyToUTC, getPayPeriod, rateFor, ruleFor, toDateKey, type Company } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatHMShort, formatRange, textOn, withAlpha } from '@/lib/display'
 import { EntryList } from './EntryList'
@@ -109,7 +109,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
     const day = byDay.get(key) ?? { seconds: 0, amount: 0, entries: [] }
     const seconds = entry.duration ?? 0
     day.seconds += seconds
-    day.amount += entry.calculatedAmount ?? (seconds / 3600) * ruleFor(company, key).hourlyRate
+    day.amount += entry.calculatedAmount ?? (seconds / 3600) * rateFor(company, key, entry.vehicle)
     day.entries.push(entry)
     byDay.set(key, day)
   }

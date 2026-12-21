@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { recalculateCompanyAmounts } from './pay-periods'
 import { splitEmails } from './company-input'
-import { readGratuities, type VehicleGratuity } from './pay-guide'
+import { readGratuities, readVehicleRates, vehicleTerms, type VehicleGratuity, type VehicleRate } from './pay-guide'
 import { readSchedules } from './pay-schedule'
 import { STARTER_COMPANY_NAME, STARTER_OVERTIME_MULTIPLIER, starterCompanyOf } from './work-profiles'
 import {
@@ -47,15 +47,20 @@ export function serializeCompany(c: DbCompany): Company {
       hourlyRate: r.hourlyRate,
       overtimeAfterHours: r.overtimeAfterHours,
       overtimeMultiplier: r.overtimeMultiplier,
+      vehicleRates: readVehicleRates(r.gratuities),
       gratuities: readGratuities(r.gratuities),
       minHours: r.minHours,
     })),
   }
 }
 
-/** Las propinas por vehículo para guardarlas en la base (null: ninguna) */
-export function gratuitiesJson(gratuities: readonly VehicleGratuity[] | undefined): Prisma.InputJsonValue | typeof Prisma.DbNull {
-  return gratuities && gratuities.length > 0 ? (gratuities as unknown as Prisma.InputJsonValue) : Prisma.DbNull
+/**
+ * Lo que paga según el vehículo (la propina fija y la hora) para guardarlo en la
+ * base, en la columna de las propinas: [{ vehicle, amount, rate }]. null: nada
+ */
+export function vehicleTermsJson(gratuities: readonly VehicleGratuity[] | undefined, rates: readonly VehicleRate[] | undefined): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  const terms = vehicleTerms(gratuities ?? [], rates ?? [])
+  return terms.length > 0 ? (terms as unknown as Prisma.InputJsonValue) : Prisma.DbNull
 }
 
 /** Compañías por hora del usuario, solo para leer (no crea ni adopta nada) */

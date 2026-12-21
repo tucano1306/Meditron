@@ -10,7 +10,9 @@
 import { addDaysToKey, dateKeyToUTC, toDateKey, weekContaining, type DateRange } from './date-keys'
 import { capitalize, payFrequencyOf, payPeriodOf, periodWords, workWeekOf, type PayScheduleVersion } from './pay-schedule'
 import { formatRange } from './display'
-import type { VehicleGratuity } from './pay-guide'
+import type { VehicleGratuity, VehicleRate } from './pay-guide'
+import { vehicleLabel } from './payment-jobs'
+import { vehicleKind } from './vehicle-kind'
 
 export { addDaysToKey, dateKeyToUTC, toDateKey }
 
@@ -32,6 +34,8 @@ export interface PayRule {
   effectiveFrom: string
   payType: PayType
   hourlyRate: number
+  /** La hora según el vehículo del trabajo (vacío: `hourlyRate` con todos). Vale si la compañía registra el vehículo */
+  vehicleRates: VehicleRate[]
   overtimeAfterHours: number | null
   overtimeMultiplier: number | null
   /** Propina que paga la compañía en cada trabajo, según el vehículo (vacío: no paga una fija) */
@@ -170,6 +174,19 @@ export function ruleFor(company: Company, dateKey: string): PayRule {
   return current
 }
 
+/** La hora de la regla con ese vehículo: la suya si tiene una, si no la general */
+export function rateOf(rule: Pick<PayRule, 'hourlyRate' | 'vehicleRates'>, vehicle: string | null | undefined): number {
+  const kind = vehicleKind(vehicle)
+  if (kind === null) return rule.hourlyRate
+  // `?? []`: una tarifa leída por una versión anterior no la trae
+  return (rule.vehicleRates ?? []).find(item => vehicleKind(item.vehicle) === kind)?.rate ?? rule.hourlyRate
+}
+
+/** La hora de un trabajo de la compañía ese día con ese vehículo (si no registra el vehículo, la general) */
+export function rateFor(company: Company, dateKey: string, vehicle: string | null | undefined): number {
+  return rateOf(ruleFor(company, dateKey), company.trackVehicle ? vehicle : null)
+}
+
 /**
  * Semanas, Resumen y Calc por trabajos: para compañías por hora que registran
  * trabajos con semana de lunes a domingo (esas vistas agrupan así). Ahí lo que
@@ -205,12 +222,27 @@ function formatRate(n: number): string {
   return `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 }
 
-/** "$28/h · después de 40 h/semana a 1.5x" */
-export function describeRule(rule: PayRule): string {
+/** La hora de la regla si es la misma con todos; null si cambia con el vehículo (`vehicles`: la compañía lo registra) */
+export function singleRateOf(rule: Pick<PayRule, 'hourlyRate' | 'vehicleRates'>, vehicles: boolean): number | null {
+  const differs = vehicles && (rule.vehicleRates ?? []).some(item => item.rate !== rule.hourlyRate)
+  return differs ? null : rule.hourlyRate
+}
+
+/** "Sprinter $25/h · Mini Bus $30/h": las horas por vehículo que no son la general */
+export function describeVehicleRates(rule: Pick<PayRule, 'hourlyRate' | 'vehicleRates'>): string {
+  return (rule.vehicleRates ?? [])
+    .filter(item => item.rate !== rule.hourlyRate)
+    .map(item => `${vehicleLabel(item.vehicle) ?? item.vehicle} ${formatRate(item.rate)}/h`)
+    .join(' · ')
+}
+
+/** "$28/h · después de 40 h/semana a 1.5x", "$30/h · Sprinter $25/h". `vehicles`: la compañía registra el vehículo */
+export function describeRule(rule: PayRule, vehicles = true): string {
   const ot = overtimeRulesOf(rule)
-  if (!ot) return `${formatRate(rule.hourlyRate)}/h`
   const unit = rule.payType === 'daily_overtime' ? 'día' : 'semana'
-  return `${formatRate(ot.baseRate)}/h · después de ${ot.thresholdHours} h/${unit} a ${ot.multiplier}x`
+  const base = ot ? `${formatRate(ot.baseRate)}/h · después de ${ot.thresholdHours} h/${unit} a ${ot.multiplier}x` : `${formatRate(rule.hourlyRate)}/h`
+  const byVehicle = vehicles ? describeVehicleRates(rule) : ''
+  return byVehicle ? `${base} · ${byVehicle}` : base
 }
 
 /**
@@ -252,9 +284,10 @@ export interface OvertimeResult {
  * Reparte las horas de un periodo (semana o día) entre tarifa normal y overtime
  * en orden cronológico: las primeras `thresholdHours` horas van a tarifa base y
  * lo que pase de ahí a tarifa × multiplicador. Un trabajo que cruza el límite se
- * paga en parte normal y en parte overtime.
+ * paga en parte normal y en parte overtime. `rateOf`: la hora de cada trabajo
+ * (la de su vehículo); sin ella, la base de todos.
  */
-export function computeOvertime(entries: OvertimeInput[], rules: OvertimeRules): OvertimeResult {
+export function computeOvertime<T extends OvertimeInput>(entries: T[], rules: OvertimeRules, rateOf: (entry: T) => number = () => rules.baseRate): OvertimeResult {
   const thresholdSeconds = rules.thresholdHours * 3600
   const overtimeRate = rules.baseRate * rules.multiplier
   const sorted = [...entries].sort(
@@ -263,22 +296,25 @@ export function computeOvertime(entries: OvertimeInput[], rules: OvertimeRules):
 
   const byEntry: Record<string, EntryPay> = {}
   let accumulated = 0
+  let regularPay = 0
+  let overtimePay = 0
   for (const entry of sorted) {
     const duration = Math.max(0, entry.duration ?? 0)
     const regular = Math.min(duration, Math.max(0, thresholdSeconds - accumulated))
     const overtime = duration - regular
+    const rate = rateOf(entry)
     accumulated += duration
+    regularPay += (regular / 3600) * rate
+    overtimePay += (overtime / 3600) * rate * rules.multiplier
     byEntry[entry.id] = {
       regularSeconds: regular,
       overtimeSeconds: overtime,
-      amount: (regular / 3600) * rules.baseRate + (overtime / 3600) * overtimeRate,
+      amount: (regular / 3600) * rate + (overtime / 3600) * rate * rules.multiplier,
     }
   }
 
   const regularSeconds = Math.min(accumulated, thresholdSeconds)
   const overtimeSeconds = accumulated - regularSeconds
-  const regularPay = (regularSeconds / 3600) * rules.baseRate
-  const overtimePay = (overtimeSeconds / 3600) * overtimeRate
 
   return {
     totalSeconds: accumulated,
@@ -307,6 +343,8 @@ export function overtimeAmount(priorSeconds: number, seconds: number, rules: Ove
 export interface AmountInput extends OvertimeInput {
   /** Día del trabajo (YYYY-MM-DD) */
   date: string
+  /** Su vehículo: decide la hora si la compañía tiene una por vehículo */
+  vehicle?: string | null
 }
 
 export interface PayScope {
@@ -340,9 +378,10 @@ export function payScopeOf(company: Company, dateKey: string, entryId: string): 
 
 /**
  * Monto de cada trabajo terminado según la regla vigente (con overtime cuando
- * corresponde). Para trabajos por hora devuelve horas × tarifa.
+ * corresponde). Para trabajos por hora devuelve horas × tarifa (la de su vehículo).
  */
 export function computeCompanyAmounts(company: Company, entries: AmountInput[]): Record<string, EntryPay> {
+  const rateOfEntry = (rule: PayRule, entry: AmountInput) => rateOf(rule, company.trackVehicle ? entry.vehicle : null)
   const groups = new Map<string, { scope: PayScope; entries: AmountInput[] }>()
   for (const entry of entries) {
     const scope = payScopeOf(company, entry.date, entry.id)
@@ -355,11 +394,11 @@ export function computeCompanyAmounts(company: Company, entries: AmountInput[]):
   for (const { scope, entries: list } of groups.values()) {
     const ot = overtimeRulesOf(scope.rule)
     if (ot) {
-      Object.assign(result, computeOvertime(list, ot).byEntry)
+      Object.assign(result, computeOvertime(list, ot, entry => rateOfEntry(scope.rule, entry)).byEntry)
     } else {
       for (const e of list) {
         const duration = Math.max(0, e.duration ?? 0)
-        result[e.id] = { regularSeconds: duration, overtimeSeconds: 0, amount: (duration / 3600) * scope.rule.hourlyRate }
+        result[e.id] = { regularSeconds: duration, overtimeSeconds: 0, amount: (duration / 3600) * rateOfEntry(scope.rule, e) }
       }
     }
   }

@@ -1,7 +1,7 @@
 // Validación de los datos de compañías y reglas de pago que llegan a la API.
 
 import { COMPANY_COLORS, isPayType, type Company, type PayRule } from './companies'
-import { parseGratuities } from './pay-guide'
+import { parseGratuities, parseVehicleRates } from './pay-guide'
 import { parseScheduleInput, sameSchedules, weekStartFor, withSchedule, type PayScheduleVersion } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -41,8 +41,8 @@ function num(value: unknown): number | null {
   return typeof n === 'number' && Number.isFinite(n) ? n : null
 }
 
-/** La regla de pago que manda la app; sin `gratuities` o `minHours` si no los mandó (se quedan los que había) */
-type RuleInput = Omit<PayRule, 'id' | 'gratuities' | 'minHours'> & Partial<Pick<PayRule, 'gratuities' | 'minHours'>>
+/** La regla de pago que manda la app; sin `gratuities`, `vehicleRates` o `minHours` si no los mandó (se quedan los que había) */
+type RuleInput = Omit<PayRule, 'id' | 'gratuities' | 'vehicleRates' | 'minHours'> & Partial<Pick<PayRule, 'gratuities' | 'vehicleRates' | 'minHours'>>
 
 /** Las horas garantizadas que manda la app. undefined: no las mandó; vacío o 0: no garantiza */
 function parseMinHours(value: unknown): Result<number | null | undefined> {
@@ -57,10 +57,13 @@ export function parseRuleInput(body: Record<string, unknown>, effectiveFrom: str
   if (!DATE_KEY.test(effectiveFrom)) return { ok: false, error: 'Fecha de inicio inválida' }
   const gratuities = parseGratuities(body.gratuities)
   if (!gratuities.ok) return gratuities
+  const vehicleRates = parseVehicleRates(body.vehicleRates)
+  if (!vehicleRates.ok) return vehicleRates
   const minHours = parseMinHours(body.minHours)
   if (!minHours.ok) return minHours
   const sent = {
     ...(gratuities.value === undefined ? {} : { gratuities: gratuities.value }),
+    ...(vehicleRates.value === undefined ? {} : { vehicleRates: vehicleRates.value }),
     ...(minHours.value === undefined ? {} : { minHours: minHours.value }),
   }
   if (!isPayType(body.payType)) return { ok: false, error: 'Tipo de pago inválido' }

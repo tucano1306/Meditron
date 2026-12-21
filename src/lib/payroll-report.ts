@@ -5,11 +5,12 @@
 // pagado. Sin Prisma: lo comparten el servidor y la app.
 
 import { applyPlan, chargeKey, cleanJobNumber, fareExtraOf, isBaseCharge, isFuelCharge, percentLabel, type FareCharge, type PaidLine, type PlanLine } from './fare-share'
-import { addExtras, driveTimeInNote, extrasOf, guideExtras, missingExtras, missingGuarantee, vehicleFromReport, type PayExtraParts, type VehicleGratuity } from './pay-guide'
+import { addExtras, driveTimeInNote, extrasOf, followGuide, guideExtras, missingExtras, missingGuarantee, vehicleFromReport, type PayExtraParts, type VehicleGratuity, type VehicleRate } from './pay-guide'
+import { rateOf } from './companies'
 import { payFaults, ROUNDING_HOURS, sureMissing, type DriveElsewhere, type PayFault } from './pay-faults'
 import { formatDecimalHours, formatHoursHM, formatWorked } from './display'
 import {
-  entryTotal, extrasPay, followsRate, paidByPart, PART_TEXT, partDetail, payRows, registeredParts, round2, SAME_MONEY, sumParts,
+  entryTotal, extrasPay, followsRate, hourlyAmount, paidByPart, PART_TEXT, partDetail, payRows, registeredParts, round2, SAME_MONEY, sumParts,
   type JobPayLike, type PaidPart, type PartValue, type PayPart, type PayRow,
 } from './job-pay'
 
@@ -291,7 +292,10 @@ interface MatchBase {
 
 export interface HourlyMatch extends MatchBase, JobPayLike {
   mode: 'hourly'
+  /** La hora acordada con su vehículo (sin vehículo, la general) */
   rate: number
+  /** La hora según el vehículo (vacío: la misma con todos): sin vehículo en el trabajo, vale la del de la hoja */
+  vehicleRates: VehicleRate[]
   /** El monto lo calcula la app con su overtime (no se ajusta a mano) */
   overtime: boolean
   endTime: string | null
@@ -308,7 +312,7 @@ export interface HourlyMatch extends MatchBase, JobPayLike {
 }
 
 /** Lo que hace falta de un trabajo para ponerle lo acordado con la compañía */
-export type AgreedJob = JobPayLike & Pick<HourlyMatch, 'rate' | 'overtime' | 'reconciled' | 'vehicle' | 'note' | 'guided' | 'gratuities' | 'minHours'>
+export type AgreedJob = JobPayLike & Pick<HourlyMatch, 'rate' | 'vehicleRates' | 'overtime' | 'reconciled' | 'vehicle' | 'note' | 'guided' | 'gratuities' | 'minHours'>
 
 export interface PaymentMatch extends MatchBase {
   mode: 'payment'
@@ -538,34 +542,59 @@ export function comparePayment(job: Pick<PaymentMatch, 'registered' | 'charges' 
   return { status, registered: job.registered, paid, diff, gap: diff, lines: compared, reasons, fill: null, faults: [], claim: status === 'short' ? -diff : 0 }
 }
 
+/** La hora acordada con ese vehículo: el del trabajo o, si no tiene, el de la hoja */
+const rateWith = (job: Pick<AgreedJob, 'rate' | 'vehicleRates'>, vehicle: string | null): number =>
+  rateOf({ hourlyRate: job.rate, vehicleRates: job.vehicleRates }, vehicle)
+
+/** La hora con la que se cuenta el trabajo frente a esa hoja: la de su vehículo o, si no tiene, la del de la hoja */
+export function agreedRate(job: Pick<AgreedJob, 'rate' | 'vehicleRates' | 'vehicle'>, trip: Pick<ReportTrip, 'vehicle'>): number {
+  return job.vehicle ? job.rate : rateWith(job, vehicleFromReport(trip.vehicle))
+}
+
 /** El driving time de tu nota es el que la hoja paga ese día en otro trabajo */
-export function driveMoved(job: JobMatch, trip: Pick<ReportTrip, 'lines'>, elsewhere: DriveElsewhere | null): boolean {
+export function driveMoved(job: JobMatch, trip: Pick<ReportTrip, 'lines' | 'vehicle'>, elsewhere: DriveElsewhere | null): boolean {
   if (job.mode !== 'hourly' || !elsewhere || paysDriveTime(trip)) return false
-  const due = round2((driveTimeInNote(job.note)?.hours ?? 0) * job.rate)
+  const due = round2((driveTimeInNote(job.note)?.hours ?? 0) * agreedRate(job, trip))
   return due > 0 && elsewhere.amount >= due - SAME_MONEY
 }
 
 /**
- * Tu trabajo con lo acordado puesto: la propina de ese vehículo y el driving
- * time de tu nota, si todavía no los tenía. Es con lo que se compara la hoja.
+ * El trabajo no tiene vehículo y la hoja dice cuál fue: vale la hora de ese
+ * vehículo. Lo que seguía la tarifa (las horas y el driving time y la garantía
+ * que puso la app) pasa a esa hora; lo puesto a mano se respeta.
+ */
+export function atVehicleRate<T extends AgreedJob>(job: T, vehicle: string | null): T {
+  const rate = job.vehicle ? job.rate : rateWith(job, vehicle)
+  if (same(rate, job.rate)) return job
+  if (job.overtime || !followsRate(job, job.rate)) return { ...job, rate }
+  const guide = (hourly: number) => guideExtras({ rate: hourly, gratuities: job.gratuities, minHours: job.minHours }, { vehicle, note: job.note, seconds: job.duration })
+  const extras = job.guided ? followGuide(extrasOf(job), guide(job.rate), guide(rate)) : extrasOf(job)
+  return { ...job, ...extras, rate, calculatedAmount: round2(hourlyAmount(job.duration, rate, extras)) }
+}
+
+/**
+ * Tu trabajo con lo acordado puesto: la hora y la propina de ese vehículo y el
+ * driving time de tu nota, si todavía no los tenía. Es con lo que se compara la
+ * hoja. Su `rate` es la hora con la que se cuenta.
  */
 export function expectedJob<T extends AgreedJob>(job: T, trip: Pick<ReportTrip, 'vehicle'>, moved: boolean): T {
   const vehicle = job.vehicle ?? vehicleFromReport(trip.vehicle)
-  if (!job.guided) return { ...job, vehicle }
-  const guide = { rate: job.rate, gratuities: job.gratuities, minHours: job.minHours }
+  const agreed = atVehicleRate(job, vehicle)
+  if (!agreed.guided) return { ...agreed, vehicle }
+  const guide = { rate: agreed.rate, gratuities: agreed.gratuities, minHours: agreed.minHours }
   const change = (extras: PayExtraParts): T => ({
-    ...job, vehicle, ...extras, calculatedAmount: round2(entryTotal(job, job.rate) + extrasPay(extras) - extrasPay(job)),
+    ...agreed, vehicle, ...extras, calculatedAmount: round2(entryTotal(agreed, agreed.rate) + extrasPay(extras) - extrasPay(agreed)),
   })
   // Ya cotejado: solo le puede faltar la garantía de horas, si es de antes de que la app la sumara
-  if (job.reconciled) {
-    const guaranteePay = missingGuarantee(job, guide, job.overtime)
-    return guaranteePay ? change({ ...extrasOf(job), guaranteePay }) : { ...job, vehicle }
+  if (agreed.reconciled) {
+    const guaranteePay = missingGuarantee(agreed, guide, agreed.overtime)
+    return guaranteePay ? change({ ...extrasOf(agreed), guaranteePay }) : { ...agreed, vehicle }
   }
-  const seconds = job.duration
-  const own = guideExtras(guide, { vehicle: job.vehicle, note: job.note, seconds })
+  const seconds = agreed.duration
+  const own = guideExtras(guide, { vehicle: agreed.vehicle, note: agreed.note, seconds })
   // Lo había puesto la app con tu nota y la hoja lo paga en otro trabajo: aquí no se espera
-  const base = moved && same(job.drivePay ?? 0, own.drivePay) ? change({ ...extrasOf(job), driveHours: 0, drivePay: 0 }) : { ...job, vehicle }
-  const missing = missingExtras(base, guide, { vehicle, note: moved ? null : job.note, seconds }, job.overtime)
+  const base = moved && same(agreed.drivePay ?? 0, own.drivePay) ? change({ ...extrasOf(agreed), driveHours: 0, drivePay: 0 }) : { ...agreed, vehicle }
+  const missing = missingExtras(base, guide, { vehicle, note: moved ? null : agreed.note, seconds }, agreed.overtime)
   return missing ? change(addExtras(base, missing)) : base
 }
 
@@ -575,7 +604,7 @@ export function expectedJob<T extends AgreedJob>(job: T, trip: Pick<ReportTrip, 
  */
 export function filledJob<T extends AgreedJob>(job: T, trip: Pick<ReportTrip, 'vehicle' | 'lines'>, moved: boolean): T {
   const expected = expectedJob(job, trip, moved)
-  const fill = fillFrom(expected, job.rate, hourlyParts(trip.lines))
+  const fill = fillFrom(expected, expected.rate, hourlyParts(trip.lines))
   return fill ? { ...expected, ...fill } : expected
 }
 
@@ -590,22 +619,23 @@ function claimOf({ status, gap }: Comparison, faults: readonly PayFault[], rate:
 export function compareTrip(trip: Pick<ReportTrip, 'lines' | 'durationHours' | 'vehicle'>, job: JobMatch, elsewhere: DriveElsewhere | null = null): Comparison {
   if (job.mode === 'payment') return comparePayment(job, trip.lines)
   const expected = expectedJob(job, trip, driveMoved(job, trip, elsewhere))
+  const { rate } = expected
   const parts = hourlyParts(trip.lines)
   const faults = payFaults({
-    rate: job.rate, gratuities: job.gratuities, minHours: job.minHours, vehicle: expected.vehicle, note: job.guided ? job.note : null,
+    rate, gratuities: job.gratuities, minHours: job.minHours, vehicle: expected.vehicle, note: job.guided ? job.note : null,
     driveHours: expected.driveHours ?? 0, seconds: job.duration, parts, driveElsewhere: elsewhere,
   })
   const paidHours = paidByPart(parts).hours?.hours ?? null
   // Con las mismas horas (contando las garantizadas), lo único distinto de esa línea es el precio de la hora
-  const myHours = registeredParts(expected, job.rate).hours?.hours ?? null
+  const myHours = registeredParts(expected, rate).hours?.hours ?? null
   const sameHours = paidHours !== null && myHours !== null && same(myHours, paidHours)
   const onlyMinimum = job.minHours !== null && myHours !== null && myHours <= job.minHours + SAME_MONEY
   const explained = new Set<PayPart>(faults.flatMap(({ kind }): PayPart[] => {
     if (kind === 'gratuity' || kind === 'drive') return [kind]
     return (kind === 'rate' && sameHours) || (kind === 'minimum' && onlyMinimum) ? ['hours'] : []
   }))
-  const compared = compareHourly(expected, job.rate, trip.lines, explained)
-  const comparison: Comparison = { ...compared, faults, claim: claimOf(compared, faults, job.rate) }
+  const compared = compareHourly(expected, rate, trip.lines, explained)
+  const comparison: Comparison = { ...compared, faults, claim: claimOf(compared, faults, rate) }
   // Pagaron menos horas de las que el propio reporte dice que duró el viaje
   if (comparison.status === 'short' && paidHours !== null && trip.durationHours !== null && trip.durationHours - paidHours > ROUNDING_HOURS) {
     comparison.reasons.push(`El mismo reporte dice que el viaje duró ${formatDecimalHours(trip.durationHours)}`)

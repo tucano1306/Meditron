@@ -2,13 +2,14 @@
 
 import { useState } from 'react'
 import { Check, Coffee, Plus, X } from 'lucide-react'
-import { breakRuleOf, breakToDeduct, type Company } from '@/lib/companies'
-import { floridaShiftToUTC, getFloridaDateString } from '@/lib/utils'
+import { breakRuleOf, breakToDeduct, rateFor, ruleFor, type Company } from '@/lib/companies'
+import { floridaShiftToUTC, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { TimeField } from './TimeField'
 import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
 import { guideOf } from '@/lib/pay-guide'
+import { HOURLY_VEHICLES } from '@/lib/payment-jobs'
 
 // ── Agregar horas (entrada y salida) ──────────────────────────────────────────
 
@@ -30,6 +31,8 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
   const [start, setStart] = useState('08:00')
   const [end, setEnd] = useState('17:00')
   const [note, setNote] = useState('')
+  /** El vehículo del trabajo, si la compañía lo registra: decide la hora si tiene una por vehículo */
+  const [vehicle, setVehicle] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedSummary, setSavedSummary] = useState<string | null>(null)
@@ -40,7 +43,8 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
   const times = floridaShiftToUTC(date, start, end)
   const seconds = times ? Math.floor((times.end.getTime() - times.start.getTime()) / 1000) : 0
   const breakRule = breakRuleOf(company)
-  const guide = guideOf(company, date)
+  const guide = guideOf(company, date, vehicle || null)
+  const hasVehicleRates = company.trackVehicle && (ruleFor(company, date).vehicleRates ?? []).length > 0
   const ruleBreak = breakToDeduct(breakRule, seconds, seconds)
   const breakSeconds = deductBreak ? ruleBreak : 0
   const paidSeconds = Math.max(0, seconds - breakSeconds)
@@ -61,6 +65,7 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
           endTime: times.end.toISOString(),
           companyId: company.id,
           observation: note.trim() || null,
+          ...(company.trackVehicle && vehicle ? { vehicle } : {}),
           breakMinutes: Math.round(breakSeconds / 60),
         }),
       })
@@ -68,6 +73,7 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
       if (data.success) {
         setOpen(false)
         setNote('')
+        setVehicle('')
         setSavedSummary(`${formatHM(paidSeconds)} guardadas el ${formatKeyShort(date)}${breakSeconds > 0 ? ` (sin ${breakLabel(breakSeconds)} de break)` : ''}`)
         onSaved()
       } else {
@@ -127,6 +133,30 @@ export function AddHoursForm({ company, onSaved, initialDate, startOpen = false,
           <TimeField value={end} onChange={setEnd} title="Hora de salida" className={inputClass} />
         </div>
       </div>
+      {company.trackVehicle && (
+        <div className="text-[11px] text-ink-2">
+          Vehículo
+          <div className="mt-0.5 grid grid-cols-3 gap-1.5">
+            {HOURLY_VEHICLES.map(option => (
+              <button
+                type="button"
+                key={option.value}
+                aria-pressed={vehicle === option.value}
+                onClick={() => setVehicle(current => (current === option.value ? '' : option.value))}
+                className={'px-2 py-2 rounded-lg text-[13px] truncate touch-manipulation transition-colors ' + (vehicle === option.value ? 'bg-brand-gradient text-white' : 'bg-white text-ink border border-ink/[0.16] hover:bg-ink/[0.06]')}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {hasVehicleRates && (
+            <span className="mt-1 block text-[12px] text-emerald-800">
+              {vehicle ? `La hora con ${HOURLY_VEHICLES.find(v => v.value === vehicle)?.label ?? vehicle}: ` : 'Sin vehículo, la hora general: '}
+              <b>{formatCurrency(rateFor(company, date, vehicle || null))}</b>
+            </span>
+          )}
+        </div>
+      )}
       <label className="block text-[11px] text-ink-2">
         Nota (opcional)
         <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder={guide ? DRIVE_NOTE_EXAMPLE : 'Ej: lugar, cliente, carga...'} className={inputClass} style={{ fontSize: '16px' }} />

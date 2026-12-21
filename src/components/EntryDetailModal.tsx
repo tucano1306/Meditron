@@ -11,7 +11,7 @@ import {
   formatCurrency, formatDuration, formatShortDateFlorida,
   formatTimeInFlorida, getFloridaDateComponents, floridaShiftToUTC
 } from '@/lib/utils'
-import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, ruleFor, weekLabel, type Company } from '@/lib/companies'
+import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, rateFor, weekLabel, type Company } from '@/lib/companies'
 import { formatHM } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate, type TripValues } from './TripSection'
@@ -33,7 +33,7 @@ import { BackToReport } from './payroll/BackToReport'
 import { useStackedEscape } from '@/hooks/useStackedEscape'
 import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
 import { correctionNote } from '@/lib/correction-note'
-import { extrasOf, followGuide, guideExtras, guideOf, type PayExtraParts, type PayGuide } from '@/lib/pay-guide'
+import { extrasOf, followGuide, guideExtras, guideOf, vehicleFromReport, type PayExtraParts, type PayGuide } from '@/lib/pay-guide'
 import { entryTotal, extrasNames, extrasPay, guaranteeFor, hasPayDetail, isRateAmount, round2, SAME_MONEY } from '@/lib/job-pay'
 import { cashTipToAsk, filledPay, missingPay, sheetAmounts, sheetGratuity, type SheetPay } from '@/lib/agreed-pay'
 import { CashTipQuestion } from './payroll/CashTipQuestion'
@@ -802,7 +802,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // edit mode
   const [editing, setEditing] = useState(startInEditMode)
   const [jobNumber, setJobNumber] = useState(entry.jobNumber ?? '')
-  const [vehicle, setVehicle] = useState(entry.vehicle ?? '')
+  // Sin vehículo, desde la revisión del reporte vale el de la hoja (es el que se guarda al guardar la revisión)
+  const [vehicle, setVehicle] = useState(() => entry.vehicle ?? (sheet && companyOfEntry(entry.companyId, companies)?.trackVehicle ? vehicleFromReport(sheet.vehicle) ?? '' : ''))
   const [serviceType, setServiceType] = useState(entry.serviceType ?? '')
   const [paidAmount, setPaidAmount] = useState(entry.paidAmount?.toString() ?? '')
   const [observation, setObservation] = useState(entry.observation ?? '')
@@ -814,13 +815,15 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     const d = typeof entry.date === 'string' ? entry.date : new Date(entry.date).toISOString()
     return d.split('T')[0]
   })
-  // Tarifa vigente de la compañía en el día del trabajo y si paga overtime
-  const hourlyRate = company ? ruleFor(company, editDate).hourlyRate : fallbackRate
+  // Tarifa vigente de la compañía en el día del trabajo (la de su vehículo, si tiene una) y si paga overtime
+  const rateOn = (target: Company | null | undefined, date: string, car: string) => (target ? rateFor(target, date, car || null) : fallbackRate)
+  const hourlyRate = rateOn(company, editDate, vehicle)
+  const [entryRate] = useState(() => rateOn(entryCompany, editDate, entry.vehicle ?? ''))
   const hasOvertime = company ? payScopeOf(company, editDate, entry.id).kind !== 'entry' : false
   const tracksJobDetails = company ? company.trackJobNumber || company.trackVehicle || company.trackServiceType : false
   // La ruta se muestra si la compañía la pide o si el trabajo ya tiene algo guardado
   const showTrip = Boolean(company?.trackTrip) || hasTripData(entry)
-  const calc = entryTotal(entry, hourlyRate)
+  const calc = entryTotal(entry, entryRate)
   // Las partes del pago: lo de las horas, el driving time y la propina de la
   // compañía. La edición se abre con lo que falta de lo acordado (o de la hoja del
   // reporte) ya puesto; lo guardado es con lo que se compara para saber qué cambió.
@@ -900,7 +903,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const paidSeconds = rawSeconds === null ? entry.duration ?? 0 : Math.max(0, rawSeconds - (entry.breakSeconds ?? 0))
   const followsHours = hasOvertime || isRateAmount(typed(baseAmount), paidSeconds, hourlyRate)
   const followsGuide = !entry.reconciledAt && followsHours
-  const agreed = guideOf(company, editDate)
+  const agreed = guideOf(company, editDate, vehicle || null)
   const guide = followsGuide ? agreed : null
   // Las horas garantizadas salen siempre de las horas; un monto escrito a mano ya es el total
   const minHours = followsHours ? agreed?.minHours ?? null : null
@@ -918,7 +921,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     const parts = followGuide(
       current,
       guideExtras(guide, { vehicle, note: observation, seconds: paidSeconds }),
-      guideExtras(guideOf(next.company ?? company, next.date ?? editDate), { vehicle: next.vehicle ?? vehicle, note: next.note ?? observation, seconds: paidSeconds }),
+      guideExtras(guideOf(next.company ?? company, next.date ?? editDate, (next.vehicle ?? vehicle) || null), { vehicle: next.vehicle ?? vehicle, note: next.note ?? observation, seconds: paidSeconds }),
     )
     if (parts.driveHours !== current.driveHours || parts.drivePay !== current.drivePay) {
       setDriveHours(amountField(parts.driveHours))
@@ -928,7 +931,15 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     const asks = sameTip === null && Math.abs((entry.tip ?? 0) - parts.gratuity) < SAME_MONEY
     if (parts.gratuity !== current.gratuity && !asks) setGratuity(amountField(parts.gratuity))
   }
-  const handleVehicleChange = (next: string) => { setVehicle(next); updateGuide({ vehicle: next }) }
+  const handleVehicleChange = (next: string) => {
+    setVehicle(next)
+    updateGuide({ vehicle: next })
+    // Otro vehículo con otra hora: el monto que seguía la tarifa pasa a la suya (el escrito a mano se queda)
+    const nextRate = rateOn(company, editDate, next)
+    if (!hasOvertime && !amountTouched && nextRate !== hourlyRate && isRateAmount(typed(baseAmount), paidSeconds, hourlyRate)) {
+      setBaseAmount(((paidSeconds / 3600) * nextRate).toFixed(2))
+    }
+  }
   const handleDateChange = (next: string) => { setEditDate(next); if (next) updateGuide({ date: next }) }
 
   const handleCompanyChange = (next: Company) => {
@@ -938,7 +949,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
     if (payScopeOf(next, editDate, entry.id).kind === 'entry' && !amountTouched) {
       const raw = computeDurationSeconds(editDate, editStart, editEnd)
       const dur = raw === null ? entry.duration ?? 0 : Math.max(0, raw - (entry.breakSeconds ?? 0))
-      setBaseAmount(((dur / 3600) * ruleFor(next, editDate).hourlyRate).toFixed(2))
+      setBaseAmount(((dur / 3600) * rateOn(next, editDate, vehicle)).toFixed(2))
     }
   }
 
