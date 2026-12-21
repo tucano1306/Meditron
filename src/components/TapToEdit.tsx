@@ -13,15 +13,18 @@ interface TapToEditProps {
   /** Para lectores de pantalla, p. ej. "Editar el horario" */
   readonly label: string
   readonly className?: string
+  /** Lo que señala la guía (atributo data-guide) */
+  readonly guide?: string
   readonly children: ReactNode
 }
 
-export function TapToEdit({ onEdit, label, className = '', children }: TapToEditProps) {
-  if (!onEdit) return <div className={className}>{children}</div>
+export function TapToEdit({ onEdit, label, className = '', guide, children }: TapToEditProps) {
+  if (!onEdit) return <div className={className} data-guide={guide}>{children}</div>
   return (
     <button
       type="button"
       onClick={onEdit}
+      data-guide={guide}
       className={`w-full text-left transition-[filter,transform] active:scale-[0.99] active:brightness-95 touch-manipulation ${className}`}
     >
       {children}

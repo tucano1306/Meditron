@@ -155,9 +155,6 @@ export function SummaryCards({ company, today, currentWeek, monthSummary, runnin
       <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-white/80">
         <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-white/20"><Calendar className="h-3.5 w-3.5" /></span>
         <span className="truncate">{periodLabel}</span>
-        {currentWeek.weekNumber !== null && (
-          <span className="rounded-md bg-white/20 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">{currentWeek.weekNumber}</span>
-        )}
         <span className="ml-auto flex-shrink-0 text-[11px] font-medium normal-case tracking-normal text-white/70">
           {formatKeyShort(currentWeek.start)} → {formatKeyShort(currentWeek.end)}
         </span>

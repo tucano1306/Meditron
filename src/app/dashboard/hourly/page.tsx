@@ -460,7 +460,7 @@ export default function HourlyDashboardPage() {
 
           <TabsContent value="weeks">
             {jobsView ? (
-              <WeekHistory key={`${company.id}:${weeksView.n}`} refreshTrigger={refreshKey} onRefresh={handleEntryUpdate} companyId={company.id} trackCompanyPaid={company.trackCompanyPaid} initialFilter={weeksView.filter} />
+              <WeekHistory key={`${company.id}:${weeksView.n}`} refreshTrigger={refreshKey} onRefresh={handleEntryUpdate} companyId={company.id} trackCompanyPaid={company.trackCompanyPaid} trackJobNumber={company.trackJobNumber} initialFilter={weeksView.filter} />
             ) : (
               <PayWeeksList key={`${company.id}:${weeksView.n}`} company={company} refreshTrigger={refreshKey} onRefresh={handleEntryUpdate} initialFilter={weeksView.filter} />
             )}

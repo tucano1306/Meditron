@@ -211,7 +211,9 @@ export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpe
               { id: 'hourly-tab-weeks', text: 'Toca aquí: ves lo que te toca cobrar.' },
               { id: 'week-open', text: 'Toca el periodo que te pagaron.' },
               // Compañías que anotan el pago en cada trabajo
+              { id: 'week-job', text: 'Toca el trabajo que te pagaron.' },
               { id: 'entry-edit', text: 'Toca Editar en el trabajo que te pagaron.' },
+              { id: 'entry-amounts', text: 'Toca aquí para anotar lo que te pagó la empresa.' },
               { id: 'entry-save', text: 'Pon en Pagado lo que te pagó la empresa: se guarda solo al cerrar.' },
               // Compañías que anotan el pago por periodo
               { id: 'week-paid', text: 'Cuando te paguen, toca aquí.' },

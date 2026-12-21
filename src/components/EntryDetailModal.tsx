@@ -430,7 +430,7 @@ function PayDetailSection({ entry, rate, showPaid, missing, sheet, cashTip, chil
   const editing = Boolean(children)
   const reconciled = entry.reconciledAt ? formatShortDateFlorida(entry.reconciledAt) : null
   return (
-    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar el pago: horas, driving time y propina" className={CARD}>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar el pago: horas, driving time y propina" className={CARD} guide={showPaid && !editing ? 'entry-amounts' : undefined}>
       <CardHeader icon={<DollarSign className="h-3.5 w-3.5 text-gray-400" />} title="Pago del trabajo" editable={!editing} />
       <div className="p-3">
         {editing ? children : <PayDetail entry={entry} rate={rate} trackPaid={showPaid} tipPending={cashTip !== null} />}
@@ -461,7 +461,7 @@ function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmoun
   const diff = hasCompanyPaid ? companyPaid - calc : null
   const diffClass = getDiffColorClass(diff)
   return (
-    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar los montos" className={CARD}>
+    <TapToEdit onEdit={editing ? undefined : onEdit} label="Editar los montos" className={CARD} guide={showPaid && !editing ? 'entry-amounts' : undefined}>
       <CardHeader icon={<DollarSign className="h-3.5 w-3.5 text-gray-400" />} title="Montos" editable={!editing} />
       {editing ? (
         <div className="p-3">

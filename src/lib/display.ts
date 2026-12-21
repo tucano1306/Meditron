@@ -75,6 +75,30 @@ export function formatMiles(miles: number): string {
   return `${Number.isInteger(miles) ? miles : miles.toFixed(1)} mi`
 }
 
+const DAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+/** El día de la semana de una fecha YYYY-MM-DD: "Lun" */
+export function weekdayShort(key: string): string {
+  const [y, m, d] = key.split('-').map(Number)
+  return DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+}
+
+/** "Lun 7 dic → Dom 13 dic": la semana con sus fechas, como la trae el reporte de pago */
+export function formatWeekTitle(start: string, end: string): string {
+  const day = (key: string) => {
+    const [, m, d] = key.split('-').map(Number)
+    return `${weekdayShort(key)} ${d} ${MONTH_SHORT[m - 1]}`
+  }
+  return `${day(start)} → ${day(end)}`
+}
+
+/** El año de la semana ("2026"), o los dos si cruza de un año a otro ("2026–2027") */
+export function weekYears(start: string, end: string): string {
+  const first = start.slice(0, 4)
+  const last = end.slice(0, 4)
+  return first === last ? first : `${first}–${last}`
+}
+
 /** "5–11 oct" o "28 sep – 4 oct" */
 export function formatRange(start: string, end: string): string {
   const [, m1, d1] = start.split('-').map(Number)

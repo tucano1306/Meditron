@@ -1,10 +1,10 @@
 'use client'
 
-import { formatClockHours, formatHM } from '@/lib/display'
+import { formatClockHours, formatHM, formatWeekTitle, weekYears } from '@/lib/display'
 import React, { useEffect, useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { formatCurrency, formatShortDateFlorida, formatDuration, getMonthName, parseLocalDate } from '@/lib/utils'
+import { formatCurrency, formatShortDateFlorida, formatDuration } from '@/lib/utils'
 import { BarChart3, ChevronLeft, ChevronRight, ChevronDown, CheckCircle2, TrendingUp, TrendingDown, DollarSign, Clock, AlertTriangle, X, BadgeCheck, Plus, Trash2, ExternalLink, Pencil } from 'lucide-react'
 import type { ModalEntry } from './EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
@@ -620,7 +620,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                     )}
                     <div className="text-left min-w-0">
                       <div className="font-semibold text-sm sm:text-base truncate flex items-center gap-1.5 flex-wrap">
-                        Sem {week.weekNumber} - {getMonthName(week.month)}
+                        {formatWeekTitle(week.startDate.slice(0, 10), week.endDate.slice(0, 10))}
                         <WeekStatusBadge
                           hasPendingCorrections={hasPendingCorrections}
                           hasResolvedCorrections={hasResolvedCorrections}
@@ -630,13 +630,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                         {runningEntry && <RunningBadge jobNumber={runningEntry.jobNumber} />}
                       </div>
                       <div className="text-[10px] sm:text-xs text-gray-500 flex flex-wrap items-center gap-1 mt-0.5">
-                        <span className="bg-blue-100 text-blue-700 px-1 sm:px-1.5 py-0.5 rounded font-medium">
-                          {parseLocalDate(week.startDate).getDate()}
-                        </span>
-                        <span>→</span>
-                        <span className="bg-green-100 text-green-700 px-1 sm:px-1.5 py-0.5 rounded font-medium">
-                          {parseLocalDate(week.endDate).getDate()}
-                        </span>
+                        <span>{weekYears(week.startDate.slice(0, 10), week.endDate.slice(0, 10))}</span>
                         {hasPayments && (
                           <span className="text-gray-400">· {week.paidEntryCount}/{week.entryCount} pagados</span>
                         )}
@@ -661,7 +655,7 @@ export function WeeklySummaryCard({ refreshTrigger = 0, onRefresh, hourlyRate = 
                         <div className="flex flex-col">
                           <span className="text-gray-700 text-sm font-semibold leading-tight">Detalle de trabajos</span>
                           <span className="text-gray-400 text-[11px] leading-tight">
-                            Sem {week.weekNumber} · {getMonthName(week.month)}
+                            {formatWeekTitle(week.startDate.slice(0, 10), week.endDate.slice(0, 10))}
                           </span>
                         </div>
                       </div>
