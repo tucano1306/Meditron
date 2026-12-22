@@ -17,6 +17,8 @@ export const dynamic = 'force-dynamic'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const TOTAL_BELOW_EXTRAS = 'El total no puede ser menor que el driving time más la propina de la compañía'
+const moveNotChosen = (company: string) =>
+  `El trabajo sigue en ${company}: no se cambió de compañía. Si quieres pasarlo a otra, cierra y abre la app y toca «Cambiar» en la tarjeta Compañía.`
 
 // GET - Obtener entradas de tiempo
 export async function GET(request: NextRequest) {
@@ -473,6 +475,11 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
     }
     const companyChanged = newCompany.id !== oldCompany.id
+    // Pasarlo a otra compañía va a propósito («Cambiar» en su tarjeta Compañía, que manda
+    // `moveCompany`). Una ventana de antes, guardada en el teléfono, lo mandaba con un toque de más
+    if (companyChanged && body.moveCompany !== true) {
+      return NextResponse.json({ success: false, error: moveNotChosen(oldCompany.name) }, { status: 409 })
+    }
 
     // Lo acordado con la compañía (la hora y la propina del vehículo, el driving
     // time de la nota y las horas garantizadas) sigue al vehículo, la nota, las

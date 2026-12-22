@@ -35,7 +35,7 @@ const PRESETS: readonly VehiclePreset[] = [
 ]
 
 /** "Larry's Private" → "larrysprivate" */
-const plainName = (text: string) => text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(/[^a-z0-9]/g, '')
+export const plainName = (text: string) => text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(/[^a-z0-9]/g, '')
 
 export interface PresetRule {
   readonly rule: PayRule & { readonly id: string }

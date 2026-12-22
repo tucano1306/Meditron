@@ -714,6 +714,8 @@ interface EntryDraft {
   readonly start: string
   readonly end: string
   readonly companyId: string | null
+  /** La compañía con la que empezó la edición: pasarlo a otra va a propósito («Cambiar») */
+  readonly companyWas: string | null
   readonly jobNumber: string
   readonly vehicle: string
   readonly serviceType: string
@@ -842,6 +844,8 @@ function entryEditBody(d: EntryDraft, trip: TripValues): Record<string, unknown>
     serviceType: d.serviceType || null,
     observation: d.observation || null,
     companyId: d.companyId ?? undefined,
+    // Sin esto el servidor no lo pasa de compañía (una ventana de antes lo podía mandar con un toque de más)
+    ...(d.companyId && d.companyId !== d.companyWas ? { moveCompany: true } : {}),
     // Solo si se cambió: si no, lo que pagaron y la revisión del reporte se quedan como están
     ...(d.sendPaid && money(d.paidAmount) !== money(d.paidWas) ? { paidAmount: d.paidAmount ? Number.parseFloat(d.paidAmount) : null, paidEdited: true } : {}),
     calculatedAmount: d.sendAmount && d.baseAmount ? totalOf(d) : undefined,
@@ -1049,7 +1053,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   // Sin botón Guardar: al salir de la edición (X, fuera de la ventana u otra
   // pestaña) se guarda lo que cambió y se avisa qué; si no se puede, se queda.
   const draft: EntryDraft = {
-    date: editDate, start: editStart, end: editEnd, companyId: company?.id ?? null,
+    date: editDate, start: editStart, end: editEnd, companyId: company?.id ?? null, companyWas: entryCompany?.id ?? null,
     jobNumber, vehicle, serviceType, paidAmount, baseAmount, driveHours, drivePay, gratuity, guaranteePay, tipMoved, observation, trip,
     paidWas: opened.paidAmount,
     sendPaid: Boolean(company?.trackCompanyPaid) && !sheet, sendAmount: !hasOvertime, sendExtras: showDetail, sendTrip: showTrip,

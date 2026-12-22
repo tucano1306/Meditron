@@ -3,6 +3,7 @@ import { prisma } from './prisma'
 import { recalculateAfterCompanyChange, recalculateCompanyAmounts } from './pay-periods'
 import { followNewGuide } from './pay-guide-store'
 import { presetRulesOf } from './vehicle-presets'
+import { returnMisplacedJobs } from './misplaced-jobs'
 import { splitEmails } from './company-input'
 import { readGratuities, readVehicleRates, vehicleTerms, type VehicleGratuity, type VehicleRate } from './pay-guide'
 import { readSchedules } from './pay-schedule'
@@ -157,7 +158,10 @@ export async function getUserCompanies(userId: string): Promise<Company[]> {
     companies = await loadCompanies(userId)
   }
   await adoptOrphanEntries(userId, companies)
-  return applyVehiclePresets(userId, companies)
+  const ready = await applyVehiclePresets(userId, companies)
+  // Lo que un error pasó a otra compañía vuelve a la suya (con su tarifa ya puesta)
+  await returnMisplacedJobs(userId, ready)
+  return ready
 }
 
 /**
