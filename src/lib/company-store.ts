@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { recalculateAfterCompanyChange, recalculateCompanyAmounts } from './pay-periods'
 import { followNewGuide } from './pay-guide-store'
-import { presetRulesOf } from './vehicle-rate-presets'
+import { presetRulesOf } from './vehicle-presets'
 import { splitEmails } from './company-input'
 import { readGratuities, readVehicleRates, vehicleTerms, type VehicleGratuity, type VehicleRate } from './pay-guide'
 import { readSchedules } from './pay-schedule'
@@ -157,17 +157,18 @@ export async function getUserCompanies(userId: string): Promise<Company[]> {
     companies = await loadCompanies(userId)
   }
   await adoptOrphanEntries(userId, companies)
-  return applyVehicleRatePresets(userId, companies)
+  return applyVehiclePresets(userId, companies)
 }
 
 /**
- * La hora según el vehículo que ya se sabe de la compañía (Larry's Private:
- * Sprinter $25, Mini Bus y Motorcoach $30) se escribe una vez en su tarifa y
- * sus trabajos se recalculan como al cambiar la tarifa (lo escrito a mano se
- * queda). Varias pantallas piden las compañías a la vez: con el candado solo
+ * Lo que ya se sabe que paga la compañía según el vehículo (Larry's Private:
+ * Sprinter $25 la hora y $25 de propina en cada trabajo; Mini Bus y Motorcoach
+ * $30 la hora) se escribe una vez en su tarifa y sus trabajos se ponen al día
+ * como al cambiar la tarifa: lo escrito a mano y lo ya cobrado o cotejado se
+ * queda. Varias pantallas piden las compañías a la vez: con el candado solo
  * una la escribe.
  */
-async function applyVehicleRatePresets(userId: string, companies: Company[]): Promise<Company[]> {
+async function applyVehiclePresets(userId: string, companies: Company[]): Promise<Company[]> {
   const pending = companies.filter(company => presetRulesOf(company).length > 0)
   if (pending.length === 0) return companies
   for (const before of pending) {
@@ -176,8 +177,8 @@ async function applyVehicleRatePresets(userId: string, companies: Company[]): Pr
       const fresh = await tx.company.findFirst({ where: { id: before.id, userId }, include: companyInclude })
       // Otra petición ya la escribió (o la compañía ya no está)
       const rules = fresh ? presetRulesOf(serializeCompany(fresh)) : []
-      for (const { rule, rates } of rules) {
-        await tx.companyPayRule.update({ where: { id: rule.id }, data: { gratuities: vehicleTermsJson(rule.gratuities, rates) } })
+      for (const { rule, rates, gratuities } of rules) {
+        await tx.companyPayRule.update({ where: { id: rule.id }, data: { gratuities: vehicleTermsJson(gratuities, rates) } })
       }
       return rules.length > 0 ? rules[0].rule.effectiveFrom : null
     })
