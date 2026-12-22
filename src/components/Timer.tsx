@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Play, Square, Pause, Clock, Smartphone, Settings, Hash, Pencil, Bus, MessageSquare, ArrowLeftRight, Repeat, ArrowRightLeft, Check, Undo2, History, Coffee } from 'lucide-react'
 import { formatDuration, formatCurrency, HOURLY_RATE, getFloridaDateString } from '@/lib/utils'
 import { breakRuleOf, breakToDeduct, describeRule, overtimeAmount, rateFor, ruleFor, type Company, type OvertimeRules } from '@/lib/companies'
@@ -78,6 +78,11 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [confirmSwitch, setConfirmSwitch] = useState(false)
   // Aviso de la última acción (mover turno, iniciar o ajustar la hora), con deshacer
   const [notice, setNotice] = useState<Notice | null>(null)
+  // Cuándo salió el aviso de que el turno en curso es de otra compañía: un toque
+  // de más al cambiar de compañía no lo mueve («Mover este turno a…» sale ahí mismo)
+  const otherShownAt = useRef(0)
+  const showsOther = (isRunning || isPaused) && Boolean(entryCompany) && entryCompany !== company
+  useEffect(() => { if (showsOther) otherShownAt.current = Date.now() }, [showsOther, company])
   // Elegir la hora de inicio: se olvidó iniciar ("start") o corregir el turno en curso ("adjust")
   const [picker, setPicker] = useState<'start' | 'adjust' | null>(null)
   // Inicio real del turno en curso (startTime es el inicio "virtual" que descuenta pausas)
@@ -479,7 +484,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
       const res = await fetch('/api/timer', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId: target })
+        // A propósito: lo eligió en «Mover turno a…» o «Mover este turno a…»
+        body: JSON.stringify({ companyId: target, moveCompany: true })
       })
       const data = await res.json()
       if (data.success) {
@@ -1134,7 +1140,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => handleMoveEntry(company)}
+                onClick={() => { if (Date.now() - otherShownAt.current >= 1000) handleMoveEntry(company) }}
                 disabled={isLoading}
                 className="w-full rounded-xl bg-brand px-4 py-3 text-left text-white transition-colors hover:bg-brand-dark disabled:opacity-60 touch-manipulation active:scale-[0.99]"
               >

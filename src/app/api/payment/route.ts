@@ -6,9 +6,17 @@ import { checkStartTime, lastPaymentEndTime } from '@/lib/timer-start'
 import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
 import { rebalanceDayPay, rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { parseTripFields, type TripFieldValues } from '@/lib/input'
+import { movesOnPurpose, runningMoveNotChosen } from '@/lib/company-move'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+/** El nombre de una compañía de Por Pago del usuario (null: sin compañía) */
+async function payCompanyName(userId: string, companyId: string | null): Promise<string | null> {
+  if (!companyId) return null
+  const company = await prisma.payCompany.findFirst({ where: { id: companyId, userId }, select: { name: true } })
+  return company?.name ?? null
+}
 
 // POST - Iniciar trabajo por pago
 /** La compañía no usa cronómetro: sus trabajos se anotan a mano */
@@ -162,10 +170,14 @@ export async function PUT(request: Request) {
       )
     }
 
-    // Compañía del trabajo y si el pago lo pone ella (paga por día)
+    // Compañía del trabajo y si el pago lo pone ella (paga por día). Al terminarlo
+    // sigue en la suya: la app no la manda, y otra sin elegirla no se acepta
     const choice = await resolveJobCompany(userId, { companyId: body.companyId, autoPay }, activeEntry)
     if (!choice.ok) {
       return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
+    }
+    if (choice.value.companyId !== activeEntry.companyId && !movesOnPurpose(body)) {
+      return NextResponse.json({ success: false, error: runningMoveNotChosen(await payCompanyName(userId, activeEntry.companyId)) }, { status: 409 })
     }
     if (fareLater && choice.value.company?.payType !== 'fare_share') {
       return NextResponse.json({ success: false, error: 'Monto inválido' }, { status: 400 })
@@ -348,6 +360,10 @@ async function handleActiveEntryUpdate(userId: string, body: Record<string, unkn
       { success: false, error: 'No hay trabajo en progreso' },
       { status: 400 }
     )
+  }
+  // Pasarlo a otra compañía va a propósito (se confirma en «Trabajando para»)
+  if (body.companyId !== undefined && choice.value.companyId !== activeEntry.companyId && !movesOnPurpose(body)) {
+    return NextResponse.json({ success: false, error: runningMoveNotChosen(await payCompanyName(userId, activeEntry.companyId)) }, { status: 409 })
   }
   // No se pasa el trabajo en curso a una compañía que no usa cronómetro
   const target = choice.value.company

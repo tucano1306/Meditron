@@ -8,6 +8,7 @@ import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
+import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -48,6 +49,12 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
     const choice = await resolveJobCompany(userId, body, current)
     if (!choice.ok) return NextResponse.json({ success: false, error: choice.error }, { status: 400 })
+    // Pasarlo a otra compañía va a propósito («Cambiar» en su tarjeta Compañía, que manda
+    // `moveCompany`): ni un toque de más ni una versión vieja de la app lo cambian
+    if (choice.value.companyId !== current.companyId && !movesOnPurpose(body)) {
+      const owner = current.companyId ? await prisma.payCompany.findFirst({ where: { id: current.companyId, userId }, select: { name: true } }) : null
+      return NextResponse.json({ success: false, error: moveNotChosen(owner?.name) }, { status: 409 })
+    }
     // Compañía de % del viaje: el pago y los gastos del viaje van en la tarifa
     const fare = choice.value.company ? fareSettingsOf(choice.value.company) : null
     const parsed = parseJobInput(body, true, fare !== null)

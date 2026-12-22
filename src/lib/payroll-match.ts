@@ -1,6 +1,10 @@
 // Busca en la app los trabajos de un reporte de pago por su número (Conf#), en
 // Por Hora y en Por Pago, y guarda lo que pagaron en cada uno. Todo se busca
 // siempre con el userId de la sesión. Solo servidor.
+//
+// El reporte es de una compañía (desde la que se abrió): solo se coteja, se
+// guarda y se agrega en los trabajos de ella. Uno con ese número en otra
+// compañía se muestra como de ella y no se toca, para no mezclar compañías.
 
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
@@ -21,6 +25,7 @@ import {
   atVehicleRate, cashTipInReport, farePaidLines, filledJob, fillFrom, hourlyParts, isConsistent, modeOfTrip, unreadAmount,
   type AbsentJob, type HourlyMatch, type JobMatch, type JobMode, type PaymentMatch, type ReportTrip,
 } from './payroll-report'
+import { plainName } from './vehicle-presets'
 import { getOrCreateWeekFromCalendarDate } from './week-utils'
 import { floridaShiftToUTC } from './utils'
 
@@ -114,6 +119,58 @@ async function fareSettingsByCompany(userId: string): Promise<{ id: string; name
   })
 }
 
+// ── De qué compañía es el reporte ────────────────────────────────────────────
+
+/**
+ * La compañía del reporte: la desde la que se abrió y, con su mismo nombre, ella
+ * misma en el otro modo (Por Hora / Por Pago) o archivada. Los trabajos de
+ * cualquier otra compañía no se tocan.
+ */
+export interface ReportOwner {
+  readonly name: string
+  readonly ids: ReadonlySet<string>
+  /** El nombre de cada compañía del usuario, de los dos modos */
+  readonly names: ReadonlyMap<string, string>
+}
+
+export async function reportOwnerOf(userId: string, companyId: string | null, hourly?: readonly Company[]): Promise<ReportOwner | null> {
+  if (!companyId) return null
+  const [own, pay] = await Promise.all([
+    hourly ?? getUserCompanies(userId),
+    prisma.payCompany.findMany({ where: { userId }, select: { id: true, name: true } }),
+  ])
+  const all = [...own.map(({ id, name }) => ({ id, name })), ...pay]
+  const open = all.find(company => company.id === companyId)
+  if (!open) return null
+  const name = plainName(open.name)
+  const same = all.filter(company => company.id === open.id || (name !== '' && plainName(company.name) === name))
+  return { name: open.name, ids: new Set(same.map(company => company.id)), names: new Map(all.map(company => [company.id, company.name])) }
+}
+
+const isOwnersJob = (owner: ReportOwner, companyId: string | null) => companyId !== null && owner.ids.has(companyId)
+
+/** Por qué no se guarda en un trabajo de otra compañía */
+function inOtherCompany(other: string | null | undefined, owner: string): string {
+  const where = other ? `Ese trabajo está en ${other}` : 'Ese trabajo no tiene compañía'
+  return `${where} y el reporte es de ${owner}: no se guarda en otra compañía. Si es de ${owner}, ábrelo, pásalo con «Cambiar» en la tarjeta Compañía y lee otra vez el reporte.`
+}
+
+/** Un trabajo que no tenías se agrega solo en la compañía del reporte */
+const addsOnlyIn = (owner: string) => `El reporte es de ${owner}: el trabajo se agrega solo en ${owner}`
+
+/** Otro trabajo, de otra compañía (o sin ella), con ese mismo número: su compañía */
+async function numberElsewhere(userId: string, conf: string, owner: ReportOwner): Promise<{ name: string | null } | null> {
+  const where = { userId, jobNumber: { contains: conf, mode: 'insensitive' as const } }
+  const [entries, jobs] = await Promise.all([
+    prisma.timeEntry.findMany({ where, select: { jobNumber: true, companyId: true } }),
+    prisma.paymentEntry.findMany({ where, select: { jobNumber: true, companyId: true } }),
+  ])
+  const number = conf.toUpperCase()
+  const other = [...entries, ...jobs].find(row => numbersIn(row.jobNumber).includes(number) && !isOwnersJob(owner, row.companyId))
+  if (!other) return null
+  return { name: other.companyId ? owner.names.get(other.companyId) ?? null : null }
+}
+
 // ── Buscar ────────────────────────────────────────────────────────────────────
 
 /** Trabajos del mismo día que se proponen cuando el número no está en la app */
@@ -128,6 +185,8 @@ export interface TripMatch {
   repeated: number
   /** Si no está: los de ese día que podrían ser */
   candidates: JobMatch[]
+  /** Su número está en un trabajo de otra compañía: no se coteja, ni se guarda ni se agrega aquí */
+  otherCompany?: { name: string; color: string } | null
 }
 
 export interface MatchResult {
@@ -147,11 +206,22 @@ function bestOf(list: readonly JobMatch[], trip: ReportTrip): JobMatch | null {
   return [...list].sort((a, b) => score(b) - score(a) || a.startTime.localeCompare(b.startTime))[0] ?? null
 }
 
+/** Los trabajos por cada uno de sus números */
+function byJobNumber(jobs: readonly JobMatch[]): Map<string, JobMatch[]> {
+  const numbered = new Map<string, JobMatch[]>()
+  for (const job of jobs) {
+    for (const number of numbersIn(job.jobNumber)) numbered.set(number, [...(numbered.get(number) ?? []), job])
+  }
+  return numbered
+}
+
 /**
- * Busca cada viaje del reporte entre TODOS los trabajos del usuario, de los dos
- * modos, y junta lo que la app necesita para cotejarlos.
+ * Busca cada viaje del reporte entre los trabajos del usuario de la compañía del
+ * reporte (`openCompanyId`, de los dos modos) y junta lo que la app necesita para
+ * cotejarlos. Uno con ese número en otra compañía sale como de ella. null: esa
+ * compañía no es del usuario.
  */
-export async function matchReport(userId: string, trips: readonly ReportTrip[], openCompanyId: string | null): Promise<MatchResult> {
+export async function matchReport(userId: string, trips: readonly ReportTrip[], openCompanyId: string | null): Promise<MatchResult | null> {
   const confs = trips.map(trip => trip.conf.toUpperCase())
   const dates = [...new Set(trips.flatMap(trip => (trip.date ? [trip.date] : [])))].sort()
   const byNumber = confs.map(conf => ({ jobNumber: { contains: conf, mode: 'insensitive' as const } }))
@@ -166,23 +236,29 @@ export async function matchReport(userId: string, trips: readonly ReportTrip[], 
     prisma.timeEntry.findMany({ where: { userId, endTime: { not: null }, OR: [...byNumber, ...around] }, select: entrySelect, orderBy: { startTime: 'asc' } }),
     prisma.paymentEntry.findMany({ where: { userId, completed: true, OR: [...byNumber, ...around] }, include: jobInclude, orderBy: { startTime: 'asc' } }),
   ])
+  const owner = await reportOwnerOf(userId, openCompanyId, companies)
+  if (!owner) return null
   const settings = new Map(fares.map(fare => [fare.id, fare.settings]))
-  const jobs: JobMatch[] = [
+  const everyJob: JobMatch[] = [
     ...hourlyRows.map(row => hourlyMatch(row, companies)),
     ...paymentRows.map(row => paymentMatch(row, settings)),
   ]
+  // Solo los de la compañía del reporte; los de otras, para avisar dónde está ese número
+  const jobs = everyJob.filter(job => isOwnersJob(owner, job.company.id))
+  const elsewhere = byJobNumber(everyJob.filter(job => !isOwnersJob(owner, job.company.id)))
 
-  const numbered = new Map<string, JobMatch[]>()
-  for (const job of jobs) {
-    for (const number of numbersIn(job.jobNumber)) numbered.set(number, [...(numbered.get(number) ?? []), job])
-  }
+  const numbered = byJobNumber(jobs)
   const found = trips.map(trip => numbered.get(trip.conf.toUpperCase()) ?? [])
   const used = new Set(found.flat().map(job => job.id))
 
   const offered = new Set<string>()
   const matches: TripMatch[] = trips.map((trip, i) => {
     const job = bestOf(found[i], trip)
-    if (job || !trip.date) return { conf: trip.conf, job, repeated: found[i].length, candidates: [] }
+    if (job) return { conf: trip.conf, job, repeated: found[i].length, candidates: [], otherCompany: null }
+    // Ese número es de un trabajo de otra compañía: no se propone otro ni se agrega
+    const other = bestOf(elsewhere.get(trip.conf.toUpperCase()) ?? [], trip)
+    if (other) return { conf: trip.conf, job: null, repeated: 0, candidates: [], otherCompany: { name: other.company.name, color: other.company.color } }
+    if (!trip.date) return { conf: trip.conf, job: null, repeated: 0, candidates: [], otherCompany: null }
     const mode = modeOfTrip(trip)
     const at = trip.time ? floridaShiftToUTC(trip.date, trip.time, trip.time)?.start.getTime() ?? null : null
     const distance = (other: JobMatch) => (at === null ? 0 : Math.abs(new Date(other.startTime).getTime() - at))
@@ -191,22 +267,21 @@ export async function matchReport(userId: string, trips: readonly ReportTrip[], 
       .sort((a, b) => Number(b.mode === mode) - Number(a.mode === mode) || distance(a) - distance(b))
       .slice(0, MAX_CANDIDATES)
     candidates.forEach(candidate => offered.add(candidate.id))
-    return { conf: trip.conf, job: null, repeated: 0, candidates }
+    return { conf: trip.conf, job: null, repeated: 0, candidates, otherCompany: null }
   })
 
-  // Solo las compañías que salen en el reporte (o desde la que se abrió)
-  const matchedCompanies = new Set(matches.flatMap(match => (match.job?.company.id ? [match.job.company.id] : [])))
-  if (openCompanyId) matchedCompanies.add(openCompanyId)
-  const absent = await absentJobs(userId, dates, matchedCompanies, companies, new Set([...used, ...offered]))
+  // Lo que falta en las hojas, lo que se agrega y los % que se aprenden: solo de la compañía del reporte
+  const absent = await absentJobs(userId, dates, owner.ids, companies, new Set([...used, ...offered]))
+  const ownFares = fares.filter(fare => owner.ids.has(fare.id))
 
   return {
     matches,
     absent,
     companies: {
-      hourly: companies.filter(c => !c.archived).map(({ id, name }) => ({ id, name })),
-      payment: fares.map(({ id, name }) => ({ id, name })),
+      hourly: companies.filter(c => !c.archived && owner.ids.has(c.id)).map(({ id, name }) => ({ id, name })),
+      payment: ownFares.map(({ id, name }) => ({ id, name })),
     },
-    plans: planChangesOf(trips, matches, fares),
+    plans: planChangesOf(trips, matches, ownFares),
   }
 }
 
@@ -294,10 +369,12 @@ const fail = (conf: string, error: string): ApplyOutcome => ({ conf, ok: false, 
 const GONE = 'Ese trabajo ya no existe'
 
 /** Lo pagado en un trabajo Por Hora que ya tienes */
-async function payEntry(userId: string, item: ApplyItem, companies: readonly Company[], now: Date, touched: Touched): Promise<ApplyOutcome> {
+async function payEntry(userId: string, owner: ReportOwner, item: ApplyItem, companies: readonly Company[], now: Date, touched: Touched): Promise<ApplyOutcome> {
   const { trip } = item
   const row = await prisma.timeEntry.findFirst({ where: { id: item.jobId ?? '', userId, endTime: { not: null } }, select: entrySelect })
   if (!row) return fail(trip.conf, GONE)
+  // Lo que paga una compañía no se guarda en un trabajo de otra
+  if (!isOwnersJob(owner, row.companyId)) return fail(trip.conf, inOtherCompany(row.companyId ? owner.names.get(row.companyId) : null, owner.name))
   // Con lo acordado puesto (hora y propina del vehículo, driving time de la nota y horas garantizadas) más lo que pagó la hoja y no estaba
   const own = hourlyMatch(row, companies)
   const match = filledJob(own, trip, item.driveMoved)
@@ -330,17 +407,21 @@ async function payEntry(userId: string, item: ApplyItem, companies: readonly Com
 }
 
 /** Un trabajo Por Hora que no tenías: se agrega con lo que dice el reporte */
-async function createEntry(userId: string, item: ApplyItem, companies: readonly Company[], now: Date, touched: Touched): Promise<ApplyOutcome> {
+async function createEntry(userId: string, owner: ReportOwner, item: ApplyItem, companies: readonly Company[], now: Date, touched: Touched): Promise<ApplyOutcome> {
   const { trip } = item
   const company = companies.find(c => c.id === item.companyId && !c.archived)
   if (!company) return fail(trip.conf, 'Elige la compañía en la que se agrega')
+  if (!owner.ids.has(company.id)) return fail(trip.conf, addsOnlyIn(owner.name))
   if (!trip.date || !trip.time) return fail(trip.conf, 'Falta el día o la hora para agregarlo')
   if (!hasStarted(trip.date, trip.time) || tooOld(trip.date)) return fail(trip.conf, 'Revisa la fecha del trabajo')
   const start = floridaShiftToUTC(trip.date, trip.time, trip.time)?.start
   if (!start) return fail(trip.conf, 'Revisa la hora del trabajo')
   // Ya se agregó (p. ej. se guardó dos veces): se actualiza ese
   const existing = await prisma.timeEntry.findFirst({ where: { userId, companyId: company.id, jobNumber: trip.conf, endTime: { not: null } }, select: { id: true } })
-  if (existing) return payEntry(userId, { ...item, jobId: existing.id }, companies, now, touched)
+  if (existing) return payEntry(userId, owner, { ...item, jobId: existing.id }, companies, now, touched)
+  // Ese número ya es de un trabajo de otra compañía: se arregla allá, no se duplica aquí
+  const other = await numberElsewhere(userId, trip.conf, owner)
+  if (other) return fail(trip.conf, inOtherCompany(other.name, owner.name))
 
   const parts = hourlyParts(trip.lines)
   const paid = sumParts(parts)
@@ -383,16 +464,15 @@ async function createEntry(userId: string, item: ApplyItem, companies: readonly 
   return { conf: trip.conf, ok: true, created: true }
 }
 
-async function applyHourly(userId: string, items: readonly ApplyItem[]): Promise<ApplyOutcome[]> {
+async function applyHourly(userId: string, owner: ReportOwner, companies: readonly Company[], items: readonly ApplyItem[]): Promise<ApplyOutcome[]> {
   if (items.length === 0) return []
-  const companies = await getUserCompanies(userId)
   const now = new Date()
   const touched: Touched = { weekIds: new Set(), days: new Map() }
   const outcomes: ApplyOutcome[] = []
   for (const item of items) {
     // Si uno falla, los demás se guardan y los totales se recalculan igual
     try {
-      outcomes.push(await (item.jobId ? payEntry : createEntry)(userId, item, companies, now, touched))
+      outcomes.push(await (item.jobId ? payEntry : createEntry)(userId, owner, item, companies, now, touched))
     } catch (error) {
       console.error('Error saving payroll job:', error)
       outcomes.push(fail(item.trip.conf, 'No se pudo guardar. Intenta otra vez.'))
@@ -402,7 +482,7 @@ async function applyHourly(userId: string, items: readonly ApplyItem[]): Promise
   return outcomes
 }
 
-async function applyPayments(userId: string, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[]> {
+async function applyPayments(userId: string, owner: ReportOwner, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[]> {
   if (items.length === 0) return []
   const outcomes: ApplyOutcome[] = []
   const groups = new Map<string, PayrollItemInput[]>()
@@ -412,10 +492,27 @@ async function applyPayments(userId: string, items: readonly ApplyItem[], learnF
       outcomes.push(fail(trip.conf, GONE))
       continue
     }
+    // Lo que paga una compañía no se guarda en un trabajo de otra
+    if (job && !isOwnersJob(owner, job.companyId)) {
+      outcomes.push(fail(trip.conf, inOtherCompany(job.companyId ? owner.names.get(job.companyId) : null, owner.name)))
+      continue
+    }
     const target = job ? job.companyId : companyId
     if (!target) {
       outcomes.push(fail(trip.conf, 'Elige la compañía en la que se agrega'))
       continue
+    }
+    if (!owner.ids.has(target)) {
+      outcomes.push(fail(trip.conf, addsOnlyIn(owner.name)))
+      continue
+    }
+    if (!job) {
+      // Ese número ya es de un trabajo de otra compañía: se arregla allá, no se duplica aquí
+      const other = await numberElsewhere(userId, trip.conf, owner)
+      if (other) {
+        outcomes.push(fail(trip.conf, inOtherCompany(other.name, owner.name)))
+        continue
+      }
     }
     if (!jobId && trip.date && trip.time && (!hasStarted(trip.date, trip.time) || tooOld(trip.date))) {
       outcomes.push(fail(trip.conf, 'Revisa la fecha del trabajo'))
@@ -446,12 +543,18 @@ async function applyPayments(userId: string, items: readonly ApplyItem[], learnF
   return outcomes
 }
 
-/** Guarda lo pagado en cada trabajo del reporte, en el modo en que esté */
-export async function applyReport(userId: string, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[]> {
+/**
+ * Guarda lo pagado en cada trabajo del reporte, en el modo en que esté, solo en
+ * los de la compañía del reporte (`companyId`). null: esa compañía no es del usuario.
+ */
+export async function applyReport(userId: string, companyId: string, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[] | null> {
+  const companies = await getUserCompanies(userId)
+  const owner = await reportOwnerOf(userId, companyId, companies)
+  if (!owner) return null
   // Las líneas no suman el Trip Total: falta una por leer y parecería que no la pagaron
   const unread = items.filter(item => unreadAmount(item.trip) !== null)
   const ready = items.filter(item => !unread.includes(item))
-  const hourly = await applyHourly(userId, ready.filter(item => item.mode === 'hourly'))
-  const payments = await applyPayments(userId, ready.filter(item => item.mode === 'payment'), learnFor)
+  const hourly = await applyHourly(userId, owner, companies, ready.filter(item => item.mode === 'hourly'))
+  const payments = await applyPayments(userId, owner, ready.filter(item => item.mode === 'payment'), new Set([...learnFor].filter(id => owner.ids.has(id))))
   return [...hourly, ...payments, ...unread.map(item => fail(item.trip.conf, 'Las líneas no suman el Trip Total de la hoja: corrígelas antes de guardar'))]
 }

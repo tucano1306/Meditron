@@ -71,13 +71,17 @@ export async function POST(request: NextRequest) {
       orderBy: { startTime: 'asc' },
     })
     if (rows.length === 0) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    // Los de una sola compañía a la vez: no se juntan dos en la misma de Por Hora
+    if (new Set(rows.map(r => r.companyId)).size > 1) return bad('Pasa a Por Hora los trabajos de una sola compañía a la vez')
     const jobs = rows.map(serializeJob)
 
-    // Registros de Por Hora de esos días (y el de al lado) para ver duplicados
+    // Registros de Por Hora de esa compañía de esos días (y el de al lado) para ver
+    // duplicados: el de otra compañía no es este trabajo, y no recibe su ruta ni sus capturas
     const keys = jobs.map(j => j.date).sort()
     const existing = await prisma.timeEntry.findMany({
       where: {
         userId,
+        companyId: company.id,
         date: { gte: dateKeyToUTC(addDaysToKey(keys[0], -1)), lte: dateKeyToUTC(addDaysToKey(keys[keys.length - 1], 1)) },
       },
       select: { id: true, date: true, startTime: true, endTime: true, jobNumber: true, companyId: true },

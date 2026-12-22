@@ -12,6 +12,7 @@ import {
   type DuplicateMode, type MoveAmount, type MoveDuplicate, type MoveResult,
 } from '@/lib/move-to-hourly'
 import { useCompanies } from '@/hooks/useCompanies'
+import { plainName } from '@/lib/vehicle-presets'
 
 // Pasar uno o varios trabajos de Por Pago a una compañía de Por Hora: se
 // elige la compañía, cómo queda el monto y si se anota lo que ya te pagaron.
@@ -22,16 +23,11 @@ interface MoveToHourlyProps {
   readonly onCancel: () => void
 }
 
-/** La compañía que más probablemente es: la del mismo nombre o la que anota # de trabajo */
+/** La que se propone: la misma compañía en Por Hora (con su mismo nombre); si no hay, se elige */
 function suggestedCompany(companies: Company[], jobs: PaymentJob[]): Company | null {
-  const names = new Set(jobs.map(j => j.company?.name.trim().toLowerCase()).filter(Boolean))
-  const sameName = companies.find(c => names.has(c.name.trim().toLowerCase()))
-  if (sameName) return sameName
-  if (jobs.some(j => j.jobNumber)) {
-    const tracking = companies.find(c => c.trackJobNumber)
-    if (tracking) return tracking
-  }
-  return companies[0] ?? null
+  // Solo se propone la misma compañía (con su mismo nombre): otra se elige a propósito
+  const names = new Set(jobs.map(j => (j.company ? plainName(j.company.name) : '')).filter(Boolean))
+  return companies.find(c => names.has(plainName(c.name))) ?? null
 }
 
 function plural(count: number, one: string, many: string): string {

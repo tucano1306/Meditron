@@ -843,9 +843,9 @@ function entryEditBody(d: EntryDraft, trip: TripValues): Record<string, unknown>
     vehicle: d.vehicle || null,
     serviceType: d.serviceType || null,
     observation: d.observation || null,
-    companyId: d.companyId ?? undefined,
-    // Sin esto el servidor no lo pasa de compañía (una ventana de antes lo podía mandar con un toque de más)
-    ...(d.companyId && d.companyId !== d.companyWas ? { moveCompany: true } : {}),
+    // La compañía solo va si se cambió con «Cambiar», y con `moveCompany`: sin eso el servidor
+    // no lo pasa a otra (una ventana de antes lo podía mandar con un toque de más)
+    ...(d.companyId && d.companyId !== d.companyWas ? { companyId: d.companyId, moveCompany: true } : {}),
     // Solo si se cambió: si no, lo que pagaron y la revisión del reporte se quedan como están
     ...(d.sendPaid && money(d.paidAmount) !== money(d.paidWas) ? { paidAmount: d.paidAmount ? Number.parseFloat(d.paidAmount) : null, paidEdited: true } : {}),
     calculatedAmount: d.sendAmount && d.baseAmount ? totalOf(d) : undefined,

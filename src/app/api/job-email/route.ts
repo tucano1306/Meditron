@@ -283,6 +283,10 @@ export async function POST(request: NextRequest) {
 
     const jobs = review ? [] : await loadEmailJobs(user.id, kind, jobIds)
     if (!review && jobs.length !== jobIds.length) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
+    // Cada correo es de una sola compañía: no se mezclan trabajos de dos
+    if (new Set(jobs.map(j => j.company?.id ?? null)).size > 1) {
+      return NextResponse.json({ success: false, error: 'Envía en cada correo los trabajos de una sola compañía' }, { status: 400 })
+    }
     // Lo que falta se calcula aquí con los trabajos guardados, no con lo que mande la app
     const reviewCompany = review && typeof body.companyId === 'string' ? await getUserCompany(user.id, body.companyId) : null
     const others = review && reviewCompany ? await englishOthers(user.id, review) : null

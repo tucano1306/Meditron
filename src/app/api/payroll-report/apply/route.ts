@@ -11,8 +11,10 @@ const bad = (error: string, status = 400) => NextResponse.json({ success: false,
 const idOf = (value: unknown) => (typeof value === 'string' && value && value.length <= 40 ? value : null)
 
 // POST - Guarda lo que pagaron en cada trabajo revisado del reporte:
-// { items: [{ trip, mode, jobId | null, link, companyId, fill, sameTip, driveMoved }], learnPlanFor: [companyId] }.
-// Sin jobId el trabajo se agrega en `companyId`. `sameTip`: su propina en cash es la del reporte.
+// { companyId, items: [{ trip, mode, jobId | null, link, companyId, fill, sameTip, driveMoved }], learnPlanFor: [companyId] }.
+// El `companyId` de arriba es la compañía del reporte: solo se guarda en sus trabajos.
+// Sin jobId el trabajo se agrega en el `companyId` del viaje (de esa compañía).
+// `sameTip`: su propina en cash es la del reporte.
 // `driveMoved`: el driving time de su nota lo paga la hoja en otro trabajo de ese día.
 export async function POST(request: NextRequest) {
   try {
@@ -21,6 +23,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => null) as Record<string, unknown> | null
     if (!body || !Array.isArray(body.items) || body.items.length === 0) return bad('Elige al menos un trabajo')
+    // Una versión de antes de la app no decía de qué compañía es el reporte
+    const reportCompany = idOf(body.companyId)
+    if (!reportCompany) return bad('Para guardar el reporte, cierra y abre la app otra vez y vuelve a guardarlo')
     if (body.items.length > REPORT_LIMITS.trips) return bad(`Guarda hasta ${REPORT_LIMITS.trips} trabajos a la vez`)
     const items: ApplyItem[] = []
     const confs = new Set<string>()
@@ -40,7 +45,9 @@ export async function POST(request: NextRequest) {
       items.push({ trip: trip.value, mode: item.mode, jobId, link: item.link === true, companyId: idOf(item.companyId), fill: item.fill === true, sameTip: item.sameTip === true, driveMoved: item.driveMoved === true })
     }
     const learnFor = new Set(Array.isArray(body.learnPlanFor) ? body.learnPlanFor.map(idOf).filter((id): id is string => id !== null) : [])
-    return NextResponse.json({ success: true, data: { outcomes: await applyReport(authResult.user.id, items, learnFor) } })
+    const outcomes = await applyReport(authResult.user.id, reportCompany, items, learnFor)
+    if (!outcomes) return bad('Esa compañía ya no existe', 404)
+    return NextResponse.json({ success: true, data: { outcomes } })
   } catch (error) {
     console.error('Error applying payroll report:', error)
     return bad('Error al guardar lo que pagaron', 500)

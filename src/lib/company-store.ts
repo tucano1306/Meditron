@@ -211,3 +211,21 @@ export async function resolveWriteCompany(userId: string, companyId: unknown): P
   if (companyId === undefined || companyId === null || companyId === '') return defaultCompany(companies)
   return companies.find(c => c.id === companyId) ?? null
 }
+
+/**
+ * Compañía de un trabajo nuevo: la indicada (si es del usuario). Sin indicarla,
+ * solo si tiene una sola compañía activa: con varias no se adivina, porque
+ * quedaría en otra compañía. null = id inválido o no se sabe cuál.
+ */
+export async function resolveNewJobCompany(userId: string, companyId: unknown): Promise<Company | null> {
+  const companies = await getUserCompanies(userId)
+  if (companyId === undefined || companyId === null || companyId === '') {
+    const active = companies.filter(c => !c.archived)
+    return active.length === 1 ? active[0] : null
+  }
+  return companies.find(c => c.id === companyId) ?? null
+}
+
+/** Por qué no se puede crear el trabajo en la compañía pedida */
+export const newJobCompanyError = (companyId: unknown): string =>
+  companyId === undefined || companyId === null || companyId === '' ? 'Elige la compañía del trabajo' : 'Compañía no encontrada'

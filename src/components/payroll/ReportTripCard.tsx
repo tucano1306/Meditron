@@ -130,6 +130,8 @@ interface ReportTripCardProps {
   readonly comparison: Comparison | null
   readonly audit: Audit
   readonly companies: MatchResult['companies']
+  /** La compañía del reporte */
+  readonly reportCompany: string
   /** Trabajos que ya se cotejan con otro número */
   readonly taken: ReadonlySet<string>
   /** Desplegado (lo lleva la revisión: al volver a ella siguen abiertos los que tenías) */
@@ -144,8 +146,10 @@ interface ReportTripCardProps {
   readonly onViewTrip: (conf: string) => void
 }
 
-export function ReportTripCard({ item, comparison, audit, companies, taken, open, onOpenChange, onChange, onViewSheet, onViewJob, onViewTrip }: ReportTripCardProps) {
+export function ReportTripCard({ item, comparison, audit, companies, reportCompany, taken, open, onOpenChange, onChange, onViewSheet, onViewJob, onViewTrip }: ReportTripCardProps) {
   const { trip, job, match } = item
+  // Su número es de un trabajo de otra compañía: no se toca desde este reporte
+  const otherCompany = job ? null : match.otherCompany ?? null
   const [editing, setEditing] = useState(false)
   const paid = sheetTotal(trip)
   const saved = isSaved(item)
@@ -184,11 +188,12 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
               {comparison && <StatusPill comparison={comparison} audit={audit} />}
-              {!job && !item.create && <Pill tone="bg-amber-100 text-amber-800">No está en la app</Pill>}
+              {otherCompany && <Pill tone="bg-amber-100 text-amber-800">En {otherCompany.name}</Pill>}
+              {!job && !otherCompany && !item.create && <Pill tone="bg-amber-100 text-amber-800">No está en la app</Pill>}
               {!job && item.create && <Pill tone={saveable ? 'bg-brand/[0.1] text-brand' : 'bg-amber-100 text-amber-800'}>{saveable ? 'Nuevo: se agrega' : missing}</Pill>}
               <span className="text-[11px] text-ink-2">{MODE_LABEL[mode]}{trip.time ? ` · ${formatTimeValue(trip.time)}` : ''}</span>
               {saved && <span className="text-[11px] text-ink-3">Ya guardado</span>}
-              {!comparison && pending && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700"><CircleAlert className="h-3 w-3" />Mira la hoja</span>}
+              {!comparison && pending && !otherCompany && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700"><CircleAlert className="h-3 w-3" />Mira la hoja</span>}
             </span>
           </span>
           <span className="flex-shrink-0 text-right">
@@ -201,7 +206,15 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
 
       {(open || (!job && !saveable)) && (
         <div className="space-y-2.5 border-t border-ink/[0.09] px-3 py-3">
-          {!job && !item.create && (
+          {otherCompany && (
+            <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
+              <CircleAlert className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+              <span>
+                El {trip.conf} es de un trabajo de <b>{otherCompany.name}</b> y este reporte es de <b>{reportCompany}</b>: no se guarda ni se agrega aquí, para no mezclar compañías. Si ese trabajo es de {reportCompany}, ábrelo, pásalo con «Cambiar» en su tarjeta Compañía y lee otra vez el reporte.
+              </span>
+            </p>
+          )}
+          {!job && !otherCompany && !item.create && (
             <div className="space-y-1.5">
               <p className="text-[12px] text-ink-2">
                 {candidates.length > 0
@@ -282,14 +295,17 @@ export function ReportTripCard({ item, comparison, audit, companies, taken, open
                 </div>
               )}
               {job && !savesHere(job) && <p className="text-[12px] text-ink-2">{job.company.name} no paga un % del viaje: aquí lo comparas y el pago lo anotas en Cobros.</p>}
-              <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onFixSheet={() => setEditing(true)} onViewSheet={onViewSheet} onViewJob={job ? () => onViewJob(job) : undefined} onViewTrip={onViewTrip} />
-              {editing
+              {/* De otra compañía no se guarda nada aquí: no hay nada que confirmar ni corregir */}
+              {!otherCompany && (
+                <AuditChecklist audit={audit} trip={trip} job={job} comparison={comparison} confirmed={item.confirmed} onConfirm={confirmed => onChange({ confirmed })} onFixSheet={() => setEditing(true)} onViewSheet={onViewSheet} onViewJob={job ? () => onViewJob(job) : undefined} onViewTrip={onViewTrip} />
+              )}
+              {!otherCompany && (editing
                 ? <LineEditor trip={trip} onChange={setLines} />
                 : trip.lines.length > 0 && audit.unread === null && (
                   <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
                     <PenLine className="h-3.5 w-3.5" />¿Se leyó mal un monto? Corregirlo
                   </button>
-                )}
+                ))}
             </>
           )}
         </div>

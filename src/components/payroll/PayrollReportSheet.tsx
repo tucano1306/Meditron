@@ -437,6 +437,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     setSaving(true)
     setError(null)
     const response = await sendJson<{ outcomes: ApplyOutcome[] }>('/api/payroll-report/apply', 'POST', {
+      // El reporte es de esta compañía: solo se guarda en sus trabajos
+      companyId,
       items: chosen.map(item => ({
         trip: item.trip,
         mode: item.job?.mode ?? item.createIn?.mode,
@@ -700,6 +702,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
                       comparison={comparison}
                       audit={audit}
                       companies={result.companies}
+                      reportCompany={companyName}
                       taken={taken}
                       open={expanded.includes(item.trip.conf)}
                       onOpenChange={open => toggleCard(item.trip.conf, open)}

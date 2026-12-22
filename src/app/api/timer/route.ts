@@ -7,10 +7,11 @@ import { breakRuleOf, breakToDeduct, rateFor, toDateKey } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
 import { hourlyAmount } from '@/lib/job-pay'
 import { extrasOf, followGuide, guideExtras, guideOf, NO_EXTRAS } from '@/lib/pay-guide'
-import { getUserCompanies, getUserCompany, resolveWriteCompany } from '@/lib/company-store'
+import { getUserCompanies, newJobCompanyError, resolveNewJobCompany, resolveWriteCompany } from '@/lib/company-store'
 import { lastEndTime, validateStartTime } from '@/lib/timer-start'
 import { moveShiftStart, shiftWorkedSeconds } from '@/lib/shift-clock'
 import { parseEntryTexts, parseTripFields, type TripFieldValues } from '@/lib/input'
+import { movesOnPurpose, runningMoveNotChosen } from '@/lib/company-move'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,9 +53,10 @@ export async function POST(request: NextRequest) {
       now = requestedStart
     }
 
-    const company = await resolveWriteCompany(userId, companyId)
+    // El turno nuevo va en la compañía elegida (con varias, no se adivina)
+    const company = await resolveNewJobCompany(userId, companyId)
     if (!company) {
-      return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
+      return NextResponse.json({ success: false, error: newJobCompanyError(companyId) }, { status: 400 })
     }
     if (!company.timerEnabled) {
       return NextResponse.json({ success: false, error: timerOffError(company.name) }, { status: 400 })
@@ -454,11 +456,17 @@ export async function PATCH(request: NextRequest) {
     const updateData: {
       jobNumber?: string | null; vehicle?: string | null; observation?: string | null; serviceType?: string | null; companyId?: string
     } & TripFieldValues = { ...texts.value, ...trip.value }
-    // Mover el turno en curso a otra compañía del usuario
+    // Mover el turno en curso a otra compañía del usuario: solo a propósito
+    // («Mover turno a…» o «Mover este turno a…», que mandan `moveCompany`)
     if (companyId !== undefined) {
-      const company = await getUserCompany(userId, companyId)
+      const companies = await getUserCompanies(userId)
+      const company = companies.find(c => c.id === companyId) ?? null
       if (!company) {
         return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
+      }
+      if (company.id !== activeEntry.companyId && !movesOnPurpose(body)) {
+        const current = companies.find(c => c.id === activeEntry.companyId)
+        return NextResponse.json({ success: false, error: runningMoveNotChosen(current?.name) }, { status: 409 })
       }
       if (!company.timerEnabled && company.id !== activeEntry.companyId) {
         return NextResponse.json({ success: false, error: timerOffError(company.name) }, { status: 400 })

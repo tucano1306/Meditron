@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
+  AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
 } from 'lucide-react'
 import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong } from '@/lib/report-format'
@@ -553,6 +553,80 @@ function ExtrasFields({ draft, onChange }: { readonly draft: Pick<JobDraft, JobE
   )
 }
 
+interface JobCompanyFieldProps {
+  /** Las que se pueden elegir (las archivadas solo si es la del trabajo) */
+  readonly choices: readonly PayCompany[]
+  /** La del trabajo al abrir la edición (null: sin compañía) */
+  readonly saved: PayCompany | null
+  /** La que tiene ahora la edición */
+  readonly company: PayCompany | null
+  readonly onPick: (company: PayCompany) => void
+  readonly onUndo: () => void
+}
+
+/**
+ * Al editar un trabajo: solo su compañía. Pasarlo a otra va a propósito
+ * («Cambiar», elegirla y salir), con el aviso de a cuál pasa y «Deshacer».
+ */
+function JobCompanyField({ choices, saved, company, onPick, onUndo }: JobCompanyFieldProps) {
+  const [choosing, setChoosing] = useState(false)
+  // Sale al abrir la edición, justo donde estaba el dedo: un toque doble (o uno
+  // de más) sobre lo que se tocó no abre la lista de compañías
+  const shownAt = useRef(0)
+  useEffect(() => { shownAt.current = Date.now() }, [])
+  const startChoosing = () => {
+    if (Date.now() - shownAt.current < 1000) return
+    setChoosing(true)
+  }
+  const others = choices.filter(c => c.id !== company?.id && (!c.archived || c.id === saved?.id))
+  const moved = (company?.id ?? null) !== (saved?.id ?? null)
+  return (
+    <section data-edit="company">
+      <div className={labelClass}>Compañía</div>
+      <div className="mt-1.5 flex items-center gap-2.5 rounded-lg border border-ink/[0.12] bg-white px-3 py-2.5">
+        {company && <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />}
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{company?.name ?? 'Sin compañía'}</span>
+        {others.length > 0 && !choosing && !moved && (
+          <button type="button" onClick={startChoosing} className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
+            {company ? 'Cambiar' : 'Elegir'}
+          </button>
+        )}
+      </div>
+      {company && <p className="mt-1.5 text-[11px] text-ink-2">{describePay(company)} · {company.paysLater ? 'paga después' : 'paga al terminar'}</p>}
+      {moved && company && (
+        <div role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-snug text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          <span className="min-w-0 flex-1">
+            {saved ? <>Al salir, este trabajo pasa de <b>{saved.name}</b> a <b>{company.name}</b></> : <>Al salir, este trabajo queda en <b>{company.name}</b></>} y se paga con lo acordado con {company.name}.
+          </span>
+          <button type="button" onClick={onUndo} className="flex-shrink-0 font-semibold underline touch-manipulation">Deshacer</button>
+        </div>
+      )}
+      {choosing && (
+        <div className="mt-2 rounded-lg border border-ink/[0.12] bg-ink/[0.02] p-2.5">
+          <p className="text-[12px] leading-snug text-ink-2">¿Este trabajo es de otra compañía? Elige a cuál pasa: se paga con lo acordado con ella.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {others.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => { setChoosing(false); onPick(option) }}
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-ink/[0.14] bg-white px-2.5 py-2 text-left text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation"
+              >
+                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: option.color }} />
+                <span className="min-w-0 truncate">{option.name}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setChoosing(false)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
+            Cancelar
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, closed = false, autoSave }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const bodyRef = useEditFocus(focus)
@@ -655,8 +729,20 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
       onSubmit={e => { e.preventDefault(); if (canSave && !autoSave) onSubmit(draft) }}
     >
       <div ref={bodyRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-      {/* Para quién */}
-      {choices.length > 0 && (
+      {/* Para quién: al editar, solo la del trabajo (cambiarla va a propósito) */}
+      {jobId !== undefined && (choices.length > 0 || company) && (
+        <JobCompanyField
+          choices={choices}
+          saved={choices.find(c => c.id === initial.companyId) ?? null}
+          company={company}
+          onPick={pickCompany}
+          onUndo={() => setDraft(d => ({
+            ...d,
+            companyId: initial.companyId, autoPay: initial.autoPay, amount: initial.amount, paymentStatus: initial.paymentStatus, paymentMethod: initial.paymentMethod,
+          }))}
+        />
+      )}
+      {jobId === undefined && choices.length > 0 && (
         <section data-edit="company">
           <div className={labelClass}>Compañía</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Compañía">
@@ -1012,7 +1098,12 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     }
     return draft
   }
-  const editBody = (draft: JobDraft) => ({ ...draftToBody(draft, companies), ...fareBodyOf(draft, companies) })
+  const editBody = (draft: JobDraft) => {
+    const { companyId, ...body } = draftToBody(draft, companies)
+    // La compañía solo va si se cambió con «Cambiar»: así lo guardado sin querer no lo pasa a otra
+    const moved = mode.kind === 'edit' && draft.companyId !== (mode.job.companyId ?? '')
+    return { ...body, ...(moved ? { companyId, moveCompany: true } : {}), ...fareBodyOf(draft, companies) }
+  }
 
   // Agregar uno nuevo: con su botón (cerrar no crea nada)
   const save = async (formDraft: JobDraft) => {

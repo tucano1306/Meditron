@@ -124,7 +124,9 @@ export function buildReview({ reads, trips, result, openCompanyId, before = [] }
       selected: false,
     }
     const previous = known.get(trip.conf)
-    const item = previous ? carryOver(previous, fresh, result.companies) : fresh
+    const carried = previous ? carryOver(previous, fresh, result.companies) : fresh
+    // Su número es de un trabajo de otra compañía: no se agrega aquí
+    const item = match.otherCompany ? { ...carried, create: false } : carried
     // Si lo habías desmarcado estando listo, se queda desmarcado
     const unchecked = previous !== undefined && !previous.selected && isReady(previous) && !isSaved(previous)
     return { ...item, selected: isReady(item) && !isSaved(item) && !unchecked }
@@ -136,9 +138,13 @@ export function savesHere(job: JobMatch): boolean {
   return job.mode === 'hourly' || job.fareShare
 }
 
+/** Su número es de un trabajo de otra compañía: lo de este reporte no se guarda ni se agrega ahí */
+export const inOtherCompany = (item: ReviewItem) => item.job === null && Boolean(item.match.otherCompany)
+
 export function canSave(item: ReviewItem): boolean {
   if (item.trip.lines.length === 0) return false
   if (item.job) return savesHere(item.job)
+  if (inOtherCompany(item)) return false
   return item.create && item.createIn !== null && item.trip.date !== null && item.trip.time !== null
 }
 
@@ -148,7 +154,7 @@ export function isSaved(item: ReviewItem): boolean {
 
 /** Es uno de tus trabajos, o puede serlo, y todavía no se guarda lo que pagaron */
 export function needsSaving(item: ReviewItem): boolean {
-  if (item.trip.lines.length === 0 || isSaved(item)) return false
+  if (item.trip.lines.length === 0 || isSaved(item) || inOtherCompany(item)) return false
   return item.job ? savesHere(item.job) : item.match.candidates.length > 0
 }
 

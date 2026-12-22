@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Plus, Smartphone, Square, TimerOff, Undo2, User, X } from 'lucide-react'
+import { ArrowRightLeft, Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Plus, Smartphone, Square, TimerOff, Undo2, User, X } from 'lucide-react'
 import { formatDuration, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
@@ -519,7 +519,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
   }, [startTime, startBackgroundTimer])
 
   // Guarda un dato del trabajo en curso; devuelve si se guardó
-  const saveActive = async (patch: Record<string, string>): Promise<boolean> => {
+  const saveActive = async (patch: Record<string, string | boolean>): Promise<boolean> => {
     try {
       const res = await fetch('/api/payment', {
         method: 'PATCH',
@@ -535,15 +535,29 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
     }
   }
 
-  // Compañía: antes de iniciar solo se elige; con un trabajo en curso se le cambia
-  const handleSelectCompany = async (next: string | null) => {
+  // Compañía: antes de iniciar solo se elige. Con un trabajo en curso, pasarlo a
+  // otra se confirma: un toque en otra tarjeta no lo cambia de compañía
+  // (la pregunta es de este trabajo: al terminarlo o empezar otro ya no sale)
+  const [moveAsk, setMoveAsk] = useState<{ entryId: string | null; to: string } | null>(null)
+  const moveTo = isRunning && moveAsk && moveAsk.entryId === entryId ? moveAsk.to : null
+  const handleSelectCompany = (next: string | null) => {
     if (!isRunning) {
       onCompanyChange(next)
       return
     }
+    if (next && next !== companyId) {
+      setError(null)
+      setMoveAsk({ entryId, to: next })
+    }
+  }
+  const confirmMove = async () => {
+    const target = companies?.find(c => c.id === moveTo)
+    setMoveAsk(null)
+    if (!target) return
     const previous = companyId
-    onCompanyChange(next)
-    if (!(await saveActive({ companyId: next ?? '' }))) onCompanyChange(previous)
+    onCompanyChange(target.id)
+    if (await saveActive({ companyId: target.id, moveCompany: true })) setNotice({ text: `El trabajo en curso ahora es de ${target.name}` })
+    else onCompanyChange(previous)
   }
 
   const company = companies?.find(c => c.id === companyId) ?? null
@@ -571,6 +585,15 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
           running={isRunning}
           disabled={isLoading}
         />
+        {moveTo && (
+          <MoveRunningJob
+            from={company}
+            to={companies?.find(c => c.id === moveTo) ?? null}
+            busy={isLoading}
+            onConfirm={() => { void confirmMove() }}
+            onCancel={() => setMoveAsk(null)}
+          />
+        )}
 
         {/* Tiempo */}
         {!timerOff && (
@@ -758,6 +781,43 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
           onCancel={() => setFinishing(false)}
         />
       )}
+    </div>
+  )
+}
+
+interface MoveRunningJobProps {
+  readonly from: PayCompany | null
+  readonly to: PayCompany | null
+  readonly busy: boolean
+  readonly onConfirm: () => void
+  readonly onCancel: () => void
+}
+
+/** Antes de pasar el trabajo en curso a otra compañía: a cuál pasa y con qué se paga */
+function MoveRunningJob({ from, to, busy, onConfirm, onCancel }: MoveRunningJobProps) {
+  // Sale debajo de las tarjetas que se tocaron: un toque doble no lo confirma
+  const shownAt = useRef(0)
+  useEffect(() => { shownAt.current = Date.now() }, [])
+  if (!to) return null
+  return (
+    <div role="alertdialog" aria-label={`Pasar el trabajo en curso a ${to.name}`} className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+      <p className="text-[13px] leading-snug text-amber-950">
+        ¿Pasar el trabajo en curso {from ? <>de <b>{from.name}</b> </> : null}a <b>{to.name}</b>? Se paga con lo acordado con {to.name}.
+      </p>
+      <div className="mt-2.5 flex gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => { if (Date.now() - shownAt.current >= 1000) onConfirm() }}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-gradient px-3 py-2.5 text-[14px] font-semibold text-white disabled:opacity-60 touch-manipulation"
+        >
+          <ArrowRightLeft className="h-4 w-4 flex-shrink-0" />
+          <span className="truncate">Pasar a {to.name}</span>
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-ink/[0.08] touch-manipulation">
+          Cancelar
+        </button>
+      </div>
     </div>
   )
 }

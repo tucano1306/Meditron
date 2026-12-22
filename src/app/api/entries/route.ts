@@ -6,19 +6,18 @@ import { getOrCreateWeek, getOrCreateWeekFromCalendarDate, updateWeekTotals, upd
 import { getFloridaDateComponents } from '@/lib/utils'
 import { breakRuleOf, breakToDeduct, payScopeOf, rateFor, toDateKey, type Company } from '@/lib/companies'
 import { recalculateCompanyAmounts } from '@/lib/pay-periods'
-import { getUserCompany, resolveWriteCompany } from '@/lib/company-store'
+import { getUserCompany, newJobCompanyError, resolveNewJobCompany, resolveWriteCompany } from '@/lib/company-store'
 import { intInRange, isDateKey, optionalMoney, parseEntryTexts, parsePayExtras, parseTripFields } from '@/lib/input'
 import { extrasPay, followsRate, hourlyAmount, SAME_MONEY } from '@/lib/job-pay'
 import { extrasOf, followGuarantee, followGuide, guideExtras, guideOf, type PayExtraParts } from '@/lib/pay-guide'
 import { findBreakEntry, setEntryBreaks } from '@/lib/breaks'
+import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
 const TOTAL_BELOW_EXTRAS = 'El total no puede ser menor que el driving time más la propina de la compañía'
-const moveNotChosen = (company: string) =>
-  `El trabajo sigue en ${company}: no se cambió de compañía. Si quieres pasarlo a otra, cierra y abre la app y toca «Cambiar» en la tarjeta Compañía.`
 
 // GET - Obtener entradas de tiempo
 export async function GET(request: NextRequest) {
@@ -193,9 +192,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: TOTAL_BELOW_EXTRAS }, { status: 400 })
     }
 
-    const company = await resolveWriteCompany(userId, body.companyId)
+    // Un trabajo nuevo va en la compañía elegida (con varias, no se adivina)
+    const company = await resolveNewJobCompany(userId, body.companyId)
     if (!company) {
-      return NextResponse.json({ success: false, error: 'Compañía no encontrada' }, { status: 400 })
+      return NextResponse.json({ success: false, error: newJobCompanyError(body.companyId) }, { status: 400 })
     }
 
     // Entrada con hora de entrada y salida exactas
@@ -477,7 +477,7 @@ export async function PATCH(request: NextRequest) {
     const companyChanged = newCompany.id !== oldCompany.id
     // Pasarlo a otra compañía va a propósito («Cambiar» en su tarjeta Compañía, que manda
     // `moveCompany`). Una ventana de antes, guardada en el teléfono, lo mandaba con un toque de más
-    if (companyChanged && body.moveCompany !== true) {
+    if (companyChanged && !movesOnPurpose(body)) {
       return NextResponse.json({ success: false, error: moveNotChosen(oldCompany.name) }, { status: 409 })
     }
 
