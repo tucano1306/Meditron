@@ -10,6 +10,7 @@ import type { FaultKind, FaultValue, PayFault } from './pay-faults'
 import { vehicleLabel } from './payment-jobs'
 import { HOLIDAY_STRIPE, holidayIcon, type Holiday } from './holiday'
 import { escapeHtml, formatTime12, money } from './report-format'
+import { greetingName, RECIPIENT_PHOTO_SHOWN, splitGreeting } from './recipient-photo'
 import type { ReportIdentity } from './report-identity'
 import type { ReviewTexts } from './reviewed-pay'
 
@@ -58,9 +59,13 @@ interface ReviewEmailInput {
   texts: ReviewTexts
   /** En diciembre lleva unos detalles navideños */
   holiday: Holiday | null
+  /** La foto de quien recibe el correo, junto al saludo (opcional) */
+  recipientPhoto?: EmailPhoto | null
   /** De dónde sale cada imagen: en el correo va adjunta (cid) y en la vista previa, de la app */
-  imageSrc?: (kind: 'sheet' | 'gps', photo: EmailPhoto) => string
+  imageSrc?: (kind: PhotoKind, photo: EmailPhoto) => string
 }
+
+type PhotoKind = 'sheet' | 'gps' | 'recipient'
 
 // ── Fechas y textos en inglés ─────────────────────────────────────────────────
 
@@ -246,16 +251,40 @@ export function reviewTexts({ jobs, sender, ticket, holiday, followUp }: Pick<Re
 
 // ── El correo ─────────────────────────────────────────────────────────────────
 
-const cidOf = (kind: 'sheet' | 'gps', photo: EmailPhoto) => `${kind}-${photo.id}@meditron`
+const cidOf = (kind: PhotoKind, photo: EmailPhoto) => `${kind}-${photo.id}@meditron`
+
+/**
+ * El mensaje de entrada. Con la foto de quien lo recibe, el saludo ("Hello,
+ * Jason,") va a su lado, en una tabla (así se alinea también en Outlook). La
+ * foto ya viene recortada en círculo, con lo de afuera transparente: se ve
+ * redonda también donde no se redondean las imágenes (Outlook en Windows).
+ */
+function openingHtml(opening: string, photoSrc: string | null): string {
+  if (!photoSrc) return `<tr><td style="padding:16px 16px 0;font-size:14px;line-height:1.6;">${htmlLines(opening)}</td></tr>`
+  const { greeting, rest } = splitGreeting(opening)
+  const below = greeting === null ? opening : rest
+  const size = RECIPIENT_PHOTO_SHOWN
+  const photo = `<img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(greetingName(opening) ?? 'Photo')}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;border:0;border-radius:50%;outline:none;text-decoration:none;">`
+  return `<tr><td style="padding:18px 16px 0;font-size:14px;line-height:1.6;">
+    <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr>
+      <td width="${size}" style="width:${size}px;vertical-align:middle;">${photo}</td>
+      ${greeting === null ? '' : `<td width="14" style="width:14px;font-size:0;line-height:0;">&nbsp;</td>
+      <td style="vertical-align:middle;font-size:17px;font-weight:600;line-height:1.4;">${htmlLines(greeting)}</td>`}
+    </tr></table>
+    ${below ? `<div style="margin-top:14px;">${htmlLines(below)}</div>` : ''}
+  </td></tr>`
+}
 
 /** Cuerpo (HTML y texto) y adjuntos */
-export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts: { subject, opening, closing }, imageSrc = (kind, photo) => `cid:${cidOf(kind, photo)}` }: ReviewEmailInput) {
+export function buildReviewEmail({ jobs, company, sender, ticket, holiday, recipientPhoto = null, texts: { subject, opening, closing }, imageSrc = (kind, photo) => `cid:${cidOf(kind, photo)}` }: ReviewEmailInput) {
   const missing = reviewMissing(jobs)
   const sheets = uniqueSheets(jobs)
-  const attachments: EmailAttachment[] = [
+  const files: EmailAttachment[] = [
     ...sheets.map(({ photo, jobs: [owner] }, i) => attachment(photo, `${fileStem(owner)}-payroll-report${sheets.length > 1 ? `-${i + 1}` : ''}`, cidOf('sheet', photo))),
     ...jobs.flatMap(job => job.gps.map((photo, i) => attachment(photo, `${fileStem(job)}-gps-${i + 1}`, cidOf('gps', photo)))),
   ]
+  // La foto de quien lo recibe va dentro del correo, no entre los archivos que se mandan
+  const attachments: EmailAttachment[] = recipientPhoto ? [...files, attachment(recipientPhoto, 'recipient-photo', cidOf('recipient', recipientPhoto))] : files
 
   // ── HTML ──
   const label = (text: string) => `<div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:${MUTED};margin:18px 0 6px;">${escapeHtml(text)}</div>`
@@ -313,7 +342,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
     <div style="font-size:24px;font-weight:700;margin-top:4px;">${holidayIcon(holiday)}Ticket #${ticket}</div>
     <div style="font-size:14px;color:${MUTED};margin-top:4px;">${escapeHtml(company.name)}${missing > 0 ? ` · ${escapeHtml(money(missing))} missing` : ''}</div>
   </td></tr>
-  <tr><td style="padding:16px 16px 0;font-size:14px;line-height:1.6;">${htmlLines(opening)}</td></tr>
+  ${openingHtml(opening, recipientPhoto ? imageSrc('recipient', recipientPhoto) : null)}
   ${jobs.map(jobHtml).join('')}
   ${sheetsHtml}
   <tr><td style="padding:20px 16px 0;font-size:14px;line-height:1.6;">${htmlLines(closing)}<br><b>${escapeHtml(sender.name)}</b>${signature.slice(1).map(line => `<br>${escapeHtml(line)}`).join('')}</td></tr>
@@ -341,7 +370,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, texts
   const text = [
     `Ticket #${ticket}`, '', opening, '',
     jobs.map(textJob).join('\n\n'), '',
-    ...(attachments.length > 0 ? [`Attached: ${attachments.map(file => file.filename).join(', ')}`, ''] : []),
+    ...(files.length > 0 ? [`Attached: ${files.map(file => file.filename).join(', ')}`, ''] : []),
     closing, ...signature,
   ].join('\n')
 

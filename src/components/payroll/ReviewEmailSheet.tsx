@@ -5,12 +5,15 @@ import { useSession } from 'next-auth/react'
 import { CheckCircle2, CircleAlert, Eye, Loader2, MapPin, Pencil, Plus, Search, Send } from 'lucide-react'
 import { round2 } from '@/lib/job-pay'
 import { paidLine, type FaultKind, type PayFault } from '@/lib/pay-faults'
+import { greetingName, splitGreeting } from '@/lib/recipient-photo'
 import { formatKeyShort } from '@/lib/report-format'
 import type { ReportPhotoIds } from '@/lib/report-photos'
 import { OTHER_MAX_MISSING, OTHER_TEXT_LIMIT, REVIEW_TEXT_KEYS, type ReviewedJob, type ReviewTexts } from '@/lib/reviewed-pay'
 import { formatCurrency } from '@/lib/utils'
 import { EmailCopyMe, EmailTo, MAX_EMAIL_JOBS, useEmailSetup } from '../email/EmailFields'
 import { EmailPreview } from '../email/EmailPreview'
+import { PhotoCropper, RecipientPhotoAsk, RecipientPhotoCard } from '../email/RecipientPhoto'
+import { circlePng, recipientOf, rememberPhoto, savedPhoto } from '../email/recipient-photos'
 import { ErrorBox, ghostButton, inputClass, labelClass, Notice, primaryButton, sendJson } from '../fare/shared'
 import { JobNumber } from '../JobNumber'
 import { plural } from '../OwedBanner'
@@ -137,6 +140,15 @@ function OtherOption({ value, onChange }: { readonly value: OtherDraft; readonly
       )}
     </div>
   )
+}
+
+/** La foto de quien recibe el correo, como va en la vista previa */
+interface RecipientPhotoChoice {
+  /** A quién va: el primer correo de «Para» */
+  readonly recipient: string
+  /** Como se guarda (cuadrada, JPEG) y como va en el correo (redonda, PNG); null: sin foto */
+  readonly square: string | null
+  readonly png: string | null
 }
 
 /** "#260-269" → "260269": para comparar números de trabajo como se escriban */
@@ -272,6 +284,14 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
   const [copyMe, setCopyMe] = useState(true)
   const [photos, setPhotos] = useState<ReportPhotoIds | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  /** La foto de quien recibe el correo, la que va en la vista previa (null: sin foto) */
+  const [photo, setPhoto] = useState<RecipientPhotoChoice | null>(null)
+  /** Preguntando, antes de enviar sin foto, si va la foto de quien lo recibe */
+  const [asking, setAsking] = useState(false)
+  /** La foto recién tomada o elegida, para acomodarla en el círculo */
+  const [cropping, setCropping] = useState<File | null>(null)
+  /** Poniendo o quitando la foto en la vista previa */
+  const [photoBusy, setPhotoBusy] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<{ recipients: string[]; copiedTo: string | null; ticket: number } | null>(null)
@@ -286,7 +306,8 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
   // Cada paso empieza arriba: ahí salen los avisos
   const top = useRef<HTMLDivElement>(null)
   const editing = draft !== null
-  useEffect(() => { top.current?.parentElement?.scrollTo({ top: 0 }) }, [preview, editing, sent])
+  const choosing = asking || cropping !== null
+  useEffect(() => { top.current?.parentElement?.scrollTo({ top: 0 }) }, [preview, editing, sent, choosing])
 
   const otherOf = (jobId: string) => {
     const draft = others[jobId] ?? NO_OTHER
@@ -327,13 +348,27 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
     })),
   })
 
-  /** Arma el correo; `written` es lo recién escrito, que falta pasar al inglés */
-  const prepare = async (texts: Partial<ReviewTexts>, written: readonly (keyof ReviewTexts)[]) => {
+  const recipient = recipientOf(to)
+  /** La foto de quien lo recibe: la que se eligió aquí o, si no, la guardada en este teléfono */
+  const photoFor = (who: string | null): string | null => {
+    if (!who) return null
+    if (photo?.recipient === who) return photo.square
+    return userId ? savedPhoto(userId, who) : null
+  }
+
+  /**
+   * Arma el correo; `written` es lo recién escrito, que falta pasar al inglés.
+   * `square`: la foto de quien lo recibe (sin pasarla, la de siempre).
+   */
+  const prepare = async (texts: Partial<ReviewTexts>, written: readonly (keyof ReviewTexts)[], square: string | null = photoFor(recipient)) => {
     setSending(true)
     setError(null)
-    const response = await request<Preview>({ texts, written, preview: true })
+    // Redonda para el correo; si la guardada no se puede abrir, va sin foto
+    const png = square ? await circlePng(square).catch(() => null) : null
+    const response = await request<Preview>({ texts, written, preview: true, ...(png ? { recipientPhoto: png } : {}) })
     setSending(false)
     if (!response.ok) { setError(response.error); return }
+    setPhoto(recipient ? { recipient, square: png ? square : null, png } : null)
     const translatedOthers = response.data.others ?? {}
     setEnglish(Object.fromEntries(review.flatMap(({ jobId, other }) => (other && translatedOthers[jobId] ? [[jobId, { text: other.text, english: translatedOthers[jobId] }]] : []))))
     setPreview(response.data)
@@ -350,7 +385,8 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
   const send = async () => {
     setSending(true)
     setError(null)
-    const response = await request<{ recipients: string[]; copiedTo: string | null }>({ texts: edits?.texts ?? {} })
+    setAsking(false)
+    const response = await request<{ recipients: string[]; copiedTo: string | null }>({ texts: edits?.texts ?? {}, ...(photo?.png ? { recipientPhoto: photo.png } : {}) })
     setSending(false)
     if (!response.ok) { setError(response.error); return }
     setPreview(null)
@@ -358,9 +394,24 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
     onSent()
   }
 
+  /** Pone otra foto (o la quita: null) y vuelve a armar el correo para verla */
+  const changePhoto = async (square: string | null) => {
+    setCropping(null)
+    setAsking(false)
+    setPhotoBusy(true)
+    const ready = await prepare(edits?.texts ?? {}, [], square)
+    setPhotoBusy(false)
+    // Queda guardada para los próximos correos a esa persona (o se olvida)
+    if (ready && recipient && userId && !rememberPhoto(userId, recipient, square)) {
+      setError('La foto va en este correo, pero este teléfono no tiene espacio para guardarla.')
+    }
+  }
+
   const back = () => {
     setError(null)
-    if (draft) setDraft(null)
+    if (cropping) setCropping(null)
+    else if (asking) setAsking(false)
+    else if (draft) setDraft(null)
     else setPreview(null)
   }
   // Lo escrito a mano no cambia solo: si después se pidió otra cosa, hay que mirarlo
@@ -386,6 +437,25 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
     body = <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-ink-3" /></div>
   } else if (!setup.configured) {
     body = <p className="py-6 text-center text-[14px] text-ink-2">El envío de correos no está configurado en el servidor de la app.</p>
+  } else if (preview && cropping) {
+    body = <PhotoCropper file={cropping} onDone={square => void changePhoto(square)} onCancel={() => setCropping(null)} />
+  } else if (preview && asking) {
+    const { greeting } = splitGreeting(preview.texts.opening)
+    body = (
+      <div className="space-y-3">
+        <RecipientPhotoAsk name={greetingName(preview.texts.opening)} greeting={greeting} email={recipient} onPick={setCropping} />
+        {error && <ErrorBox text={error} />}
+      </div>
+    )
+    footer = (
+      <>
+        <button type="button" onClick={back} disabled={sending} className={ghostButton}>Volver</button>
+        <button type="button" onClick={() => void send()} disabled={sending} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {sending ? 'Enviando…' : 'Enviar sin foto'}
+        </button>
+      </>
+    )
   } else if (preview && draft) {
     body = (
       <div className="space-y-4">
@@ -416,6 +486,13 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
           <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>{withoutPhoto === 1 ? 'Un trabajo va' : `${withoutPhoto} trabajos van`} sin la foto de la hoja.</Notice>
         )}
         {error && <ErrorBox text={error} />}
+        <RecipientPhotoCard
+          name={greetingName(preview.texts.opening)}
+          photo={photo?.square ?? null}
+          busy={sending}
+          onPick={setCropping}
+          onRemove={() => void changePhoto(null)}
+        />
         <div className="-mx-5 border-y border-ink/[0.12]">
           <div className="px-5 py-2.5 text-[13px] text-ink-2">Asunto: <span className="break-words font-semibold text-ink">{preview.texts.subject}</span></div>
           <EmailPreview subject={preview.texts.subject} html={preview.html} />
@@ -425,9 +502,10 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
     footer = (
       <>
         <button type="button" onClick={() => { setError(null); setDraft(preview.texts) }} disabled={sending} className={`${ghostButton} flex items-center gap-1.5`}><Pencil className="h-4 w-4" />Modificar</button>
-        <button type="button" onClick={() => void send()} disabled={sending} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+        {/* Sin la foto de quien lo recibe, antes de enviar se pregunta si va */}
+        <button type="button" onClick={() => { if (photo?.png) void send(); else { setError(null); setAsking(true) } }} disabled={sending} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          {sending ? 'Enviando…' : 'Enviar'}
+          {photoBusy ? 'Armando el correo…' : sending ? 'Enviando…' : 'Enviar'}
         </button>
       </>
     )
@@ -505,7 +583,7 @@ export function ReviewEmailSheet({ companyId, companyName, jobs, setupJobId, fro
   }
 
   return (
-    <BottomSheet title={draft ? 'Modificar el correo' : 'Pedir revisión por correo'} subtitle={`${companyName} · ${plural(list.length, 'trabajo', 'trabajos')}`} stacked wide locked={sending} onClose={onClose} onBack={preview ? back : undefined} footer={footer}>
+    <BottomSheet title={preview && choosing ? 'Foto de quien recibe el correo' : draft ? 'Modificar el correo' : 'Pedir revisión por correo'} subtitle={`${companyName} · ${plural(list.length, 'trabajo', 'trabajos')}`} stacked wide locked={sending} onClose={onClose} onBack={preview ? back : undefined} footer={footer}>
       <div ref={top} />
       {body}
     </BottomSheet>

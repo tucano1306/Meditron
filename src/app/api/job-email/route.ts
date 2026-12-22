@@ -18,6 +18,7 @@ import { toEnglish } from '@/lib/english-text'
 import { buildReviewEmail, reviewBytes, reviewTexts, type ReviewSender } from '@/lib/review-email'
 import { releaseTicket, reserveTicket, ticketCount, ticketSent, ticketUse } from '@/lib/review-tickets'
 import { loadReviewJobs } from '@/lib/review-email-store'
+import { parseRecipientPhoto, RECIPIENT_PHOTO_ERROR } from '@/lib/recipient-photo'
 import {
   attachmentBytes, buildJobsEmail, isJobEmailKind, loadEmailJobs,
   MAX_ATTACHMENT_BYTES, MAX_EMAIL_MESSAGE, MAX_JOBS_PER_EMAIL, type JobEmailKind,
@@ -221,9 +222,11 @@ export async function GET(request: NextRequest) {
 // Para pedir que revisen un pago, en vez de jobIds y message: companyId, review
 // [{ jobId, kinds }], ticket (su número) y texts (lo que se modificó del correo);
 // va en inglés con la foto de la hoja y las capturas del GPS, y cada trabajo
-// queda con la corrección pendiente. Con `preview` no se envía nada: devuelve el
-// correo tal como va a llegar (el de revisión, con lo recién escrito (`written`)
-// en inglés; el de los datos del trabajo, con su asunto).
+// queda con la corrección pendiente; con `recipientPhoto` (data URL JPEG o
+// PNG), la foto de quien lo recibe va junto al saludo. Con `preview` no se
+// envía nada: devuelve el correo tal como va a llegar (el de revisión, con lo
+// recién escrito (`written`) en inglés; el de los datos del trabajo, con su
+// asunto).
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -256,6 +259,9 @@ export async function POST(request: NextRequest) {
     if (review && ticket === null) return NextResponse.json({ success: false, error: 'Revisa el número de ticket' }, { status: 400 })
     const written = parseTexts(body.texts)
     if (!written.ok) return NextResponse.json({ success: false, error: written.error }, { status: 400 })
+    // La foto de quien recibe el correo de revisión, junto al saludo (opcional)
+    const recipientPhoto = review ? parseRecipientPhoto(body.recipientPhoto) : undefined
+    if (recipientPhoto === null) return NextResponse.json({ success: false, error: RECIPIENT_PHOTO_ERROR }, { status: 400 })
     const recipients = parseEmailList(body.to)
     if (!recipients.ok) return NextResponse.json({ success: false, error: recipients.error }, { status: 400 })
     if (recipients.value.length === 0) return NextResponse.json({ success: false, error: 'Escribe el correo de destino' }, { status: 400 })
@@ -282,7 +288,7 @@ export async function POST(request: NextRequest) {
     const others = review && reviewCompany ? await englishOthers(user.id, review) : null
     const asked = others && reviewCompany ? await loadReviewJobs(user.id, reviewCompany, others.review) : null
     if (review && !asked) return NextResponse.json({ success: false, error: 'Alguno de estos trabajos cambió. Cierra y ábrelo otra vez.' }, { status: 409 })
-    if ((asked ? reviewBytes(asked.jobs) : attachmentBytes(jobs)) > MAX_ATTACHMENT_BYTES) {
+    if ((asked ? reviewBytes(asked.jobs) + (recipientPhoto?.data.length ?? 0) : attachmentBytes(jobs)) > MAX_ATTACHMENT_BYTES) {
       return NextResponse.json(
         { success: false, error: 'Las imágenes pesan mucho para un solo correo. Envía menos trabajos a la vez.' },
         { status: 413 }
@@ -299,7 +305,7 @@ export async function POST(request: NextRequest) {
     if (use === 'used' && reviewCompany && ticket !== null) return await ticketTaken(reviewCompany.id, ticket)
     const holiday = holidayOn(new Date())
     const parts = asked && reviewCompany && ticket !== null
-      ? { jobs: asked.jobs, company: reviewCompany, sender, ticket, holiday, defaults: reviewTexts({ jobs: asked.jobs, sender, ticket, holiday, followUp: use === 'followUp' }) }
+      ? { jobs: asked.jobs, company: reviewCompany, sender, ticket, holiday, recipientPhoto: recipientPhoto ?? null, defaults: reviewTexts({ jobs: asked.jobs, sender, ticket, holiday, followUp: use === 'followUp' }) }
       : null
 
     if (preview && parts) {
@@ -307,7 +313,10 @@ export async function POST(request: NextRequest) {
       const texts = { ...parts.defaults, ...english.texts }
       const { html } = buildReviewEmail({
         ...parts, texts,
-        imageSrc: (photoKind, photo) => `/api/${photoKind === 'sheet' ? 'payroll-report/photos' : 'trip-photos'}/${photo.id}`,
+        // En la vista previa la foto de quien lo recibe va tal cual (en el correo, adjunta)
+        imageSrc: (photoKind, photo) => (photoKind === 'recipient'
+          ? `data:${photo.mimeType};base64,${photo.data.toString('base64')}`
+          : `/api/${photoKind === 'sheet' ? 'payroll-report/photos' : 'trip-photos'}/${photo.id}`),
       })
       // Lo de "otra cosa" ya en inglés: al enviar vuelve igual y el correo sale como se vio
       const othersEnglish = Object.fromEntries((others?.review ?? []).flatMap(request => (request.other?.english ? [[request.jobId, request.other.english]] : [])))
