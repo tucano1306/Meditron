@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRightLeft, Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Plus, Smartphone, Square, TimerOff, Undo2, User, X } from 'lucide-react'
+import { ArrowRightLeft, Bus, Check, Hash, History, ImageUp, Loader2, NotebookPen, Pencil, Play, Smartphone, Square, TimerOff, Undo2, User, X } from 'lucide-react'
 import { formatDuration, formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
@@ -10,6 +10,7 @@ import { PAYMENT_METHODS, ratePerHour, VEHICLES, type PaymentJob, type PaymentMe
 import { StartTimePicker } from './StartTimePicker'
 import { CollectOnClose, METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
+import { AddJobButton } from './payment/AddJobButton'
 import { JobStatusPill } from './payment/JobStatus'
 import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmountField'
 import { paysFareShare, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
@@ -705,17 +706,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         {/* Botones */}
         {timerOff ? (
           <div className="space-y-2.5 pt-1">
-            {onAddJob && (
-              <button
-                type="button"
-                data-guide="add-job"
-                onClick={onAddJob}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-4 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark touch-manipulation active:scale-[0.99]"
-              >
-                <Plus className="h-5 w-5" />
-                <span className="truncate">Agregar trabajo · {company.name}</span>
-              </button>
-            )}
+            {onAddJob && <AddJobButton capture={false} detail={`A mano · ${company.name}`} onClick={onAddJob} />}
             <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-ink-2">
               <TimerOff className="h-3.5 w-3.5" />
               {onAddJob ? 'Sin cronómetro: anotas cada trabajo con su hora y su pago.' : 'Sin cronómetro: anota cada viaje con "Agregar trabajo".'}

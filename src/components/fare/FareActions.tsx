@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { HandCoins, ScanText } from 'lucide-react'
+import { ChevronRight, HandCoins } from 'lucide-react'
 import { FARE_ROLE_SHORT } from '@/lib/fare-share'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
-import { PAY_ACCENT } from '../payment/shared'
+import { AddJobButton } from '../payment/AddJobButton'
 import { HIRED_REPORT_HINT } from './shared'
 import { isUnfinished, useReportDraft } from '../payroll/report-draft'
 // Las hojas se abren al tocar: su código se baja aparte
@@ -13,7 +13,8 @@ import { FareImportSheet, PayrollImportSheet, PayrollReportSheet } from '@/compo
 
 // Las dos cosas que se hacen con una compañía de % del viaje: subir cada
 // trabajo (la captura) y, cuando pagan, subir el reporte de pago. Solo se ve
-// cuando la compañía elegida paga así.
+// cuando la compañía elegida paga así. «Agregar trabajo», lo de cada viaje,
+// va grande y se mueve; «Me pagaron», en verde debajo.
 
 interface FareActionsProps {
   readonly company: PayCompany
@@ -35,27 +36,24 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{company.name}</span>
         <span className="flex-shrink-0 text-[12px] text-ink-2">{FARE_ROLE_SHORT[company.fare?.role ?? 'driver']}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          data-guide="add-job"
-          onClick={() => setOpen('job')}
-          className="flex flex-col items-center gap-1.5 rounded-xl py-3.5 text-white transition-transform active:scale-[0.98] touch-manipulation"
-          style={{ backgroundColor: PAY_ACCENT }}
-        >
-          <ScanText className="h-5 w-5" />
-          <span className="text-[14px] font-semibold">Agregar trabajo</span>
-          <span className="text-[11px] opacity-85">Captura o a mano</span>
-        </button>
+      <div className="space-y-2.5">
+        <AddJobButton capture onClick={() => setOpen('job')} />
         <button
           type="button"
           data-guide="fare-paid"
           onClick={() => setOpen('report')}
-          className="flex flex-col items-center gap-1.5 rounded-xl border border-ink/[0.16] py-3.5 text-ink transition-transform hover:bg-ink/[0.03] active:scale-[0.98] touch-manipulation"
+          className="card-depth card-tone-emerald flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-transform active:scale-[0.98] touch-manipulation"
         >
-          <HandCoins className="h-5 w-5 text-emerald-600" />
-          <span className="text-[14px] font-semibold">Me pagaron</span>
-          <span className="text-[11px] text-ink-2">{resuming ? 'Seguir tu revisión' : 'Reporte o a mano'}</span>
+          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md shadow-emerald-600/30">
+            <HandCoins className="h-6 w-6" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold leading-tight text-ink">Me pagaron</span>
+            {resuming
+              ? <span className="mt-0.5 block truncate text-[12.5px] font-semibold text-amber-700">Seguir tu revisión</span>
+              : <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">Reporte o a mano</span>}
+          </span>
+          <ChevronRight className="h-5 w-5 flex-shrink-0 text-emerald-600" />
         </button>
       </div>
 
