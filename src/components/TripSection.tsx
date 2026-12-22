@@ -6,7 +6,7 @@
 // escrita se guarda junto con el resto del trabajo.
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { Route, ImagePlus, Loader2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ArrowRight, ArrowLeftRight } from 'lucide-react'
+import { Route, ImagePlus, Loader2, ExternalLink, Clock, Navigation, CheckCircle2, Camera, ArrowRight, ArrowLeftRight, ChevronDown } from 'lucide-react'
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 import { compressImage } from '@/lib/image-client'
@@ -385,6 +385,58 @@ function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; read
   return null
 }
 
+// ── Tarjetas que se pliegan (trabajo en curso) ────────────────────────────────
+
+/** Si la tarjeta está abierta, y cómo abrirla o cerrarla */
+interface Fold {
+  readonly open: boolean
+  readonly toggle: () => void
+}
+
+/**
+ * Abierta o cerrada, como la dejaste la última vez en este teléfono. Empieza
+ * cerrada: en el trabajo en curso ocupan mucho y casi siempre se llenan después.
+ */
+function useFold(key: string): Fold {
+  const storageKey = `meditron:fold:${key}`
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    try { localStorage.setItem(storageKey, next ? '1' : '0') } catch { /* igual se abre o se cierra */ }
+  }
+  return { open, toggle }
+}
+
+/** Encabezado que abre y cierra la tarjeta; cerrada, dice en corto lo que tiene */
+function FoldHeader({ icon, title, summary, alert = false, open, controls, onToggle }: {
+  readonly icon: React.ReactNode
+  readonly title: string
+  readonly summary: string
+  /** Lo corto es un error */
+  readonly alert?: boolean
+  readonly open: boolean
+  readonly controls: string
+  readonly onToggle: () => void
+}) {
+  return (
+    <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={controls} className="flex w-full items-center gap-2 text-left touch-manipulation">
+      <span className="flex flex-shrink-0 items-center gap-2 text-[13px] text-ink-2">{icon}{title}</span>
+      <span className={`min-w-0 flex-1 truncate text-right text-[12px] ${alert ? 'font-semibold text-red-600' : 'text-ink-3'}`}>{summary}</span>
+      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink-2">
+        <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <span className="sr-only">{open ? 'Esconder' : 'Mostrar'}</span>
+      </span>
+    </button>
+  )
+}
+
 // ── Capturas ──────────────────────────────────────────────────────────────────
 
 interface TripPhotosProps {
@@ -398,9 +450,11 @@ interface TripPhotosProps {
   readonly onRead?: (read: TripRead) => Promise<void>
   /** Viaje de ida y vuelta: se leen todas las capturas y se suman la ida y el regreso */
   readonly roundTrip?: boolean
+  /** Se pliega (solo en el trabajo en curso; en el detalle del trabajo va dentro de Viaje) */
+  readonly folded?: Fold
 }
 
-function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roundTrip = false }: TripPhotosProps) {
+function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roundTrip = false, folded }: TripPhotosProps) {
   const [photos, setPhotos] = useState<TripPhotoInfo[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -514,17 +568,35 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roun
 
   const list = photos ?? []
   const canAdd = photos !== null && list.length < MAX_TRIP_PHOTOS
+  const shown = !folded || folded.open
+  const contentId = `trip-photos-${endpoint.replaceAll(/[^a-z0-9]/gi, '-')}`
+  // Abierta, la cuenta (como siempre); cerrada, en corto lo que tiene o lo que está pasando
+  let summary = `${list.length}/${MAX_TRIP_PHOTOS}`
+  const closedError = Boolean(folded && !folded.open && error && !uploading && !reading)
+  if (folded && !folded.open) {
+    if (photos === null) summary = 'Cargando…'
+    else if (uploading) summary = 'Subiendo…'
+    else if (reading) summary = 'Leyendo…'
+    else if (error) summary = error
+    else summary = list.length === 0 ? `Sin capturas · 0/${MAX_TRIP_PHOTOS}` : `${list.length === 1 ? '1 captura' : `${list.length} capturas`} · ${list.length}/${MAX_TRIP_PHOTOS}`
+  }
 
   return (
     <div className={framed ? 'rounded-xl border border-ink/[0.09] bg-white p-3' : 'border-t border-gray-100 px-3 py-2.5'}>
-      <div className="mb-2 flex items-center justify-between">
-        {framed ? (
-          <span className="flex items-center gap-2 text-[13px] text-ink-2"><Camera className="h-3.5 w-3.5" />Captura del GPS</span>
-        ) : (
-          <span className="text-[10px] uppercase tracking-wide text-gray-400">Captura del GPS</span>
-        )}
-        <span className="text-[10px] text-gray-400">{list.length}/{MAX_TRIP_PHOTOS}</span>
-      </div>
+      {folded ? (
+        <FoldHeader icon={<Camera className="h-3.5 w-3.5" />} title="Captura del GPS" summary={summary} alert={closedError} open={folded.open} controls={contentId} onToggle={folded.toggle} />
+      ) : (
+        <div className="mb-2 flex items-center justify-between">
+          {framed ? (
+            <span className="flex items-center gap-2 text-[13px] text-ink-2"><Camera className="h-3.5 w-3.5" />Captura del GPS</span>
+          ) : (
+            <span className="text-[10px] uppercase tracking-wide text-gray-400">Captura del GPS</span>
+          )}
+          <span className="text-[10px] text-gray-400">{list.length}/{MAX_TRIP_PHOTOS}</span>
+        </div>
+      )}
+      {/* Cerrada sigue ahí (lo que se está subiendo o leyendo termina igual) */}
+      <div id={folded ? contentId : undefined} hidden={!shown} className={folded ? 'mt-2.5' : undefined}>
       <div className="flex flex-wrap gap-2">
         {photos === null && (
           <div className="flex h-28 w-20 items-center justify-center rounded-lg border border-gray-200 bg-white">
@@ -588,6 +660,7 @@ function TripPhotos({ endpoint, onChanged, onCount, framed = false, onRead, roun
         </p>
       )}
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      </div>
       {viewing !== null && list[viewing] && (
         <PhotoViewer
           photos={list}
@@ -655,6 +728,9 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
   const [values, setValues] = useState<TripValues>(() => tripValuesOf(initial))
   const [status, setStatus] = useState<CalcStatus>({ kind: 'idle' })
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Las dos tarjetas se pliegan: ocupan mucho mientras trabajas
+  const tripFold = useFold(`trip:${kind}`)
+  const photosFold = useFold(`trip-photos:${kind}`)
   // Lo último guardado (solo se manda si algo cambió) y los valores al día para los cálculos
   const saved = useRef<TripValues>(tripValuesOf(initial))
   const latest = useRef(values)
@@ -763,11 +839,21 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
   const label = 'text-[11px] text-ink-2'
   const minutesNumber = Number(values.minutes)
   const minutesHint = values.minutes.trim() && Number.isInteger(minutesNumber) && minutesNumber >= 60 ? formatTripMinutes(minutesNumber) : null
+  // Cerrada: las millas, el tiempo y a dónde (o qué está pasando)
+  const numbers = [
+    values.miles.trim() ? `${values.miles.trim()} mi` : '',
+    values.minutes.trim() && Number.isFinite(minutesNumber) ? formatTripMinutes(minutesNumber) : '',
+  ]
+  let tripSummary = [...numbers, values.to.trim() || values.from.trim()].filter(Boolean).join(' · ') || 'Sin llenar'
+  if (status.kind === 'loading') tripSummary = 'Calculando la ruta…'
+  if (saveError) tripSummary = saveError
 
   return (
     <>
-    <div className="space-y-2 rounded-xl border border-ink/[0.09] bg-white p-3">
-      <div className="flex items-center gap-2 text-[13px] text-ink-2"><Route className="h-3.5 w-3.5" />Viaje</div>
+    <div className="rounded-xl border border-ink/[0.09] bg-white p-3">
+      <FoldHeader icon={<Route className="h-3.5 w-3.5" />} title="Viaje" summary={tripFold.open ? '' : tripSummary} alert={!tripFold.open && Boolean(saveError)} open={tripFold.open} controls={`active-trip-fields-${kind}`} onToggle={tripFold.toggle} />
+      {/* Cerrada sigue ahí: lo que se está calculando o guardando termina igual */}
+      <div id={`active-trip-fields-${kind}`} hidden={!tripFold.open} className="mt-2 space-y-2">
       <div>
         <label htmlFor="active-trip-from" className={label}>Recogida (A)</label>
         <input id="active-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
@@ -814,8 +900,9 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         </a>
       )}
       {saveError && <p className="text-[12px] text-red-600">{saveError}</p>}
+      </div>
     </div>
-    <TripPhotos endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onPhotoCount} framed onRead={applyReading} roundTrip={values.roundTrip} />
+    <TripPhotos endpoint={photosEndpoint(kind, entryId)} onChanged={ignoreMessage} onCount={onPhotoCount} framed onRead={applyReading} roundTrip={values.roundTrip} folded={photosFold} />
     </>
   )
 }

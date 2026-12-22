@@ -527,31 +527,72 @@ function AmountSection({ entry, showPaid, calc, editing, customAmount, paidAmoun
 
 interface CompanySectionProps {
   readonly companies: Company[]
+  /** La que va a quedar (la del trabajo, si no se cambió) */
   readonly company: Company
+  /** La del trabajo, como está guardado */
+  readonly saved: Company | null
   readonly onChange: (company: Company) => void
+  readonly onUndo: () => void
 }
 
-function CompanySection({ companies, company, onChange }: CompanySectionProps) {
+/**
+ * Solo la compañía del trabajo. Pasarlo a otra es a propósito: «Cambiar»,
+ * elegir a cuál, y avisa con «Deshacer» hasta salir. Antes salían todas como
+ * botones arriba de todo y un toque de más lo pasaba a otra compañía.
+ */
+function CompanySection({ companies, company, saved, onChange, onUndo }: CompanySectionProps) {
+  const [choosing, setChoosing] = useState(false)
+  // Sale al abrir la edición, justo donde estaba el dedo: un toque doble (o uno
+  // de más) sobre la tarjeta tocada no abre la lista de compañías
+  const shownAt = useRef(0)
+  useEffect(() => { shownAt.current = Date.now() }, [])
+  const startChoosing = () => {
+    if (Date.now() - shownAt.current < 1000) return
+    setChoosing(true)
+  }
   // Las archivadas no se ofrecen, salvo la del propio trabajo
-  const options = companies.filter(c => !c.archived || c.id === company.id)
+  const others = companies.filter(c => c.id !== company.id && (!c.archived || c.id === saved?.id))
+  const moved = saved !== null && saved.id !== company.id
   return (
-    <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <Building2 className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Compañía</span>
-      </div>
-      <div className="p-3 grid grid-cols-2 gap-2">
-        {options.map(option => (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => onChange(option)}
-            className={`py-2 px-2 rounded-lg text-sm font-semibold transition-colors touch-manipulation truncate ${company.id === option.id ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'}`}
-          >
-            {option.name}
+    <div className={`${CARD} card-tone-slate`}>
+      <CardHeader icon={<Building2 className="h-3.5 w-3.5 text-gray-400" />} title="Compañía" editable={false} />
+      <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-gray-900">{company.name}</span>
+        {others.length > 0 && !choosing && !moved && (
+          <button type="button" onClick={startChoosing} className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-gray-500 hover:bg-gray-100 touch-manipulation">
+            Cambiar
           </button>
-        ))}
+        )}
       </div>
+      {moved && (
+        <div role="status" className="mx-3 mb-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-snug text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          <span className="min-w-0 flex-1">Al salir, este trabajo pasa de <b>{saved.name}</b> a <b>{company.name}</b> y se paga con lo acordado con {company.name}.</span>
+          <button type="button" onClick={onUndo} className="flex-shrink-0 font-semibold underline touch-manipulation">Deshacer</button>
+        </div>
+      )}
+      {choosing && (
+        <div className="border-t border-gray-100 px-3 pb-3 pt-2.5">
+          <p className="text-[12px] leading-snug text-gray-600">¿Este trabajo es de otra compañía? Elige a cuál pasa: se paga con lo acordado con ella.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {others.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => { setChoosing(false); onChange(option) }}
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-left text-sm font-semibold text-gray-700 hover:bg-gray-50 touch-manipulation"
+              >
+                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: option.color }} />
+                <span className="min-w-0 truncate">{option.name}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setChoosing(false)} className="mt-2 w-full rounded-lg py-2 text-[13px] font-semibold text-gray-500 hover:bg-gray-100 touch-manipulation">
+            Cancelar
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -978,7 +1019,11 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   }
   const handleDateChange = (next: string) => { setEditDate(next); if (next) updateGuide({ date: next }) }
 
+  /** Las partes del pago antes de pasar el trabajo a otra compañía: «Deshacer» las deja como estaban */
+  const [beforeMove, setBeforeMove] = useState<{ baseAmount: string; driveHours: string; drivePay: string; gratuity: string } | null>(null)
   const handleCompanyChange = (next: Company) => {
+    if (next.id === company?.id) return
+    if (!beforeMove) setBeforeMove({ baseAmount, driveHours, drivePay, gratuity })
     setSelectedCompanyId(next.id)
     updateGuide({ company: next })
     // Al pasar a una compañía por hora se usa su tarifa (salvo monto editado a mano)
@@ -987,6 +1032,18 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
       const dur = raw === null ? entry.duration ?? 0 : Math.max(0, raw - (entry.breakSeconds ?? 0))
       setBaseAmount(((dur / 3600) * rateOn(next, editDate, vehicle)).toFixed(2))
     }
+  }
+
+  /** Vuelve a la compañía del trabajo, con el pago como estaba (si cambiaron las horas, se recalcula con su tarifa) */
+  const undoCompanyChange = () => {
+    setSelectedCompanyId(null)
+    if (beforeMove) {
+      setBaseAmount(beforeMove.baseAmount)
+      setDriveHours(beforeMove.driveHours)
+      setDrivePay(beforeMove.drivePay)
+      setGratuity(beforeMove.gratuity)
+    }
+    setBeforeMove(null)
   }
 
   // Sin botón Guardar: al salir de la edición (X, fuera de la ventana u otra
@@ -1117,7 +1174,7 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
 
   return (
     <div className="space-y-4">
-      {editing && company && companies.length > 1 && <CompanySection companies={companies} company={company} onChange={handleCompanyChange} />}
+      {editing && company && companies.length > 1 && <CompanySection companies={companies} company={company} saved={entryCompany} onChange={handleCompanyChange} onUndo={undoCompanyChange} />}
       <TimeSection entry={entry} editing={editing} editDate={editDate} editStart={editStart} editEnd={editEnd} onDateChange={handleDateChange} onStartChange={setEditStart} onEndChange={setEditEnd} onEdit={() => startEdit('edit-date')} />
       <BreakSection entry={entry} company={company ?? null} editing={editing} onUpdate={onUpdate} />
       {company && tracksJobDetails && (
