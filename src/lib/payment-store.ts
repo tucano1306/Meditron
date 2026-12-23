@@ -7,7 +7,7 @@ import { toDateKey } from './companies'
 import { isPaymentMethod, JOB_EXTRAS, type CountableJob, type JobExtraKey, type PaymentJob } from './payment-jobs'
 import { invalid, parseTripFields } from './input'
 import { isPayCompanyType } from './pay-companies'
-import { fareRefundsOf, serializeFare } from './fare-store'
+import { fareRefundsOf, serializeFare, type ShareColumns } from './fare-store'
 import { readSchedules } from './pay-schedule'
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -27,14 +27,17 @@ export function paidWhenClosed(company: { readonly paysLater: boolean } | null):
   return !company?.paysLater
 }
 
-/** Lo que se trae de la compañía junto con cada trabajo (sus % solo para leer la tarifa; no salen al cliente) */
+/**
+ * Lo que se trae de la compañía junto con cada trabajo (sus % y su parking fijo
+ * solo para leer la tarifa; no salen al cliente)
+ */
 export const jobInclude = {
-  company: { select: { name: true, color: true, payType: true, farePlan: true, paySchedules: true } },
+  company: { select: { name: true, color: true, payType: true, fareRole: true, farePlan: true, parkingAllowance: true, paySchedules: true } },
   fare: true,
 } satisfies Prisma.PaymentEntryInclude
 
 type JobRow = PaymentEntry & {
-  company?: { name: string; color: string; payType: string; farePlan?: Prisma.JsonValue; paySchedules?: Prisma.JsonValue } | null
+  company?: (ShareColumns & { name: string; color: string; paySchedules?: Prisma.JsonValue }) | null
   fare?: JobFare | null
 }
 
@@ -61,7 +64,7 @@ export const jobSumSelect = {
   paymentStatus: true,
   closedAt: true,
   fare: { select: { charges: true, paidLines: true } },
-  company: { select: { farePlan: true } },
+  company: { select: { payType: true, fareRole: true, farePlan: true, parkingAllowance: true } },
 } satisfies Prisma.PaymentEntrySelect
 
 /** Las cifras de un trabajo, con las mismas reglas que el trabajo entero (serializeJob) */
@@ -85,7 +88,7 @@ export function jobSumOf(row: Prisma.PaymentEntryGetPayload<{ select: typeof job
     misc: row.misc,
     paymentStatus: statusOf(row.paymentStatus),
     closedAt: row.closedAt?.toISOString() ?? null,
-    fare: row.fare ? { refunds: fareRefundsOf(row.fare, row.company?.farePlan) } : null,
+    fare: row.fare ? { refunds: fareRefundsOf(row.fare, row.company, row.amount) } : null,
   }
 }
 
@@ -130,7 +133,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     emailedTo: row.emailedTo,
     closedAt: row.closedAt?.toISOString() ?? null,
     endPending: row.endPending,
-    fare: row.fare ? serializeFare(row.fare, row.company?.farePlan) : null,
+    fare: row.fare ? serializeFare(row.fare, row.company, row.amount) : null,
   }
 }
 

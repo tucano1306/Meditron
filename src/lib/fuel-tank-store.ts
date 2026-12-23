@@ -187,7 +187,7 @@ async function vehicleJobsBetween(userId: string, start: string, end: string, wi
       select: {
         id: true, date: true, startTime: true, duration: true, jobNumber: true, client: true, tripMiles: true,
         ...paymentEarnedSelect,
-        company: { select: { farePlan: true, name: true, color: true } },
+        company: { select: { payType: true, fareRole: true, farePlan: true, parkingAllowance: true, name: true, color: true } },
       },
     }),
     prisma.timeEntry.findMany({

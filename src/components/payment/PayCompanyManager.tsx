@@ -91,6 +91,15 @@ function rateOf(draft: Draft): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
+/** Qué hace el parking fijo: en las de % del viaje cuenta en lo que te toca, en Cobros y en el reporte */
+function ParkingHelp({ amount, fareShare }: { readonly amount: number; readonly fareShare: boolean }) {
+  const paid = <>En cada trabajo con parking te paga <b className="text-ink">{formatCurrency(amount)}</b>, o lo que pagaste si fue más.</>
+  if (fareShare) {
+    return <>{paid} En la tarifa anota lo que pagaste: lo que te toca, Cobros y la revisión del reporte cuentan el mínimo.</>
+  }
+  return <>{paid} Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.</>
+}
+
 /** El parking fijo escrito: null si está vacío; NaN si no es un monto válido */
 function parkingOf(draft: Draft): number | null {
   if (!draft.parkingAllowance.trim()) return null
@@ -406,7 +415,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
             <p className={`mt-2 text-[12px] ${Number.isNaN(parking) ? 'text-[#dc2626]' : 'text-ink-2'}`}>
               {Number.isNaN(parking)
                 ? 'Escribe un monto entre $0.01 y $1,000, o déjalo vacío.'
-                : <>En cada trabajo con parking te paga <b className="text-ink">{formatCurrency(parking)}</b>, o lo que pagaste si fue más. Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.</>}
+                : <ParkingHelp amount={parking} fareShare={draft.payType === 'fare_share'} />}
             </p>
           )}
         </div>

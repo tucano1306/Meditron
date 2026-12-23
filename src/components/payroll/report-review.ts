@@ -63,7 +63,8 @@ export function keepCorrections(reads: readonly ReportTrip[], before: readonly R
 
 /** Lo tuyo que confirmas en la auditoría: si cambia, hay que volver a mirarlo */
 function mineOf(job: JobMatch | null): unknown {
-  if (job?.mode === 'payment') return [job.id, job.date, job.startTime, job.registered, job.charges, job.plan]
+  // El parking garantizado solo si lo hay: lo ya confirmado sin él sigue igual
+  if (job?.mode === 'payment') return [job.id, job.date, job.startTime, job.registered, job.charges, job.plan, ...(job.parkingFloor ? [job.parkingFloor] : [])]
   if (job?.mode !== 'hourly') return null
   return [job.id, job.startTime, job.endTime, job.duration, job.breakSeconds, job.rate, job.vehicleRates ?? [], job.vehicle, job.gratuities, job.minHours, round2(entryTotal(job, job.rate) - extrasPay(job)), job.correctionPending]
 }

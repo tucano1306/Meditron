@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Search, Trash2, X } from 'lucide-react'
 import {
-  applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, sumAmounts,
+  applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, storedParkingFloor, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
 } from '@/lib/fare-share'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
@@ -54,6 +54,13 @@ const REPORT_PHOTO_SIDE = 2400
 let manualCount = 0
 const nextUid = () => `manual-${++manualCount}`
 
+/** El parking garantizado de la compañía, si lo que te toca guardado en el trabajo ya lo cuenta */
+function myParkingFloor(job: PaymentJob | null, company: PayCompany): number | null {
+  const fare = job?.fare
+  if (!fare || !company.fare) return null
+  return storedParkingFloor(fare.charges, company.fare.plan, company.fare.parkingFloor, fare.expectedPay)
+}
+
 /**
  * Lo que se propone que te pagaron en un trabajo escrito a mano: lo que te
  * tocaba de cada parte (sus % del Flat Rate y lo que te devuelven), o solo el
@@ -62,7 +69,7 @@ const nextUid = () => `manual-${++manualCount}`
 function linesForJob(job: PaymentJob | null, company: PayCompany, target: PayrollTarget): LineDraft[] {
   const plan = (target === 'me' ? company.fare?.plan : company.fare?.driverPlan) ?? []
   const charges = job?.fare?.charges ?? []
-  const shares = applyPlan(charges, plan).lines.filter(l => l.share > 0)
+  const shares = applyPlan(charges, plan, target === 'me' ? myParkingFloor(job, company) : null).lines.filter(l => l.share > 0)
   if (shares.length > 0) return shares.map(l => ({ label: l.label, percent: String(l.percent), amount: String(l.share) }))
   const flat = plan.find(l => chargeKey(l.label) === chargeKey('Flat Rate'))
   return [{ label: 'Flat Rate', percent: flat ? String(flat.percent) : '', amount: '' }]
@@ -264,7 +271,7 @@ function expectedLines(job: PaymentJob | null, company: PayCompany, target: Payr
   const fare = job?.fare
   if (!fare || fare.charges.length === 0 || !company.fare) return new Map()
   const plan = target === 'me' ? company.fare.plan : company.fare.driverPlan
-  return new Map(applyPlan(fare.charges, plan).lines.map(l => [chargeKey(l.label), l.share]))
+  return new Map(applyPlan(fare.charges, plan, target === 'me' ? myParkingFloor(job, company) : null).lines.map(l => [chargeKey(l.label), l.share]))
 }
 
 /** Se puede aplicar: con número; los del chofer necesitan el trabajo; los nuevos, día y hora */

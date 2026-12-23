@@ -5,7 +5,7 @@
 import type { JobFare, PayCompany as PayCompanyRow, Prisma } from '@prisma/client'
 import {
   chargeKey, defaultFareSettings, defaultPlan, FARE_LIMITS, FARE_ROLES, fareAmounts, fareFuelBack, fareRefunds, fareSettingsProblem, isFareRole, round2,
-  type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine, type RolePlans,
+  storedParkingFloor, type FareCharge, type FareExtraKey, type FareSettings, type JobFareInfo, type PaidLine, type PlanLine, type RolePlans,
 } from './fare-share'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -174,7 +174,21 @@ function readPaidLines(json: Prisma.JsonValue | null | undefined): PaidLine[] | 
   return parsed.ok ? parsed.value : null
 }
 
-type FareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras'>
+type FareColumns = Pick<
+  PayCompanyRow,
+  'payType' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras' | 'parkingAllowance'
+>
+
+/** Lo de la compañía con que se lee lo que te toca de un trabajo: sus % y su parking fijo */
+export type ShareColumns = Pick<PayCompanyRow, 'payType' | 'fareRole' | 'farePlan' | 'parkingAllowance'>
+
+/** El parking fijo de la compañía como parking garantizado (null si no tiene) */
+const floorOf = (allowance: number | null | undefined): number | null => (allowance && allowance > 0 ? allowance : null)
+
+/** Tus % de ahora (los guardados o, si no hay, los comunes de tu caso) */
+function planOf(company: Pick<PayCompanyRow, 'fareRole' | 'farePlan'>): PlanLine[] {
+  return readPlan(company.farePlan) ?? defaultPlan(isFareRole(company.fareRole) ? company.fareRole : 'driver')
+}
 
 /** Los % guardados de cada caso (lo que no sea válido se descarta) */
 function readRolePlans(json: Prisma.JsonValue | null | undefined): RolePlans {
@@ -192,7 +206,7 @@ export function fareSettingsOf(company: FareColumns): FareSettings | null {
   if (company.payType !== 'fare_share') return null
   const role = isFareRole(company.fareRole) ? company.fareRole : 'driver'
   // Los del caso actual siempre son farePlan (lo que usa toda la app)
-  const plan = readPlan(company.farePlan) ?? defaultPlan(role)
+  const plan = planOf(company)
   return {
     role,
     hasDriver: company.fareHasDriver,
@@ -200,6 +214,7 @@ export function fareSettingsOf(company: FareColumns): FareSettings | null {
     rolePlans: { ...readRolePlans(company.fareRolePlans), [role]: plan },
     driverPlan: readPlan(company.driverPlan) ?? defaultPlan('driver'),
     companyPaysExtras: company.fareCompanyPaysExtras,
+    parkingFloor: floorOf(company.parkingAllowance),
   }
 }
 
@@ -217,11 +232,19 @@ export function fareColumns(settings: FareSettings | null): Prisma.PayCompanyUnc
 }
 
 /**
- * Tolls, parking y misceláneos dentro del pago de un trabajo (`farePlan`: los %
- * de su compañía; sin ellos esas líneas se devuelven completas)
+ * Tolls, parking y misceláneos dentro del pago de un trabajo: con el reporte, lo
+ * que pagaron en esas líneas; si no, tu % de ellas según los % de su compañía.
+ * El parking va con el garantizado de la compañía solo si el pago guardado
+ * (`amount`) ya lo trae: así el pago sin los gastos sale siempre bien.
  */
-export function fareRefundsOf(row: Pick<JobFare, 'charges' | 'paidLines'>, farePlan: Prisma.JsonValue | null | undefined): Record<FareExtraKey, number> {
-  return fareRefunds(readFareCharges(row.charges), readPaidLines(row.paidLines), readPlan(farePlan) ?? [])
+export function fareRefundsOf(row: Pick<JobFare, 'charges' | 'paidLines'>, company: ShareColumns | null | undefined, amount: number | null): Record<FareExtraKey, number> {
+  const charges = readFareCharges(row.charges)
+  const paidLines = readPaidLines(row.paidLines)
+  if (!company) return fareRefunds(charges, paidLines, [])
+  const plan = planOf(company)
+  if (paidLines) return fareRefunds(charges, paidLines, plan)
+  const floor = company.payType === 'fare_share' ? floorOf(company.parkingAllowance) : null
+  return fareRefunds(charges, null, plan, storedParkingFloor(charges, plan, floor, amount))
 }
 
 /** Lo que la compañía paga para la gasolina dentro del pago de un trabajo (Fuel Surcharge, TMP Fuel) */
@@ -229,9 +252,9 @@ export function fareFuelBackOf(row: Pick<JobFare, 'charges' | 'paidLines'>, fare
   return fareFuelBack(readFareCharges(row.charges), readPaidLines(row.paidLines), readPlan(farePlan) ?? [])
 }
 
-export function serializeFare(row: JobFare, farePlan: Prisma.JsonValue | null | undefined): JobFareInfo {
+export function serializeFare(row: JobFare, company: ShareColumns | null | undefined, amount: number | null): JobFareInfo {
   return {
-    refunds: fareRefundsOf(row, farePlan),
+    refunds: fareRefundsOf(row, company, amount),
     charges: readFareCharges(row.charges),
     chargesTotal: row.chargesTotal,
     expectedPay: row.expectedPay,

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { companyStats, parsePayCompanyInput, serializePayCompany } from '@/lib/pay-company-store'
 import { MAX_PAY_COMPANIES } from '@/lib/pay-companies'
+import { syncParkingFloors } from '@/lib/parking-floor'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -15,6 +16,8 @@ export async function GET() {
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
 
+    // El parking garantizado que falta (Larrys private: $10) y los trabajos por cobrar que se guardaron sin él
+    await syncParkingFloors(userId)
     const [rows, stats] = await Promise.all([
       prisma.payCompany.findMany({ where: { userId }, orderBy: [{ archived: 'asc' }, { createdAt: 'asc' }] }),
       companyStats(userId),

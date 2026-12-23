@@ -174,14 +174,16 @@ function draftOfReading(reading: JobReading, match: Match | null, forJob: Paymen
 function PayHero({ company, charges, byDriver }: { readonly company: PayCompany; readonly charges: FareCharge[]; readonly byDriver: boolean }) {
   const fare = company.fare
   if (!fare) return null
-  const mine = applyPlan(charges, fare.plan)
+  // Con el parking garantizado de la compañía, como lo guarda el servidor
+  const mine = applyPlan(charges, fare.plan, fare.parkingFloor)
+  const parking = mine.lines.find(line => line.floor !== undefined)
   // Dueño con chofer: lo que le pone él a su chofer (y lo que la compañía le paga directo)
   const driver = byDriver && fare.role === 'owner' && fare.hasDriver
     ? splitDriverPay(driverShareLines(charges, fare.driverPlan), fare.companyPaysExtras)
     : null
   // Chofer de un dueño: de quién viene lo suyo
   const hired = fare.role === 'hired' && fare.companyPaysExtras ? splitDriverPay(mine.lines.map(l => ({ label: l.label, amount: l.share })), true) : null
-  const refunds = fareRefunds(charges, null, fare.plan)
+  const refunds = fareRefunds(charges, null, fare.plan, fare.parkingFloor)
   const refunded = round2(refunds.tolls + refunds.parking + refunds.misc)
   return (
     <div className="rounded-2xl bg-emerald-600/[0.07] p-4">
@@ -193,6 +195,11 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
       {refunded > 0 && (
         <div className="mt-1 text-[12px] text-ink-2 tabular-nums">
           Incluye {formatCurrency(refunded)} de tolls, parking o misceláneos que te devuelven (no es ganancia)
+        </div>
+      )}
+      {parking?.floor !== undefined && (
+        <div className="mt-1 text-[12px] font-semibold text-emerald-700 tabular-nums">
+          Parking garantizado: pagaste {formatCurrency(parking.amount)} y {company.name} paga mínimo {formatCurrency(parking.floor)}
         </div>
       )}
       {driver && (
@@ -234,7 +241,7 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
   // Sin tarifa leída (a mano) se empieza escribiendo y sigue abierto hasta "Listo"
   const [editing, setEditing] = useState(() => !chargesOf(lines)?.length)
   const charges = chargesOf(lines)
-  const rows = charges && company.fare ? chargeShares(charges, company.fare.plan) : null
+  const rows = charges && company.fare ? chargeShares(charges, company.fare.plan, company.fare.parkingFloor) : null
   const showEditor = editing || !charges || charges.length === 0
   // Lo tuyo sale del Flat Rate: sin él solo cuentan tolls, parking y misceláneos
   const noBase = Boolean(charges && charges.length > 0 && !charges.some(c => isBaseCharge(c.label)))
@@ -271,7 +278,9 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
               ) : (
                 <span className="flex-shrink-0 text-right">
                   <span className="block text-[14px] font-semibold tabular-nums text-ink">{formatCurrency(line.share)}</span>
-                  <span className="block text-[11px] tabular-nums text-ink-3">{percentLabel(line.percent)}</span>
+                  <span className={`block text-[11px] tabular-nums ${line.floor === undefined ? 'text-ink-3' : 'font-semibold text-emerald-700'}`}>
+                    {line.floor === undefined ? percentLabel(line.percent) : `mínimo ${formatCurrency(line.floor)}`}
+                  </span>
                 </span>
               )}
             </div>

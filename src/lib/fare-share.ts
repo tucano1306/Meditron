@@ -71,6 +71,12 @@ export interface FareSettings {
    * % de la tarifa base. false: el dueño le paga al chofer todo lo suyo.
    */
   companyPaysExtras: boolean
+  /**
+   * Parking garantizado: lo mínimo que te paga la compañía por el parking de
+   * cada viaje con parking (si pagaste más, te paga lo que pagaste). Es el
+   * «Parking fijo por trabajo» de la compañía: viene con ella, no se guarda aquí.
+   */
+  parkingFloor?: number | null
 }
 
 /** La tarifa y el pago de un trabajo, como los ve la app */
@@ -92,7 +98,10 @@ export interface JobFareInfo {
   driverPaidLines: PaidLine[] | null
   driverPaidTotal: number | null
   driverReconciledAt: string | null
-  /** Tolls, parking y misceláneos dentro de tu pago (te los devuelven: no son ganancia) */
+  /**
+   * Tolls, parking y misceláneos dentro de tu pago: lo que te pagan por ellos
+   * (el parking, con el garantizado si el pago guardado ya lo trae)
+   */
   refunds: Record<FareExtraKey, number>
 }
 
@@ -178,6 +187,12 @@ export interface ShareLine {
   share: number
   /** Sale del Flat Rate (si no, es un gasto que te devuelven) */
   fromBase: boolean
+  /**
+   * Parking garantizado: pagaste menos que el mínimo de la compañía y te toca
+   * el mínimo (`amount` es lo que pagaste; `share`, el mínimo). Si el viaje
+   * tiene varias líneas de parking, van juntas en esta.
+   */
+  floor?: number
 }
 
 export interface ShareResult {
@@ -231,12 +246,18 @@ export function withFareExtras(charges: readonly FareCharge[], extras: Readonly<
 
 /**
  * Tolls, parking y misceláneos que vienen dentro de tu pago: los pagas tú y la
- * compañía te los devuelve, así que no son ganancia. Con el reporte de pago es
- * lo que pagaron en esas líneas; si no, tu % de ellas en la tarifa.
+ * compañía te los devuelve. Con el reporte de pago es lo que pagaron en esas
+ * líneas; si no, tu % de ellas en la tarifa (el parking, con `parkingFloor`:
+ * el garantizado si pagaste menos).
  */
-export function fareRefunds(charges: readonly FareCharge[], paidLines: readonly PaidLine[] | null, plan: readonly PlanLine[]): Record<FareExtraKey, number> {
+export function fareRefunds(
+  charges: readonly FareCharge[],
+  paidLines: readonly PaidLine[] | null,
+  plan: readonly PlanLine[],
+  parkingFloor?: number | null,
+): Record<FareExtraKey, number> {
   const totals: Record<FareExtraKey, number> = { tolls: 0, parking: 0, misc: 0 }
-  const lines = paidLines ?? applyPlan(charges.filter(charge => fareExtraOf(charge.label) !== null), plan).lines.map(line => ({ label: line.label, amount: line.share }))
+  const lines = paidLines ?? applyPlan(charges.filter(charge => fareExtraOf(charge.label) !== null), plan, parkingFloor).lines.map(line => ({ label: line.label, amount: line.share }))
   for (const line of lines) {
     const extra = fareExtraOf(line.label)
     if (extra) totals[extra] = round2(totals[extra] + line.amount)
@@ -275,12 +296,32 @@ export function basePercentOf(plan: readonly PlanLine[]): number {
 }
 
 /**
+ * Parking garantizado: si la compañía paga un mínimo por el parking de cada
+ * viaje (`floor`) y te toca menos, te toca el mínimo; si pagaste más, lo que
+ * pagaste. Las líneas de parking se juntan en una que guarda lo que pagaste.
+ * Sin parking, o si de él no te toca nada, no hay mínimo.
+ */
+function withParkingFloor(extras: readonly ShareLine[], floor: number | null | undefined): ShareLine[] {
+  if (!floor || floor <= 0) return [...extras]
+  const parking = extras.filter(line => fareExtraOf(line.label) === 'parking')
+  const share = round2(parking.reduce((sum, line) => sum + line.share, 0))
+  if (share <= 0 || share >= floor) return [...extras]
+  const first = parking[0]
+  const joined: ShareLine = { label: first.label, amount: sumAmounts(parking), percent: first.percent, share: round2(floor), fromBase: false, floor: round2(floor) }
+  return extras.flatMap(line => {
+    if (fareExtraOf(line.label) !== 'parking') return [line]
+    return line === first ? [joined] : []
+  })
+}
+
+/**
  * Lo que te toca de un viaje: cada uno de tus % sale del Flat Rate (tu parte,
  * la propina de la tarifa, la gasolina...), y de los tolls, parking y
  * misceláneos su % (te los devuelven). Las demás líneas de la tarifa (Std
  * Grat, Fuel Surcharge...) ya van dentro del Flat Rate: no se suman aparte.
+ * Con `parkingFloor`, el parking garantizado de la compañía (withParkingFloor).
  */
-export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[]): ShareResult {
+export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[], parkingFloor?: number | null): ShareResult {
   const base = sumAmounts(charges.filter(charge => isBaseCharge(charge.label)))
   const parts: ShareLine[] = base > 0
     ? plan
@@ -293,25 +334,71 @@ export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLin
       const percent = extraPercent(charge.label, plan)
       return { label: charge.label, amount: charge.amount, percent, share: round2(charge.amount * percent / 100), fromBase: false }
     })
-  const lines = [...parts, ...extras]
+  const lines = [...parts, ...withParkingFloor(extras, parkingFloor)]
   return { total: sumAmounts(lines.map(line => ({ amount: line.share }))), base, basePercent: basePercentOf(plan), lines }
 }
 
-/** Cada línea de la tarifa con lo que te toca de ella (null: ya va dentro del Flat Rate) */
-export function chargeShares(charges: readonly FareCharge[], plan: readonly PlanLine[]): { label: string; amount: number; percent: number | null; share: number | null }[] {
+/** Lo que pone de más el parking garantizado en lo que te toca de un viaje (0 si no aplica) */
+export function parkingTopUp(charges: readonly FareCharge[], plan: readonly PlanLine[], parkingFloor: number | null | undefined): number {
+  if (!parkingFloor) return 0
+  return round2(applyPlan(charges, plan, parkingFloor).total - applyPlan(charges, plan).total)
+}
+
+/**
+ * El parking garantizado con que se guardó el pago de un trabajo: `floor` si
+ * con él da `stored` (lo guardado ya lo cuenta), o null si no aplica (sin
+ * mínimo, sin parking o pagaste más) o si el pago se guardó sin él. Así lo
+ * que se muestra y lo que te devuelven salen de lo mismo que se guardó.
+ */
+export function storedParkingFloor(
+  charges: readonly FareCharge[],
+  plan: readonly PlanLine[],
+  floor: number | null | undefined,
+  stored: number | null | undefined,
+): number | null {
+  if (!floor || floor <= 0 || stored === null || stored === undefined) return null
+  if (parkingTopUp(charges, plan, floor) < 0.005) return null
+  return Math.abs(stored - applyPlan(charges, plan, floor).total) < 0.005 ? floor : null
+}
+
+export interface ChargeShare {
+  label: string
+  amount: number
+  percent: number | null
+  share: number | null
+  /** Parking garantizado: lo que faltaba para el mínimo de la compañía va en esta línea */
+  floor?: number
+}
+
+/**
+ * Cada línea de la tarifa con lo que te toca de ella (null: ya va dentro del
+ * Flat Rate). Con `parkingFloor`, el parking garantizado (en la última línea de parking).
+ */
+export function chargeShares(charges: readonly FareCharge[], plan: readonly PlanLine[], parkingFloor?: number | null): ChargeShare[] {
   const basePercent = basePercentOf(plan)
-  return charges.map(charge => {
+  const rows: ChargeShare[] = charges.map(charge => {
     let percent: number | null = null
     if (isBaseCharge(charge.label)) percent = basePercent
     else if (fareExtraOf(charge.label) !== null) percent = extraPercent(charge.label, plan)
     return { label: charge.label, amount: charge.amount, percent, share: percent === null ? null : round2(charge.amount * percent / 100) }
   })
+  const parking = rows.filter(row => row.share !== null && fareExtraOf(row.label) === 'parking')
+  const share = round2(parking.reduce((sum, row) => sum + (row.share ?? 0), 0))
+  if (parkingFloor && parkingFloor > 0 && share > 0 && share < parkingFloor) {
+    const last = parking[parking.length - 1]
+    last.share = round2((last.share ?? 0) + parkingFloor - share)
+    last.floor = round2(parkingFloor)
+  }
+  return rows
 }
 
-/** Lo que te toca y lo que le toca a tu chofer (si él manejó el viaje) */
+/**
+ * Lo que te toca (con el parking garantizado de la compañía) y lo que le toca
+ * a tu chofer (si él manejó el viaje)
+ */
 export function fareAmounts(charges: readonly FareCharge[], settings: FareSettings, byDriver: boolean): { expectedPay: number; expectedDriverPay: number | null } {
   return {
-    expectedPay: applyPlan(charges, settings.plan).total,
+    expectedPay: applyPlan(charges, settings.plan, settings.parkingFloor).total,
     expectedDriverPay: byDriver && settings.role === 'owner' && settings.hasDriver ? applyPlan(charges, settings.driverPlan).total : null,
   }
 }

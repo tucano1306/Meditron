@@ -13,7 +13,7 @@ import type { Company } from './companies'
 import { addDaysToKey, dateKeyToUTC, toDateKey } from './date-keys'
 import { getUserCompanies } from './company-store'
 import { applyPayroll, fareCompanyOf, hasStarted, tooOld, type PayrollItemInput } from './fare-jobs'
-import { cleanJobNumber, fareSettingsProblem, learnPlan, type FareSettings, type PlanChange } from './fare-share'
+import { cleanJobNumber, fareSettingsProblem, learnPlan, storedParkingFloor, type FareSettings, type PlanChange } from './fare-share'
 import { fareSettingsOf } from './fare-store'
 import { entryTotal, extrasPay, guaranteeFor, isRateAmount, readPaidParts, round2, sumParts } from './job-pay'
 import { payPeriodOf, readSchedules } from './pay-schedule'
@@ -107,6 +107,8 @@ function paymentMatch(row: PaymentRow, settings: ReadonlyMap<string, FareSetting
     registered: job.fare?.expectedPay ?? jobOwed(job),
     charges: job.fare?.charges ?? [],
     plan: fare?.plan ?? [],
+    // El parking garantizado, si lo esperado lo trae: cada línea cuadra con el total
+    parkingFloor: fare && job.fare ? storedParkingFloor(job.fare.charges, fare.plan, fare.parkingFloor, job.fare.expectedPay) : null,
   }
 }
 

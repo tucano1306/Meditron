@@ -7,7 +7,7 @@ import type { JobFare, Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { dateKeyToUTC, rateFor, toDateKey, type Company } from './companies'
 import { loadCompanies } from './company-store'
-import { fareFuelBackOf, fareRefundsOf } from './fare-store'
+import { fareFuelBackOf, fareRefundsOf, type ShareColumns } from './fare-store'
 import { jobEarned } from './payment-jobs'
 import { COUNTED_JOBS } from './payment-store'
 
@@ -18,19 +18,19 @@ export const paymentEarnedSelect = {
   amount: true,
   tip: true,
   fare: { select: { charges: true, paidLines: true } },
-  company: { select: { farePlan: true } },
+  company: { select: { payType: true, fareRole: true, farePlan: true, parkingAllowance: true } },
 } satisfies Prisma.PaymentEntrySelect
 
 interface PaymentEarnedRow {
   amount: number | null
   tip: number | null
   fare: Pick<JobFare, 'charges' | 'paidLines'> | null
-  company: { farePlan: Prisma.JsonValue | null } | null
+  company: ShareColumns | null
 }
 
 /** Lo ganado en un trabajo de Por Pago: pago (+ propina si se cuenta), sin lo que te devuelven */
 export function paymentJobEarned(job: PaymentEarnedRow, withTips = true): number {
-  const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company?.farePlan) } : null
+  const fare = job.fare ? { refunds: fareRefundsOf(job.fare, job.company, job.amount) } : null
   return jobEarned({ amount: job.amount ?? 0, tip: withTips ? job.tip ?? 0 : 0, fare })
 }
 

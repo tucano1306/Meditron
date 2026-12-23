@@ -6,12 +6,15 @@ import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
 import { isCoveredByDayPay, isJobCounted, JOB_EXTRAS, jobOwed, jobPay, jobRefunds, type PaymentJob } from '@/lib/payment-jobs'
+import { tripExpensesOf } from '@/lib/trip-expenses'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import { floridaDateKey } from './data'
 import { PendingPill } from './shared'
 
 // Un trabajo visto desde Cobros: solo lo del cobro, con los gastos que te
 // devuelven. Lo del trabajo (gasolina, datos, notas) está en "Ver trabajo".
+// El parking va con lo que te pagan por él (el garantizado de la compañía si
+// pagaste menos) y debajo lo que pagaste.
 
 interface CollectDetailProps {
   readonly job: PaymentJob
@@ -23,13 +26,27 @@ interface CollectDetailProps {
   readonly onViewJob: () => void
 }
 
-function Line({ label, value }: { readonly label: string; readonly value: number }) {
+function Line({ label, value, detail }: { readonly label: string; readonly value: number; readonly detail?: string | null }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-ink-2">{label}</span>
-      <span className="font-semibold tabular-nums text-ink">{formatCurrency(value)}</span>
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-ink-2">{label}</span>
+        <span className="font-semibold tabular-nums text-ink">{formatCurrency(value)}</span>
+      </div>
+      {detail && <div className="text-right text-[11px] tabular-nums text-ink-3">{detail}</div>}
     </div>
   )
+}
+
+/**
+ * Debajo del parking, si te pagan más de lo que pagaste: "Pagaste $4.00 ·
+ * Larrys private paga mínimo $10.00" (o "te pagaron", según el reporte)
+ */
+function parkingDetail(job: PaymentJob, back: number, payer: string): string | null {
+  const spent = tripExpensesOf(job).parking
+  if (spent <= 0 || back - spent < 0.005) return null
+  const paid = job.fare?.paidLines ? 'te pagaron' : `${payer} paga mínimo`
+  return `Pagaste ${formatCurrency(spent)} · ${paid} ${formatCurrency(back)}`
 }
 
 export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJob }: CollectDetailProps) {
@@ -57,7 +74,7 @@ export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJ
           {isCoveredByDayPay(job) && <p className="text-[11px] text-ink-3">El pago de este día está en otro registro.</p>}
           {extras.length > 0 ? (
             <TapToEdit onEdit={onEditExtras} label="Editar tolls, parking y misceláneos" className="block space-y-2 rounded-lg">
-              {extras.map(e => <Line key={e.key} label={e.label} value={refunds[e.key]} />)}
+              {extras.map(e => <Line key={e.key} label={e.label} value={refunds[e.key]} detail={e.key === 'parking' ? parkingDetail(job, refunds.parking, payer) : null} />)}
               <span className="flex items-center gap-1 text-[11px] text-ink-3">Te los devuelven: no cuentan como ganancia <EditHint /></span>
             </TapToEdit>
           ) : (

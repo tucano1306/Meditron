@@ -673,8 +673,9 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
     else if (fareEdit && fareLines && fareLines.length > 0) charges = withFareExtras(fareLines, extras)
     else if (!jobId || fareTouched) charges = withFareExtras(jobFare?.charges ?? [], extras)
     if (charges) {
-      amount = applyPlan(charges, fareSettings.plan).total
-      refunded = refundTotal(fareRefunds(charges, null, fareSettings.plan))
+      // Con el parking garantizado de la compañía, como lo guarda el servidor
+      amount = applyPlan(charges, fareSettings.plan, fareSettings.parkingFloor).total
+      refunded = refundTotal(fareRefunds(charges, null, fareSettings.plan, fareSettings.parkingFloor))
     } else {
       amount = toNumber(initial.amount)
       refunded = jobFare ? refundTotal(jobFare.refunds) : 0

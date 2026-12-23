@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { BadgeCheck, ChevronDown, Hourglass, Pencil, ScanText, UserRound } from 'lucide-react'
-import { applyPlan, driverShareLines, fareState, percentLabel, round2, splitDriverPay, type PaidLine, type PlanLine } from '@/lib/fare-share'
+import {
+  applyPlan, driverShareLines, fareState, parkingTopUp, percentLabel, round2, splitDriverPay, storedParkingFloor, type PaidLine, type PlanLine, type ShareLine,
+} from '@/lib/fare-share'
 import { formatCurrency } from '@/lib/utils'
 import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
@@ -16,7 +18,9 @@ import { FareImportSheet } from './FareImportSheet'
 import { HIRED_REPORT_HINT } from './shared'
 
 // Tarifa y pago de un trabajo de una compañía de % del viaje, dentro del
-// detalle del trabajo: lo que tocaba, lo que pagaron y la diferencia.
+// detalle del trabajo: lo que tocaba, lo que pagaron y la diferencia. Con
+// parking garantizado (el «Parking fijo por trabajo» de la compañía), la
+// tarifa dice lo que pagaste y lo que te toca cuenta el mínimo.
 
 /** El detalle por línea se ve siempre; si el usuario lo oculta, queda oculto */
 const lineDetail = storedChoice<'shown' | 'hidden'>('meditron_fare_line_detail', ['shown', 'hidden'], 'shown')
@@ -41,7 +45,7 @@ function Lines({ title, lines }: { readonly title: string; readonly lines: reado
 }
 
 /** Lo que te toca y lo que pagaron de cada línea, con el esquema del reporte de pago */
-function PaidCompare({ job, plan }: { readonly job: PaymentJob; readonly plan: readonly PlanLine[] }) {
+function PaidCompare({ job, plan, parkingFloor }: { readonly job: PaymentJob; readonly plan: readonly PlanLine[]; readonly parkingFloor: number | null }) {
   const fare = job.fare
   if (!fare?.paidLines || fare.paidTotal === null) return null
   return (
@@ -49,7 +53,7 @@ function PaidCompare({ job, plan }: { readonly job: PaymentJob; readonly plan: r
       <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Como en el reporte de pago</div>
       <div className="overflow-hidden rounded-lg bg-ink/[0.03]">
         <CompareTable
-          lines={fareCompareLines(fare.charges, plan, fare.paidLines)}
+          lines={fareCompareLines(fare.charges, plan, fare.paidLines, parkingFloor)}
           registered={fare.charges.length > 0 ? fare.expectedPay : null}
           paid={fare.paidTotal}
         />
@@ -59,6 +63,11 @@ function PaidCompare({ job, plan }: { readonly job: PaymentJob; readonly plan: r
 }
 
 const paidRows = (lines: readonly PaidLine[]) => lines.map(l => ({ label: l.label, amount: l.amount, extra: l.percent === null ? undefined : percentLabel(l.percent) }))
+
+/** "70% de $99.00"; el parking garantizado: "pagaste $4.00" (el mínimo lo explica la nota de abajo) */
+const shareDetail = (line: ShareLine) => (line.floor === undefined
+  ? `${percentLabel(line.percent)} de ${formatCurrency(line.amount)}`
+  : `pagaste ${formatCurrency(line.amount)}`)
 
 interface FareSectionProps {
   readonly job: PaymentJob
@@ -112,7 +121,7 @@ export function FareSection({ job, company, fromReport = false, onChanged }: Far
             <span className="text-[16px] font-bold tabular-nums text-emerald-800">{formatCurrency(fare.paidTotal)}</span>
           </div>
         )}
-        <PaidCompare job={job} plan={company.fare.plan} />
+        <PaidCompare job={job} plan={company.fare.plan} parkingFloor={null} />
         <button
           type="button"
           onClick={() => setSheet('read')}
@@ -135,7 +144,10 @@ export function FareSection({ job, company, fromReport = false, onChanged }: Far
     )
   }
 
-  const share = applyPlan(fare!.charges, company.fare.plan)
+  // Parking garantizado, si lo que te toca guardado ya lo cuenta (así todo cuadra con el total)
+  const parkingFloor = storedParkingFloor(fare!.charges, company.fare.plan, company.fare.parkingFloor, fare!.expectedPay)
+  const share = applyPlan(fare!.charges, company.fare.plan, parkingFloor)
+  const topUp = parkingTopUp(fare!.charges, company.fare.plan, parkingFloor)
   const driverExpected = fare!.byDriver ? fare!.expectedDriverPay : null
   // Dueño con chofer: lo que le pone él (del reporte del chofer si ya está, si no de sus %)
   const driverSplit = driverExpected === null
@@ -154,7 +166,10 @@ export function FareSection({ job, company, fromReport = false, onChanged }: Far
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">{owner ? 'Te pagan' : 'Te toca'}</div>
               <div className="text-[20px] font-bold tabular-nums text-ink">{fare!.expectedPay === null ? '—' : formatCurrency(fare!.expectedPay)}</div>
-              <div className="text-[12px] tabular-nums text-ink-2">de {formatCurrency(fare!.chargesTotal)} de tarifa</div>
+              <div className="text-[12px] tabular-nums text-ink-2">
+                de {formatCurrency(fare!.chargesTotal)} de tarifa
+                {topUp > 0 && <span className="block font-semibold text-emerald-700">+{formatCurrency(topUp)} del parking garantizado</span>}
+              </div>
             </div>
             {state?.kind === 'paid' ? (
               <div className="text-right">
@@ -206,8 +221,13 @@ export function FareSection({ job, company, fromReport = false, onChanged }: Far
             <div className="space-y-3">
               <Lines title="Tarifa del viaje" lines={fare!.charges} />
               {/* Cada % sale del Flat Rate; tolls, parking y misceláneos, de lo que pagaste */}
-              <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: `${percentLabel(l.percent)} de ${formatCurrency(l.amount)}` }))} />
-              <PaidCompare job={job} plan={company.fare.plan} />
+              <Lines title={owner ? 'Lo que te toca' : 'Tu parte'} lines={share.lines.map(l => ({ label: l.label, amount: l.share, extra: shareDetail(l) }))} />
+              {topUp > 0 && (
+                <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">
+                  {company.name} paga mínimo {formatCurrency(company.fare.parkingFloor ?? 0)} de parking por viaje (si pagas más, te paga todo). En la tarifa queda lo que pagaste.
+                </p>
+              )}
+              <PaidCompare job={job} plan={company.fare.plan} parkingFloor={parkingFloor} />
               {fare!.driverPaidLines && <Lines title="Reporte de tu chofer" lines={paidRows(fare!.driverPaidLines)} />}
               {fare!.requirements && <p className="rounded-lg bg-ink/[0.03] px-3 py-2 text-[12px] text-ink"><span className="font-semibold">Indicaciones:</span> {fare!.requirements}</p>}
             </div>

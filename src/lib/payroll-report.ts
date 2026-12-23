@@ -339,6 +339,8 @@ export interface PaymentMatch extends MatchBase {
   registered: number
   charges: FareCharge[]
   plan: PlanLine[]
+  /** Parking garantizado de la compañía con que se calculó lo esperado (null: sin él) */
+  parkingFloor: number | null
 }
 
 export type JobMatch = HourlyMatch | PaymentMatch
@@ -513,11 +515,14 @@ function fareOrder(label: string): number {
   return isGratuity(label) ? 2 : 1
 }
 
-/** Lo que te tocaba de cada línea frente a lo que pagaron, en el orden del reporte */
-export function fareCompareLines(charges: readonly FareCharge[], plan: readonly PlanLine[], paid: readonly PaidLine[]): CompareLine[] {
+/**
+ * Lo que te tocaba de cada línea frente a lo que pagaron, en el orden del
+ * reporte (con `parkingFloor`, el parking garantizado de la compañía)
+ */
+export function fareCompareLines(charges: readonly FareCharge[], plan: readonly PlanLine[], paid: readonly PaidLine[], parkingFloor?: number | null): CompareLine[] {
   const lines = new Map<string, CompareLine>()
   const keyOf = (label: string) => fareExtraOf(label) ?? chargeKey(label)
-  for (const share of applyPlan(charges, plan).lines) {
+  for (const share of applyPlan(charges, plan, parkingFloor).lines) {
     const key = keyOf(share.label)
     const seen = lines.get(key)
     if (seen) seen.mine = round2((seen.mine ?? 0) + share.share)
@@ -535,11 +540,11 @@ export function fareCompareLines(charges: readonly FareCharge[], plan: readonly 
 }
 
 /** La cuenta de un trabajo Por Pago frente a lo que dice el reporte */
-export function comparePayment(job: Pick<PaymentMatch, 'registered' | 'charges' | 'plan'>, lines: readonly ReportLine[]): Comparison {
+export function comparePayment(job: Pick<PaymentMatch, 'registered' | 'charges' | 'plan' | 'parkingFloor'>, lines: readonly ReportLine[]): Comparison {
   const paidLines = farePaidLines(lines)
   const paid = sumParts(paidLines)
   const diff = round2(paid - job.registered)
-  const compared = fareCompareLines(job.charges, job.plan, paidLines)
+  const compared = fareCompareLines(job.charges, job.plan, paidLines, job.parkingFloor)
   const known = job.charges.length > 0
   const reasons: string[] = []
   if (!same(diff, 0)) {

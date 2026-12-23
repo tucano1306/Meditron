@@ -123,7 +123,10 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
 export function parsePayCompanyInput(
   body: Record<string, unknown>,
   partial: boolean,
-  current?: Pick<PayCompanyRow, 'payType' | 'rate' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras' | 'paySchedules'>,
+  current?: Pick<
+    PayCompanyRow,
+    'payType' | 'rate' | 'fareRole' | 'fareHasDriver' | 'farePlan' | 'fareRolePlans' | 'driverPlan' | 'fareCompanyPaysExtras' | 'parkingAllowance' | 'paySchedules'
+  >,
 ): Result<Prisma.PayCompanyUncheckedUpdateInput> {
   const data: Prisma.PayCompanyUncheckedUpdateInput = {}
 
