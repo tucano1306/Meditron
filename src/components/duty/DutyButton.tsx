@@ -1,19 +1,22 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Loader2, Pause, Play, Power } from 'lucide-react'
-import { getFloridaDateString } from '@/lib/utils'
+import { formatDuration, getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
-import { dutySeconds, workedSecondsOf, type DutyAction, type DutyChange } from '@/lib/duty'
+import { dutySeconds, workedSecondsOf, type DutyAction, type DutyChange, type DutyState } from '@/lib/duty'
 import { useDuty } from '@/hooks/useDuty'
+import { useNow } from '@/hooks/useNow'
 import { floridaDateKey } from '../payment/data'
 import { DutyCelebration } from './lazy'
 
 // Botón grande de on duty / off duty (Por Hora y Por Pago), con la pausa del
 // reloj (en casa entre dos trabajos: el tiempo no cuenta hasta que siga).
-// Cada cambio abre un festejo; al empezar o terminar el día, si la compañía
-// elegida registra el Trip del día, con la bomba de gasolina y el Trip.
+// On duty, el tiempo trabajado corre en vivo, segundo a segundo; en pausa se
+// queda parado y corre el de la pausa. Cada cambio abre un festejo; al empezar
+// o terminar el día, si la compañía elegida registra el Trip del día, con la
+// bomba de gasolina y el Trip.
 
 interface DutyButtonProps {
   /** Compañía elegida que registra el Trip del día (null: sin Trip) */
@@ -22,10 +25,26 @@ interface DutyButtonProps {
   readonly onChanged?: (message: string) => void
 }
 
-/** "Desde las 8:31 AM", o con el día si no es hoy */
-function sinceLabel(iso: string, today: string): string {
+/** "Desde las 8:31 AM", o con el día si no es hoy (`word`: "desde" en minúscula, dentro de una frase) */
+function sinceLabel(iso: string, today: string, word = 'Desde'): string {
   const day = floridaDateKey(iso)
-  return day === today ? `Desde las ${formatTime12(iso)}` : `Desde el ${formatKeyShort(day)} · ${formatTime12(iso)}`
+  return day === today ? `${word} las ${formatTime12(iso)}` : `${word} el ${formatKeyShort(day)} · ${formatTime12(iso)}`
+}
+
+/**
+ * Lo trabajado on duty sin las pausas, como el cronómetro: "05:12:34",
+ * corriendo cada segundo (en pausa no avanza). Solo esto se vuelve a pintar
+ * cada segundo, no la tarjeta entera.
+ */
+function WorkedClock({ state }: { readonly state: DutyState }) {
+  const now = useNow(1000)
+  return <>{formatDuration(workedSecondsOf(state, now))}</>
+}
+
+/** Cuánto lleva la pausa de ahora, corriendo cada segundo: "00:12:34" */
+function PauseClock({ since }: { readonly since: string }) {
+  const now = useNow(1000)
+  return <>{formatDuration(dutySeconds(since, now))}</>
 }
 
 const LOOKS = {
@@ -37,15 +56,7 @@ const LOOKS = {
 export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {
   const { state, busy, error, act } = useDuty(true)
   const [shown, setShown] = useState<{ change: DutyChange; tripCompany: DutyButtonProps['tripCompany'] } | null>(null)
-  const [now, setNow] = useState(() => Date.now())
   const since = state?.onDutySince ?? null
-
-  // El tiempo on duty y en pausa se pone al día cada medio minuto
-  useEffect(() => {
-    if (!since) return
-    const id = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(id)
-  }, [since])
 
   if (!state) return <div className="h-[84px] animate-pulse rounded-2xl bg-ink/[0.08]" />
 
@@ -54,33 +65,24 @@ export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {
   const today = getFloridaDateString()
   // On duty desde otro día: quizá se le olvidó ponerse off duty
   const stale = since !== null && floridaDateKey(since) !== today
-  const worked = workedSecondsOf(state, now)
   const look = pausedAt ? 'paused' : onDuty ? 'on' : 'off'
 
   const run = async (action: DutyAction) => {
     const result = await act(action)
     if (!result) return
-    setNow(Date.now())
     // Si ya estaba así (otro teléfono), solo se pone al día el botón
     if (result.action) setShown({ change: result, tripCompany })
   }
 
   let kicker = 'Off duty'
-  let headline = 'Ponte ON DUTY'
   let detail = 'Toca cuando empieces tu día'
   if (since && pausedAt) {
     kicker = 'En pausa'
-    headline = sinceLabel(pausedAt, today)
-    detail = `Reloj parado · ${formatHM(worked)} trabajado`
+    detail = `Parado ${sinceLabel(pausedAt, today, 'desde')}`
   } else if (since) {
     kicker = 'On duty'
-    headline = sinceLabel(since, today)
-    detail = stale ? '¿Se te olvidó ponerte OFF DUTY? Toca aquí' : `${formatHM(worked)} trabajando · toca para OFF DUTY`
+    detail = stale ? '¿Se te olvidó ponerte OFF DUTY? Toca aquí' : sinceLabel(since, today)
   }
-  const pausedNow = pausedAt ? dutySeconds(pausedAt, now) : 0
-  let pauseNote = '¿En casa entre trabajos?'
-  if (pausedAt) pauseNote = `${formatHM(pausedNow)} en pausa`
-  else if (state.pausedSeconds > 0) pauseNote = `${formatHM(state.pausedSeconds)} en pausa hoy`
 
   return (
     <div>
@@ -112,8 +114,16 @@ export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {
               {kicker}
               {tripCompany && <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-white">⛽ Trip del día</span>}
             </span>
-            <span className="block truncate text-[17px] font-extrabold leading-tight">{headline}</span>
-            <span className={`block truncate text-[12px] ${stale && !pausedAt ? 'font-semibold text-amber-100' : 'text-white/80'}`}>{detail}</span>
+            {onDuty ? (
+              // Lo trabajado, corriendo en vivo (en pausa, parado)
+              <span role="timer" className={`my-0.5 block font-mono text-[26px] font-bold leading-none tracking-tight tabular-nums ${pausedAt ? 'text-white/70' : ''}`}>
+                <WorkedClock state={state} />
+              </span>
+            ) : (
+              <span className="block truncate text-[17px] font-extrabold leading-tight">Ponte ON DUTY</span>
+            )}
+            {/* En dos líneas si no cabe (p. ej. el aviso de ayer), sin cortarlo */}
+            <span className={`line-clamp-2 text-[12px] leading-snug ${stale && !pausedAt ? 'font-semibold text-amber-100' : 'text-white/80'}`}>{detail}</span>
           </span>
 
           {/* Interruptor on / off duty */}
@@ -144,7 +154,10 @@ export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {
               )}
               {pausedAt ? 'Seguir trabajando' : 'Pausar el reloj'}
             </button>
-            <span className="min-w-0 flex-1 truncate text-right text-[12px] text-white/80">{pauseNote}</span>
+            <span className="min-w-0 flex-1 truncate text-right text-[12px] text-white/80">
+              {pausedAt && <><span role="timer" className="font-mono font-semibold tabular-nums text-white"><PauseClock since={pausedAt} /></span> en pausa</>}
+              {!pausedAt && (state.pausedSeconds > 0 ? `${formatHM(state.pausedSeconds)} en pausa hoy` : '¿En casa entre trabajos?')}
+            </span>
           </div>
         )}
       </div>
