@@ -1,11 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import { Briefcase, ChevronLeft, ChevronRight, Loader2, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
-import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
+import { useRef, useState } from 'react'
+import { Briefcase, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
-import { addDaysToKey } from '@/lib/companies'
 import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, newestJobFirst, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useJobPages } from '@/hooks/useJobPages'
@@ -13,10 +12,11 @@ import { LoadMore } from '@/components/ui/LoadMore'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
+import { PreviousWeekButton, useShownWeek, WeekNav } from './WeekNav'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
 
-/** Trabajos por página en la lista del mes */
+/** Trabajos por página en la lista de la semana (o de la búsqueda) */
 const PAGE_SIZE = 30
 
 interface JobCardProps {
@@ -87,12 +87,6 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
   )
 }
 
-function monthBounds(year: number, month: number) {
-  const start = `${year}-${String(month).padStart(2, '0')}-01`
-  const next = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`
-  return { start, end: addDaysToKey(next, -1) }
-}
-
 interface PaymentJobsPanelProps {
   /** Compañía que se ve (NO_COMPANY = sin compañía); null = todas */
   readonly scope: string | null
@@ -106,13 +100,14 @@ interface PaymentJobsPanelProps {
 
 export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch }: PaymentJobsPanelProps) {
   const today = getFloridaDateString()
-  const [view, setView] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }))
+  // Solo la semana que corre (lunes a domingo); las otras, con las flechas
+  const { week, isThisWeek, show } = useShownWeek(today)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
+  const headerRef = useRef<HTMLElement>(null)
 
-  const { start, end } = monthBounds(view.year, view.month)
   const searching = query.trim().length >= 2
-  const params = new URLSearchParams(searching ? { q: query.trim() } : { from: start, to: end })
+  const params = new URLSearchParams(searching ? { q: query.trim() } : { from: week.start, to: week.end })
   if (status !== 'all') params.set('status', status)
   if (scope) params.set('companyId', scope)
   params.set('r', String(refreshKey))
@@ -121,24 +116,25 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   const { jobs, loading } = pages
 
   const withTips = useTipsView() === 'with'
-  // Los totales son del mes (o la búsqueda) entero, aunque falten páginas
+  // Los totales son de la semana (o la búsqueda) entera, aunque falten páginas
   const totals = pages.totals ?? summarizeJobs(jobs)
   const shown = viewTotals(totals, withTips)
   // Del más nuevo al más viejo, también al juntar las páginas que se van cargando
   const byDay = new Map<string, PaymentJob[]>()
   for (const job of [...jobs].sort(newestJobFirst)) byDay.set(job.date, [...(byDay.get(job.date) ?? []), job])
   const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  const isCurrentMonth = view.year === Number(today.slice(0, 4)) && view.month === Number(today.slice(5, 7))
+  const filterWord = status === 'paid' ? 'cobrados ' : status === 'pending' ? 'por cobrar ' : ''
 
-  const changeMonth = (delta: number) => {
-    const index = view.year * 12 + (view.month - 1) + delta
-    setView({ year: Math.floor(index / 12), month: (index % 12) + 1 })
+  /** La semana anterior desde el final de la lista: se ve desde sus fechas */
+  const showPrevious = (day: string) => {
+    show(day)
+    headerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
-        {/* Mes o búsqueda */}
+      <section ref={headerRef} className="scroll-mt-20 rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
+        {/* Semana o búsqueda */}
         {searching ? (
           <div className="text-center">
             <div className="text-[15px] font-bold text-ink">Resultados para “{query.trim()}”</div>
@@ -147,24 +143,10 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={() => changeMonth(-1)} aria-label="Mes anterior" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink">
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <div className="min-w-0 text-center">
-              <div className="flex items-center justify-center gap-2 text-[16px] font-bold text-ink">
-                {getMonthName(view.month)} {view.year}
-                {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-3" />}
-              </div>
-              <div className="text-[12px] text-ink-2 tabular-nums">
-                {formatCurrency(shown.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
-                {totals.count > 0 && ` · ${formatCurrency(shown.rate)}/h`}
-              </div>
-            </div>
-            <button type="button" onClick={() => changeMonth(1)} disabled={isCurrentMonth} aria-label="Mes siguiente" className="rounded-lg p-2 text-ink-2 hover:bg-ink/[0.08] hover:text-ink disabled:opacity-30">
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+          <WeekNav start={week.start} today={today} loading={loading} onChange={show}>
+            {formatCurrency(shown.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
+            {totals.count > 0 && ` · ${formatCurrency(shown.rate)}/h`}
+          </WeekNav>
         )}
 
         {/* Buscar y filtrar */}
@@ -216,12 +198,13 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
         <div className="rounded-xl border border-dashed border-ink/[0.18] bg-white px-6 py-10 text-center">
           <Briefcase className="mx-auto h-9 w-9 text-ink/[0.25]" />
           <p className="mt-3 text-[15px] font-semibold text-ink">
-            {searching ? 'No encontramos trabajos con esa búsqueda' : `No hay trabajos en ${getMonthName(view.month).toLowerCase()}`}
+            {searching ? 'No encontramos trabajos con esa búsqueda' : `No hay trabajos ${filterWord}${isThisWeek ? 'esta semana' : 'en esa semana'}`}
           </p>
           <p className="mt-1 text-[13px] text-ink-2">Usa el cronómetro o agrega un trabajo que ya hiciste.</p>
           <button type="button" onClick={onAdd} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-brand-dark">
             <Plus className="h-4 w-4" /> Agregar trabajo
           </button>
+          {!searching && <div className="mt-3"><PreviousWeekButton start={week.start} onShow={showPrevious} /></div>}
         </div>
       ) : (
         <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
@@ -247,8 +230,10 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
             failed={pages.moreFailed}
             count={jobs.length}
             onLoadMore={pages.loadMore}
-            label="Ver trabajos anteriores"
+            label={searching ? 'Ver más resultados' : 'Ver más trabajos de la semana'}
           />
+          {/* Lo de antes, solo si se pide: semana por semana */}
+          {!searching && !pages.hasMore && !loading && <PreviousWeekButton start={week.start} onShow={showPrevious} />}
         </div>
       )}
     </div>

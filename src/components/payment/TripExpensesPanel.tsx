@@ -201,7 +201,8 @@ interface TripExpensesPanelProps {
 
 export function TripExpensesPanel({ refreshKey, onOpen, onChanged }: TripExpensesPanelProps) {
   const today = getFloridaDateString()
-  const [period, setPeriod] = useState<FuelPeriod>('month')
+  // Abre en la semana que corre (lunes a domingo), como Trabajos y Cobros
+  const [period, setPeriod] = useState<FuelPeriod>('week')
   /** Un día dentro del periodo que se ve (null: el periodo de hoy) */
   const [day, setDay] = useState<string | null>(null)
   const anchor = day ?? today

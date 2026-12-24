@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Banknote, CalendarDays, CheckCircle2, ChevronRight, Lock } from 'lucide-react'
+import { Banknote, CalendarDays, CheckCircle2, ChevronRight, History, Lock } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
@@ -15,11 +15,14 @@ import { coveredJobOf, type JobPayment } from '@/lib/job-payments'
 import { scopeParam, useFetchData } from './data'
 import { JobPaymentSheet } from './JobPaymentSheet'
 import { ReceivedPayments } from './ReceivedPayments'
+import { useShownWeek, WeekNav } from './WeekNav'
 
 // Cobros: lo que te deben, gastos incluidos (el total está arriba, en la
-// tarjeta morada). Aquí, por compañía y por periodo de pago, para cobrarlo:
-// «te pagó» anota el pago con sus datos y «Cobrar todo» solo los marca. Abajo,
-// los pagos ya anotados.
+// tarjeta morada). Aquí, lo de la semana que corre (lunes a domingo; las otras
+// con las flechas), por compañía y por periodo de pago, para cobrarlo: «te
+// pagó» anota el pago con sus datos (con todo lo que esa compañía te debe, de
+// la semana que sea) y «Cobrar todo» solo marca lo que se ve. Lo de semanas
+// anteriores se avisa arriba para que no se olvide. Abajo, los pagos ya anotados.
 
 interface CollectGroup {
   key: string
@@ -165,6 +168,50 @@ function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]
   )
 }
 
+/** "3 trabajos" o, si todos son de compañías que pagan por día, "2 días" */
+function owedCount(jobs: readonly PaymentJob[]): string {
+  const perDay = jobs.length > 0 && jobs.every(job => job.company?.payType === 'per_day')
+  return countLabel(perDay ? new Set(jobs.map(job => `${job.companyId}:${job.date}`)).size : jobs.length, perDay)
+}
+
+/**
+ * Lo por cobrar de antes de la semana que se ve: no sale en la lista, pero se
+ * avisa para que no se olvide. Tocarlo lleva a la semana más nueva que tiene algo.
+ */
+function EarlierNotice({ owed, open, onShow }: {
+  readonly owed: readonly PaymentJob[]
+  /** Sin cerrar (no se deben todavía) */
+  readonly open: readonly PaymentJob[]
+  readonly onShow: (day: string) => void
+}) {
+  const all = [...owed, ...open]
+  if (all.length === 0) return null
+  const total = owed.reduce((sum, job) => sum + jobOwed(job), 0)
+  const newest = all.reduce((latest, job) => (job.date > latest ? job.date : latest), all[0].date)
+  const parts = [
+    ...(owed.length > 0 ? [`${owedCount(owed)} por cobrar · ${formatCurrency(total)}`] : []),
+    ...(open.length > 0 ? [`${open.length} sin cerrar`] : []),
+  ]
+  return (
+    <button
+      type="button"
+      onClick={() => onShow(newest)}
+      className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-left shadow-sm transition-[border-color,transform] hover:border-amber-300 touch-manipulation active:scale-[0.99]"
+    >
+      <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+        <History className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-bold text-amber-900">De semanas anteriores</span>
+        <span className="block text-[12px] tabular-nums text-amber-800">{parts.join(' · ')}</span>
+      </span>
+      <span className="flex flex-shrink-0 items-center gap-0.5 text-[12px] font-semibold text-amber-800">
+        Ver <ChevronRight className="h-4 w-4" />
+      </span>
+    </button>
+  )
+}
+
 /** Lo que está por cobrar de una compañía: anotar el pago cuando llega */
 function RegisterPaymentButton({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
   return (
@@ -209,6 +256,8 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
   const [sheet, setSheet] = useState<PaymentSheetState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Solo la semana que corre (lunes a domingo); las otras, con las flechas
+  const { week, isThisWeek, show } = useShownWeek(today)
 
   const setStatus = async (ids: string[], status: 'paid' | 'pending') => {
     const res = await fetch('/api/payment/jobs/collect', {
@@ -275,71 +324,110 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
     </>
   )
 
-  if (jobs.length === 0) {
+  const allCollected = (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-6 py-10 text-center">
+      <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500 animate-pop-in" />
+      <p className="mt-3 text-[16px] font-bold text-emerald-900">Todo cobrado</p>
+      <p className="mt-1 text-[13px] text-emerald-800/80">
+        Cuando guardes un trabajo como “por cobrar”, aparecerá aquí para que no se te olvide.
+      </p>
+    </div>
+  )
+
+  if (jobs.length === 0 && openJobs.length === 0) {
     return (
       <div className="space-y-4">
-        <OpenJobsNotice jobs={openJobs} onOpen={onOpenJob} />
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-6 py-10 text-center">
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500 animate-pop-in" />
-          <p className="mt-3 text-[16px] font-bold text-emerald-900">Todo cobrado</p>
-          <p className="mt-1 text-[13px] text-emerald-800/80">
-            Cuando guardes un trabajo como “por cobrar”, aparecerá aquí para que no se te olvide.
-          </p>
-        </div>
+        {allCollected}
         {received}
       </div>
     )
   }
 
+  const inWeek = (job: PaymentJob) => job.date >= week.start && job.date <= week.end
+  const weekJobs = jobs.filter(inWeek)
+  const weekOwed = weekJobs.reduce((sum, job) => sum + jobOwed(job), 0)
+  // Cada compañía con todo lo que te debe (para anotar su pago) y lo de la semana que se ve
+  const groups = groupPending(jobs)
+    .map(group => ({
+      group,
+      shown: group.jobs.filter(inWeek),
+      // Las de % del viaje se cobran con su reporte de pago
+      canRegister: group.companyId !== null && group.jobs[0].company?.payType !== 'fare_share',
+    }))
+    .filter(({ shown, canRegister }) => shown.length > 0 || canRegister)
+
   return (
     <div className="space-y-4">
-      <OpenJobsNotice jobs={openJobs} onOpen={onOpenJob} />
+      <section className="rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
+        <WeekNav start={week.start} today={today} onChange={show}>
+          {weekJobs.length > 0 ? `${formatCurrency(weekOwed)} por cobrar · ${owedCount(weekJobs)}` : `Nada por cobrar ${isThisWeek ? 'esta semana' : 'en esa semana'}`}
+        </WeekNav>
+      </section>
 
-      {/* Por compañía o cliente */}
-      {groupPending(jobs).map(group => {
-        const { key, companyId, label, color, perDay, jobs: list } = group
-        const subtotal = list.reduce((sum, j) => sum + jobOwed(j), 0)
-        const units = perDay ? new Set(list.map(j => j.date)).size : list.length
-        return (
-          <section key={key} className="space-y-2">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-ink">
-                {color && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
-                <span className="truncate">{label}</span>
-                <span className="flex-shrink-0 font-normal text-ink-2 tabular-nums">· {formatCurrency(subtotal)}{color ? ` · ${countLabel(units, perDay)}` : ''}</span>
-              </div>
-              <button
-                type="button"
-                data-guide="collect-mark"
-                onClick={() => collect(list)}
-                disabled={busy}
-                className="flex-shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-              >
-                Cobrar {list.length > 1 ? 'todo' : ''}
-              </button>
-            </div>
-            {/* Las de % del viaje se cobran con su reporte de pago */}
-            {companyId && list[0].company?.payType !== 'fare_share' && (
-              <RegisterPaymentButton name={label} onClick={() => setSheet({ kind: 'new', group })} />
-            )}
-            {groupByPeriod(list).map(({ key: periodKey, period, jobs: periodJobs }, _index, periods) => (
-              <div key={periodKey} className="space-y-2">
-                {/* Con frecuencia de pago: cada periodo con su estado */}
-                {(period || periods.length > 1) && (
-                  <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-                    <CalendarDays className="h-3 w-3" />
-                    {period ? formatRange(period.start, period.end) : 'Anteriores'}
-                    {period && (period.end >= today
-                      ? <span className="normal-case tracking-normal text-amber-700">· en curso, cierra el {formatKeyShort(period.end)}</span>
-                      : <span className="normal-case tracking-normal">· cerrado</span>)}
+      <EarlierNotice owed={jobs.filter(job => job.date < week.start)} open={openJobs.filter(job => job.date < week.start)} onShow={show} />
+      <OpenJobsNotice jobs={openJobs.filter(inWeek)} onOpen={onOpenJob} />
+
+      {/* Solo hay trabajos sin cerrar: nada se debe todavía */}
+      {jobs.length === 0 ? allCollected : groups.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-ink/[0.18] bg-white px-6 py-8 text-center">
+          <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" />
+          <p className="mt-2 text-[15px] font-semibold text-ink">Nada por cobrar {isThisWeek ? 'esta semana' : 'en esa semana'}</p>
+          <p className="mt-1 text-[13px] text-ink-2">Lo de otras semanas se ve con las flechas{jobs.some(job => job.date < week.start) ? ' o tocando «De semanas anteriores»' : ''}.</p>
+        </div>
+      ) : (
+        /* Por compañía o cliente */
+        groups.map(({ group, shown, canRegister }) => {
+          const { key, label, color, perDay } = group
+          const subtotal = shown.reduce((sum, j) => sum + jobOwed(j), 0)
+          const units = perDay ? new Set(shown.map(j => j.date)).size : shown.length
+          return (
+            <section key={key} className="space-y-2">
+              <div className="flex items-center justify-between gap-2 px-1">
+                {/* El nombre entero y, debajo, lo de la semana */}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-ink">
+                    {color && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
+                    <span className="truncate">{label}</span>
                   </div>
+                  {shown.length > 0 && (
+                    <div className={`text-[12px] tabular-nums text-ink-2 ${color ? 'pl-[18px]' : ''}`}>{formatCurrency(subtotal)}{color ? ` · ${countLabel(units, perDay)}` : ''}</div>
+                  )}
+                </div>
+                {shown.length > 0 && (
+                  <button
+                    type="button"
+                    data-guide="collect-mark"
+                    onClick={() => collect(shown)}
+                    disabled={busy}
+                    className="flex-shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                  >
+                    Cobrar {shown.length > 1 ? 'todo' : ''}
+                  </button>
                 )}
-                {periodJobs.map(job => <CollectJobCard key={job.id} job={job} onOpen={onOpen} />)}
               </div>
-            ))}
-          </section>
-        )
-      })}
+              {/* El pago puede cubrir trabajos de cualquier semana: ahí van todos los que te debe */}
+              {canRegister && <RegisterPaymentButton name={label} onClick={() => setSheet({ kind: 'new', group })} />}
+              {shown.length === 0 ? (
+                <p className="px-1 text-[13px] text-ink-2">Nada por cobrar {isThisWeek ? 'esta semana' : 'en esa semana'}.</p>
+              ) : groupByPeriod(shown).map(({ key: periodKey, period, jobs: periodJobs }, _index, periods) => (
+                <div key={periodKey} className="space-y-2">
+                  {/* Con frecuencia de pago: cada periodo con su estado */}
+                  {(period || periods.length > 1) && (
+                    <div className="flex items-center gap-1.5 px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                      <CalendarDays className="h-3 w-3" />
+                      {period ? formatRange(period.start, period.end) : 'Anteriores'}
+                      {period && (period.end >= today
+                        ? <span className="normal-case tracking-normal text-amber-700">· en curso, cierra el {formatKeyShort(period.end)}</span>
+                        : <span className="normal-case tracking-normal">· cerrado</span>)}
+                    </div>
+                  )}
+                  {periodJobs.map(job => <CollectJobCard key={job.id} job={job} onOpen={onOpen} />)}
+                </div>
+              ))}
+            </section>
+          )
+        })
+      )}
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
