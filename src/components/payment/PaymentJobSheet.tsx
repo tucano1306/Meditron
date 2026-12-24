@@ -47,7 +47,7 @@ import {
 // uno nuevo. En el teléfono sube desde abajo; en pantallas grandes es un panel.
 
 /** Parte del formulario que se abre al tocar una tarjeta del trabajo */
-export type EditFocus = 'company' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes'
+export type EditFocus = 'company' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes' | 'trip'
 
 export type SheetMode =
   /** El trabajo; `back` = la vista de la que se vino (el cobro) */
@@ -285,6 +285,10 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
   const fuelShown = !covered && fuel?.usesVehicle === true && fuel.fuel !== null
   // % del viaje: el Flat Rate del trabajo (de él sale el pago)
   const flatLines = (job.fare?.charges ?? []).filter(c => isBaseCharge(c.label))
+  // La ruta y la captura del GPS: abiertas si la compañía registra la ruta o el
+  // trabajo ya tiene algo; si no, plegadas pero siempre a mano para quien maneja
+  const tripSaved = tracksTrip || hasTripData(job)
+  const [tripOpen, setTripOpen] = useState(false)
 
   return (
     <div className="space-y-5">
@@ -381,9 +385,18 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
       {/* Tarifa del viaje y lo que pagaron (compañías de % del viaje) */}
       {fareCompany && <FareSection job={job} company={fareCompany} fromReport={fromReport} onChanged={onFareChanged} />}
 
-      {/* Ruta del viaje, como el recibo de Uber */}
-      {(tracksTrip || hasTripData(job)) && (
-        <TripSection kind="payment" entry={job} editing={false} values={trip} onChange={setTrip} onRefresh={onTripChanged} />
+      {/* Ruta del viaje, como el recibo de Uber (y dónde agregarla y subir la captura del GPS) */}
+      {(tripSaved || drives) && (
+        <TripSection
+          kind="payment"
+          entry={job}
+          editing={false}
+          values={trip}
+          onChange={setTrip}
+          onRefresh={onTripChanged}
+          fold={tripSaved ? undefined : { open: tripOpen, toggle: () => setTripOpen(open => !open) }}
+          onEdit={() => onEdit('trip')}
+        />
       )}
 
       {/* Acciones */}
@@ -643,7 +656,12 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const covered = useDayCovered(company, draft.date, jobId)
   // La ruta se pide si la compañía la registra o si el trabajo ya tenía algo
   // (con lo de antes: así no aparece ni desaparece mientras se escribe)
-  const showTrip = Boolean(company?.trackTrip) || hasTripValues(initial.trip) || hasTripData(tripEntry)
+  const tripSaved = Boolean(company?.trackTrip) || hasTripValues(initial.trip) || hasTripData(tripEntry)
+  // Si no, quien maneja igual la tiene al editar un trabajo: plegada (abierta si vino a agregarla)
+  const profile = useProfile()
+  const drives = !profile || offersDrivingTools(profile.workType)
+  const showTrip = tripSaved || (drives && jobId !== undefined)
+  const [tripOpen, setTripOpen] = useState(focus === 'trip')
 
   const times = floridaShiftToUTC(draft.date, draft.start, draft.end)
   const seconds = times ? Math.round((times.end.getTime() - times.start.getTime()) / 1000) : 0
@@ -971,7 +989,17 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Ruta del viaje: las millas y el tiempo se calculan solos */}
       {showTrip && (
-        <TripSection kind="payment" entry={tripEntry} editing values={draft.trip} onChange={setTrip} onRefresh={onTripChanged} />
+        <div data-edit="trip">
+          <TripSection
+            kind="payment"
+            entry={tripEntry}
+            editing
+            values={draft.trip}
+            onChange={setTrip}
+            onRefresh={onTripChanged}
+            fold={tripSaved ? undefined : { open: tripOpen, toggle: () => setTripOpen(open => !open) }}
+          />
+        </div>
       )}
 
       {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}

@@ -388,7 +388,7 @@ function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; read
 // ── Tarjetas que se pliegan (trabajo en curso) ────────────────────────────────
 
 /** Si la tarjeta está abierta, y cómo abrirla o cerrarla */
-interface Fold {
+export interface Fold {
   readonly open: boolean
   readonly toggle: () => void
 }
@@ -926,9 +926,17 @@ interface TripSectionProps {
   readonly onRefresh: (message: string) => void
   /** Por Hora (por defecto) o Por Pago */
   readonly kind?: TripKind
+  /**
+   * Se pliega: la compañía no tiene la ruta del viaje encendida y el trabajo
+   * todavía no tiene ruta ni capturas, pero igual se pueden agregar. Cerrada
+   * solo dice qué se agrega.
+   */
+  readonly fold?: Fold
+  /** Viendo el trabajo: abre su edición en la ruta («Agregar recogida y destino») */
+  readonly onEdit?: () => void
 }
 
-export function TripSection({ entry, editing, values, onChange, onRefresh, kind = 'hourly' }: TripSectionProps) {
+export function TripSection({ entry, editing, values, onChange, onRefresh, kind = 'hourly', fold, onEdit }: TripSectionProps) {
   const sc = 'mt-0.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-gray-900'
   const set = (patch: Partial<TripValues>) => onChange(current => ({ ...current, ...patch }))
   const minutesNumber = Number(values.minutes)
@@ -1033,13 +1041,37 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
     e.currentTarget.blur()
   }
 
+  // Plegada: no se ve nada más (ni se piden las capturas) hasta abrirla
+  const shown = !fold || fold.open
+  const bodyId = `trip-section-${kind}-${editing ? 'edit' : 'view'}-${entry.id || 'new'}`
+
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
-        <Route className="h-3.5 w-3.5 text-gray-400" />
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Viaje</span>
-      </div>
+      {fold ? (
+        <button
+          type="button"
+          onClick={fold.toggle}
+          aria-expanded={fold.open}
+          aria-controls={bodyId}
+          className={`flex w-full items-center gap-2 bg-white px-3 py-2 text-left touch-manipulation ${fold.open ? 'border-b border-gray-100' : ''}`}
+        >
+          <Route className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
+          <span className="flex-shrink-0 text-xs font-semibold uppercase tracking-wide text-gray-600">Viaje</span>
+          <span className="min-w-0 flex-1 truncate text-right text-[12px] text-gray-500">{fold.open ? '' : 'Agregar ruta y captura del GPS'}</span>
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink-2">
+            <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${fold.open ? 'rotate-180' : ''}`} />
+            <span className="sr-only">{fold.open ? 'Esconder' : 'Mostrar'}</span>
+          </span>
+        </button>
+      ) : (
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-100 bg-white">
+          <Route className="h-3.5 w-3.5 text-gray-400" />
+          <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Viaje</span>
+        </div>
+      )}
 
+      {shown && (
+      <div id={fold ? bodyId : undefined}>
       {editing ? (
         <div className="p-3 space-y-2">
           <div>
@@ -1108,8 +1140,19 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
                 </li>
               )}
             </ol>
-          ) : (
-            !hasStats && <span className="text-xs text-gray-400 italic">Sin ruta anotada · toca Editar para poner la recogida y el destino</span>
+          ) : !hasStats && (
+            onEdit ? (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black bg-white px-3 py-2 text-[12px] font-semibold text-gray-900 hover:bg-gray-50 touch-manipulation"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                Agregar recogida y destino
+              </button>
+            ) : (
+              <span className="text-xs text-gray-400 italic">Sin ruta anotada · toca Editar para poner la recogida y el destino</span>
+            )
           )}
 
           {hasStats && (
@@ -1161,6 +1204,8 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
         <TripPhotos endpoint={photosEndpoint(kind, entry.id)} onChanged={onRefresh} onRead={applyReading} roundTrip={editing ? values.roundTrip : savedRoundTrip} />
       ) : (
         <p className="border-t border-gray-100 px-3 py-2.5 text-[11px] text-gray-400">Guarda el trabajo y luego ábrelo para agregar la captura del GPS.</p>
+      )}
+      </div>
       )}
     </div>
   )
