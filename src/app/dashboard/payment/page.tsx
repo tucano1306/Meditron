@@ -16,6 +16,8 @@ import { PeriodSheet, periodKey, type PeriodKind } from '@/components/payment/Pe
 import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import type { SheetMode } from '@/components/payment/PaymentJobSheet'
 import { FareActions } from '@/components/fare/FareActions'
+import { SharedJobSheet } from '@/components/fare/SharedJobSheet'
+import { useSharedCaptures } from '@/hooks/useSharedCaptures'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
   CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PaymentCollectPanel, PaymentInsightsPanel,
@@ -99,6 +101,8 @@ export default function PaymentDashboardPage() {
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
   const [fareUpload, setFareUpload] = useState<PaymentJob | null>(null)
+  // La captura de un trabajo compartida desde su app (menú «Compartir» del teléfono)
+  const { files: sharedFiles, clear: clearShared } = useSharedCaptures(status === 'authenticated')
   // Tarjeta Hoy, Semana o Mes que se tocó: su detalle
   const [period, setPeriod] = useState<PeriodKind | null>(null)
 
@@ -393,6 +397,23 @@ export default function PaymentDashboardPage() {
           job={fareUpload}
           onClose={() => setFareUpload(null)}
           onSaved={(job, text) => { setFareUpload(null); refresh(); setToast({ text, job }) }}
+        />
+      )}
+
+      {/* Lo compartido desde la app del trabajo: «Agregar trabajo» con la captura, ya leyéndose */}
+      {sharedFiles && companies && (
+        <SharedJobSheet
+          files={sharedFiles}
+          companies={companies}
+          selectedId={companyId}
+          onClose={clearShared}
+          onSaved={(job, text) => {
+            clearShared()
+            // Se ve en su compañía
+            if (job.companyId) changeCompany(job.companyId)
+            refresh()
+            setToast({ text, job })
+          }}
         />
       )}
 

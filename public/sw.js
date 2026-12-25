@@ -1,5 +1,10 @@
 const CACHE_NAME = 'meditron-v4';
 const STATIC_CACHE = 'meditron-static-v1';
+// Capturas que llegan por el menú «Compartir» del teléfono (por ejemplo la del
+// trabajo en Driver Anywhere): se guardan aquí hasta que Por Pago las abre
+// (src/hooks/useSharedCaptures.ts)
+const SHARE_CACHE = 'meditron-share';
+const SHARE_MAX_FILES = 10;
 
 // Assets estáticos que se cachean durante instalación
 const urlsToCache = [
@@ -18,7 +23,7 @@ globalThis.addEventListener('install', (event) => {
 
 // Activate event - clean ALL old caches immediately
 globalThis.addEventListener('activate', (event) => {
-  const cacheWhitelist = new Set([CACHE_NAME, STATIC_CACHE]);
+  const cacheWhitelist = new Set([CACHE_NAME, STATIC_CACHE, SHARE_CACHE]);
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -36,6 +41,12 @@ globalThis.addEventListener('activate', (event) => {
 // Fetch event - estrategia inteligente según tipo de recurso
 globalThis.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+
+  // Lo compartido desde otra app (share_target del manifest): se guarda y se abre Por Pago
+  if (event.request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith(receiveShare(event.request));
+    return;
+  }
   
   // La API va directo a la red: sin respondWith el navegador no espera al worker
   if (url.pathname.startsWith('/api/')) return;
@@ -70,6 +81,35 @@ globalThis.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request))
   );
 });
+
+/**
+ * Guarda las imágenes compartidas (las de antes se borran) y abre Por Pago con
+ * `?shared=` y cuántas llegaron. Si algo falla igual se abre, con 0: ahí se
+ * puede elegir la captura a mano.
+ */
+async function receiveShare(request) {
+  let count = 0;
+  try {
+    const form = await request.formData();
+    const files = form.getAll('photos')
+      .filter((file) => file && typeof file === 'object' && file.size > 0 && (!file.type || file.type.startsWith('image/')))
+      .slice(0, SHARE_MAX_FILES);
+    const cache = await caches.open(SHARE_CACHE);
+    for (const key of await cache.keys()) await cache.delete(key);
+    for (const [index, file] of files.entries()) {
+      await cache.put(`/share-target/photo-${index}`, new Response(file, {
+        headers: {
+          'Content-Type': file.type || 'image/jpeg',
+          'X-File-Name': encodeURIComponent(file.name || `captura-${index + 1}.jpg`),
+        },
+      }));
+    }
+    count = files.length;
+  } catch (error) {
+    console.error('No se pudo recibir lo compartido:', error);
+  }
+  return Response.redirect(new URL(`/dashboard/payment?shared=${count}`, globalThis.location.origin).href, 303);
+}
 
 // Background sync for timer
 globalThis.addEventListener('sync', (event) => {

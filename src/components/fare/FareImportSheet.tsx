@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { Check, Clock, Info, Link2, Loader2, Pencil, ScanText, TriangleAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Clock, Info, Link2, Loader2, Pencil, ScanText, Share2, TriangleAlert } from 'lucide-react'
 import {
   applyPlan, chargeShares, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, isBaseCharge, percentLabel, round2, splitDriverPay, type FareCharge,
 } from '@/lib/fare-share'
@@ -20,7 +20,9 @@ import { ChargeLinesInput, chargeDraftsOf, chargesOf, TripDetailsFields, type Ch
 
 // Subir un trabajo de una compañía de % del viaje: se elige la captura (o dos
 // si el trabajo no cabe en una), la IA la lee, se revisa lo que te toca y se
-// guarda. También sirve para escribirlo a mano o corregir la tarifa después.
+// guarda. La captura también puede llegar compartida desde la app del trabajo
+// (menú «Compartir» del teléfono): entonces se lee sola al abrir. También sirve
+// para escribirlo a mano o corregir la tarifa después.
 
 interface JobReading {
   jobNumber: string | null
@@ -141,6 +143,12 @@ function keptExtras(job: PaymentJob | undefined, read: readonly FareCharge[]): F
     const extra = fareExtraOf(c.label)
     return extra !== null && !inReading.has(extra)
   })
+}
+
+/** Lo que se ve mientras la IA lee (de las compartidas se leen las primeras) */
+function readingText(reading: number, shared: number): string {
+  if (shared > reading) return `Leyendo las primeras ${reading} de ${shared} capturas…`
+  return reading > 1 ? 'Leyendo las capturas…' : 'Leyendo la captura…'
 }
 
 function draftOfReading(reading: JobReading, match: Match | null, forJob: PaymentJob | undefined): Draft {
@@ -298,6 +306,12 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
 
 // ── Hoja ──────────────────────────────────────────────────────────────────────
 
+/** Compartir con Meditron (share_target) funciona con la app instalada en Android */
+function canShareToApp(): boolean {
+  if (typeof window === 'undefined') return false
+  return /Android/i.test(navigator.userAgent) && window.matchMedia('(display-mode: standalone)').matches
+}
+
 interface FareImportSheetProps {
   readonly company: PayCompany
   /** Trabajo que ya tienes: se le sube la captura o se corrige su tarifa */
@@ -306,14 +320,25 @@ interface FareImportSheetProps {
   readonly startManual?: boolean
   /** Se abre encima de la hoja del trabajo */
   readonly stacked?: boolean
+  /** Capturas que ya llegaron (compartidas desde otra app): se leen solas al abrir */
+  readonly initialFiles?: readonly File[]
   readonly onClose: () => void
   readonly onSaved: (job: PaymentJob, message: string) => void
 }
 
-export function FareImportSheet({ company, job, startManual = false, stacked = false, onClose, onSaved }: FareImportSheetProps) {
+export function FareImportSheet({ company, job, startManual = false, stacked = false, initialFiles, onClose, onSaved }: FareImportSheetProps) {
   const fare = company.fare
-  const [step, setStep] = useState<Step>(startManual ? { kind: 'review', fromReading: false } : { kind: 'pick' })
-  const [files, setFiles] = useState<File[]>([])
+  const shared = initialFiles?.slice(0, FARE_LIMITS.images) ?? []
+  // Se abrió por «Compartir» pero la captura no llegó: se elige aquí
+  const sharedMissing = initialFiles !== undefined && initialFiles.length === 0
+  const [shareHint] = useState(canShareToApp)
+  const [step, setStep] = useState<Step>(() => {
+    if (startManual) return { kind: 'review', fromReading: false }
+    return shared.length > 0 ? { kind: 'reading' } : { kind: 'pick' }
+  })
+  const [files, setFiles] = useState<File[]>(() => [...shared])
+  // Cuántas se compartieron (para «las primeras 3 de 5»); 0 al elegir otras en la hoja
+  const [sharedTotal, setSharedTotal] = useState(initialFiles?.length ?? 0)
   const [draft, setDraft] = useState<Draft>(() => (job ? draftOfJob(job) : emptyDraft()))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -331,11 +356,8 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
   const endLater = shift !== null && shift.end.getTime() > now
   const canSave = Boolean(charges && charges.length > 0 && timesOk && !saving)
 
-  const read = async (chosen: File[]) => {
-    setFiles(chosen)
-    if (chosen.length === 0) return
-    setStep({ kind: 'reading' })
-    setError(null)
+  /** La IA lee las capturas y lo leído queda para revisar (si falla, se vuelve a elegir) */
+  const readImages = async (chosen: readonly File[]) => {
     const result = await sendImages<{ reading: JobReading; match: Match | null }>('/api/fare/read-job', 'images', chosen, { companyId: company.id })
     if (!result.ok) {
       setError(result.error)
@@ -345,6 +367,24 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
     setDraft(draftOfReading(result.data.reading, result.data.match, job))
     setStep({ kind: 'review', fromReading: true })
   }
+
+  const read = async (chosen: File[]) => {
+    setFiles(chosen)
+    setSharedTotal(0)
+    if (chosen.length === 0) return
+    setStep({ kind: 'reading' })
+    setError(null)
+    await readImages(chosen)
+  }
+
+  // Las compartidas se leen solas, una sola vez (la hoja ya abrió en «Leyendo…»).
+  // Las que se eligen después en la hoja las lee `read`.
+  const sharedRead = useRef(false)
+  useEffect(() => {
+    if (sharedRead.current || shared.length === 0 || startManual) return
+    sharedRead.current = true
+    void readImages(shared)
+  })
 
   const save = async () => {
     if (!charges || !canSave) return
@@ -405,6 +445,11 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
     >
       {step.kind === 'pick' && (
         <div className="space-y-4">
+          {sharedMissing && (
+            <Notice tone="warn" icon={<TriangleAlert className="h-4 w-4" />}>
+              No llegó la captura que compartiste. Elígela aquí, de la galería.
+            </Notice>
+          )}
           <p className="text-[13px] text-ink-2">
             Sube la captura del trabajo con el número, la hora y la tarifa. Si no cabe en una pantalla, elige las dos capturas juntas.
           </p>
@@ -416,6 +461,13 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
             icon={<ScanText className="h-5 w-5" />}
             onChange={read}
           />
+          {/* El consejo, a quien todavía no compartió (si la lectura de una compartida falla, sobra) */}
+          {initialFiles === undefined && !job && shareHint && (
+            <p className="flex items-start gap-2 text-[12px] text-ink-2">
+              <Share2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+              <span>Más rápido: en la captura del trabajo (o en la galería) toca «Compartir» y elige Meditron. Se abre aquí y se lee sola.</span>
+            </p>
+          )}
           {error && <ErrorBox text={error} />}
           <ManualEntryButton
             title={job?.fare ? 'Corregir la tarifa a mano' : 'Escribirlo a mano'}
@@ -425,7 +477,7 @@ export function FareImportSheet({ company, job, startManual = false, stacked = f
         </div>
       )}
 
-      {step.kind === 'reading' && <Reading text={files.length > 1 ? 'Leyendo las capturas…' : 'Leyendo la captura…'} />}
+      {step.kind === 'reading' && <Reading text={readingText(files.length, sharedTotal)} />}
 
       {step.kind === 'review' && (
         <div className="space-y-5">
