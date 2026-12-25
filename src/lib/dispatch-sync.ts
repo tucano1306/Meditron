@@ -11,6 +11,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { htmlToText, readDispatchMail, type DispatchReading } from './dispatch-mail'
+import { withDispatchTables } from './dispatch-schema'
 import { cleanOldUpcoming, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
 
 const SYNC_ID = 'mailbox'
@@ -202,7 +203,7 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
   const now = new Date()
   let claim: { since: Date } | null
   try {
-    claim = await claimRun(now, options.force === true)
+    claim = await withDispatchTables(() => claimRun(now, options.force === true))
   } catch (error) {
     if (isMissingTable(error)) return { ran: false, reason: 'no_tables' }
     throw error

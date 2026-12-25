@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { companyChoices, dispatchAddressOf, inboxOf, isMissingTable, setInboxCompanies } from '@/lib/dispatch-store'
+import { withDispatchTables } from '@/lib/dispatch-schema'
 import { mailboxStatus } from '@/lib/dispatch-sync'
 import type { DispatchInbox } from '@prisma/client'
 
@@ -28,7 +29,8 @@ export async function GET() {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
-    const inbox = await inboxOf(userId)
+    // La primera vez, si la base no tiene las tablas, se crean
+    const inbox = await withDispatchTables(() => inboxOf(userId))
     return NextResponse.json({ success: true, data: await viewOf(userId, inbox) })
   } catch (error) {
     if (isMissingTable(error)) return NextResponse.json({ success: false, error: NO_TABLES }, { status: 503 })
@@ -45,7 +47,7 @@ export async function PATCH(request: NextRequest) {
     const userId = authResult.user.id
     const body = await request.json().catch(() => null) as Record<string, unknown> | null
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
-    const saved = await setInboxCompanies(userId, body)
+    const saved = await withDispatchTables(() => setInboxCompanies(userId, body))
     if (!saved.ok) return NextResponse.json({ success: false, error: saved.error }, { status: 400 })
     return NextResponse.json({ success: true, data: await viewOf(userId, saved.value) })
   } catch (error) {

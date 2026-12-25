@@ -111,9 +111,7 @@ function isUniqueError(error: unknown): boolean {
 }
 
 /** La tabla todavía no existe (falta aplicar la migración en la base de datos) */
-export function isMissingTable(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2021' || error.code === 'P2022')
-}
+export { isMissingTable } from './dispatch-schema'
 
 // Los dos despachan con la cuenta de Larry's ("larrysprivate"): sus trabajos son
 // de las compañías Larry's del chofer (los carros de Por Pago y los buses de Por
