@@ -9,6 +9,7 @@ import { lastCompletedWeekStart } from '@/lib/weekly-report-email'
 import { deliverWeeklyReport, MAX_SENDS_PER_DAY, sendsInLastDay, wasWeekSent } from '@/lib/report-delivery'
 import { isEmailConfigured } from '@/lib/mailer'
 import { getFloridaDateString } from '@/lib/utils'
+import { syncDispatchMailbox } from '@/lib/dispatch-sync'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,8 +35,10 @@ export async function GET(request: NextRequest) {
   if (secret && !isAuthorized(request.headers.get('authorization'), secret)) {
     return NextResponse.json({ success: false, error: 'No autorizado' }, { status: 401 })
   }
+  // De paso, los trabajos que llegaron por correo (por si nadie abrió la app)
+  const mailbox = await syncDispatchMailbox().then(result => (result.ran ? (result.ok ? `${result.saved} trabajos` : result.error) : result.reason)).catch(() => 'error')
   if (!isEmailConfigured()) {
-    return NextResponse.json({ success: true, sent: 0, skipped: 0, failed: 0, note: 'Correo no configurado' })
+    return NextResponse.json({ success: true, sent: 0, skipped: 0, failed: 0, mailbox, note: 'Correo no configurado' })
   }
 
   const today = getFloridaDateString()
@@ -76,5 +79,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, date: today, ...totals })
+  return NextResponse.json({ success: true, date: today, ...totals, mailbox })
 }

@@ -17,6 +17,8 @@ import { PaymentJobsPanel } from '@/components/payment/PaymentJobsPanel'
 import type { SheetMode } from '@/components/payment/PaymentJobSheet'
 import { FareActions } from '@/components/fare/FareActions'
 import { SharedJobSheet } from '@/components/fare/SharedJobSheet'
+import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useSharedCaptures } from '@/hooks/useSharedCaptures'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
@@ -179,6 +181,19 @@ export default function PaymentDashboardPage() {
     setToast({ text: `Trabajo guardado · ${formatCurrency(earned)} · ${formatCurrency(ratePerHour(earned, job.duration))}/h`, job })
   }, [refresh])
 
+  // «Comenzar» en un trabajo que llegó por correo: ya está en curso en Trabajos
+  const handleUpcomingStarted = async (started: StartedJob, upcoming: UpcomingJobView) => {
+    refresh()
+    const text = started.existing ? `El trabajo #${upcoming.jobNumber} ya estaba en la app` : `Comenzaste el trabajo #${upcoming.jobNumber}`
+    try {
+      const res = await fetch(`/api/payment/jobs/${encodeURIComponent(started.entryId)}`)
+      const json = await res.json()
+      setToast({ text, job: json.success ? json.data as PaymentJob : undefined })
+    } catch {
+      setToast({ text })
+    }
+  }
+
   const goToCollect = () => {
     setTab('collect')
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -234,6 +249,15 @@ export default function PaymentDashboardPage() {
           onManageCompanies={create => setManager({ create: Boolean(create) })}
           onEditCompany={id => setManager({ create: false, editId: id })}
           onAddJob={fareCompany ? undefined : () => setSheet({ kind: 'create' })}
+        />
+
+        {/* Los trabajos de esta compañía que llegaron por correo: Comenzar */}
+        <UpcomingJobs
+          mode="payment"
+          companyId={companyId}
+          companyName={companies?.find(c => c.id === companyId)?.name ?? null}
+          refreshKey={refreshKey}
+          onStarted={(started, upcoming) => { void handleUpcomingStarted(started, upcoming) }}
         />
 
         {/* Compañía de % del viaje: subir cada trabajo y el reporte de pago */}

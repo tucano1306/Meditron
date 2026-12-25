@@ -49,6 +49,9 @@ model User {
   personalExpenses PersonalExpense[]
   miscExpenses     MiscExpense[]
   jobPayments      JobPayment[]
+  dispatchInbox    DispatchInbox?
+  upcomingJobs     UpcomingJob[]
+  dispatchMails    DispatchMail[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -199,6 +202,8 @@ model Company {
   reportDeliveries ReportDelivery[]
   weekPayments     WeekPayment[]
   reviewTickets    ReviewTicket[]
+  dispatchInboxes  DispatchInbox[]
+  upcomingJobs     UpcomingJob[]
 
   @@index([userId])
 }
@@ -680,6 +685,8 @@ model PayCompany {
   user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   entries PaymentEntry[]
   payments JobPayment[]
+  dispatchInboxes DispatchInbox[]
+  upcomingJobs    UpcomingJob[]
 
   @@index([userId])
 }
@@ -844,4 +851,117 @@ model OrgShiftEdit {
   shift   OrgShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
 
   @@index([shiftId])
+}
+
+/// La dirección de Meditron a la que el chofer reenvía (con una regla de su
+/// correo) los trabajos que le mandan las compañías por email. Cada usuario
+/// tiene la suya: lo que va después del "+" es al azar y no se adivina
+model DispatchInbox {
+  id              String      @id @default(cuid())
+  token           String      @unique
+  /// Compañía de los trabajos en carro (SUV, Sedan): una de Por Pago que paga un % del viaje
+  carPayCompanyId String?
+  carPayCompany   PayCompany? @relation(fields: [carPayCompanyId], references: [id], onDelete: SetNull)
+  /// Compañía de los trabajos en bus (Mini Coach, Sprinter, Motorcoach): una de Por Hora
+  busCompanyId    String?
+  busCompany      Company?    @relation(fields: [busCompanyId], references: [id], onDelete: SetNull)
+  /// Cuándo llegó el último correo de un trabajo
+  lastMailAt      DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Trabajo que llegó por correo y todavía no empieza: sale en «Próximos» de su
+/// compañía hasta que el chofer le da Comenzar (entonces nace el trabajo de la
+/// app) o lo descarta. Uno por número de trabajo
+model UpcomingJob {
+  id             String    @id @default(cuid())
+  /// Quién lo despachó: lpc | dignitary
+  source         String
+  jobNumber      String
+  serviceType    String?
+  /// Código de la reserva: AIRA, AIRD, HRL, MPRTD…
+  serviceCode    String?
+  /// La recogida
+  pickupAt       DateTime?
+  /// La unidad asignada ("(L)ABC-SUV", "BUS-13"), el tipo y el modelo
+  unit           String?
+  vehicleType    String?
+  car            String?
+  /// car (Por Pago) | bus (Por Hora) | null (no se sabe)
+  vehicleClass   String?
+  /// Job Rates del correo: la tarifa base (Flat Rate) y el total del viaje
+  baseRate       Float?
+  totalRate      Float?
+  pax            Int?
+  passenger      String?
+  pickup         String?
+  dropoff        String?
+  /// Paradas entre la recogida y el destino: ["…", "…"]
+  stops          Json?
+  flight         String?
+  notes          String?
+  message        String?
+  /// Cómo paga el cliente (sin números de tarjeta): CC, Amex, Direct Bill/Invoice…
+  payment        String?
+  /// upcoming | started | dismissed
+  status         String    @default("upcoming")
+  /// El chofer eligió la compañía (si no, sale de la clase del vehículo)
+  companyPicked  Boolean   @default(false)
+  /// La compañía cambió algo (correo MODIFIED) y cuándo
+  modifiedAt     DateTime?
+  /// La compañía lo canceló
+  cancelledAt    DateTime?
+  startedAt      DateTime?
+  dismissedAt    DateTime?
+  /// El trabajo de la app que nació al darle Comenzar (Por Pago o Por Hora)
+  paymentEntryId String?
+  timeEntryId    String?
+  /// Cuándo llegó el último correo que lo cambió
+  receivedAt     DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Su compañía: una de Por Pago (carro) o una de Por Hora (bus), nunca las dos
+  payCompanyId String?
+  payCompany   PayCompany? @relation(fields: [payCompanyId], references: [id], onDelete: SetNull)
+  companyId    String?
+  company      Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, jobNumber])
+  @@index([userId, status, pickupAt])
+}
+
+/// Cada correo que se leyó del buzón de Meditron, para no leerlo dos veces.
+/// No se guarda el asunto ni el contenido
+model DispatchMail {
+  id         String    @id @default(cuid())
+  /// Huella del Message-ID y la dirección a la que llegó
+  key        String    @unique
+  /// job | update | cancel | ignored | unknown-user | error
+  outcome    String
+  jobNumber  String?
+  receivedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+/// Estado de la lectura del buzón de Meditron (una fila: id "mailbox"). Sirve
+/// de candado para que no se lea dos veces a la vez
+model DispatchSync {
+  id        String    @id
+  lastRunAt DateTime?
+  lastOkAt  DateTime?
+  lastError String?
+  updatedAt DateTime  @updatedAt
 }

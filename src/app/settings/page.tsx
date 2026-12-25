@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Car, ChevronRight, Clock, DollarSign, Loader2, LogOut, Rocket, UserPlus } from 'lucide-react'
+import { Building2, Car, ChevronRight, Clock, DollarSign, Loader2, LogOut, Mail, Rocket, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { useGuide } from '@/components/guide/GuideProvider'
@@ -28,6 +28,7 @@ import { vehicleName, type VehicleList } from '@/lib/vehicle'
 
 // El código QR solo se carga al abrir la invitación
 const InviteDriverSheet = dynamic(() => import('@/components/InviteDriverSheet').then(m => m.InviteDriverSheet), { ssr: false })
+const DispatchSetupSheet = dynamic(() => import('@/components/dispatch/DispatchSetupSheet').then(m => m.DispatchSetupSheet), { ssr: false })
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -119,7 +120,7 @@ export default function SettingsPage() {
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
-  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | null>(null)
+  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | 'dispatch' | null>(null)
   const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
 
@@ -234,6 +235,13 @@ export default function SettingsPage() {
               guide="vehicle"
               onClick={() => setManager('vehicle')}
             />
+            <Row
+              icon={<Mail className="h-5 w-5" />}
+              tint="#0284c7"
+              title="Trabajos por correo"
+              description="Los de LPC y Dignitary llegan solos a Próximos"
+              onClick={() => setManager('dispatch')}
+            />
           </Section>
         )}
 
@@ -271,6 +279,7 @@ export default function SettingsPage() {
         />
       )}
       {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
+      {manager === 'dispatch' && <DispatchSetupSheet onClose={() => setManager(null)} />}
       {manager === 'vehicle' && (
         <VehiclesSheet
           onClose={() => setManager(null)}

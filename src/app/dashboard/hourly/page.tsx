@@ -4,6 +4,10 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { Timer } from '@/components/Timer'
+import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
+import { useServiceWorker } from '@/hooks/useServiceWorker'
+import { notify } from '@/components/ui/SaveNotice'
 import { SummaryCards } from '@/components/SummaryCards'
 import { EntryList } from '@/components/EntryList'
 import { InstallPWA } from '@/components/InstallPWA'
@@ -173,6 +177,10 @@ export default function HourlyDashboardPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  // Cambia cuando un trabajo que llegó por correo arranca el cronómetro: el
+  // cronómetro vuelve a leer el turno en curso
+  const [timerKey, setTimerKey] = useState(0)
+  const { startBackgroundTimer } = useServiceWorker()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Hoja de compañías: la lista o, al tocar la elegida, su configuración
   const [manager, setManager] = useState<{ editId?: string } | null>(null)
@@ -271,6 +279,15 @@ export default function HourlyDashboardPage() {
     setRefreshKey(prev => prev + 1) // Forzar refresh del resumen semanal
   }
 
+  // «Comenzar» en un trabajo que llegó por correo: el cronómetro ya corre con su número y vehículo
+  const handleUpcomingStarted = (started: StartedJob, upcoming: UpcomingJobView) => {
+    if (!started.existing) startBackgroundTimer(started.startTime)
+    setTimerKey(k => k + 1)
+    handleEntryUpdate()
+    notify(started.existing ? `El trabajo #${upcoming.jobNumber} ya estaba en la app` : `Comenzaste el trabajo #${upcoming.jobNumber}`)
+    globalThis.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   // Cambiar la tarifa crea una versión nueva del esquema de pago desde esta semana
   const handleSaveRate = async (rate: number): Promise<string | null> => {
     if (!company) return 'No hay compañía seleccionada'
@@ -363,6 +380,7 @@ export default function HourlyDashboardPage() {
         {showTimer ? (
         <section className="mb-6">
           <Timer
+            key={timerKey}
             onTimerStop={handleTimerStop}
             initialState={data.timerState}
             hourlyRate={data.hourlyRate}
@@ -386,6 +404,17 @@ export default function HourlyDashboardPage() {
             </p>
           </section>
         )}
+
+        {/* Los trabajos de esta compañía que llegaron por correo: Comenzar arranca el cronómetro */}
+        <div className="mb-6 empty:hidden">
+          <UpcomingJobs
+            mode="hourly"
+            companyId={company.id}
+            companyName={company.name}
+            refreshKey={refreshKey}
+            onStarted={handleUpcomingStarted}
+          />
+        </div>
 
         {/* Resumen: hoy, semana de pago, mes y tarifa */}
         <section className="mb-6">
