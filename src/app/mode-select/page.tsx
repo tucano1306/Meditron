@@ -462,7 +462,9 @@ export default function ModeSelectPage() {
   const loading = status !== 'authenticated' || activeCompanies === null
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-canvas font-notion">
+    // overflow-clip y no overflow-hidden: recorta el halo igual, pero con hidden
+    // la barra de arriba (sticky) se va con la página en vez de quedarse fija
+    <div className="relative min-h-[100dvh] overflow-clip bg-canvas font-notion">
       {/* Halo de fondo */}
       <div
         aria-hidden
