@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Fuel, PenLine, ScanLine } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Fuel, PenLine, ScanLine } from 'lucide-react'
 import {
   fuelBalanceNet, fuelRange, gallonsLabel, pricePerGallonLabel, tankLevelLabel,
   type FuelBalance, type FuelExpense, type FuelPeriod, type FuelSummary,
@@ -19,7 +19,8 @@ import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
 
 // Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes (menos lo
 // que las compañías te pagan para ella), y los tickets de cada periodo. Se
-// escanea el ticket y la app lo lee.
+// escanea el ticket y la app lo lee. De los tickets se ve la última echada;
+// las demás, de a varias con «Ver más».
 
 interface FuelData {
   summary: FuelSummary
@@ -99,11 +100,22 @@ function Balance({ totals }: { readonly totals: FuelBalance }) {
   )
 }
 
-function groupByDay(items: readonly FuelExpense[]): { date: string; total: number; items: FuelExpense[] }[] {
+/**
+ * Los tickets que se ven, por día. El total de cada día es lo que echaste en
+ * todo ese día (`all`), aunque todavía no se vean todos sus tickets.
+ */
+function groupByDay(shown: readonly FuelExpense[], all: readonly FuelExpense[]): { date: string; total: number; items: FuelExpense[] }[] {
+  const totals = new Map<string, number>()
+  for (const item of all) totals.set(item.date, (totals.get(item.date) ?? 0) + item.total)
   const days = new Map<string, FuelExpense[]>()
-  for (const item of items) days.set(item.date, [...(days.get(item.date) ?? []), item])
-  return [...days.entries()].map(([date, list]) => ({ date, items: list, total: Math.round(list.reduce((sum, i) => sum + i.total, 0) * 100) / 100 }))
+  for (const item of shown) days.set(item.date, [...(days.get(item.date) ?? []), item])
+  return [...days.entries()].map(([date, list]) => ({ date, items: list, total: Math.round((totals.get(date) ?? 0) * 100) / 100 }))
 }
+
+/** Al abrir se ve solo la última echada; cada «Ver más» muestra estas más */
+const FIRST_SHOWN = 1
+const PAGE_SIZE = 5
+const PAGE_BUTTON = 'inline-flex items-center gap-1.5 rounded-xl border border-ink/[0.16] bg-white px-4 py-2 text-[13px] font-semibold text-ink shadow-sm hover:bg-ink/[0.04] touch-manipulation'
 
 interface FuelPanelProps {
   /** Alguna compañía registra el Trip del día (opción de la compañía) */
@@ -126,7 +138,21 @@ export function FuelPanel({ tripMeter = false, onMeterChanged, onJobChanged }: F
   const { data, loading } = useFetchData<FuelData>(`/api/fuel?r=${refresh}&period=${period}&date=${anchor}`)
   const range = fuelRange(period, anchor)
   const isCurrent = range.start <= today && today <= range.end
-  const days = data ? groupByDay(data.items) : []
+  // Los tickets (del más nuevo al más viejo): la última echada y, con «Ver más»,
+  // las demás de a PAGE_SIZE. Al cambiar de periodo vuelve a verse solo la última
+  const listKey = `${period}:${anchor}`
+  const [shown, setShown] = useState({ key: listKey, count: FIRST_SHOWN })
+  const shownCount = shown.key === listKey ? shown.count : FIRST_SHOWN
+  const listRef = useRef<HTMLDivElement>(null)
+  const items = data?.items ?? []
+  const visible = items.slice(0, shownCount)
+  const hidden = items.length - visible.length
+  const days = groupByDay(visible, items)
+  const showMore = () => setShown({ key: listKey, count: shownCount + PAGE_SIZE })
+  const showLast = () => {
+    setShown({ key: listKey, count: FIRST_SHOWN })
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
 
   useEffect(() => {
     if (!toast) return
@@ -189,30 +215,50 @@ export function FuelPanel({ tripMeter = false, onMeterChanged, onJobChanged }: F
             <p className="text-[13px] text-ink-2">{isCurrent && period === 'month' ? 'Escanea tu primer ticket y verás aquí lo que gastas.' : 'No hay tickets en estas fechas.'}</p>
           </div>
         ) : (
-          <div className="divide-y divide-ink/[0.08]">
-            {days.map(group => (
-              <div key={group.date}>
-                <div className="flex items-center justify-between bg-ink/[0.02] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-                  <span>{relativeDayLabel(group.date, today, formatKeyShort(group.date))}</span>
-                  <span className="tabular-nums">{formatCurrency(group.total)}</span>
-                </div>
-                {group.items.map(item => (
-                  <button key={item.id} type="button" onClick={() => setSheet({ kind: 'edit', expense: item })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
-                    <span className={`h-9 w-9 ${FUEL_BADGE}`}>
-                      <Fuel className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-ink">{item.station || 'Gasolina'}</span>
-                      <span className="block truncate text-[12px] tabular-nums text-ink-2">
-                        {[item.fullTank ? 'Lleno' : `A medias${item.tankLevel !== null ? `, aguja en ${tankLevelLabel(item.tankLevel)}` : ''}`, item.time ? formatTimeValue(item.time) : null, item.gallons !== null ? gallonsLabel(item.gallons) : null, item.pricePerGallon !== null ? pricePerGallonLabel(item.pricePerGallon) : null].filter(Boolean).join(' · ')}
+          <>
+            <div ref={listRef} className="scroll-mt-20 divide-y divide-ink/[0.08]">
+              {days.map(group => (
+                <div key={group.date}>
+                  <div className="flex items-center justify-between bg-ink/[0.02] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                    <span>{relativeDayLabel(group.date, today, formatKeyShort(group.date))}</span>
+                    <span className="tabular-nums">{formatCurrency(group.total)}</span>
+                  </div>
+                  {group.items.map(item => (
+                    <button key={item.id} type="button" onClick={() => setSheet({ kind: 'edit', expense: item })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
+                      <span className={`h-9 w-9 ${FUEL_BADGE}`}>
+                        <Fuel className="h-4 w-4" />
                       </span>
-                    </span>
-                    <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(item.total)}</span>
-                  </button>
-                ))}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold text-ink">{item.station || 'Gasolina'}</span>
+                        <span className="block truncate text-[12px] tabular-nums text-ink-2">
+                          {[item.fullTank ? 'Lleno' : `A medias${item.tankLevel !== null ? `, aguja en ${tankLevelLabel(item.tankLevel)}` : ''}`, item.time ? formatTimeValue(item.time) : null, item.gallons !== null ? gallonsLabel(item.gallons) : null, item.pricePerGallon !== null ? pricePerGallonLabel(item.pricePerGallon) : null].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(item.total)}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+            {/* La última echada se ve sola; las demás, de a PAGE_SIZE */}
+            {items.length > FIRST_SHOWN && (
+              <div className="flex flex-col items-center gap-2 border-t border-ink/[0.08] px-4 py-3">
+                <span className="text-[12px] tabular-nums text-ink-2">{visible.length} de {items.length} echadas</span>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {hidden > 0 && (
+                    <button type="button" onClick={showMore} className={PAGE_BUTTON}>
+                      <ChevronDown className="h-4 w-4" /> Ver {Math.min(PAGE_SIZE, hidden)} más
+                    </button>
+                  )}
+                  {shownCount > FIRST_SHOWN && (
+                    <button type="button" onClick={showLast} className={PAGE_BUTTON}>
+                      <ChevronUp className="h-4 w-4" /> Ver solo la última
+                    </button>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </section>
 
