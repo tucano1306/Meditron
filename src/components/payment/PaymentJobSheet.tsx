@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong } from '@/lib/report-format'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor } from '@/lib/display'
 import {
   isCoveredByDayPay, isEndPending, JOB_EXTRAS, jobEarned, jobPay, jobTitle, methodLabel, PAYMENT_METHODS, ratePerHour, vehicleLabel, vehicleOptions,
   type JobExtraKey, type PaymentJob, type PaymentMethod, type PaymentStatus,
@@ -341,7 +341,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
             onEdit={() => onEdit('company')}
             value={(
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: job.company.color }} />
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} />
                 <span className="font-semibold">{job.company.name}</span>
                 {job.autoPay && <span className="text-[12px] text-ink-2">· paga por día</span>}
               </span>
@@ -597,7 +597,7 @@ function JobCompanyField({ choices, saved, company, onPick, onUndo }: JobCompany
     <section data-edit="company">
       <div className={labelClass}>Compañía</div>
       <div className="mt-1.5 flex items-center gap-2.5 rounded-lg border border-ink/[0.12] bg-white px-3 py-2.5">
-        {company && <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />}
+        {company && <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(company.color) }} />}
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{company?.name ?? 'Sin compañía'}</span>
         {others.length > 0 && !choosing && !moved && (
           <button type="button" onClick={startChoosing} className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
@@ -626,7 +626,7 @@ function JobCompanyField({ choices, saved, company, onPick, onUndo }: JobCompany
                 onClick={() => { setChoosing(false); onPick(option) }}
                 className="flex min-w-0 items-center gap-2 rounded-lg border border-ink/[0.14] bg-white px-2.5 py-2 text-left text-[13px] font-semibold text-ink hover:bg-ink/[0.04] touch-manipulation"
               >
-                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: option.color }} />
+                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(option.color) }} />
                 <span className="min-w-0 truncate">{option.name}</span>
               </button>
             ))}
@@ -776,7 +776,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
                   onClick={() => { if (!active) pickCompany(c) }}
                   className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors touch-manipulation ${active ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink hover:bg-ink/[0.12]'}`}
                 >
-                  <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                  <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(c.color) }} />
                   <span className="truncate">{c.name}</span>
                 </button>
               )

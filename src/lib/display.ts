@@ -114,8 +114,28 @@ export function textOn(hex: string): string {
   return luminance > 150 ? '#37352f' : '#ffffff'
 }
 
-/** El color de la compañía con transparencia (0–1) */
+/** El gris casi negro con que nacen las compañías: sobre el fondo del modo oscuro no se vería */
+const COMPANY_INK = '#37352f'
+
+const isCompanyInk = (hex: string) => hex.toLowerCase() === COMPANY_INK
+
+/**
+ * El color de la compañía para puntos, rayas, barras y letras sobre el fondo de la app.
+ * Es el mismo color, salvo el casi negro, que en modo oscuro pasa a un gris claro (--company-ink).
+ * No sirve para un fondo con letras blancas encima: ahí va el color tal cual.
+ */
+export function shownColor(hex: string): string {
+  return isCompanyInk(hex) ? 'rgb(var(--company-ink))' : hex
+}
+
+/** Color de una marca (✓) encima de shownColor(hex): blanco, y oscuro sobre el gris claro del modo oscuro */
+export function onShownColor(hex: string): string {
+  return isCompanyInk(hex) ? 'rgb(var(--bg-white))' : '#ffffff'
+}
+
+/** El color de la compañía con transparencia (0–1); el casi negro sigue al modo oscuro como en shownColor */
 export function withAlpha(hex: string, alpha: number): string {
   const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+  if (isCompanyInk(hex)) return `rgb(var(--company-ink) / ${(value / 255).toFixed(4)})`
   return `${hex}${value.toString(16).padStart(2, '0')}`
 }

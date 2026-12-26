@@ -297,7 +297,7 @@ export function JobAlertScreen() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="job-alert-heading"
-      className={`fixed inset-0 z-[10010] overflow-y-auto bg-gradient-to-b ${theme.screen} text-white`}
+      className={`keep-light fixed inset-0 z-[10010] overflow-y-auto bg-gradient-to-b ${theme.screen} text-white`}
     >
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">

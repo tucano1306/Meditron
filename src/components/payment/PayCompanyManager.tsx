@@ -8,7 +8,7 @@ import {
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
 import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
 import { COMPANY_COLORS, getPayPeriod } from '@/lib/companies'
-import { formatRange } from '@/lib/display'
+import { formatRange, shownColor, withAlpha } from '@/lib/display'
 import { frequencyAt, periodWords, scheduledPeriod, type ScheduleOwner } from '@/lib/pay-schedule'
 import { PayScheduleField, sameScheduleDraft, scheduleBody, scheduleDraftOf, type ScheduleDraft } from '../PayScheduleField'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
@@ -150,8 +150,8 @@ function Preview({ draft }: { readonly draft: Draft }) {
     text = <>Al terminar cada trabajo con <b>{name}</b> escribes cuánto te pagó. Se guardan {state}.</>
   }
   return (
-    <div className="flex gap-2.5 rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-ink" style={{ borderColor: `${draft.color}55`, backgroundColor: `${draft.color}0d` }}>
-      <span className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: draft.color }} />
+    <div className="flex gap-2.5 rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-ink" style={{ borderColor: withAlpha(draft.color, 1 / 3), backgroundColor: withAlpha(draft.color, 0.05) }}>
+      <span className="mt-1 h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(draft.color) }} />
       <span>{text}</span>
     </div>
   )
@@ -206,7 +206,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
               aria-label={`Color ${color}`}
               aria-pressed={draft.color === color}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition-transform touch-manipulation ${draft.color === color ? 'scale-110 ring-2 ring-offset-2' : 'hover:scale-105'}`}
-              style={{ backgroundColor: color, ['--tw-ring-color' as string]: color }}
+              style={{ backgroundColor: shownColor(color), ['--tw-ring-color' as string]: shownColor(color) }}
             >
               {draft.color === color && <Check className="h-4 w-4 text-white" />}
             </button>

@@ -5,7 +5,10 @@ import { GuideProvider } from "@/components/guide/GuideProvider";
 import { AppSplash } from "@/components/brand/AppSplash";
 import { NoticeHost } from "@/components/ui/SaveNotice";
 import { JobAlertScreen } from "@/components/dispatch/JobAlertScreen";
+import { PreferencesHost } from "@/components/providers/PreferencesHost";
+import { PREFERENCES_SCRIPT, THEME_COLORS } from "@/lib/preferences";
 import "./globals.css";
+import "./theme-colors.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -39,7 +42,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f4f5fb",
+  themeColor: THEME_COLORS.light,
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -52,8 +55,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
+    // La clase del modo oscuro y el idioma los pone PREFERENCES_SCRIPT antes de pintar
+    <html lang="es" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
@@ -66,6 +71,7 @@ export default function RootLayout({
         </AuthProvider>
         <NoticeHost />
         <JobAlertScreen />
+        <PreferencesHost />
       </body>
     </html>
   );

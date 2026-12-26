@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { Briefcase, Clock, Gauge, Plus, Search, SlidersHorizontal, TrendingUp, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor, withAlpha } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, newestJobFirst, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
@@ -59,14 +59,14 @@ export function JobCard({ job, averageRate, onOpen, standOut = false }: JobCardP
       </div>
       <div className="min-w-0 flex-1 self-center">
         <div className="flex items-start gap-1.5">
-          {job.company && <span className="mt-[5px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+          {job.company && <span className="mt-[5px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
           <span className="line-clamp-2 min-w-0 break-words text-[16px] font-semibold leading-snug text-ink">{title}</span>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <JobStatusPill closed={job.closedAt !== null} small />
           {job.paymentStatus === 'pending' && <PendingPill small />}
           {job.company && job.company.name !== title && (
-            <span className="rounded-md px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>{job.company.name}</span>
+            <span className="rounded-md px-2 py-0.5 text-[11px] font-semibold" style={{ backgroundColor: withAlpha(job.company.color, 0.1), color: shownColor(job.company.color) }}>{job.company.name}</span>
           )}
           {job.jobNumber && title !== `Trabajo #${job.jobNumber}` && (
             <span className="rounded-md bg-brand px-2 py-0.5 font-mono text-[11px] font-semibold text-white">#{job.jobNumber}</span>

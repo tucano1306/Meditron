@@ -69,7 +69,7 @@ function PeriodCard({ company, group, collected, busy, onOpen, onMark }: {
         onClick={() => onMark(group.jobs, !collected)}
         className="mb-3 mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink/[0.05] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.09] disabled:opacity-50 touch-manipulation"
       >
-        {collected ? <><RotateCcw className="h-4 w-4" />Volver a por cobrar</> : <><Check className="h-4 w-4" />Ya {group.jobs.length === 1 ? 'lo' : 'los'} cobré</>}
+        {collected ? <><RotateCcw className="h-4 w-4" />Volver a por cobrar</> : <><Check className="h-4 w-4" /><span>Ya {group.jobs.length === 1 ? 'lo' : 'los'} cobré</span></>}
       </button>
     </section>
   )

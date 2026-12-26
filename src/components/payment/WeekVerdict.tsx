@@ -129,7 +129,7 @@ export function WeekVerdict() {
 
       <div className="relative w-full max-w-sm animate-guide-pop">
         <div className="max-h-[88dvh] overflow-y-auto rounded-[28px] bg-white shadow-2xl">
-          <div className={`relative flex h-40 items-center justify-center overflow-hidden ${look.header}`}>
+          <div className={`keep-light relative flex h-40 items-center justify-center overflow-hidden ${look.header}`}>
             <GuideRays />
             <GuideSparks />
             <span className="absolute left-4 top-4 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/30">

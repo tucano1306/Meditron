@@ -10,6 +10,7 @@ import { HIRED_REPORT_HINT } from './shared'
 import { isUnfinished, useReportDraft } from '../payroll/report-draft'
 // Las hojas se abren al tocar: su código se baja aparte
 import { FareImportSheet, PayrollImportSheet, PayrollReportSheet } from '@/components/payment/lazy'
+import { shownColor } from '@/lib/display'
 
 // Las dos cosas que se hacen con una compañía de % del viaje: subir cada
 // trabajo (la captura) y, cuando pagan, subir el reporte de pago. Solo se ve
@@ -32,7 +33,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
   return (
     <section className="rounded-2xl border border-ink/[0.09] bg-white p-3 shadow-sm">
       <div className="flex items-center gap-2 px-1 pb-2.5">
-        <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
+        <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(company.color) }} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{company.name}</span>
         <span className="flex-shrink-0 text-[12px] text-ink-2">{FARE_ROLE_SHORT[company.fare?.role ?? 'driver']}</span>
       </div>

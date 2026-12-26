@@ -21,6 +21,7 @@ import { AutoSaveBar } from './ui/AutoSaveBar'
 import { notify } from './ui/SaveNotice'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
 import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
+import { onShownColor, shownColor } from '@/lib/display'
 
 interface CompanyManagerProps {
   readonly companies: Company[]
@@ -463,9 +464,9 @@ function DetailsFields({ draft, onChange, owner }: {
               onClick={() => set({ color })}
               aria-label={`Color ${color}`}
               className="h-8 w-8 rounded-full flex items-center justify-center touch-manipulation ring-offset-2"
-              style={{ backgroundColor: color, boxShadow: draft.color === color ? `0 0 0 2px white, 0 0 0 4px ${color}` : undefined }}
+              style={{ backgroundColor: shownColor(color), boxShadow: draft.color === color ? `0 0 0 2px rgb(var(--bg-white)), 0 0 0 4px ${shownColor(color)}` : undefined }}
             >
-              {draft.color === color && <Check className="h-4 w-4 text-white" />}
+              {draft.color === color && <Check className="h-4 w-4" style={{ color: onShownColor(color) }} />}
             </button>
           ))}
         </div>
@@ -795,7 +796,7 @@ function CompanyRow({ company, onOpen }: { readonly company: Company; readonly o
   const today = getFloridaDateString()
   return (
     <button type="button" onClick={onOpen} className={`w-full flex items-center gap-3 px-3 py-3 text-left hover:bg-ink/[0.03] touch-manipulation ${company.archived ? 'opacity-60' : ''}`}>
-      <span className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: company.color }} />
+      <span className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: shownColor(company.color) }} />
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-semibold text-ink truncate">
           {company.name}

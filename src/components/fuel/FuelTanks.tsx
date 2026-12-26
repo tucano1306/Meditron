@@ -7,7 +7,7 @@ import { basisLabel, type FillMismatch, type JobFuel, type TankCycle, type TankF
 import { addDaysToKey } from '@/lib/date-keys'
 import { formatKeyShort } from '@/lib/report-format'
 import { sinceLabel } from '@/lib/vehicle'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor } from '@/lib/display'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
@@ -148,7 +148,7 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
         onClick={() => toggle(source, !on)}
         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${on ? 'bg-brand-gradient text-white' : 'bg-ink/[0.06] text-ink-2 hover:bg-ink/[0.1]'}`}
       >
-        {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: source.color }} />}
+        {busy === key ? <Loader2 className="h-3 w-3 animate-spin" /> : on ? <Check className="h-3 w-3" /> : <span className="h-2 w-2 rounded-full" style={{ backgroundColor: shownColor(source.color) }} />}
         {source.name}
       </button>
     )

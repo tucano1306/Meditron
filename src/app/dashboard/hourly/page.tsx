@@ -39,6 +39,7 @@ import { DutyButton } from '@/components/duty/DutyButton'
 import { useProfile } from '@/hooks/useProfile'
 import { draftLabel, isUnfinished, useReportDraft } from '@/components/payroll/report-draft'
 import { offersDrivingTools } from '@/lib/work-profiles'
+import { shownColor } from '@/lib/display'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
 /** Las pestañas en el orden de la barra: así se pasa de una a otra deslizando el dedo */
@@ -140,7 +141,7 @@ function CompanySwitcher({ companies, value, onChange, runningCompanyId, onManag
               onClick={() => (active ? onEdit(company.id) : onChange(company.id))}
               className={`group relative min-h-[92px] overflow-hidden rounded-2xl py-4 pl-5 pr-4 text-left transition-[background-color,transform,box-shadow] active:scale-[0.98] touch-manipulation sm:min-h-[104px] sm:py-5 ${active ? 'card-lit card-tone-brand bg-brand-gradient text-white hover:bg-brand-dark' : 'bg-white text-ink border border-ink/[0.16] shadow-sm hover:bg-ink/[0.03]'}`}
             >
-              <span className="absolute left-0 top-0 bottom-0 w-2" style={{ backgroundColor: company.color }} />
+              <span className="absolute left-0 top-0 bottom-0 w-2" style={{ backgroundColor: shownColor(company.color) }} />
               {active && (
                 <span className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white transition-colors group-hover:bg-white/25">
                   <Settings2 className="h-4 w-4" />

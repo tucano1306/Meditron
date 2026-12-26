@@ -5,6 +5,7 @@ import { create as createQr } from 'qrcode'
 import { Check, Copy, MessageCircle, MessageSquareText, Share2 } from 'lucide-react'
 import { DRIVER_INVITE_TEXT, driverInviteMessage, inviteUrl } from '@/lib/invite'
 import { BottomSheet } from './ui/BottomSheet'
+import { shownColor, withAlpha } from '@/lib/display'
 
 // Invitar a otro chofer: el enlace al registro (con "Chofer" ya elegido) por
 // WhatsApp, mensaje, otra app o código QR para escanear en persona. Quien se
@@ -50,7 +51,7 @@ interface ShareButtonProps {
 function ShareButton({ icon, label, tint, href, onClick }: ShareButtonProps) {
   const className = 'flex flex-1 flex-col items-center gap-1.5 rounded-xl border border-ink/[0.1] px-2 py-3 text-[12px] font-semibold text-ink transition-colors hover:bg-ink/[0.03] touch-manipulation'
   const badge = (
-    <span className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: `${tint}1a`, color: tint }}>
+    <span className="flex h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: withAlpha(tint, 0.1), color: shownColor(tint) }}>
       {icon}
     </span>
   )

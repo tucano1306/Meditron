@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Award, Building2, Download, Users, Wallet } from 'lucide-react'
 import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
-import { formatHM, formatRange } from '@/lib/display'
+import { formatHM, formatRange, shownColor } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { isJobCounted, jobTitle, methodLabel, ratePerHour, summarizeJobs, viewEarned, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
@@ -15,6 +15,8 @@ import { WeekReportCard } from './WeekReportCard'
 import { WeekVerdict } from './WeekVerdict'
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+/** Las mismas letras en inglés: la app en inglés las usa (data-en) */
+const DAY_LETTERS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 // Lo ganado con o sin propinas: lo elige el interruptor (el mismo de cada trabajo)
 
@@ -82,7 +84,7 @@ function WeekDetail({ scope, start, refreshKey, withTips, onOpen }: {
             <div className="flex h-16 w-full items-end overflow-hidden rounded-md bg-ink/[0.05]">
               <div className="w-full rounded-md transition-[height] duration-500" style={{ height: `${(day.earned / maxDay) * 100}%`, backgroundColor: PAY_ACCENT }} />
             </div>
-            <span className="text-[10px] text-ink-3">{DAY_LETTERS[i]}</span>
+            <span data-en={DAY_LETTERS_EN[i]} className="text-[10px] text-ink-3">{DAY_LETTERS[i]}</span>
           </div>
         ))}
       </div>
@@ -221,7 +223,7 @@ function CompanyBars({ title, companies: all, withTips }: { readonly title: stri
           <div key={company.id}>
             <div className="flex items-baseline justify-between gap-2 text-[13px]">
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
+                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(company.color) }} />
                 <span className="truncate font-semibold text-ink">{company.name}</span>
               </span>
               <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{formatCurrency(company.earned)}</span>

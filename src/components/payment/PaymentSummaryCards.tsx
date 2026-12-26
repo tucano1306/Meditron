@@ -15,6 +15,8 @@ import { relativeDayLabel } from './shared'
 // con sus barras por día, y Hoy y Por cobrar en tarjetas. Cada una abre su detalle.
 
 const DAY_LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+/** Las mismas letras en inglés: la app en inglés las usa (data-en) */
+const DAY_LETTERS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const NOTE = 'Pagos sin gastos'
 
 /** Barras de lunes a domingo sobre el degradado; tocar una la elige (otra vez, la suelta) */
@@ -47,7 +49,7 @@ export function WeekBars({ days, today, selected, onSelect }: {
                 style={{ height: `${day.value > 0 ? Math.max(6, (day.value / max) * 100) : 0}%` }}
               />
             </div>
-            <span className={`text-[10px] leading-none ${isToday || isSelected ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
+            <span data-en={DAY_LETTERS_EN[i]} className={`text-[10px] leading-none ${isToday || isSelected ? 'font-bold text-white' : 'text-white/65'}`}>{DAY_LETTERS[i]}</span>
           </button>
         )
       })}

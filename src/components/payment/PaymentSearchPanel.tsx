@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRightLeft, ChevronDown, ChevronRight, Download, Loader2, Lock, Pencil, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor, withAlpha } from '@/lib/display'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey, dateKeyToUTC } from '@/lib/companies'
 import {
@@ -41,6 +41,9 @@ const PERIODS: { value: Period; label: string }[] = [
 
 const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+/** Lo mismo en inglés: la app en inglés lo usa (data-en); «mar 26» solo no dice si es martes o marzo */
+const DAY_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTH_SHORT_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** Resultados por página (llegan más al bajar) */
 const PAGE = 25
 const STORAGE_KEY = 'meditron_pay_search'
@@ -197,14 +200,14 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
       <button type="button" onClick={() => onOpen(job)} aria-haspopup="dialog" className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-ink/[0.02] touch-manipulation">
         {/* Fecha */}
         <div className="flex w-[46px] flex-shrink-0 flex-col items-center justify-center rounded-lg bg-ink/[0.05] py-1 leading-none">
-          <span className="text-[10px] font-semibold uppercase text-ink-2">{DAY_SHORT[date.getUTCDay()]}</span>
+          <span data-en={DAY_SHORT_EN[date.getUTCDay()]} className="text-[10px] font-semibold uppercase text-ink-2">{DAY_SHORT[date.getUTCDay()]}</span>
           <span className="mt-0.5 text-[19px] font-bold tabular-nums text-ink">{date.getUTCDate()}</span>
-          <span className="mt-0.5 text-[10px] text-ink-2">{MONTH_SHORT[date.getUTCMonth()]} {String(date.getUTCFullYear()).slice(2)}</span>
+          <span data-en={`${MONTH_SHORT_EN[date.getUTCMonth()]} ${String(date.getUTCFullYear()).slice(2)}`} className="mt-0.5 text-[10px] text-ink-2">{MONTH_SHORT[date.getUTCMonth()]} {String(date.getUTCFullYear()).slice(2)}</span>
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
             <span className="truncate text-[14px] font-semibold text-ink">{highlight(title, query)}</span>
             {pending && <PendingPill small />}
           </div>
@@ -214,7 +217,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {job.company && job.company.name !== title && (
-              <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: `${job.company.color}1a`, color: job.company.color }}>
+              <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: withAlpha(job.company.color, 0.1), color: shownColor(job.company.color) }}>
                 {highlight(job.company.name, query)}
               </span>
             )}
@@ -253,7 +256,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
             <Detail label="Compañía">
               {job.company ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />
                   {highlight(job.company.name, query)}
                 </span>
               ) : 'Sin compañía'}

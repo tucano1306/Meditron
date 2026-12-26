@@ -6,15 +6,10 @@
   --background: #f8fafc;
   --foreground: #0f172a;
 
-  /* Tema de la app (canales RGB para usar con opacidad: text-ink/50) */
-  --ink: 20 20 43;
-  --ink-2: 92 96 120;
-  --ink-3: 138 143 166;
-  --ink-4: 184 188 205;
-  --canvas: 244 245 251;
+  /* Tema de la app (canales RGB para usar con opacidad: text-ink/50). La
+     tinta, el fondo y brand-soft cambian con el modo oscuro: ver theme-colors.css */
   --brand: 91 61 245;
   --brand-dark: 70 40 214;
-  --brand-soft: 238 235 255;
   /* Degradado de marca: portadas, botón principal y pestaña elegida */
   --brand-gradient: linear-gradient(135deg, #6d5cff 0%, #5b3df5 45%, #7c3aed 100%);
 
@@ -1590,3 +1585,119 @@ html, body {
 /* El encabezado de una tarjeta con color: su ícono y una raya del mismo tono */
 .card-depth > .card-head { border-bottom: 1px solid rgb(var(--card-rgb) / 0.16); }
 .card-depth > .card-head > svg:first-child { color: rgb(var(--card-rgb)); }
+
+/* ── Modo oscuro ──────────────────────────────────────────────────────────
+   Los colores de Tailwind ya cambian solos (theme-colors.css). Aquí van las
+   piezas con colores propios: las tarjetas con dimensión, la fila de un
+   trabajo, el trabajo en curso, la presentación y las barras de desplazar. Las
+   tarjetas de color (la noche del tablero, la semana, las portadas) se quedan
+   como en claro. */
+.dark ::-webkit-scrollbar-thumb { background: #3a3c50; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #4d5068; }
+
+.dark .glass { background: rgb(var(--surface) / 0.8); }
+
+/* Selectores de opciones (Todos / Cobrados / Por cobrar, Día / Semana / Mes):
+   la elegida se ve más clara que el carril, como en el teléfono */
+.dark :is([class*="bg-ink/[0.0"], [class*="bg-ink/[0.1"], .bg-gray-100) > button.bg-white:is(.shadow-sm, .shadow) {
+  background-color: rgb(255 255 255 / 0.12);
+}
+
+.dark .app-tab-tile {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.07) 0%, var(--tab-soft) 100%);
+}
+
+.dark .card-depth {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.05) 0%, rgb(255 255 255 / 0) 38%) padding-box,
+    linear-gradient(180deg, rgb(var(--card-rgb) / 0.05) 0%, rgb(var(--card-rgb) / 0.18) 100%) padding-box,
+    linear-gradient(rgb(var(--surface)), rgb(var(--surface))) padding-box,
+    linear-gradient(155deg, rgb(255 255 255 / 0.16) 0%, rgb(var(--card-rgb) / 0.4) 40%, rgb(var(--card-rgb) / 0.8) 100%) border-box;
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    inset 0 -14px 22px -18px rgb(var(--card-rgb) / 0.5),
+    0 0 16px -8px rgb(var(--card-rgb) / 0.45),
+    0 1px 2px rgb(0 0 0 / 0.5),
+    0 16px 30px -18px rgb(var(--card-rgb) / 0.55);
+}
+
+/* Las tarjetas de siempre: el brillo de arriba apenas se nota y la sombra es negra */
+.dark :where(div, section, article, li, details, a, button):is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.border, .shadow-sm, .shadow, .ring-1):not(.absolute, .fixed, .sticky, .border-dashed, .card-depth, .card-night, .card-flat, [class*="bg-white/"], [class*="ring-white"], [class*="border-white"], .card-night *, .bg-hero *, .keep-light *, .week-hero *, .bg-brand-gradient *) {
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    inset 0 -10px 16px -14px rgb(var(--card-rgb) / 0.3),
+    0 1px 2px rgb(0 0 0 / 0.45),
+    0 10px 22px -14px rgb(var(--card-rgb) / 0.35);
+}
+
+.dark .job-live {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0) 42%) padding-box,
+    linear-gradient(180deg, rgb(16 185 129 / 0.08) 0%, rgb(16 185 129 / 0.22) 100%) padding-box,
+    linear-gradient(rgb(var(--surface)), rgb(var(--surface))) padding-box,
+    linear-gradient(140deg, #6ee7b7 0%, #10b981 38%, #0d9488 70%, #38bdf8 100%) border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    inset 0 -18px 26px -20px rgb(16 185 129 / 0.6),
+    0 1px 2px rgb(0 0 0 / 0.5),
+    0 14px 24px -14px rgb(5 150 105 / 0.55),
+    0 30px 44px -26px rgb(0 0 0 / 0.7);
+}
+
+.dark .card-row {
+  background: linear-gradient(180deg, rgb(var(--surface)) 0%, rgb(var(--surface)) 45%, rgb(var(--row-rgb) / 0.1) 100%);
+  box-shadow:
+    inset 3px 0 0 rgb(var(--row-rgb) / 0.85),
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 0 1px rgb(var(--row-rgb) / 0.24),
+    0 6px 14px -10px rgb(0 0 0 / 0.7);
+}
+.dark .card-row.row-hit { background: linear-gradient(180deg, #2b2621 0%, #3a2f1f 100%); }
+.dark .card-row .day-chip { background: rgb(var(--row-rgb) / 0.18); }
+
+/* La presentación al abrir la app, en oscuro */
+.dark .app-splash { background: rgb(var(--canvas)); }
+.dark .app-splash-dots { background-image: radial-gradient(rgb(255 255 255 / 0.07) 1.2px, transparent 1.4px); }
+.dark .app-splash-bar { background: rgb(255 255 255 / 0.1); }
+
+/* Mientras la app en inglés se traduce: se ve solo la presentación. Si tardara,
+   se muestra igual a los pocos segundos. */
+html.i18n-wait body > :not(.app-splash) {
+  visibility: hidden;
+  animation: i18n-reveal 0s linear 3s forwards;
+}
+@keyframes i18n-reveal { to { visibility: visible; } }
+
+/* Textos que se ven antes de que arranque la app: uno por idioma */
+[data-lang="en"] { display: none; }
+html[lang="en"] [data-lang="es"] { display: none; }
+html[lang="en"] [data-lang="en"] { display: revert; }
+
+/* Colores escritos a mano en las clases (bg-[#…]): su tono en oscuro */
+.dark .text-\[\#dc2626\], .dark .hover\:text-\[\#dc2626\]:hover { color: rgb(var(--tx-red-600)); }
+.dark .bg-\[\#fef2f2\], .dark .hover\:bg-\[\#fef2f2\]:hover { background-color: rgb(var(--bg-red-50)); }
+.dark .border-\[\#fecaca\] { border-color: rgb(var(--bd-red-200)); }
+.dark .text-\[\#e03e3e\] { color: #f87171; }
+.dark .text-\[\#991b1b\] { color: #fca5a5; }
+.dark .text-\[\#9a4a0b\] { color: #f5a65b; }
+.dark .border-\[\#9a4a0b\] { border-color: #c27a3c; }
+.dark .bg-\[\#fbecdd\] { background-color: #3a2a1f; }
+.dark .border-\[\#f5c99f\] { border-color: #6e4728; }
+.dark .text-\[\#b45309\] { color: #fbbf24; }
+.dark .bg-\[\#fef3c7\] { background-color: #3a311d; }
+.dark .border-\[\#fde68a\] { border-color: #6b5724; }
+.dark .bg-\[\#eef4fb\], .dark .bg-\[\#e8f1fb\] { background-color: #1d2a3e; }
+.dark .hover\:bg-\[\#d3e5f7\]:hover { background-color: #263852; }
+.dark .text-\[\#1f4f82\], .dark .text-\[\#1f5a99\] { color: #93c5fd; }
+.dark .bg-\[\#d3d1cb\] { background-color: #3a3c50; }
+.dark .text-\[\#c4c4c0\] { color: #5d6076; }
+.dark .placeholder\:text-\[\#d3d3d0\]::placeholder { color: #5d6076; }
+.dark .bg-\[\#ffffff\] { background-color: rgb(var(--canvas)); }
+/* Los botones y la píldora casi negros: un gris que se despega del fondo oscuro */
+.dark .bg-\[\#191919\] { background-color: #3a3c50; }
+.dark .bg-\[\#191919\]:hover { background-color: #46495f; }
+
+/* Las perillas de los interruptores siguen blancas */
+.dark .relative.rounded-full > .absolute.rounded-full.bg-white { background-color: #fff; }

@@ -12,7 +12,7 @@ import {
   formatTimeInFlorida, getFloridaDateComponents, floridaShiftToUTC
 } from '@/lib/utils'
 import { breakRuleOf, companyOfEntry, overtimeRulesOf, payScopeOf, rateFor, weekLabel, type Company } from '@/lib/companies'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor } from '@/lib/display'
 import { useCompanies } from '@/hooks/useCompanies'
 import { TripSection, hasTripData, tripPayload, tripValuesOf, withRouteEstimate, type TripValues } from './TripSection'
 import { AutoSaveBar } from './ui/AutoSaveBar'
@@ -313,7 +313,7 @@ function BreakSection({ entry, company, editing, onUpdate }: BreakSectionProps) 
           aria-label="Descontar el break en este turno"
           onClick={toggle}
           disabled={saving || editing}
-          className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors touch-manipulation disabled:opacity-50 ${applied ? 'bg-gray-900' : 'bg-gray-300'}`}
+          className={`relative h-6 w-11 flex-shrink-0 rounded-full transition-colors touch-manipulation disabled:opacity-50 ${applied ? 'bg-gray-900 dark:bg-brand' : 'bg-gray-300'}`}
         >
           <span className={`absolute top-0.5 left-0 h-5 w-5 rounded-full bg-white shadow transition-transform ${applied ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </button>
@@ -557,7 +557,7 @@ function CompanySection({ companies, company, saved, onChange, onUndo }: Company
     <div className={`${CARD} card-tone-slate`}>
       <CardHeader icon={<Building2 className="h-3.5 w-3.5 text-gray-400" />} title="Compañía" editable={false} />
       <div className="flex items-center gap-2.5 px-3 py-2.5">
-        <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: company.color }} />
+        <span aria-hidden className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(company.color) }} />
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-gray-900">{company.name}</span>
         {others.length > 0 && !choosing && !moved && (
           <button type="button" onClick={startChoosing} className="flex-shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-gray-500 hover:bg-gray-100 touch-manipulation">
@@ -583,7 +583,7 @@ function CompanySection({ companies, company, saved, onChange, onUndo }: Company
                 onClick={() => { setChoosing(false); onChange(option) }}
                 className="flex min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-left text-sm font-semibold text-gray-700 hover:bg-gray-50 touch-manipulation"
               >
-                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: option.color }} />
+                <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(option.color) }} />
                 <span className="min-w-0 truncate">{option.name}</span>
               </button>
             ))}

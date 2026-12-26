@@ -6,7 +6,7 @@ import { DAY_NAMES, type Company } from '@/lib/companies'
 import { capitalize, nextPayPeriod, payFrequencyOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
 import { getFloridaDateString } from '@/lib/utils'
 import { isEmail, MAX_REPORT_EMAILS } from '@/lib/company-input'
-import { formatRange, formatHM } from '@/lib/display'
+import { formatHM, formatRange, shownColor } from '@/lib/display'
 import { formatKeyShort, formatTime12, money } from '@/lib/report-format'
 import { refreshCompanies } from '@/hooks/useCompanies'
 import { reportIdentity } from '@/lib/report-identity'
@@ -391,7 +391,7 @@ export function WeeklyReportSender({ company, variant, date, refreshTrigger = 0 
     <section
       className={`relative overflow-hidden rounded-xl border bg-white p-4 sm:p-5 shadow-sm ${variant === 'banner' ? 'border-ink/[0.12] animate-card-in' : 'border-ink/[0.09]'}`}
     >
-      {variant === 'banner' && <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: company.color }} />}
+      {variant === 'banner' && <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: shownColor(company.color) }} />}
 
       {/* Encabezado */}
       <div className="flex items-start gap-3">

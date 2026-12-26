@@ -6,7 +6,7 @@ import { overtimeRulesOf, rateOf, weekLabel, type Company, type PayRule } from '
 import { extrasNames } from '@/lib/job-pay'
 import { getFloridaDateString } from '@/lib/utils'
 import { breakLabel, formatKeyShort, formatTime12, money, noteText } from '@/lib/report-format'
-import { formatHM, formatHMShort, formatRange, withAlpha } from '@/lib/display'
+import { formatHM, formatHMShort, formatRange, shownColor, withAlpha } from '@/lib/display'
 import type { PayPeriodSummary, PeriodEntry } from '@/lib/pay-periods'
 import type { ModalEntry } from './EntryDetailModal'
 // La ventana se baja aparte: se abre al tocar un turno
@@ -533,7 +533,7 @@ function payDots(words: PeriodWords): Partial<Record<WeekPayState, { color: stri
 
 /** Rayado del color de la compañía: distingue el overtime con cualquier color */
 function overtimeFill(color: string): string {
-  return `repeating-linear-gradient(135deg, ${color} 0 4px, ${withAlpha(color, 0.45)} 4px 8px)`
+  return `repeating-linear-gradient(135deg, ${shownColor(color)} 0 4px, ${withAlpha(color, 0.45)} 4px 8px)`
 }
 
 // Horas por semana de pago (overtime apilado y rayado); tocar una barra la selecciona
@@ -577,7 +577,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
                 />
                 <div
                   className="w-full transition-[height] duration-500"
-                  style={{ height: `${(regular / scale) * 100}%`, backgroundColor: color, opacity: isSelected ? 1 : 0.45, borderRadius: week.overtimeSeconds > 0 ? 0 : '6px 6px 0 0' }}
+                  style={{ height: `${(regular / scale) * 100}%`, backgroundColor: shownColor(color), opacity: isSelected ? 1 : 0.45, borderRadius: week.overtimeSeconds > 0 ? 0 : '6px 6px 0 0' }}
                 />
               </div>
               <span className={`text-[10px] leading-tight whitespace-nowrap ${isSelected ? 'font-bold text-ink' : 'text-ink-3'}`}>
@@ -590,7 +590,7 @@ function WeeksChart({ weeks, selected, currentStart, today, color, words, onSele
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-2">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: color }} />
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: shownColor(color) }} />
           Horas regulares
         </span>
         {threshold && (

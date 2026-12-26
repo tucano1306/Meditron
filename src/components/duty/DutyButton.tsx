@@ -48,9 +48,9 @@ function PauseClock({ since }: { readonly since: string }) {
 }
 
 const LOOKS = {
-  off: 'bg-gradient-to-r from-[#171433] to-[#2d2569] shadow-[0_12px_28px_-14px_rgba(45,37,105,0.9)]',
-  on: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-[0_12px_28px_-12px_rgba(16,185,129,0.8)]',
-  paused: 'bg-gradient-to-r from-amber-600 to-orange-600 shadow-[0_12px_28px_-12px_rgba(234,88,12,0.75)]',
+  off: 'keep-light bg-gradient-to-r from-[#171433] to-[#2d2569] shadow-[0_12px_28px_-14px_rgba(45,37,105,0.9)]',
+  on: 'keep-light bg-gradient-to-r from-emerald-500 to-teal-600 shadow-[0_12px_28px_-12px_rgba(16,185,129,0.8)]',
+  paused: 'keep-light bg-gradient-to-r from-amber-600 to-orange-600 shadow-[0_12px_28px_-12px_rgba(234,88,12,0.75)]',
 } as const
 
 export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {

@@ -5,7 +5,7 @@ import { Banknote, Briefcase, CalendarDays, CheckCircle2, ChevronRight, History,
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
-import { formatRange } from '@/lib/display'
+import { formatRange, shownColor } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
 import { jobOwed, jobPay, jobTitle, methodLabel, newestJobFirst, type PaymentJob } from '@/lib/payment-jobs'
 import { METHOD_ICONS } from './shared'
@@ -101,7 +101,7 @@ function CollectJobCard({ job, onOpen }: { readonly job: PaymentJob; readonly on
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          {job.company && <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+          {job.company && <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
           <span className="line-clamp-2 break-words text-[15px] font-semibold leading-snug text-ink">{title}</span>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -153,7 +153,7 @@ function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]
             onClick={() => onOpen(job)}
             className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left shadow-sm ring-1 ring-amber-200/70 hover:ring-amber-300 touch-manipulation"
           >
-            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} aria-hidden />}
+            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold text-ink">{jobTitle(job)}</span>
               <span className="block text-[12px] tabular-nums text-ink-2">

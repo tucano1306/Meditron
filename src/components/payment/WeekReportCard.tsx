@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Banknote, ChevronLeft, ChevronRight, Receipt, Route, SquareParking, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
-import { formatRange } from '@/lib/display'
+import { formatRange, withAlpha } from '@/lib/display'
 import { fuelRange } from '@/lib/fuel'
 import { addDaysToKey } from '@/lib/date-keys'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
@@ -67,7 +67,7 @@ function Row({ icon, label, detail, value, tone = 'text-ink', children }: {
  */
 function ParkingMath({ deal }: { readonly deal: ParkingDeal }) {
   return (
-    <div className="ml-11 mt-1.5 rounded-lg px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-2" style={{ backgroundColor: `${deal.color}12` }}>
+    <div className="ml-11 mt-1.5 rounded-lg px-2.5 py-1.5 text-[12px] leading-relaxed text-ink-2" style={{ backgroundColor: withAlpha(deal.color, 0.07) }}>
       <span className="font-semibold text-ink">{deal.name}</span> paga {formatCurrency(deal.allowance)} por trabajo, o lo que pagaste si fue más:
       te paga <span className="tabular-nums">{formatCurrency(deal.paid)}</span> por {jobsLabel(deal.jobs)}. Gastaste{' '}
       <span className="tabular-nums">{formatCurrency(deal.spent)}</span> →{' '}

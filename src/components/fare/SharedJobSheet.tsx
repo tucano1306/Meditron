@@ -6,6 +6,7 @@ import type { PayCompany } from '@/lib/pay-companies'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { BottomSheet } from '../ui/BottomSheet'
 import { FareImportSheet } from '@/components/payment/lazy'
+import { shownColor } from '@/lib/display'
 
 // La captura que llega por el menú «Compartir» del teléfono (la del trabajo en
 // Driver Anywhere u otra app de despacho) se abre en «Agregar trabajo» de la
@@ -61,7 +62,7 @@ export function SharedJobSheet({ files, companies, selectedId, onClose, onSaved 
               onClick={() => setPicked(option.id)}
               className="flex w-full items-center gap-3 rounded-xl border border-ink/[0.12] bg-white px-4 py-3 text-left shadow-sm hover:bg-ink/[0.03] touch-manipulation"
             >
-              <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: option.color }} aria-hidden />
+              <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(option.color) }} aria-hidden />
               <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{option.name}</span>
               <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" />
             </button>

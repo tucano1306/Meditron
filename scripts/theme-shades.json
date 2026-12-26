@@ -1,0 +1,9 @@
+{
+  "grays": ["slate", "gray", "zinc", "neutral", "stone"],
+  "colored": ["red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose"],
+  "shades": {
+    "bg": { "colored": [50, 100, 200, 300], "gray": [50, 100, 200, 300, 700, 800, 900, 950] },
+    "tx": { "colored": [600, 700, 800, 900, 950], "gray": [300, 400, 500, 600, 700, 800, 900, 950] },
+    "bd": { "colored": [50, 100, 200, 300], "gray": [50, 100, 200, 300, 400, 900] }
+  }
+}

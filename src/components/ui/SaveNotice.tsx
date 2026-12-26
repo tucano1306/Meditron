@@ -52,7 +52,7 @@ export function NoticeHost() {
       role={notice.tone === 'error' ? 'alert' : 'status'}
       className="pointer-events-none fixed inset-x-0 top-0 z-[10002] flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]"
     >
-      <div key={notice.id} className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-ink px-4 py-3 text-[13px] text-white shadow-xl animate-fade-in">
+      <div key={notice.id} className="keep-light pointer-events-auto flex max-w-md items-center gap-2.5 rounded-2xl bg-ink px-4 py-3 dark:ring-1 dark:ring-white/10 text-[13px] text-white shadow-xl animate-fade-in">
         {notice.tone === 'ok'
           ? <Check className="h-4 w-4 flex-shrink-0 text-emerald-300" aria-hidden />
           : <CircleAlert className="h-4 w-4 flex-shrink-0 text-red-300" aria-hidden />}

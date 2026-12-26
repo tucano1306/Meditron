@@ -3,6 +3,7 @@
 import { formatCurrency } from '@/lib/utils'
 import { paysPerDay, shortMoney, type PayCompany } from '@/lib/pay-companies'
 import { useFetchData, type JobsResult } from './data'
+import { withAlpha } from '@/lib/display'
 
 // El pago de un trabajo: se escribe, o lo pone la compañía si paga por día
 // (una sola vez por día aunque haya varios registros ese día).
@@ -48,7 +49,7 @@ export function PayAmountField({ company, autoPay, amount, covered, onAutoChange
         Pago del día
         <div
           className="mt-1 flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 animate-fade-in"
-          style={{ borderColor: `${perDay.color}66`, backgroundColor: `${perDay.color}0f` }}
+          style={{ borderColor: withAlpha(perDay.color, 0.4), backgroundColor: withAlpha(perDay.color, 0.06) }}
         >
           <div className="min-w-0">
             <div className="font-bold leading-tight tabular-nums text-ink" style={{ fontSize: size }}>

@@ -3,6 +3,7 @@
 import { Building2, Plus, Settings2, TimerOff } from 'lucide-react'
 import { describePay, type PayCompany } from '@/lib/pay-companies'
 import { PAY_ACCENT } from './shared'
+import { shownColor } from '@/lib/display'
 
 // Para quién es el trabajo: las compañías del modo por pago en fichas que se
 // tocan. La elegida decide cuánto se anota al terminar (por día o por trabajo).
@@ -85,7 +86,7 @@ export function PayCompanyBar({ companies, value, onChange, onManage, onAdd, onE
               className={`group ${chip(active)}`}
             >
               <span className="flex w-full items-center gap-1.5">
-                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full ring-2 ring-white/60" style={{ backgroundColor: company.color }} />
+                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full ring-2 ring-white/60" style={{ backgroundColor: shownColor(company.color) }} />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{company.name}</span>
                 {active && (
                   <span className="-mr-1 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors group-hover:bg-white/20 group-hover:text-white">

@@ -450,7 +450,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
       )}
 
       {undo && (
-        <div role="status" className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 text-[13px] text-white">
+        <div role="status" className="keep-light flex items-center gap-3 rounded-2xl bg-ink px-4 py-2.5 dark:ring-1 dark:ring-white/10 text-[13px] text-white">
           <span className="min-w-0 flex-1">Quitaste el trabajo #{undo.jobNumber}</span>
           <button type="button" onClick={() => { void restore() }} className="flex flex-shrink-0 items-center gap-1 font-semibold text-emerald-300 touch-manipulation">
             <Undo2 className="h-3.5 w-3.5" /> Deshacer

@@ -13,12 +13,14 @@ import { dateKeyToUTC, overtimeRulesOf, ruleFor, scheduleShortLabel, type Compan
 import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
 import { formatCurrency, formatDuration, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatTime12 } from '@/lib/report-format'
-import { formatHM, formatRange, textOn } from '@/lib/display'
+import { formatHM, formatRange, shownColor, textOn, withAlpha } from '@/lib/display'
 
 const MODE_STORAGE_KEY = 'meditron_mode'
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
 const FLORIDA_TIMEZONE = 'America/New_York'
 const DAY_LETTERS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
+/** Las mismas letras en inglés: la app en inglés las usa (data-en) */
+const DAY_LETTERS_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
 interface CompanyWeek {
@@ -142,10 +144,10 @@ function RunningBanner({ running, receivedAt, company, opening, onOpen }: Runnin
     <button
       type="button"
       onClick={onOpen}
-      className="group relative mt-8 w-full overflow-hidden rounded-2xl bg-[#1f1e1c] p-5 sm:p-6 text-left text-white shadow-[0_18px_40px_-20px_rgba(15,15,15,0.6)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-20px_rgba(15,15,15,0.7)] animate-card-in touch-manipulation"
+      className="keep-light group relative mt-8 w-full overflow-hidden rounded-2xl bg-[#1f1e1c] p-5 sm:p-6 text-left text-white shadow-[0_18px_40px_-20px_rgba(15,15,15,0.6)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-20px_rgba(15,15,15,0.7)] animate-card-in touch-manipulation"
       style={{ animationDelay: '60ms' }}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: color }} />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ backgroundColor: shownColor(color) }} />
       <span
         aria-hidden
         className="pointer-events-none absolute -right-24 -top-32 h-72 w-72 rounded-full blur-3xl opacity-[0.18]"
@@ -212,10 +214,10 @@ function WeekBars({ days, today, color }: WeekBarsProps) {
             <div className={`relative h-11 w-full overflow-hidden rounded-md ${isFuture ? 'bg-ink/[0.03]' : 'bg-ink/[0.06]'}`}>
               <div
                 className="absolute inset-x-0 bottom-0 rounded-md transition-[height] duration-500 ease-out"
-                style={{ height: `${height}%`, backgroundColor: color, opacity: isToday ? 1 : 0.45 }}
+                style={{ height: `${height}%`, backgroundColor: shownColor(color), opacity: isToday ? 1 : 0.45 }}
               />
             </div>
-            <span className={`text-[10px] leading-none ${isToday ? 'font-bold text-ink' : 'text-ink/[0.45]'}`}>
+            <span data-en={DAY_LETTERS_EN[weekday]} className={`text-[10px] leading-none ${isToday ? 'font-bold text-ink' : 'text-ink/[0.45]'}`}>
               {DAY_LETTERS[weekday]}
             </span>
           </div>
@@ -276,13 +278,13 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
       aria-label={`Registrar horas en ${company.name}`}
       data-guide={index === 0 ? 'hourly-company' : undefined}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-ink/[0.09] bg-white p-5 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-ink/[0.16] hover:shadow-[0_16px_36px_-16px_rgba(15,15,15,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 animate-card-in touch-manipulation"
-      style={{ animationDelay: `${120 + index * 70}ms`, ['--tw-ring-color' as string]: color }}
+      style={{ animationDelay: `${120 + index * 70}ms`, ['--tw-ring-color' as string]: shownColor(color) }}
     >
-      <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: color }} />
+      <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: shownColor(color) }} />
       <span
         aria-hidden
         className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full blur-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-        style={{ backgroundColor: `${color}22` }}
+        style={{ backgroundColor: withAlpha(color, 34 / 255) }}
       />
 
       {/* Compañía */}
@@ -336,7 +338,7 @@ function CompanyCard({ company, week, today, running, isLastUsed, opening, index
                 className={`h-full rounded-full transition-[width] duration-700 ease-out ${workWeekSeconds > thresholdSeconds ? 'bg-amber-500' : ''}`}
                 style={{
                   width: `${Math.min(100, (workWeekSeconds / thresholdSeconds) * 100)}%`,
-                  backgroundColor: workWeekSeconds > thresholdSeconds ? undefined : color,
+                  backgroundColor: workWeekSeconds > thresholdSeconds ? undefined : shownColor(color),
                 }}
               />
             </div>

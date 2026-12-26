@@ -18,6 +18,7 @@ import { parseAmount } from '../fare/shared'
 import { AuditChecklist } from './AuditChecklist'
 import { FaultList } from './FaultList'
 import { isSaved, savesHere, canSave, type ReviewItem } from './report-review'
+import { shownColor } from '@/lib/display'
 
 // Un viaje del reporte de pago: cómo quedó frente a tu trabajo y, al abrirlo,
 // la cuenta línea por línea con el esquema del reporte.
@@ -48,7 +49,7 @@ function CandidateRow({ job, onView, onPick }: { readonly job: JobMatch; readonl
   return (
     <div className="flex items-stretch overflow-hidden rounded-lg border border-ink/[0.12] bg-white">
       <button type="button" onClick={onView} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 text-left hover:bg-ink/[0.03] touch-manipulation">
-        <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company.color }} />
+        <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold text-ink">{job.company.name} · {formatKeyShort(job.date)} · {formatTime12(job.startTime)}</span>
           <span className="block truncate text-[11px] text-ink-2">{job.jobNumber ? `Tiene el número ${job.jobNumber}` : 'Sin número'} · {MODE_LABEL[job.mode]} · <span className="font-semibold text-ink underline underline-offset-2">Verlo</span></span>

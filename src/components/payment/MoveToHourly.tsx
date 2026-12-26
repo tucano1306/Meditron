@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { AlertTriangle, ArrowRightLeft, Check, Clock, Info, Loader2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
-import { formatHM } from '@/lib/display'
+import { formatHM, shownColor } from '@/lib/display'
 import { describeRule, ruleFor, type Company } from '@/lib/companies'
 import { jobEarned, jobTitle, type PaymentJob } from '@/lib/payment-jobs'
 import {
@@ -151,7 +151,7 @@ export function MoveToHourly({ jobs, onDone, onCancel }: MoveToHourlyProps) {
                 aria-pressed={active}
                 className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors touch-manipulation ${active ? 'border-brand bg-ink/[0.04]' : 'border-ink/[0.12] hover:bg-ink/[0.03]'}`}
               >
-                <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(c.color) }} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-semibold text-ink">{c.name}</span>
                   <span className="block truncate text-[12px] text-ink-2">{describeRule(ruleFor(c, single?.date ?? jobs[jobs.length - 1].date))}</span>

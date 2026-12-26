@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Car, ChevronRight, Clock, DollarSign, Loader2, LogOut, Mail, Rocket, UserPlus } from 'lucide-react'
+import { Building2, Car, ChevronRight, Clock, DollarSign, Languages, Loader2, LogOut, Mail, Moon, Rocket, Sun, SunMoon, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { useGuide } from '@/components/guide/GuideProvider'
@@ -22,6 +22,8 @@ import type { OrgMembership } from '@/lib/org-shared'
 import type { PayCompany } from '@/lib/pay-companies'
 import { gallonsLabel } from '@/lib/fuel'
 import { vehicleName, type VehicleList } from '@/lib/vehicle'
+import { shownColor, withAlpha } from '@/lib/display'
+import { readLang, readTheme, saveLang, saveTheme, subscribePreferences, type Lang, type ThemeChoice } from '@/lib/preferences'
 
 // Configuración: lo que no es del día a día (la empresa, las compañías y la
 // cuenta). Aquí van los ajustes nuevos que se agreguen a la app.
@@ -95,7 +97,7 @@ function Row({ icon, tint, title, description, busy = false, danger = false, gui
     >
       <span
         className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105"
-        style={{ backgroundColor: `${tint}1a`, color: tint }}
+        style={{ backgroundColor: withAlpha(tint, 0.1), color: shownColor(tint) }}
       >
         {icon}
       </span>
@@ -110,6 +112,82 @@ function Row({ icon, tint, title, description, busy = false, danger = false, gui
   )
 }
 
+interface Choice<T extends string> {
+  readonly value: T
+  readonly label: string
+  readonly icon?: ReactNode
+  /** El idioma del nombre: «English» se lee siempre en inglés y no se traduce */
+  readonly lang?: Lang
+}
+
+interface ChoiceRowProps<T extends string> {
+  readonly icon: ReactNode
+  readonly tint: string
+  readonly title: string
+  readonly description: string
+  readonly value: T
+  readonly choices: readonly Choice<T>[]
+  readonly onChange: (value: T) => void
+}
+
+/** Una preferencia con sus opciones a la vista; se aplica al tocarla */
+function ChoiceRow<T extends string>({ icon, tint, title, description, value, choices, onChange }: ChoiceRowProps<T>) {
+  return (
+    <div className="px-4 py-3.5">
+      <div className="flex items-center gap-3.5">
+        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: withAlpha(tint, 0.1), color: shownColor(tint) }}>
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-ink">{title}</span>
+          <span className="mt-0.5 block text-[13px] text-ink-2">{description}</span>
+        </span>
+      </div>
+      <div role="radiogroup" aria-label={title} className="mt-3 flex gap-1 rounded-xl bg-ink/[0.06] p-1">
+        {choices.map(choice => {
+          const active = choice.value === value
+          return (
+            <button
+              key={choice.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              lang={choice.lang}
+              translate={choice.lang ? 'no' : undefined}
+              onClick={() => { if (!active) onChange(choice.value) }}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-semibold transition-all touch-manipulation ${active ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
+            >
+              {choice.icon}
+              <span className="truncate">{choice.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const THEME_CHOICES: readonly Choice<ThemeChoice>[] = [
+  { value: 'light', label: 'Claro', icon: <Sun className="h-4 w-4 flex-shrink-0" /> },
+  { value: 'dark', label: 'Oscuro', icon: <Moon className="h-4 w-4 flex-shrink-0" /> },
+  { value: 'auto', label: 'Automático', icon: <SunMoon className="h-4 w-4 flex-shrink-0" /> },
+]
+
+const LANG_CHOICES: readonly Choice<Lang>[] = [
+  { value: 'es', label: 'Español', lang: 'es' },
+  { value: 'en', label: 'English', lang: 'en' },
+]
+
+const THEME_HINTS: Record<ThemeChoice, string> = {
+  light: 'Fondo claro, como siempre',
+  dark: 'Fondo oscuro, más cómodo de noche',
+  auto: 'Sigue el modo claro u oscuro de tu teléfono',
+}
+
+// Lo guardado en este teléfono; antes de abrir la página (al prepararla en el servidor) vale lo de siempre
+const serverTheme = (): ThemeChoice => 'light'
+const serverLang = (): Lang => 'es'
+
 export default function SettingsPage() {
   const router = useRouter()
   const { data: session, status } = useSession()
@@ -123,6 +201,8 @@ export default function SettingsPage() {
   const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | 'dispatch' | null>(null)
   const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
+  const theme = useSyncExternalStore(subscribePreferences, readTheme, serverTheme)
+  const lang = useSyncExternalStore(subscribePreferences, readLang, serverLang)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
@@ -256,6 +336,27 @@ export default function SettingsPage() {
             />
           </Section>
         )}
+
+        <Section title="Preferencias" delay={105}>
+          <ChoiceRow
+            icon={<Languages className="h-5 w-5" />}
+            tint="#7c5cff"
+            title="Idioma"
+            description="Los textos de la app en este teléfono"
+            value={lang}
+            choices={LANG_CHOICES}
+            onChange={saveLang}
+          />
+          <ChoiceRow
+            icon={theme === 'light' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            tint="#0284c7"
+            title="Apariencia"
+            description={THEME_HINTS[theme]}
+            value={theme}
+            choices={THEME_CHOICES}
+            onChange={saveTheme}
+          />
+        </Section>
 
         <Section title="Cuenta" delay={120}>
           <Row

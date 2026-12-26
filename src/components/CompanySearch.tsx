@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Hash, Loader2 } from 'lucide-react'
 import { addDaysToKey, DAY_NAMES, dateKeyToUTC, getPayPeriod, rateFor, ruleFor, toDateKey, type Company } from '@/lib/companies'
 import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
-import { formatHM, formatHMShort, formatRange, textOn, withAlpha } from '@/lib/display'
+import { formatHM, formatHMShort, formatRange, shownColor, textOn, withAlpha } from '@/lib/display'
 import { EntryList } from './EntryList'
 import { JobSearch } from './JobSearch'
 import { AddHoursForm } from './AddHoursForm'
@@ -14,6 +14,8 @@ import { AddHoursForm } from './AddHoursForm'
 // números de trabajo, también por trabajo.
 
 const DAY_LETTERS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
+/** Las mismas letras en inglés: la app en inglés las usa (data-en) */
+const DAY_LETTERS_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 /** Horas de un día que pintan la celda con el color más intenso */
 const FULL_DAY_SECONDS = 10 * 3600
 
@@ -117,7 +119,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
   const days: string[] = []
   for (let key = gridStart; key <= gridEnd; key = addDaysToKey(key, 1)) days.push(key)
   const rows = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7))
-  const letters = Array.from({ length: 7 }, (_, i) => DAY_LETTERS[(company.weekStartsOn + i) % 7])
+  const letters = Array.from({ length: 7 }, (_, i) => (company.weekStartsOn + i) % 7)
 
   const monthTotals = sumDays(byDay, monthStart, monthEnd)
   const selectedDay = byDay.get(selected)
@@ -172,8 +174,8 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
 
         {/* Calendario: cada fila es una semana de pago, con su total a la derecha */}
         <div className="mt-4 grid grid-cols-[repeat(7,minmax(0,1fr))_2.75rem] gap-1 sm:gap-1.5">
-          {letters.map((letter, i) => (
-            <div key={`h${i}`} className="pb-1 text-center text-[10px] font-semibold text-ink-3">{letter}</div>
+          {letters.map((weekday, i) => (
+            <div key={`h${i}`} data-en={DAY_LETTERS_EN[weekday]} className="pb-1 text-center text-[10px] font-semibold text-ink-3">{DAY_LETTERS[weekday]}</div>
           ))}
           <div className="pb-1 text-right text-[10px] font-semibold text-ink-3">Sem.</div>
 
@@ -199,7 +201,7 @@ function DaySearch({ company, refreshTrigger = 0, onRefresh }: CompanySearchProp
                     aria-pressed={isSelected}
                     aria-label={`${DAY_NAMES[dayDate.getUTCDay()]} ${dayDate.getUTCDate()}: ${seconds > 0 ? formatHM(seconds) : 'sin horas'}`}
                     className={`relative flex h-11 sm:h-14 flex-col items-center justify-center rounded-lg transition-[transform,box-shadow,background-color] duration-150 hover:scale-[1.06] hover:shadow-sm touch-manipulation ${seconds === 0 && !isSelected ? 'hover:bg-ink/[0.06]' : ''} ${isToday && !isSelected ? 'ring-2 ring-inset ring-ink/[0.45]' : ''}`}
-                    style={{ backgroundColor: background, color: isSelected ? textOn(company.color) : '#37352f' }}
+                    style={{ backgroundColor: background, color: isSelected ? textOn(company.color) : shownColor('#37352f') }}
                   >
                     <span className={`text-[13px] font-semibold leading-none ${!inMonth || isFuture ? 'opacity-35' : ''}`}>{dayDate.getUTCDate()}</span>
                     {seconds > 0 && (

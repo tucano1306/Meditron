@@ -11,6 +11,7 @@ import { PeriodPicker } from '../PeriodPicker'
 import { useFetchData } from './data'
 import { jobsLabel, PeriodTile } from './PeriodTile'
 import { relativeDayLabel } from './shared'
+import { shownColor } from '@/lib/display'
 
 // Propinas en cash: lo que el pasajero te dio aparte del pago, por día, semana
 // (lunes a domingo) o mes, para llevar la cuenta. Tocar un trabajo lo abre.
@@ -53,7 +54,7 @@ function JobRow({ job, onOpen }: { readonly job: PaymentJob; readonly onOpen: (j
   const company = job.company && job.company.name !== title ? job.company.name : null
   return (
     <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
-      <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company?.color ?? '#9b9a97' }} aria-hidden />
+      <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company?.color ?? '#9b9a97') }} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold text-ink">{title}</span>
         <span className="block truncate text-[12px] tabular-nums text-ink-2">

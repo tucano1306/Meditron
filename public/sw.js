@@ -5,6 +5,10 @@ const STATIC_CACHE = 'meditron-static-v1';
 // (src/hooks/useSharedCaptures.ts)
 const SHARE_CACHE = 'meditron-share';
 const SHARE_MAX_FILES = 10;
+// El idioma de la app (Configuración → Idioma): la app lo deja aquí para que
+// los avisos lleguen en inglés con la app cerrada (src/lib/preferences.ts)
+const PREFS_CACHE = 'meditron-prefs';
+const LANG_URL = '/prefs/lang';
 
 // Assets estáticos que se cachean durante instalación
 const urlsToCache = [
@@ -23,7 +27,7 @@ globalThis.addEventListener('install', (event) => {
 
 // Activate event - clean ALL old caches immediately
 globalThis.addEventListener('activate', (event) => {
-  const cacheWhitelist = new Set([CACHE_NAME, STATIC_CACHE, SHARE_CACHE]);
+  const cacheWhitelist = new Set([CACHE_NAME, STATIC_CACHE, SHARE_CACHE, PREFS_CACHE]);
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -124,6 +128,62 @@ const ALERT_ACTIONS = {
   summary: 'Ver trabajos',
   test: 'Abrir Meditron',
 };
+const ALERT_ACTIONS_EN = {
+  job: 'See job',
+  time: 'See job',
+  cancel: 'See upcoming',
+  summary: 'See jobs',
+  test: 'Open Meditron',
+};
+
+// Los avisos salen del servidor en español (src/lib/job-alerts.ts); con la app
+// en inglés se cambian aquí. Lo que no se reconoce (lugares, compañías) queda igual.
+const DAYS_EN = { dom: 'Sun', lun: 'Mon', mar: 'Tue', 'mié': 'Wed', jue: 'Thu', vie: 'Fri', 'sáb': 'Sat' };
+const MONTHS_EN = { ene: 'Jan', feb: 'Feb', mar: 'Mar', abr: 'Apr', may: 'May', jun: 'Jun', jul: 'Jul', ago: 'Aug', sep: 'Sep', oct: 'Oct', nov: 'Nov', dic: 'Dec' };
+const ALERT_EN = [
+  [/^❌ Cancelaron el trabajo #(\S+)$/u, '❌ Job #$1 was canceled'],
+  [/^🕒 Cambió la hora del trabajo #(\S+)$/u, "🕒 Job #$1's time changed"],
+  [/^🔔 Así te avisa Meditron$/u, '🔔 This is how Meditron alerts you'],
+  [/^🔔 Nuevo trabajo/u, '🔔 New job'],
+  [/^Cuando llegue un trabajo nuevo verás cuánto te toca, la hora y de dónde a dónde\.$/u, "When a new job arrives you'll see how much you get, the time and where from and to."],
+  [/^Ábrelo en Próximos$/u, 'Open it in Upcoming'],
+  [/^Ya no tienes que hacerlo$/u, "You don't have to do it anymore"],
+  [/^Era /u, 'It was '],
+  [/^Ahora: /u, 'Now: '],
+  [/^Antes: /u, 'Before: '],
+  [/^Desde /u, 'From '],
+  [/^A (?=\S)/u, 'To '],
+  [/\bTe toca\b/u, 'You get'],
+  [/\bsin hora\b/u, 'no time'],
+  [/(^|[ ,])(\d+) trabajos? nuevos?\b/gu, (_, before, n) => `${before}${n} new ${n === '1' ? 'job' : 'jobs'}`],
+  [/(^|[ ,])(\d+) con otra hora\b/gu, '$1$2 with a new time'],
+  [/(^|[ ,])(\d+) cancelados?\b/gu, '$1$2 canceled'],
+  [/(^|[ ,])(\d+) avisos de trabajos\b/gu, '$1$2 job alerts'],
+  [/ y (?=\d)/gu, ' and '],
+  [/(^|[ ·])[Hh]oy\b/gu, (_, before) => `${before}${before === '' ? 'Today' : 'today'}`],
+  [/(^|[ ·])[Mm]añana\b/gu, (_, before) => `${before}${before === '' ? 'Tomorrow' : 'tomorrow'}`],
+  [/(^|[ ·])[Aa]yer\b/gu, (_, before) => `${before}${before === '' ? 'Yesterday' : 'yesterday'}`],
+  [/\b(dom|lun|mar|mié|jue|vie|sáb) (\d{1,2}) (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)\b/gu, (_, day, d, month) => `${DAYS_EN[day]}, ${MONTHS_EN[month]} ${d}`],
+];
+
+function alertInEnglish(text) {
+  if (!text) return text;
+  return String(text).split('\n').map((line) => {
+    let out = line;
+    for (const [rule, english] of ALERT_EN) out = out.replace(rule, english);
+    return out;
+  }).join('\n');
+}
+
+async function appLanguage() {
+  try {
+    const cache = await caches.open(PREFS_CACHE);
+    const saved = await cache.match(LANG_URL);
+    return saved ? (await saved.text()).trim() : 'es';
+  } catch {
+    return 'es';
+  }
+}
 
 globalThis.addEventListener('push', (event) => {
   event.waitUntil(showJobAlert(event.data));
@@ -136,8 +196,10 @@ async function showJobAlert(message) {
   } catch {
     alert = { body: message ? message.text() : '' };
   }
-  await globalThis.registration.showNotification(alert.title || 'Meditron', {
-    body: alert.body || '',
+  const english = (await appLanguage()) === 'en';
+  const say = (text) => (english ? alertInEnglish(text) : text);
+  await globalThis.registration.showNotification(say(alert.title) || 'Meditron', {
+    body: say(alert.body) || '',
     icon: '/icons/icon-192.png',
     // El ícono chico de la barra del teléfono (blanco sobre transparente)
     badge: '/icons/badge-96.png',
@@ -147,7 +209,7 @@ async function showJobAlert(message) {
     requireInteraction: true,
     vibrate: ALERT_VIBRATION,
     timestamp: alert.timestamp || Date.now(),
-    actions: [{ action: 'open', title: ALERT_ACTIONS[alert.kind] || 'Abrir Meditron' }],
+    actions: [{ action: 'open', title: (english ? ALERT_ACTIONS_EN : ALERT_ACTIONS)[alert.kind] || (english ? 'Open Meditron' : 'Abrir Meditron') }],
     data: { url: alert.url || '/dashboard/payment', kind: alert.kind || null },
   });
   const shown = {

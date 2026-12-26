@@ -1,4 +1,34 @@
 import type { Config } from "tailwindcss";
+import themeShades from "./scripts/theme-shades.json";
+
+// Modo oscuro: los colores que cambian con el tema salen de variables por papel
+// (fondo, letra, borde) que define src/app/theme-colors.css (generado por
+// scripts/theme-colors.mjs). En claro valen lo mismo que la paleta de Tailwind.
+type Role = keyof typeof themeShades.shades;
+const themed = (role: Role) =>
+  Object.fromEntries(
+    [...themeShades.grays, ...themeShades.colored].map((hue) => [
+      hue,
+      Object.fromEntries(
+        themeShades.shades[role][themeShades.grays.includes(hue) ? "gray" : "colored"].map((shade) => [
+          shade,
+          `rgb(var(--${role}-${hue}-${shade}) / <alpha-value>)`,
+        ]),
+      ),
+    ]),
+  );
+
+/**
+ * bg-white: la superficie de las tarjetas (oscura en modo oscuro). Con poca
+ * opacidad (bg-white/20, el vidrio sobre las tarjetas de color) sigue blanco.
+ */
+const surfaceWhiteColor = ({ opacityValue }: { opacityValue?: string }) => {
+  if (opacityValue === undefined) return "rgb(var(--bg-white))";
+  const alpha = Number(opacityValue);
+  return Number.isNaN(alpha) || alpha >= 0.5 ? `rgb(var(--bg-white) / ${opacityValue})` : `rgb(255 255 255 / ${opacityValue})`;
+};
+// Tailwind acepta un color que es función (lo llama con la opacidad), pero sus tipos no lo dicen
+const surfaceWhite = surfaceWhiteColor as unknown as string;
 
 export default {
   darkMode: "class",
@@ -9,6 +39,12 @@ export default {
   ],
   theme: {
     extend: {
+      backgroundColor: { ...themed("bg"), white: surfaceWhite },
+      gradientColorStops: { ...themed("bg"), white: surfaceWhite },
+      textColor: { ...themed("tx"), brand: { DEFAULT: "rgb(var(--tx-brand) / <alpha-value>)" } },
+      borderColor: { ...themed("bd"), DEFAULT: "rgb(var(--bd-gray-default) / <alpha-value>)" },
+      ringColor: themed("bd"),
+      ringOffsetColor: { white: "rgb(var(--bg-white) / <alpha-value>)" },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",

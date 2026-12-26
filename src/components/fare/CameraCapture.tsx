@@ -168,7 +168,7 @@ export function CameraCapture({ hint, maxSide = MAX_IMAGE_SIDE, onCapture, onFal
   const roundButton = 'flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white touch-manipulation active:scale-95'
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Cámara" className="fixed inset-0 z-[10001] flex flex-col bg-black text-white animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label="Cámara" className="keep-light fixed inset-0 z-[10001] flex flex-col bg-black text-white animate-fade-in">
       <div className="pt-safe">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <button type="button" onClick={onClose} aria-label="Cerrar la cámara" className={roundButton}>

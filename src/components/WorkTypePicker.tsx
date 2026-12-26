@@ -6,6 +6,7 @@ import { Briefcase, Car, HardHat, HeartPulse, Laptop, Package, SprayCan, Utensil
 import { WORK_PROFILES, workProfileOf, type WorkProfile, type WorkType } from '@/lib/work-profiles'
 import { saveWorkType } from '@/hooks/useProfile'
 import { BottomSheet } from './ui/BottomSheet'
+import { shownColor, withAlpha } from '@/lib/display'
 
 // Elegir a qué se dedica la persona: al registrarse y luego en Configuración.
 
@@ -41,11 +42,11 @@ export function WorkTypePicker({ value, onChange, accent = '#37352f' }: WorkType
             aria-checked={active}
             onClick={() => onChange(profile.value)}
             className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all touch-manipulation ${active ? 'border-transparent ring-2' : 'border-ink/[0.14] hover:bg-ink/[0.03]'}`}
-            style={active ? { ['--tw-ring-color' as string]: accent, backgroundColor: `${accent}0f` } : undefined}
+            style={active ? { ['--tw-ring-color' as string]: shownColor(accent), backgroundColor: withAlpha(accent, 0.06) } : undefined}
           >
             <span
               className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors"
-              style={active ? { backgroundColor: accent, color: '#fff' } : { backgroundColor: 'rgba(55,53,47,0.06)', color: '#37352f' }}
+              style={active ? { backgroundColor: accent, color: '#fff' } : { backgroundColor: withAlpha('#37352f', 0.06), color: shownColor('#37352f') }}
             >
               <Icon className="h-[18px] w-[18px]" />
             </span>

@@ -13,6 +13,7 @@ import { useFetchData } from './data'
 import { MiscExpenseSheet } from './MiscExpenseSheet'
 import { jobsLabel, PeriodTile } from './PeriodTile'
 import { relativeDayLabel } from './shared'
+import { shownColor } from '@/lib/display'
 
 // Gastos del viaje: lo que anotaste en tolls, parking y misceláneos en cada
 // trabajo, y los misceláneos del negocio anotados aparte, por día, semana
@@ -181,7 +182,7 @@ function JobRow({ job, only, onOpen }: { readonly job: PaymentJob; readonly only
   const parts = JOB_EXTRAS.filter(({ key }) => spent[key] > 0).map(({ key, label }) => `${label} ${formatCurrency(spent[key])}`)
   return (
     <button type="button" onClick={() => onOpen(job)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-ink/[0.03] touch-manipulation">
-      <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: job.company?.color ?? '#9b9a97' }} aria-hidden />
+      <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company?.color ?? '#9b9a97') }} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold text-ink">{jobTitle(job)}</span>
         <span className="block truncate text-[12px] tabular-nums text-ink-2">{parts.join(' · ')}</span>

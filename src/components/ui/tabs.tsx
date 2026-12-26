@@ -79,7 +79,7 @@ function AppTabContent({ icon, label, count }: { icon: React.ReactNode; label: s
       <span className="max-w-full truncate">{label}</span>
       {/* En la esquina de la ficha; va después del nombre para que se lea «Cobros 44» */}
       {!!count && (
-        <span className="absolute left-[calc(50%+4px)] top-0.5 min-w-[18px] rounded-full bg-amber-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">
+        <span className="absolute left-[calc(50%+4px)] top-0.5 min-w-[18px] rounded-full bg-amber-500 px-1 text-center text-[10px] font-bold leading-[18px] text-white ring-2 ring-white dark:ring-[rgb(var(--surface))]">
           {count}
         </span>
       )}

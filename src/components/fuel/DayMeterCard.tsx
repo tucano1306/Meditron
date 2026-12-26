@@ -13,6 +13,7 @@ import {
   type Draft, type Slot,
 } from './meter-input'
 import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
+import { shownColor } from '@/lib/display'
 
 // Trip del tablero de la jornada (opcional): el chofer lo pone en cero al
 // empezar el día (o sigue como quedó el día anterior) y le toma foto al
@@ -223,7 +224,7 @@ export function DayMeterCard({ today, onChanged }: DayMeterCardProps) {
                 <ul className="mt-1.5 space-y-1 border-t border-brand/15 pt-1.5">
                   {shown.jobs.map(job => (
                     <li key={`${job.kind}-${job.id}`} className="flex items-center gap-2 text-[12px] tabular-nums text-ink-2">
-                      <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.color ?? '#9b9a97' }} />
+                      <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.color ?? '#9b9a97') }} />
                       <span className="min-w-0 flex-1 truncate">
                         {job.name ?? 'Trabajo'}{job.jobNumber ? ` #${job.jobNumber}` : ''} · {formatTime12(job.startTime)}
                       </span>

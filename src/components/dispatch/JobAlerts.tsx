@@ -33,7 +33,7 @@ function BellBadge({ ringing }: { readonly ringing: boolean }) {
   return (
     <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-orange-500/30">
       <BellRing className={`h-6 w-6 ${ringing ? 'bell-ring' : ''}`} />
-      {ringing && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-white" />}
+      {ringing && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[rgb(var(--surface))]" />}
     </span>
   )
 }
