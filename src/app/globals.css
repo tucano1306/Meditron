@@ -70,6 +70,19 @@ body {
   }
 }
 
+/* Ficha del ícono de las pestañas principales (AppTabContent): la tiñe el color de su sección */
+.app-tab-tile {
+  background-image: linear-gradient(180deg, #fff 0%, var(--tab-soft) 100%);
+  box-shadow: inset 0 0 0 1px var(--tab-ring), 0 3px 6px -3px var(--tab-glow);
+}
+
+/* En la pestaña elegida (la morada) la ficha va blanca para que el dibujo resalte */
+[data-state="active"] > .app-tab-tile {
+  background-image: none;
+  background-color: #fff;
+  box-shadow: 0 4px 10px -3px rgb(25 10 110 / 0.5);
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

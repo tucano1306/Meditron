@@ -23,8 +23,9 @@ import {
   WeekHistory, WeeklySummaryCard,
 } from '@/components/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
-import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Calendar, BarChart3, Calculator, ChevronRight, Clock, FileScan, Plus, Search, Settings2, TimerOff } from 'lucide-react'
+import { APP_TAB_TRIGGER, APP_TABS_LIST, AppTabContent, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { TabCalculator, TabCalendar, TabChart, TabClock, TabPlus, TabSearch } from '@/components/ui/tab-icons'
+import { ChevronRight, FileScan, Settings2, TimerOff } from 'lucide-react'
 // Semanas, Resumen y Calc cambian con usesJobsView; Hoy y Buscar son iguales para todas
 import { describeRule, describeSchedule, ruleFor, scheduleShortLabel, usesJobsView, type Company, type OvertimeRules } from '@/lib/companies'
 import { saveCompanyRate } from '@/lib/company-client'
@@ -338,13 +339,13 @@ export default function HourlyDashboardPage() {
   // Sin cronómetro las horas se anotan a mano; un turno ya en curso se sigue viendo
   const showTimer = company.timerEnabled || data.timerState.isRunning
   const tabs = [
-    { value: 'today', label: 'Hoy', icon: <Clock />, color: SECTION_COLORS.today },
-    { value: 'weeks', label: capitalize(periodWords(payFrequencyOf(company, today)).plural), icon: <Calendar />, color: SECTION_COLORS.weeks },
-    { value: 'months', label: 'Resumen', icon: <BarChart3 />, color: SECTION_COLORS.insights },
+    { value: 'today', label: 'Hoy', icon: <TabClock />, color: SECTION_COLORS.today },
+    { value: 'weeks', label: capitalize(periodWords(payFrequencyOf(company, today)).plural), icon: <TabCalendar />, color: SECTION_COLORS.weeks },
+    { value: 'months', label: 'Resumen', icon: <TabChart />, color: SECTION_COLORS.insights },
     jobsView
-      ? { value: 'add', label: 'Calc', icon: <Calculator />, color: SECTION_COLORS.add }
-      : { value: 'add', label: 'Agregar', icon: <Plus />, color: SECTION_COLORS.add },
-    { value: 'search', label: 'Buscar', icon: <Search />, color: SECTION_COLORS.search },
+      ? { value: 'add', label: 'Calc', icon: <TabCalculator />, color: SECTION_COLORS.add }
+      : { value: 'add', label: 'Agregar', icon: <TabPlus />, color: SECTION_COLORS.add },
+    { value: 'search', label: 'Buscar', icon: <TabSearch />, color: SECTION_COLORS.search },
   ]
 
   return (
@@ -474,8 +475,7 @@ export default function HourlyDashboardPage() {
           <TabsList className={APP_TABS_LIST}>
             {tabs.map(tab => (
               <TabsTrigger key={tab.value} value={tab.value} data-guide={`hourly-tab-${tab.value}`} className={APP_TAB_TRIGGER} style={appTabColor(tab.color)}>
-                {tab.icon}
-                <span>{tab.label}</span>
+                <AppTabContent icon={tab.icon} label={tab.label} />
               </TabsTrigger>
             ))}
           </TabsList>

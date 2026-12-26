@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { BarChart3, Briefcase, Check, ChevronRight, Fuel, HandCoins, Hourglass, Plus, Receipt, Search, Undo2 } from 'lucide-react'
+import { Check, ChevronRight, Plus, Undo2 } from 'lucide-react'
 import { PaymentTimer } from '@/components/PaymentTimer'
 import { AppTopBar } from '@/components/AppTopBar'
 import { InstallPWA } from '@/components/InstallPWA'
-import { APP_TAB_TRIGGER, APP_TABS_LIST, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { APP_TAB_TRIGGER, APP_TABS_LIST, AppTabContent, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { TabBriefcase, TabChart, TabFuel, TabHourglass, TabReceipt, TabSearch, TabTips } from '@/components/ui/tab-icons'
 import { PaymentSummaryCards } from '@/components/payment/PaymentSummaryCards'
 import { CollectSummaryCard } from '@/components/payment/CollectSummaryCard'
 import { TripReminderCard } from '@/components/fuel/TripReminderCard'
@@ -73,14 +74,14 @@ interface Toast {
 }
 
 /** Pestañas de Por Pago; Gasolina y Gastos solo para quien maneja */
-const TABS: readonly { value: Tab; label: string; Icon: typeof Briefcase; driving?: boolean }[] = [
-  { value: 'jobs', label: 'Trabajos', Icon: Briefcase },
-  { value: 'collect', label: 'Cobros', Icon: Hourglass },
-  { value: 'insights', label: 'Resumen', Icon: BarChart3 },
-  { value: 'search', label: 'Buscar', Icon: Search },
-  { value: 'fuel', label: 'Gasolina', Icon: Fuel, driving: true },
-  { value: 'expenses', label: 'Gastos', Icon: Receipt, driving: true },
-  { value: 'tips', label: 'Propinas', Icon: HandCoins },
+const TABS: readonly { value: Tab; label: string; Icon: typeof TabBriefcase; driving?: boolean }[] = [
+  { value: 'jobs', label: 'Trabajos', Icon: TabBriefcase },
+  { value: 'collect', label: 'Cobros', Icon: TabHourglass },
+  { value: 'insights', label: 'Resumen', Icon: TabChart },
+  { value: 'search', label: 'Buscar', Icon: TabSearch },
+  { value: 'fuel', label: 'Gasolina', Icon: TabFuel, driving: true },
+  { value: 'expenses', label: 'Gastos', Icon: TabReceipt, driving: true },
+  { value: 'tips', label: 'Propinas', Icon: TabTips },
 ]
 
 export default function PaymentDashboardPage() {
@@ -306,11 +307,7 @@ export default function PaymentDashboardPage() {
             <TabsList className={APP_TABS_LIST}>
               {TABS.filter(t => showFuel || !t.driving).map(({ value, label, Icon }) => (
                 <TabsTrigger key={value} value={value} data-guide={`tab-${value}`} className={APP_TAB_TRIGGER} style={appTabColor(SECTION_COLORS[value])}>
-                  <Icon />
-                  <span>{label}</span>
-                  {value === 'collect' && pendingCount > 0 && (
-                    <span className="absolute right-1.5 top-1 min-w-[18px] rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white">{pendingCount}</span>
-                  )}
+                  <AppTabContent icon={<Icon />} label={label} count={value === 'collect' ? pendingCount : undefined} />
                 </TabsTrigger>
               ))}
             </TabsList>
