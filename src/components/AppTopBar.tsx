@@ -166,7 +166,8 @@ export function AppTopBar({ mode, surface = 'canvas', title, onBack }: AppTopBar
   // Fondo sólido: un desenfoque detrás de la barra fija se recalcula en cada scroll
   const background = surface === 'white' ? 'bg-white' : 'bg-canvas'
   return (
-    <header className={`sticky top-0 z-20 border-b border-ink/[0.06] ${background}`}>
+    // data-no-swipe: deslizar el dedo en esta barra no cambia de sección
+    <header data-no-swipe className={`sticky top-0 z-20 border-b border-ink/[0.06] ${background}`}>
       {/* Tres columnas: las de los lados miden igual, así el centro queda centrado */}
       <div className="mx-auto grid max-w-3xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-2">
         <div className="-ml-1.5 flex items-center gap-0.5 justify-self-start">

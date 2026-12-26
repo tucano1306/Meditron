@@ -23,6 +23,7 @@ import {
   WeekHistory, WeeklySummaryCard,
 } from '@/components/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
+import { useSwipeTabs } from '@/hooks/useSwipeTabs'
 import { APP_TAB_TRIGGER, APP_TABS_LIST, AppTabContent, appTabColor, SECTION_COLORS, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TabCalculator, TabCalendar, TabChart, TabClock, TabPlus, TabSearch } from '@/components/ui/tab-icons'
 import { ChevronRight, FileScan, Settings2, TimerOff } from 'lucide-react'
@@ -40,6 +41,8 @@ import { draftLabel, isUnfinished, useReportDraft } from '@/components/payroll/r
 import { offersDrivingTools } from '@/lib/work-profiles'
 
 const COMPANY_STORAGE_KEY = 'meditron_company_id'
+/** Las pestañas en el orden de la barra: así se pasa de una a otra deslizando el dedo */
+const TAB_ORDER = ['today', 'weeks', 'months', 'add', 'search'] as const
 
 
 interface DashboardData {
@@ -193,6 +196,12 @@ export default function HourlyDashboardPage() {
   const [recoverPhotos, setRecoverPhotos] = useState<string[] | null>(null)
   // Pestaña abierta y filtro de semanas (el aviso de pagos lleva a "Por cobrar")
   const [tab, setTab] = useState('today')
+  /** Tocar una pestaña o deslizar el dedo: Resumen se pide otra vez al entrar */
+  const changeTab = (next: string) => {
+    setTab(next)
+    if (next === 'months') setRefreshKey(prev => prev + 1)
+  }
+  const { areaRef: swipeAreaRef, panelRef: swipePanelRef } = useSwipeTabs(TAB_ORDER, tab, changeTab)
   const [weeksView, setWeeksView] = useState<{ filter: PayFilter; n: number }>({ filter: 'all', n: 0 })
   const tabsRef = useRef<HTMLDivElement>(null)
   // Al abrir la app con un turno en curso se muestra la compañía de ese turno
@@ -471,7 +480,7 @@ export default function HourlyDashboardPage() {
 
         {/* Pestañas: el contenido se adapta a cómo trabaja la compañía */}
         <div ref={tabsRef} className="scroll-mt-20">
-        <Tabs value={tab} className="w-full" onValueChange={next => { setTab(next); if (next === 'months') setRefreshKey(prev => prev + 1) }}>
+        <Tabs ref={swipeAreaRef} value={tab} className="w-full scroll-mt-20" onValueChange={changeTab}>
           <TabsList className={APP_TABS_LIST}>
             {tabs.map(tab => (
               <TabsTrigger key={tab.value} value={tab.value} data-guide={`hourly-tab-${tab.value}`} className={APP_TAB_TRIGGER} style={appTabColor(tab.color)}>
@@ -480,6 +489,8 @@ export default function HourlyDashboardPage() {
             ))}
           </TabsList>
 
+          {/* Lo que se mueve al deslizar el dedo (la barra se queda) */}
+          <div ref={swipePanelRef}>
           <TabsContent value="today">
             <EntryList
               key={company.id}
@@ -528,6 +539,7 @@ export default function HourlyDashboardPage() {
           <TabsContent value="search">
             <CompanySearch key={company.id} company={company} refreshTrigger={refreshKey} onRefresh={handleEntryUpdate} />
           </TabsContent>
+          </div>
         </Tabs>
         </div>
 

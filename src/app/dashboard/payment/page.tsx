@@ -27,6 +27,7 @@ import {
   PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, ExpensesTab,
 } from '@/components/payment/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
+import { useSwipeTabs } from '@/hooks/useSwipeTabs'
 import { GuideCard } from '@/components/guide/GuideCard'
 import { scopeParam, useFetchData, type JobsResult, type PaymentSummary } from '@/components/payment/data'
 import { isCoveredByDayPay, isJobCounted, jobEarned, ratePerHour, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
@@ -99,6 +100,9 @@ export default function PaymentDashboardPage() {
   const profile = useProfile()
   // Gasolina es para quien maneja; sin tipo de trabajo (cuentas de antes) se ve como siempre
   const showFuel = !profile || offersDrivingTools(profile.workType)
+  // Las pestañas a la vista, en orden: también se cambian deslizando el dedo
+  const visibleTabs = TABS.filter(t => showFuel || !t.driving)
+  const { areaRef: swipeAreaRef, panelRef: swipePanelRef } = useSwipeTabs(visibleTabs.map(t => t.value), tab, setTab)
   const [sheet, setSheet] = useState<SheetMode | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
@@ -309,15 +313,17 @@ export default function PaymentDashboardPage() {
         )}
 
         <div ref={tabsRef} className="scroll-mt-20">
-          <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="w-full">
+          <Tabs ref={swipeAreaRef} value={tab} onValueChange={value => setTab(value as Tab)} className="w-full scroll-mt-20">
             <TabsList className={APP_TABS_LIST}>
-              {TABS.filter(t => showFuel || !t.driving).map(({ value, label, Icon }) => (
+              {visibleTabs.map(({ value, label, Icon }) => (
                 <TabsTrigger key={value} value={value} data-guide={`tab-${value}`} className={APP_TAB_TRIGGER} style={appTabColor(SECTION_COLORS[value])}>
                   <AppTabContent icon={<Icon />} label={label} count={value === 'collect' ? pendingCount : undefined} />
                 </TabsTrigger>
               ))}
             </TabsList>
 
+            {/* Lo que se mueve al deslizar el dedo (la barra se queda) */}
+            <div ref={swipePanelRef}>
             {/* Cada panel es de la compañía elegida: al cambiarla empieza de cero */}
             {scopeReady && (
               <>
@@ -376,6 +382,7 @@ export default function PaymentDashboardPage() {
             <TabsContent value="tips">
               {tab === 'tips' && <CashTipsPanel refreshKey={refreshKey} onOpen={job => setSheet({ kind: 'view', job })} />}
             </TabsContent>
+            </div>
           </Tabs>
         </div>
       </main>
