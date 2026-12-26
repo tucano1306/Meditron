@@ -360,7 +360,7 @@ export default function PaymentDashboardPage() {
             )}
             {showFuel && (
               <TabsContent value="fuel">
-                {tab === 'fuel' && <FuelPanel tripMeter={hasTripCompany} onMeterChanged={refresh} />}
+                {tab === 'fuel' && <FuelPanel tripMeter={hasTripCompany} onMeterChanged={refresh} onJobChanged={handleChanged} />}
               </TabsContent>
             )}
             {/* Tolls, parking y misceláneos que anotas en los trabajos, y los gastos personales */}

@@ -10,6 +10,7 @@ import { formatHM } from '@/lib/display'
 import { formatCurrency } from '@/lib/utils'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
+import { JobWindow, type JobRef } from '../JobWindow'
 import { formatTimeValue } from '../TimeField'
 import { SubsidyCompare, WITH_FUEL_PAY, WITHOUT_FUEL_PAY } from './SubsidyCompare'
 import { VehicleRow } from './VehicleRow'
@@ -17,7 +18,8 @@ import { FUEL_BADGE, FUEL_CARD } from './theme'
 
 // Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
-// el anterior hasta que se vuelve a llenar.
+// el anterior hasta que se vuelve a llenar. Tocar un trabajo lo abre (en su
+// modo y con su compañía) y al cerrarlo sigues en la lista.
 
 interface TanksData {
   cycles: TankCycle[]
@@ -105,7 +107,7 @@ function VehicleSources({ sources, onChanged }: { readonly sources: VehicleSourc
   )
 }
 
-function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced: boolean }) {
+function JobRow({ fuel, unpriced, onOpen }: { readonly fuel: JobFuel; readonly unpriced: boolean; readonly onOpen: (job: JobRef) => void }) {
   const { job } = fuel
   const approx = fuel.estimated || fuel.gauge ? '≈ ' : ''
   // Con lo que la compañía pagó para gasolina: se ve sin y con ese subsidio
@@ -116,7 +118,11 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
     job.miles ? `${job.miles} mi` : formatHM(Math.round(job.hours * 3600)),
   ].filter(Boolean).join(' · ')
   return (
-    <div className="flex items-start gap-3 px-4 py-2.5">
+    <button
+      type="button"
+      onClick={() => onOpen({ mode: job.kind, id: job.id })}
+      className="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-ink/[0.04] active:bg-ink/[0.07] touch-manipulation"
+    >
       <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full" style={{ backgroundColor: job.companyColor ?? '#9b9a97' }} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[14px] font-semibold text-ink">
@@ -138,7 +144,9 @@ function JobRow({ fuel, unpriced }: { readonly fuel: JobFuel; readonly unpriced:
           {fuel.gallons !== null && <div className="text-[11px] tabular-nums text-ink-2">{gallonsLabel(fuel.gallons)}</div>}
         </div>
       )}
-    </div>
+      {/* Se abre al tocarlo */}
+      <ChevronRight className="mt-1 h-4 w-4 flex-shrink-0 self-center text-ink-3" aria-hidden />
+    </button>
   )
 }
 
@@ -186,9 +194,11 @@ interface TankCardProps {
   readonly onToggle: () => void
   /** Tiene varios vehículos: cada tanque dice de cuál es */
   readonly showVehicle: boolean
+  /** Abre uno de sus trabajos */
+  readonly onOpenJob: (job: JobRef) => void
 }
 
-function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
+function TankCard({ cycle, open, onToggle, showVehicle, onOpenJob }: TankCardProps) {
   // El último tanque de un vehículo que ya no usa: no es el actual, pero aún no se vuelve a llenar
   const ended = cycle.to === null && cycle.endedAt !== null
   const current = cycle.to === null && !ended
@@ -245,7 +255,7 @@ function TankCard({ cycle, open, onToggle, showVehicle }: TankCardProps) {
       </button>
       {open && cycle.jobs.length > 0 && (
         <div className="border-t border-ink/[0.06] bg-ink/[0.015]">
-          {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} />)}
+          {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} onOpen={onOpenJob} />)}
           {!cycle.unpriced && (
             <p className="px-4 pb-2.5 text-[11px] text-ink-3">
               La gasolina del tanque se repartió entre sus trabajos {bases.map(basisLabel).join(' y ')}.
@@ -263,11 +273,15 @@ interface FuelTanksProps {
   readonly date: string
   /** Cambia cuando se guarda o borra un ticket */
   readonly refresh: number
+  /** Se corrigió (o borró) un trabajo abierto desde la lista */
+  readonly onJobChanged?: (message: string) => void
 }
 
-export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
+export function FuelTanks({ period, date, refresh, onJobChanged }: FuelTanksProps) {
   const [changes, setChanges] = useState(0)
   const [openKey, setOpenKey] = useState<string | null>(null)
+  // El trabajo que se tocó en la lista
+  const [openJob, setOpenJob] = useState<JobRef | null>(null)
   // Lo ganado sigue la vista "Con / Sin propina cash"
   const withTips = useTipsView() === 'with'
   const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}&${tipsParam(withTips)}`)
@@ -295,7 +309,7 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
     body = (
       <div className="divide-y divide-ink/[0.08]">
         {cycles.map(cycle => (
-          <TankCard key={keyOf(cycle)} cycle={cycle} showVehicle={showVehicle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} />
+          <TankCard key={keyOf(cycle)} cycle={cycle} showVehicle={showVehicle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} onOpenJob={setOpenJob} />
         ))}
       </div>
     )
@@ -317,6 +331,14 @@ export function FuelTanks({ period, date, refresh }: FuelTanksProps) {
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
       </div>
       {body}
+      {/* Al corregirlo, la gasolina se vuelve a calcular */}
+      {openJob && (
+        <JobWindow
+          job={openJob}
+          onClose={() => setOpenJob(null)}
+          onChanged={message => { setChanges(c => c + 1); onJobChanged?.(message) }}
+        />
+      )}
     </section>
   )
 }

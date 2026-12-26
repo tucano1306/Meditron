@@ -110,9 +110,11 @@ interface FuelPanelProps {
   readonly tripMeter?: boolean
   /** Se guardó una lectura del Trip del día (el recordatorio de arriba se pone al día) */
   readonly onMeterChanged?: () => void
+  /** Se corrigió (o borró) un trabajo abierto desde la gasolina por trabajo */
+  readonly onJobChanged?: (message: string) => void
 }
 
-export function FuelPanel({ tripMeter = false, onMeterChanged }: FuelPanelProps = {}) {
+export function FuelPanel({ tripMeter = false, onMeterChanged, onJobChanged }: FuelPanelProps = {}) {
   const today = getFloridaDateString()
   const [period, setPeriod] = useState<FuelPeriod>('month')
   /** Un día dentro del periodo que se ve (null: el periodo de hoy) */
@@ -214,7 +216,7 @@ export function FuelPanel({ tripMeter = false, onMeterChanged }: FuelPanelProps 
         )}
       </section>
 
-      <FuelTanks period={period} date={anchor} refresh={refresh} />
+      <FuelTanks period={period} date={anchor} refresh={refresh} onJobChanged={onJobChanged} />
 
       {sheet && <FuelSheet key={sheet.kind === 'edit' ? sheet.expense.id : sheet.kind} mode={sheet} onClose={() => setSheet(null)} onSaved={saved} />}
     </div>
