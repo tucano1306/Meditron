@@ -7,6 +7,31 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { withPushTables } from './push-schema'
 
+/**
+ * El trabajo como lo muestra el pantallazo de la app abierta
+ * (src/components/dispatch/JobAlertScreen.tsx). Sin pasajero ni calle con número.
+ */
+export interface AlertCard {
+  /** El número del trabajo (null en un resumen o en la prueba) */
+  number: string | null
+  /** Los números de un resumen */
+  numbers?: string[]
+  /** La compañía del trabajo: solo la suya */
+  company: string | null
+  /** En grande: lo que te toca ("$94.50"), la hora del vehículo ("$30.00/h") o el Flat Rate */
+  amount: string | null
+  /** "Te toca", "Por hora" o "Flat Rate" */
+  amountLabel: string | null
+  /** Debajo: "Flat Rate $135.00" */
+  amountNote: string | null
+  when: string | null
+  /** La hora de antes, si cambió */
+  before?: string | null
+  vehicle: string | null
+  from: string | null
+  to: string | null
+}
+
 /** Lo que el service worker (public/sw.js) muestra */
 export interface PushAlert {
   title: string
@@ -16,6 +41,7 @@ export interface PushAlert {
   /** Lo que se abre al tocarlo */
   url: string
   kind: 'job' | 'cancel' | 'time' | 'summary' | 'test'
+  card?: AlertCard
 }
 
 /** La suscripción como la da el navegador (PushSubscription.toJSON()) */

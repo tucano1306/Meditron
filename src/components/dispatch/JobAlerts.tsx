@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { BellOff, BellRing, Check, Loader2, Send, X } from 'lucide-react'
+import { BellOff, BellRing, Check, ChevronDown, Loader2, Lock, Send, Volume2, X } from 'lucide-react'
 import { useJobAlerts, type JobAlertsNote } from '@/hooks/useJobAlerts'
 
 // Los avisos de trabajos nuevos en este teléfono: la invitación en Próximos y
-// la sección de «Trabajos por correo» para activarlos, probarlos o quitarlos.
+// la sección de «Trabajos por correo» para activarlos, probarlos (ya o con la
+// app cerrada) o quitarlos, y los pasos para que el teléfono los haga sonar y
+// los muestre en pantalla con la app cerrada.
 
 const PROMPT_KEY = 'meditron_job_alerts_prompt_hidden'
 
@@ -38,6 +40,48 @@ function BellBadge({ ringing }: { readonly ringing: boolean }) {
 
 /** Cómo desbloquearlos si se dijo «No permitir» */
 const UNBLOCK_STEPS = 'Ajustes del teléfono → Apps → Meditron (o Chrome) → Notificaciones → Permitir'
+
+type TestAlert = (options?: { later?: boolean }) => Promise<void>
+
+/** La prueba con la app cerrada: llega a los 10 segundos, con el sonido que pone el teléfono */
+function LaterTestButton({ busy, test }: { readonly busy: boolean; readonly test: TestAlert }) {
+  return (
+    <button
+      type="button"
+      onClick={() => { void test({ later: true }) }}
+      disabled={busy}
+      className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-600/30 bg-white px-3 py-2.5 text-[14px] font-bold text-emerald-800 shadow-sm disabled:opacity-60 touch-manipulation"
+    >
+      <Lock className="h-4 w-4" /> Probar con la app cerrada
+    </button>
+  )
+}
+
+/**
+ * Con la app cerrada, el sonido y el aviso grande arriba los decide el teléfono
+ * (Android pone los avisos de las apps web sin ventana emergente): los pasos
+ * para activarlos una vez.
+ */
+function LoudAlertSteps() {
+  return (
+    <details className="group rounded-xl bg-white/80 px-3 py-2.5 text-[13px] leading-relaxed text-ink-2">
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-ink [&::-webkit-details-marker]:hidden">
+        <Volume2 className="h-4 w-4 flex-shrink-0 text-orange-500" />
+        <span className="min-w-0 flex-1">¿Con la app cerrada no suena o no sale en la pantalla?</span>
+        <ChevronDown className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
+      </summary>
+      <p className="mt-2">Con la app cerrada, el sonido y el aviso grande arriba los pone el teléfono. Se activa una sola vez:</p>
+      <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+        <li>Toca <strong className="text-ink">Probar con la app cerrada</strong> y sal de la app.</li>
+        <li>Cuando llegue, <strong className="text-ink">mantén presionado</strong> el aviso de Meditron y toca <strong className="text-ink">⚙ Configuración</strong>.</li>
+        <li>Elige <strong className="text-ink">Predeterminado</strong> (no «Silencio»).</li>
+        <li>Activa <strong className="text-ink">Mostrar en pantalla</strong> (en algunos teléfonos se llama <strong className="text-ink">Emergente</strong>).</li>
+        <li>En <strong className="text-ink">Sonido</strong>, elige uno fuerte.</li>
+      </ol>
+      <p className="mt-1.5">Revisa también que el teléfono no esté en silencio ni en «No molestar». Con la app abierta, el aviso sale en toda la pantalla con su timbre.</p>
+    </details>
+  )
+}
 
 /**
  * La invitación arriba de Próximos, hasta que se activen o se toque «Ahora no».
@@ -80,7 +124,9 @@ export function JobAlertsPrompt() {
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Probar un aviso
         </button>
+        <LaterTestButton busy={busy} test={test} />
         <Note note={note} />
+        <LoudAlertSteps />
       </div>
     )
   }
@@ -200,12 +246,12 @@ export function JobAlertsSettings() {
                 Desactivar
               </button>
             </div>
-            <p className="text-[12px] leading-relaxed text-ink-3">
-              ¿No suena o no sale arriba de la pantalla? Mantén presionado el aviso → <strong className="text-ink-2">Configuración</strong> → activa <strong className="text-ink-2">Sonido</strong> y <strong className="text-ink-2">Mostrar en pantalla</strong>. Ahí también puedes elegir un sonido más fuerte.
-            </p>
+            <LaterTestButton busy={busy} test={test} />
+            {note && <Note note={note} />}
+            <LoudAlertSteps />
           </div>
         )}
-        {note && <div className="mt-2.5"><Note note={note} /></div>}
+        {note && status !== 'on' && <div className="mt-2.5"><Note note={note} /></div>}
       </div>
     </div>
   )

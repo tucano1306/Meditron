@@ -1,13 +1,15 @@
 // Los avisos de los trabajos que llegan por correo: uno nuevo, uno que
-// cancelaron o uno al que le cambiaron la hora. Dicen cuándo, el vehículo, de
-// dónde a dónde y la tarifa; nunca el pasajero ni la calle y el número (el aviso
-// se puede ver con el teléfono bloqueado). Sin Prisma: se puede probar solo.
+// cancelaron o uno al que le cambiaron la hora. Dicen lo que te toca, cuándo, el
+// vehículo, de dónde a dónde y la compañía; nunca el pasajero ni la calle y el
+// número (el aviso se puede ver con el teléfono bloqueado). Llevan también la
+// tarjeta del pantallazo que sale con la app abierta. Sin Prisma: se puede
+// probar solo.
 
 import type { UpcomingJob } from '@prisma/client'
 import { dayLabel, time12 } from '@/components/dispatch/format'
 import { vehicleTypeLabel } from './dispatch-mail'
-import type { SavedOutcome } from './dispatch-store'
-import type { PushAlert } from './push'
+import type { SavedOutcome, UpcomingEstimate } from './dispatch-store'
+import type { AlertCard, PushAlert } from './push'
 import { formatCurrency, getFloridaDateComponents, getFloridaDateString } from './utils'
 
 /** Lo del próximo que decide si hay aviso */
@@ -100,25 +102,98 @@ export function urlOf(job: Pick<AlertJob, 'companyId' | 'payCompanyId' | 'vehicl
   return job.vehicleClass === 'bus' ? '/dashboard/hourly' : '/dashboard/payment'
 }
 
+/** Lo que se sabe del trabajo fuera del correo (alertDetailsOf en src/lib/dispatch-store.ts) */
+export interface AlertDetails {
+  /** El nombre de su compañía: solo la suya */
+  company: string | null
+  /** Lo que te tocaría, como en la tarjeta de Próximos */
+  estimate: UpcomingEstimate | null
+}
+
+const NO_DETAILS: AlertDetails = { company: null, estimate: null }
+
+/** En grande: lo que te toca (el % del Flat Rate), la hora del vehículo o, si no se sabe, el Flat Rate */
+export function amountOf(baseRate: number | null, estimate: UpcomingEstimate | null): Pick<AlertCard, 'amount' | 'amountLabel' | 'amountNote'> {
+  const flat = baseRate !== null && baseRate > 0 ? formatCurrency(baseRate) : null
+  if (estimate?.per === 'job') return { amount: formatCurrency(estimate.amount), amountLabel: 'Te toca', amountNote: flat ? `Flat Rate ${flat}` : null }
+  if (estimate?.per === 'hour') return { amount: `${formatCurrency(estimate.amount)}/h`, amountLabel: 'Por hora', amountNote: null }
+  return flat ? { amount: flat, amountLabel: 'Flat Rate', amountNote: null } : { amount: null, amountLabel: null, amountNote: null }
+}
+
+function cardOf(job: AlertJob, now: number, details: AlertDetails): AlertCard {
+  return {
+    number: job.jobNumber,
+    company: details.company,
+    ...amountOf(job.baseRate, details.estimate),
+    when: whenOf(job.pickupAt, now),
+    vehicle: vehicleTypeLabel(job.vehicleType) ?? job.car,
+    from: placeOf(job.pickup),
+    to: placeOf(job.dropoff),
+  }
+}
+
+function routeOf({ from, to }: Pick<AlertCard, 'from' | 'to'>): string | null {
+  if (from && to) return `${from} → ${to}`
+  if (from) return `Desde ${from}`
+  return to ? `A ${to}` : null
+}
+
+/** "🔔 Nuevo trabajo · Te toca $94.50" (o el Flat Rate, o la hora; si no se sabe, el número) */
+function newJobTitle(card: AlertCard): string {
+  if (!card.amount) return `🔔 Nuevo trabajo #${card.number}`
+  return card.amountLabel === 'Por hora' ? `🔔 Nuevo trabajo · ${card.amount}` : `🔔 Nuevo trabajo · ${card.amountLabel} ${card.amount}`
+}
+
 /** El aviso de un trabajo; `previous`: la hora de antes, si cambió */
-export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previous: Date | null = null): PushAlert {
-  const when = whenOf(job.pickupAt, now)
+export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previous: Date | null = null, details: AlertDetails = NO_DETAILS): PushAlert {
+  const card = cardOf(job, now, details)
   const tag = `job-${job.jobNumber}`
   const url = urlOf(job)
   if (kind === 'cancel') {
-    return { kind, tag, url, title: `Cancelaron el trabajo #${job.jobNumber}`, body: when ? `Era ${when.replace(/^Hoy|^Mañana/, word => word.toLowerCase())}` : 'Ya no tienes que hacerlo' }
+    const was = card.when ? `Era ${card.when.replace(/^Hoy|^Mañana/, word => word.toLowerCase())}` : 'Ya no tienes que hacerlo'
+    return { kind, tag, url, card, title: `❌ Cancelaron el trabajo #${job.jobNumber}`, body: [was, details.company].filter(Boolean).join('\n') }
   }
   if (kind === 'time') {
     const before = whenOf(previous, now)
-    return { kind, tag, url, title: `Cambió la hora del trabajo #${job.jobNumber}`, body: [`Ahora: ${when ?? 'sin hora'}`, before && `Antes: ${before}`].filter(Boolean).join('\n') }
+    return {
+      kind, tag, url,
+      card: { ...card, before },
+      title: `🕒 Cambió la hora del trabajo #${job.jobNumber}`,
+      body: [`Ahora: ${card.when ?? 'sin hora'}`, before && `Antes: ${before}`, details.company].filter(Boolean).join('\n'),
+    }
   }
-  const vehicle = vehicleTypeLabel(job.vehicleType) ?? job.car
-  const from = placeOf(job.pickup)
-  const to = placeOf(job.dropoff)
-  const route = from && to ? `${from} → ${to}` : from ? `Desde ${from}` : to ? `A ${to}` : null
-  const rate = job.baseRate !== null && job.baseRate > 0 ? formatCurrency(job.baseRate) : null
-  const lines = [[when, vehicle].filter(Boolean).join(' · '), [route, rate].filter(Boolean).join(' · ')].filter(Boolean)
-  return { kind, tag, url, title: `Nuevo trabajo #${job.jobNumber}`, body: lines.join('\n') || 'Ábrelo en Próximos' }
+  const lines = [
+    [card.when, card.vehicle].filter(Boolean).join(' · '),
+    routeOf(card),
+    // Sin monto, el número ya va en el título
+    (card.amount ? [`#${job.jobNumber}`, details.company] : [details.company]).filter(Boolean).join(' · '),
+  ].filter(Boolean)
+  return { kind, tag, url, card, title: newJobTitle(card), body: lines.join('\n') || 'Ábrelo en Próximos' }
+}
+
+/** El aviso de prueba: un trabajo de ejemplo, para ver y oír cómo llega uno */
+export function testAlert(mode: 'payment' | 'hourly', now: number): PushAlert {
+  // En unas dos horas, redondeado al cuarto de hora
+  const pickup = new Date(Math.ceil((now + 2 * 3_600_000) / 900_000) * 900_000)
+  const hourly = mode === 'hourly'
+  return {
+    kind: 'test',
+    tag: 'test',
+    url: hourly ? '/dashboard/hourly' : '/dashboard/payment',
+    title: '🔔 Así te avisa Meditron',
+    body: 'Cuando llegue un trabajo nuevo verás cuánto te toca, la hora y de dónde a dónde.',
+    card: {
+      number: null,
+      company: null,
+      amount: hourly ? `${formatCurrency(25)}/h` : formatCurrency(95),
+      amountLabel: hourly ? 'Por hora' : 'Te toca',
+      amountNote: 'Es un ejemplo',
+      when: whenOf(pickup, now),
+      vehicle: hourly ? 'Sprinter' : 'Suburban',
+      from: 'MIA',
+      to: 'Miami Beach',
+    },
+  }
 }
 
 /** Hasta tres avisos sueltos; si llegan más juntos, uno por compañía que los resume */
@@ -135,10 +210,22 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
     times > 0 && `${times} con otra hora`,
     cancels > 0 && `${cancels} ${cancels === 1 ? 'cancelado' : 'cancelados'}`,
   ].filter((part): part is string => Boolean(part))
-  const title = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0] ?? `${alerts.length} avisos de trabajos`
-  const numbers = alerts.map(alert => /#(\S+)/.exec(alert.title)?.[1]).filter(Boolean).map(n => `#${n}`)
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0] ?? `${alerts.length} avisos de trabajos`
+  let icon = '❌'
+  if (jobs > 0) icon = '🔔'
+  else if (times > 0) icon = '🕒'
+  const numbers = alerts.map(alert => alert.card?.number ?? /#(\S+)/.exec(alert.title)?.[1]).filter((n): n is string => Boolean(n))
   const url = alerts[0]?.url ?? '/dashboard/payment'
-  return { kind: 'summary', tag: `jobs-${url}`, url, title: title.charAt(0).toUpperCase() + title.slice(1), body: numbers.join(', ') }
+  // Todos son de la misma compañía (alertsToSend los junta por compañía)
+  const company = alerts[0]?.card?.company ?? null
+  return {
+    kind: 'summary',
+    tag: `jobs-${url}`,
+    url,
+    title: `${icon} ${text.charAt(0).toUpperCase()}${text.slice(1)}`,
+    body: [numbers.map(n => `#${n}`).join(', '), company].filter(Boolean).join('\n'),
+    card: { number: null, numbers, company, amount: null, amountLabel: null, amountNote: null, when: null, vehicle: null, from: null, to: null },
+  }
 }
 
 /**

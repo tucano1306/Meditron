@@ -13,7 +13,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { htmlToText, readDispatchMail, type DispatchReading } from './dispatch-mail'
 import { withDispatchTables } from './dispatch-schema'
-import { cleanOldUpcoming, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
+import { alertDetailsOf, cleanOldUpcoming, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
 import { alertKindOf, alertsToSend, jobAlert, type JobSnapshot } from './job-alerts'
 import { sendPushToUser, type PushAlert } from './push'
 
@@ -192,10 +192,12 @@ async function collectAlert(userId: string, jobNumber: string, before: JobSnapsh
     if (!kind || !after) return
     const now = Date.now()
     const list = alerts.get(userId) ?? []
-    const alert = jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null)
+    // Su compañía y lo que te toca, para el aviso y el pantallazo
+    const details = await alertDetailsOf(userId, after)
+    const alert = jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null, details)
     const index = list.findIndex(earlier => earlier.tag === alert.tag)
     if (index < 0) list.push(alert)
-    else list[index] = list[index].kind === 'job' && kind === 'time' ? jobAlert('job', after, now) : alert
+    else list[index] = list[index].kind === 'job' && kind === 'time' ? jobAlert('job', after, now, null, details) : alert
     alerts.set(userId, list)
   } catch (error) {
     console.error('Error preparing job alert:', error)

@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { GuideProvider } from "@/components/guide/GuideProvider";
 import { AppSplash } from "@/components/brand/AppSplash";
 import { NoticeHost } from "@/components/ui/SaveNotice";
+import { JobAlertScreen } from "@/components/dispatch/JobAlertScreen";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -64,6 +65,7 @@ export default function RootLayout({
           <GuideProvider>{children}</GuideProvider>
         </AuthProvider>
         <NoticeHost />
+        <JobAlertScreen />
       </body>
     </html>
   );

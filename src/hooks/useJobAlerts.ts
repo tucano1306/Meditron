@@ -162,19 +162,23 @@ export function useJobAlerts() {
     }
   }
 
-  const test = async () => {
+  /** Un aviso de prueba ya o, con later, a los 10 segundos: para oírlo con la app cerrada */
+  const test = async (options: { later?: boolean } = {}) => {
+    const later = options.later === true
     setBusy(true)
     setNote(null)
     try {
       const res = await fetch('/api/push/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: currentMode() }),
+        body: JSON.stringify({ mode: currentMode(), later }),
       })
       const json = await res.json()
       if (!json.success) {
         setNote({ tone: 'error', text: json.error ?? 'No se pudo mandar el aviso de prueba' })
-      } else if (json.data.delivered > 0) {
+      } else if (later && json.data.devices > 0) {
+        setNote({ tone: 'ok', text: `Ahora sal de la app o bloquea el teléfono: en ${json.data.seconds} segundos te llega el aviso` })
+      } else if (!later && json.data.delivered > 0) {
         setNote({ tone: 'ok', text: 'Aviso enviado: debe sonar en unos segundos' })
       } else {
         // El servidor ya no tiene este teléfono: hay que activarlos otra vez

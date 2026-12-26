@@ -113,8 +113,17 @@ async function receiveShare(request) {
 
 // ── Avisos de trabajos (Web Push, src/lib/push.ts) ───────────────────────────
 // Llegan aunque la app esté cerrada: se muestran con el sonido y la vibración
-// del teléfono. Si la app está abierta, se le avisa para que pida Próximos.
+// del teléfono. Si la app está abierta, se le pasa el aviso: pide Próximos otra
+// vez y, a la vista, saca el pantallazo con el timbre (JobAlertScreen).
 const ALERT_VIBRATION = [400, 150, 400, 150, 400];
+// El botón debajo del aviso
+const ALERT_ACTIONS = {
+  job: 'Ver trabajo',
+  time: 'Ver trabajo',
+  cancel: 'Ver próximos',
+  summary: 'Ver trabajos',
+  test: 'Abrir Meditron',
+};
 
 globalThis.addEventListener('push', (event) => {
   event.waitUntil(showJobAlert(event.data));
@@ -138,13 +147,23 @@ async function showJobAlert(message) {
     requireInteraction: true,
     vibrate: ALERT_VIBRATION,
     timestamp: alert.timestamp || Date.now(),
+    actions: [{ action: 'open', title: ALERT_ACTIONS[alert.kind] || 'Abrir Meditron' }],
     data: { url: alert.url || '/dashboard/payment', kind: alert.kind || null },
   });
+  const shown = {
+    kind: alert.kind || null,
+    title: alert.title || 'Meditron',
+    body: alert.body || '',
+    tag: alert.tag || null,
+    url: alert.url || '/dashboard/payment',
+    card: alert.card || null,
+  };
   const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  for (const client of windows) client.postMessage({ type: 'JOB_ALERT', kind: alert.kind || null });
+  for (const client of windows) client.postMessage({ type: 'JOB_ALERT', kind: shown.kind, alert: shown });
 }
 
-// Al tocar el aviso: la app que ya está abierta o una nueva, en la pantalla del trabajo
+// Al tocar el aviso o su botón: la app que ya está abierta o una nueva, en la
+// pantalla del trabajo
 globalThis.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || '/dashboard/payment', globalThis.location.origin);

@@ -12,7 +12,7 @@ import { billingOf, collectOf, sourceName, vehicleTypeLabel, type DispatchJob, t
 import { getFloridaDateComponents, getFloridaDateString, floridaWallTimeToUTC } from './utils'
 import { addMinutesToTime, fareCompanyOf, jobNumberTaken, saveFareJob } from './fare-jobs'
 import { fareRowData, fareSettingsOf } from './fare-store'
-import { getUserCompanies } from './company-store'
+import { getUserCompanies, loadCompanies } from './company-store'
 import { rateFor, type Company } from './companies'
 import { getOrCreateWeek } from './week-utils'
 import { vehicleFromReport } from './vehicle-kind'
@@ -496,25 +496,52 @@ function classFits(mode: DispatchMode): Prisma.UpcomingJobWhereInput {
   return { OR: [{ vehicleClass: null }, { vehicleClass: { not: mode === 'payment' ? 'bus' : 'car' } }] }
 }
 
+type FareSettings = NonNullable<ReturnType<typeof fareSettingsOf>>
+
+/** El % del Flat Rate que te toca (Por Pago) */
+function fareEstimate(row: UpcomingJob, settings: FareSettings): UpcomingEstimate | null {
+  if (!row.baseRate) return null
+  const fare = fareRowData({ charges: [{ label: 'Flat Rate', amount: row.baseRate }], byDriver: false, passenger: null, requirements: null, serviceType: null, account: null, billing: null, collect: null }, settings)
+  return fare.expectedPay > 0 ? { amount: fare.expectedPay, per: 'job' } : null
+}
+
+/** La hora del vehículo ese día (Por Hora) */
+function hourlyEstimate(row: UpcomingJob, company: Company): UpcomingEstimate | null {
+  const dateKey = floridaKeys(row.pickupAt).date ?? getFloridaDateString()
+  const rate = rateFor(company, dateKey, hourlyVehicleOf(row))
+  return rate > 0 ? { amount: rate, per: 'hour' } : null
+}
+
 /** Lo que te tocaría: el % del Flat Rate (Por Pago) o la hora del vehículo (Por Hora) */
 async function estimator(userId: string, mode: DispatchMode, companyId: string): Promise<(row: UpcomingJob) => UpcomingEstimate | null> {
   if (mode === 'payment') {
     const company = await prisma.payCompany.findFirst({ where: { id: companyId, userId } })
     const settings = company ? fareSettingsOf(company) : null
     if (!settings) return () => null
-    return row => {
-      if (!row.baseRate) return null
-      const fare = fareRowData({ charges: [{ label: 'Flat Rate', amount: row.baseRate }], byDriver: false, passenger: null, requirements: null, serviceType: null, account: null, billing: null, collect: null }, settings)
-      return fare.expectedPay > 0 ? { amount: fare.expectedPay, per: 'job' } : null
-    }
+    return row => fareEstimate(row, settings)
   }
   const company = (await getUserCompanies(userId)).find(c => c.id === companyId) ?? null
   if (!company) return () => null
-  return row => {
-    const dateKey = floridaKeys(row.pickupAt).date ?? getFloridaDateString()
-    const rate = rateFor(company, dateKey, hourlyVehicleOf(row))
-    return rate > 0 ? { amount: rate, per: 'hour' } : null
+  return row => hourlyEstimate(row, company)
+}
+
+/**
+ * Para el aviso de un próximo (src/lib/job-alerts.ts): el nombre de su compañía
+ * (solo la suya) y lo que te tocaría, como en la tarjeta de Próximos. Solo lee:
+ * se llama al leer el buzón, sin nadie mirando la app.
+ */
+export async function alertDetailsOf(userId: string, row: UpcomingJob): Promise<{ company: string | null; estimate: UpcomingEstimate | null }> {
+  if (row.payCompanyId) {
+    const company = await prisma.payCompany.findFirst({ where: { id: row.payCompanyId, userId } })
+    if (!company) return { company: null, estimate: null }
+    const settings = fareSettingsOf(company)
+    return { company: company.name, estimate: settings ? fareEstimate(row, settings) : null }
   }
+  if (row.companyId) {
+    const company = (await loadCompanies(userId)).find(c => c.id === row.companyId) ?? null
+    return { company: company?.name ?? null, estimate: company ? hourlyEstimate(row, company) : null }
+  }
+  return { company: null, estimate: null }
 }
 
 // ── Comenzar, descartar y elegir la compañía ─────────────────────────────────
