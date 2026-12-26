@@ -23,25 +23,33 @@ interface JobCardProps {
   readonly job: PaymentJob
   readonly averageRate?: number
   readonly onOpen: (job: PaymentJob) => void
+  /** En la lista de Trabajos: mientras sigue en curso, se despega de las demás */
+  readonly standOut?: boolean
 }
 
-export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
+const CARD = 'group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.09] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]'
+/** La del trabajo en curso (.job-live): borde verde que brilla, más alta y con sombra verde */
+const LIVE_CARD = 'job-live group relative flex min-h-[100px] w-full items-stretch gap-3 rounded-2xl px-3.5 py-4 text-left transition-transform duration-150 touch-manipulation active:scale-[0.99]'
+
+export function JobCard({ job, averageRate, onOpen, standOut = false }: JobCardProps) {
   // Con o sin la propina cash, como diga el interruptor (el mismo de cada trabajo)
   const withTips = useTipsView() === 'with'
   const earned = viewEarned(job, withTips)
   const covered = isCoveredByDayPay(job)
   const title = jobTitle(job)
-  return (
+  // Sin cerrar = en curso; al cerrarlo vuelve a verse como las demás
+  const live = standOut && job.closedAt === null
+  const card = (
     <button
       type="button"
       onClick={() => onOpen(job)}
       data-guide={job.closedAt === null ? 'job-open' : undefined}
-      className="group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.09] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]"
+      className={live ? LIVE_CARD : CARD}
     >
-      <div className="flex w-[68px] flex-shrink-0 flex-col justify-center border-r border-ink/[0.08] pr-2 text-[12px] leading-snug tabular-nums text-ink-2">
+      <div className={`flex w-[68px] flex-shrink-0 flex-col justify-center border-r pr-2 text-[12px] leading-snug tabular-nums text-ink-2 ${live ? 'border-emerald-200' : 'border-ink/[0.08]'}`}>
         <span className="text-[13px] font-semibold text-ink">{formatTime12(job.startTime)}</span>
         {isEndPending(job) ? (
-          <span>en curso</span>
+          <span className={live ? 'font-semibold text-emerald-700' : undefined}>en curso</span>
         ) : (
           <>
             <span>{formatTime12(job.endTime)}</span>
@@ -84,6 +92,14 @@ export function JobCard({ job, averageRate, onOpen }: JobCardProps) {
         )}
       </div>
     </button>
+  )
+  if (!live) return card
+  return (
+    // Un poco más ancha que las demás y con un resplandor verde detrás que respira
+    <div className="relative isolate -mx-1.5 py-1">
+      <span aria-hidden className="job-live-glow" />
+      {card}
+    </div>
   )
 }
 
@@ -231,7 +247,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
                   </span>
                 </div>
                 {list.map(job => (
-                  <JobCard key={job.id} job={job} averageRate={averageRate} onOpen={onOpen} />
+                  <JobCard key={job.id} job={job} averageRate={averageRate} onOpen={onOpen} standOut />
                 ))}
               </section>
             )

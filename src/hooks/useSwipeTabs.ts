@@ -6,7 +6,9 @@ import { flushSync } from 'react-dom'
 // Deslizar el dedo a la izquierda o a la derecha sobre las pestañas de Por Hora
 // y Por Pago (de la barra hacia abajo, hasta el final de la pantalla aunque la
 // sección sea corta) pasa a la sección siguiente o a la anterior, igual que
-// tocar su botón. Lo de adentro sigue al dedo y la nueva entra por el otro lado.
+// tocar su botón. Lo de adentro sigue al dedo y, al soltar, la sección que sale
+// y la que entra se mueven pegadas (como las páginas de una app del teléfono),
+// con la velocidad que traía el dedo.
 // No cambia si el dedo empieza en algo que ya se desliza de lado o en un campo
 // para escribir, con una hoja abierta, junto al borde de la pantalla (ahí está
 // el «atrás» de Android), al mantenerlo presionado o si va más hacia abajo que
@@ -30,8 +32,9 @@ const LONG_PRESS_MS = 500
 const RUBBER = 0.25
 /** El dedo se quedó quieto antes de soltar: ya no cuenta la velocidad */
 const STILL_MS = 100
-const OUT_MS = 140
-const IN_MS = 220
+/** Lo que tarda en terminar de pasar al soltar (según la velocidad del dedo) */
+const SETTLE_MIN_MS = 200
+const SETTLE_MAX_MS = 320
 const BACK_MS = 200
 
 /** Donde el dedo hace otra cosa */
@@ -74,6 +77,111 @@ function settle(panel: HTMLElement): void {
   panel.style.transform = ''
   panel.style.opacity = ''
   panel.style.willChange = ''
+}
+
+/** Cuánto está corrido el panel de lado (lo que puso el dedo) */
+function shiftOf(panel: HTMLElement): number {
+  return Number(/translate3d\((-?[\d.]+)px/.exec(panel.style.transform)?.[1] ?? 0)
+}
+
+/** Para reconocer la misma animación en la sección y en su copia */
+function animationKey(animation: Animation, at: Map<Element, number>): string | null {
+  const name = (animation as Partial<CSSAnimation>).animationName
+  const effect = animation.effect
+  if (!name || !(effect instanceof KeyframeEffect) || !effect.target) return null
+  const index = at.get(effect.target)
+  return index === undefined ? null : `${index}${effect.pseudoElement ?? ''} ${name}`
+}
+
+/** El primero de adentro que se ve (los paneles de las otras secciones están ocultos) */
+function firstShown(root: HTMLElement): Element {
+  for (const child of root.children) if (child.getClientRects().length > 0) return child
+  return root
+}
+
+/**
+ * Una copia quieta de la sección que sale, encima y en el mismo lugar: sigue de
+ * largo mientras la de verdad ya se arma con la sección nueva. Sin ids ni
+ * nombres que choquen con los de la de verdad (los de un dibujo se quedan: el
+ * dibujo los usa), sin que se pueda tocar ni leer, con lo que estaba deslizado
+ * de lado por dentro donde estaba y sus animaciones (el punto que late) quietas
+ * donde iban.
+ */
+function dropGhost(panel: HTMLElement, shift: number, parent: HTMLElement): HTMLElement {
+  const box = panel.getBoundingClientRect()
+  const anchor = firstShown(panel)
+  const anchorBox = anchor.getBoundingClientRect()
+  const ghost = panel.cloneNode(true) as HTMLElement
+  const originals = [panel, ...panel.querySelectorAll('*')]
+  const copies = [ghost, ...ghost.querySelectorAll('*')]
+  const at = new Map(originals.map((el, i) => [el, i]))
+  const times = new Map<string, CSSNumberish | null>()
+  for (const animation of panel.getAnimations?.({ subtree: true }) ?? []) {
+    const key = animationKey(animation, at)
+    if (key) times.set(key, animation.currentTime)
+  }
+  const scrolled = originals.flatMap((el, i) => (el.scrollLeft || el.scrollTop ? [{ i, left: el.scrollLeft, top: el.scrollTop }] : []))
+  for (const el of copies) {
+    if (!(el instanceof SVGElement)) el.removeAttribute('id')
+    el.removeAttribute('name')
+    el.removeAttribute('data-guide')
+  }
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.inert = true
+  ghost.classList.add('swipe-ghost')
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    top: `${box.top}px`,
+    left: `${box.left - shift}px`,
+    width: `${box.width}px`,
+    boxSizing: 'border-box',
+    margin: '0',
+    zIndex: '0',
+    pointerEvents: 'none',
+    opacity: '',
+    transform: `translate3d(${shift}px, 0, 0)`,
+    willChange: 'transform',
+  })
+  parent.append(ghost)
+  // Justo encima de la de verdad, aunque el margen del primero de adentro quede
+  // ahora dentro de la copia o algo de más arriba cambie lo que es «fijo»
+  const placed = copies[at.get(anchor) ?? 0].getBoundingClientRect()
+  ghost.style.left = `${box.left - shift + anchorBox.left - placed.left}px`
+  ghost.style.top = `${box.top + anchorBox.top - placed.top}px`
+  for (const { i, left, top } of scrolled) {
+    copies[i].scrollLeft = left
+    copies[i].scrollTop = top
+  }
+  const copyAt = new Map(copies.map((el, i) => [el, i]))
+  for (const animation of ghost.getAnimations?.({ subtree: true }) ?? []) {
+    const key = animationKey(animation, copyAt)
+    if (!key) continue
+    const time = times.get(key)
+    if (time === undefined || time === null) {
+      // En la de verdad ya había terminado
+      try {
+        animation.finish()
+      } catch {
+        // Una que no termina nunca: se queda donde empieza
+      }
+    } else {
+      animation.currentTime = time
+    }
+    animation.pause()
+  }
+  return ghost
+}
+
+/**
+ * Cómo termina de pasar al soltar: arranca con la velocidad que traía el dedo
+ * (la curva empieza con esa pendiente) y frena al llegar. Más rápido el dedo,
+ * más corto; si ya no se movía, arranca suave.
+ */
+function settleCurve(distance: number, speed: number): { duration: number; easing: string } {
+  const duration = Math.round(Math.min(SETTLE_MAX_MS, Math.max(SETTLE_MIN_MS, speed > 0 ? (2 * distance) / speed : SETTLE_MAX_MS)))
+  const slope = distance > 0 ? (speed * duration) / distance : 0
+  const y1 = Math.min(1, Math.max(0.1, 0.25 * slope))
+  return { duration, easing: `cubic-bezier(0.25, ${y1.toFixed(3)}, 0.2, 1)` }
 }
 
 /**
@@ -127,56 +235,86 @@ export function useSwipeTabs<T extends string>(tabs: readonly T[], value: T, onC
       if (area.getBoundingClientRect().top < margin - 1) area.scrollIntoView({ block: 'start', behavior: 'instant' })
     }
 
-    const springBack = () => {
+    /** Vuelve a su lugar; speed: lo que traía el dedo hacia allá */
+    const springBack = (speed = 0) => {
       const panel = panelRef.current
       if (!panel) return
-      if (!panel.style.transform) {
+      const shift = shiftOf(panel)
+      if (!shift) {
         settle(panel)
         return
       }
-      const from = { transform: panel.style.transform, opacity: panel.style.opacity || '1' }
-      const animation = play(panel, [from, { transform: 'translate3d(0, 0, 0)', opacity: '1' }], BACK_MS, 'cubic-bezier(0.2, 0, 0, 1)')
+      const { duration, easing } = speed > 0 ? settleCurve(Math.abs(shift), speed) : { duration: BACK_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+      const animation = play(panel, [{ transform: `translate3d(${shift}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], duration, easing)
       panel.style.transform = ''
-      panel.style.opacity = ''
       animation.onfinish = () => {
         if (running.get(panel) === animation) settle(panel)
       }
     }
 
-    /** step 1: a la siguiente (sale por la izquierda y entra por la derecha) */
-    const commit = (next: T, step: number) => {
+    /** La copia de la sección que sale, mientras se va */
+    let ghost: HTMLElement | null = null
+
+    /**
+     * step 1: a la siguiente (sale por la izquierda y entra por la derecha).
+     * speed: lo que traía el dedo hacia allá, para seguir igual de rápido.
+     */
+    const commit = (next: T, step: number, speed: number) => {
       const panel = panelRef.current
       if (!panel || reducedMotion()) {
+        if (panel) settle(panel)
         latest.current.onChange(next)
         showBar()
         return
       }
       busy = true
-      const from = { transform: panel.style.transform || 'translate3d(0, 0, 0)', opacity: panel.style.opacity || '1' }
-      const out = play(panel, [from, { transform: `translate3d(${-step * width}px, 0, 0)`, opacity: '0' }], OUT_MS, 'cubic-bezier(0.4, 0, 1, 1)')
-      out.oncancel = () => {
-        busy = false
-      }
-      out.onfinish = () => {
-        // Al quitarla ya no avisa: si no, cortaría la entrada de la nueva
-        out.oncancel = null
-        // La sección nueva ya puesta antes de que entre
+      const shift = shiftOf(panel)
+      running.get(panel)?.cancel()
+      running.delete(panel)
+      // Hasta salir de la pantalla del todo; la nueva viene a la misma distancia
+      const box = panel.getBoundingClientRect()
+      const travel = Math.max(globalThis.innerWidth, box.right - shift)
+      const { duration, easing } = settleCurve(travel - Math.abs(shift), speed)
+      // La que sale sigue de largo desde donde la soltó el dedo (una copia quieta)
+      const leaving = dropGhost(panel, shift, area)
+      ghost = leaving
+      panel.style.opacity = '0'
+      const leave = leaving.animate([
+        { transform: `translate3d(${shift}px, 0, 0)` },
+        { transform: `translate3d(${-step * travel}px, 0, 0)` },
+      ], { duration, easing, fill: 'forwards' })
+      // Arranca en el último cuadro en que la movía el dedo: sigue sin pararse
+      const now = document.timeline.currentTime
+      if (now !== null) leave.startTime = now
+      const swap = () => {
+        if (ghost !== leaving) return
         flushSync(() => latest.current.onChange(next))
         showBar()
         panel.style.transform = ''
         panel.style.opacity = ''
         const enter = play(panel, [
-          { transform: `translate3d(${step * width * 0.3}px, 0, 0)`, opacity: '0' },
-          { transform: 'translate3d(0, 0, 0)', opacity: '1' },
-        ], IN_MS, 'cubic-bezier(0, 0, 0.2, 1)')
-        enter.onfinish = () => {
+          { transform: `translate3d(${shift + step * travel}px, 0, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ], duration, easing)
+        // Pegada a la que sale: el mismo reloj, así van juntas
+        if (leave.startTime !== null) enter.startTime = leave.startTime
+        // Si la página subió para mostrar la barra de secciones, la copia pasa por debajo de ella
+        const cut = panel.getBoundingClientRect().top - leaving.getBoundingClientRect().top
+        if (cut > 0.5) leaving.style.clipPath = `inset(${cut}px 0 0 0)`
+        const done = () => {
+          if (ghost === leaving) ghost = null
+          leaving.remove()
           if (running.get(panel) === enter) settle(panel)
           busy = false
         }
-        enter.oncancel = () => {
-          busy = false
-        }
+        enter.onfinish = done
+        enter.oncancel = done
       }
+      // Con la copia ya moviéndose en pantalla se arma la sección nueva: eso toma
+      // un momento, y la copia no se detiene mientras tanto
+      const later = () => setTimeout(swap, 0)
+      if (leave.startTime === null) leave.ready.catch(() => undefined).then(later)
+      else requestAnimationFrame(later)
     }
 
     const onStart = (event: TouchEvent) => {
@@ -234,7 +372,6 @@ export function useSwipeTabs<T extends string>(tabs: readonly T[], value: T, onC
       running.delete(panel)
       panel.style.willChange = 'transform'
       panel.style.transform = `translate3d(${shown}px, 0, 0)`
-      panel.style.opacity = open ? String(1 - Math.min(Math.abs(shown) / width, 1) * 0.35) : ''
     }
 
     const onEnd = (event: TouchEvent) => {
@@ -247,10 +384,14 @@ export function useSwipeTabs<T extends string>(tabs: readonly T[], value: T, onC
       const offset = (touch?.clientX ?? lastX) - originX
       if (event.timeStamp - lastTime > STILL_MS) velocity = 0
       const next = neighbor(offset)
+      // La velocidad hacia donde iba el dedo (negativa si al final volvía)
+      const toward = Math.sign(velocity) === Math.sign(offset) ? Math.abs(velocity) : -Math.abs(velocity)
       const far = Math.abs(offset) >= Math.max(COMMIT_MIN_PX, width * COMMIT_SHARE)
-      const flick = Math.abs(offset) >= FLICK_MIN_PX && Math.abs(velocity) >= FLICK_PX_PER_MS && Math.sign(velocity) === Math.sign(offset)
-      if (next !== null && (far || flick)) commit(next, offset < 0 ? 1 : -1)
-      else springBack()
+      const flick = Math.abs(offset) >= FLICK_MIN_PX && toward >= FLICK_PX_PER_MS
+      // Un movimiento rápido de vuelta la deja donde estaba, aunque haya llegado lejos
+      const flickBack = toward <= -FLICK_PX_PER_MS
+      if (next !== null && !flickBack && (far || flick)) commit(next, offset < 0 ? 1 : -1, Math.max(0, toward))
+      else springBack(Math.max(0, -toward))
     }
 
     const onCancel = () => {
@@ -270,6 +411,8 @@ export function useSwipeTabs<T extends string>(tabs: readonly T[], value: T, onC
       document.removeEventListener('touchend', onEnd)
       document.removeEventListener('touchcancel', onCancel)
       page.style.touchAction = pageTouch
+      ghost?.remove()
+      ghost = null
       if (startPanel) settle(startPanel)
     }
   }, [area])
