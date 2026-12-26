@@ -51,6 +51,12 @@ function savedCompanyId(): string | null {
   }
 }
 
+/** Al abrir: la compañía del aviso que se tocó (?company=) o, si no, la guardada */
+function initialCompanyId(): string | null {
+  if (typeof window === 'undefined') return null
+  return new URLSearchParams(globalThis.location.search).get('company') || savedCompanyId()
+}
+
 function pickCompanyId(companies: PayCompany[] | null, selected: string | null): string | null {
   if (selected === '') return null
   if (!companies) return selected
@@ -98,7 +104,7 @@ export default function PaymentDashboardPage() {
   const tabsRef = useRef<HTMLDivElement>(null)
   // Compañías: la elegida para el próximo trabajo y la hoja para configurarlas
   const [companiesKey, setCompaniesKey] = useState(0)
-  const [selectedCompany, setSelectedCompany] = useState<string | null>(savedCompanyId)
+  const [selectedCompany, setSelectedCompany] = useState<string | null>(initialCompanyId)
   const [manager, setManager] = useState<{ create: boolean; editId?: string } | null>(null)
   // Texto con el que se abre Buscar desde la búsqueda rápida de Trabajos
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)

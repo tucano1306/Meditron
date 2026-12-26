@@ -1,5 +1,6 @@
 // Lee el buzón de Meditron (IMAP) y guarda como trabajos próximos los correos
-// de trabajos que cada chofer reenvió a su dirección (la del "+token"). Una
+// de trabajos que cada chofer reenvió a su dirección (la del "+token"), y le
+// avisa al teléfono del nuevo, el cancelado o el de otra hora (job-alerts). Una
 // sola lectura para todos los usuarios, como mucho una vez por minuto (la fila
 // DispatchSync hace de candado). Solo abre el buzón para leer: no marca, mueve
 // ni borra nada, y solo descarga los correos que llegaron a una dirección de
@@ -13,6 +14,8 @@ import { prisma } from './prisma'
 import { htmlToText, readDispatchMail, type DispatchReading } from './dispatch-mail'
 import { withDispatchTables } from './dispatch-schema'
 import { cleanOldUpcoming, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
+import { alertKindOf, alertsToSend, jobAlert, type JobSnapshot } from './job-alerts'
+import { sendPushToUser, type PushAlert } from './push'
 
 const SYNC_ID = 'mailbox'
 /** Entre una lectura y la siguiente */
@@ -174,7 +177,41 @@ async function foldersOf(client: ImapFlow): Promise<string[]> {
   return [all ?? 'INBOX', ...(junk ? [junk] : [])]
 }
 
-async function processCandidate(client: ImapFlow, candidate: Candidate, userId: string, savedFor: Record<string, number>): Promise<void> {
+/** Los avisos de cada usuario que salen de esta lectura del buzón */
+type AlertsByUser = Map<string, PushAlert[]>
+
+/**
+ * Guarda el aviso del trabajo que acaba de guardarse, si hay que darlo. Del
+ * mismo trabajo vale el último (nuevo y luego otra hora: sigue siendo nuevo).
+ * Un error aquí no frena la lectura.
+ */
+async function collectAlert(userId: string, jobNumber: string, before: JobSnapshot | null, outcome: SavedOutcome, alerts: AlertsByUser): Promise<void> {
+  try {
+    const after = await prisma.upcomingJob.findUnique({ where: { userId_jobNumber: { userId, jobNumber } } })
+    const kind = alertKindOf(before, after, outcome)
+    if (!kind || !after) return
+    const now = Date.now()
+    const list = alerts.get(userId) ?? []
+    const alert = jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null)
+    const index = list.findIndex(earlier => earlier.tag === alert.tag)
+    if (index < 0) list.push(alert)
+    else list[index] = list[index].kind === 'job' && kind === 'time' ? jobAlert('job', after, now) : alert
+    alerts.set(userId, list)
+  } catch (error) {
+    console.error('Error preparing job alert:', error)
+  }
+}
+
+/** Manda al teléfono los avisos de esta lectura (si falla uno, la lectura sigue igual) */
+async function sendAlerts(alerts: AlertsByUser): Promise<void> {
+  await Promise.all([...alerts].map(async ([userId, list]) => {
+    for (const alert of alertsToSend(list)) {
+      await sendPushToUser(userId, alert).catch(error => console.error('Error sending job alert:', error))
+    }
+  }))
+}
+
+async function processCandidate(client: ImapFlow, candidate: Candidate, userId: string, savedFor: Record<string, number>, alerts: AlertsByUser): Promise<void> {
   if (candidate.size > MAX_MESSAGE_BYTES) {
     await prisma.dispatchMail.create({ data: { key: candidate.key, outcome: 'ignored', userId, receivedAt: candidate.internalDate } })
     return
@@ -185,8 +222,16 @@ async function processCandidate(client: ImapFlow, candidate: Candidate, userId: 
   const receivedAt = date ?? candidate.internalDate ?? new Date()
   let outcome: SavedOutcome | 'ignored' = 'ignored'
   if (reading.ok) {
+    const { jobNumber } = reading.job
+    const before = await prisma.upcomingJob.findUnique({
+      where: { userId_jobNumber: { userId, jobNumber } },
+      select: { status: true, pickupAt: true, cancelledAt: true },
+    })
     outcome = await saveDispatchJob(userId, reading.job, receivedAt)
-    if (outcome !== 'ignored') savedFor[userId] = (savedFor[userId] ?? 0) + 1
+    if (outcome !== 'ignored') {
+      savedFor[userId] = (savedFor[userId] ?? 0) + 1
+      await collectAlert(userId, jobNumber, before, outcome, alerts)
+    }
   }
   await prisma.dispatchMail.create({
     data: { key: candidate.key, outcome, jobNumber: reading.ok ? reading.job.jobNumber : null, userId, receivedAt },
@@ -224,6 +269,7 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
   // Sin esto un error del socket después de conectar tumba el proceso
   client.on('error', error => console.error('Dispatch mailbox error:', describeError(error)))
   const savedFor: Record<string, number> = {}
+  const alerts: AlertsByUser = new Map()
   try {
     await client.connect()
     const started = Date.now()
@@ -254,7 +300,7 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
       try {
         const open = client.mailbox
         if (!open || open.path !== candidate.path) await client.mailboxOpen(candidate.path, { readOnly: true })
-        await processCandidate(client, candidate, owners.get(candidate.token) as string, savedFor)
+        await processCandidate(client, candidate, owners.get(candidate.token) as string, savedFor, alerts)
       } catch (error) {
         // Ese correo se intenta otra vez en la próxima lectura
         console.error('Error reading dispatch mail:', error)
@@ -271,6 +317,9 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
     console.error('Dispatch mailbox sync failed:', message)
     await prisma.dispatchSync.update({ where: { id: SYNC_ID }, data: { lastError: message } }).catch(() => undefined)
     return { ran: true, ok: false, error: message }
+  } finally {
+    // También si la lectura se cortó: esos correos ya quedaron leídos y no vuelven a avisar
+    await sendAlerts(alerts)
   }
 }
 

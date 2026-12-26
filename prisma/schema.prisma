@@ -52,6 +52,7 @@ model User {
   dispatchInbox    DispatchInbox?
   upcomingJobs     UpcomingJob[]
   dispatchMails    DispatchMail[]
+  pushSubscriptions PushSubscription[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -964,4 +965,33 @@ model DispatchSync {
   lastOkAt  DateTime?
   lastError String?
   updatedAt DateTime  @updatedAt
+}
+
+/// Un teléfono (o navegador) que recibe los avisos de trabajos. Solo lo que
+/// pide el servicio de avisos del navegador para entregarlos
+model PushSubscription {
+  id         String    @id @default(cuid())
+  /// La dirección del servicio de avisos (Google, Apple, Mozilla…), una por teléfono
+  endpoint   String    @unique
+  /// Las llaves del teléfono para cifrar el aviso
+  p256dh     String
+  auth       String
+  /// El último aviso que el servicio aceptó
+  lastSentAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Las llaves (VAPID) con que la app firma sus avisos: una fila, id "vapid".
+/// Si el servidor tiene VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY se usan esas
+model PushKey {
+  id         String   @id
+  publicKey  String
+  privateKey String
+  createdAt  DateTime @default(now())
 }

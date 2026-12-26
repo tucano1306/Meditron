@@ -111,6 +111,81 @@ async function receiveShare(request) {
   return Response.redirect(new URL(`/dashboard/payment?shared=${count}`, globalThis.location.origin).href, 303);
 }
 
+// ── Avisos de trabajos (Web Push, src/lib/push.ts) ───────────────────────────
+// Llegan aunque la app esté cerrada: se muestran con el sonido y la vibración
+// del teléfono. Si la app está abierta, se le avisa para que pida Próximos.
+const ALERT_VIBRATION = [400, 150, 400, 150, 400];
+
+globalThis.addEventListener('push', (event) => {
+  event.waitUntil(showJobAlert(event.data));
+});
+
+async function showJobAlert(message) {
+  let alert = {};
+  try {
+    alert = message ? message.json() : {};
+  } catch {
+    alert = { body: message ? message.text() : '' };
+  }
+  await globalThis.registration.showNotification(alert.title || 'Meditron', {
+    body: alert.body || '',
+    icon: '/icons/icon-192.png',
+    // El ícono chico de la barra del teléfono (blanco sobre transparente)
+    badge: '/icons/badge-96.png',
+    tag: alert.tag || undefined,
+    // Uno nuevo del mismo trabajo vuelve a sonar
+    renotify: Boolean(alert.tag),
+    requireInteraction: true,
+    vibrate: ALERT_VIBRATION,
+    timestamp: alert.timestamp || Date.now(),
+    data: { url: alert.url || '/dashboard/payment', kind: alert.kind || null },
+  });
+  const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) client.postMessage({ type: 'JOB_ALERT', kind: alert.kind || null });
+}
+
+// Al tocar el aviso: la app que ya está abierta o una nueva, en la pantalla del trabajo
+globalThis.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/dashboard/payment', globalThis.location.origin);
+  if (target.origin !== globalThis.location.origin) return;
+  event.waitUntil(openApp(target));
+});
+
+async function openApp(target) {
+  const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const open = windows.find((client) => new URL(client.url).origin === target.origin);
+  if (!open) {
+    await globalThis.clients.openWindow(target.href);
+    return;
+  }
+  // Si el teléfono no la deja traer al frente, igual se abre la pantalla del trabajo
+  const focused = await open.focus().catch(() => open);
+  // Con ?company= se abre otra vez, para que quede elegida la compañía del trabajo
+  if ((target.search || new URL(focused.url).pathname !== target.pathname) && 'navigate' in focused) {
+    await focused.navigate(target.href).catch(() => undefined);
+  }
+}
+
+// El navegador cambió la suscripción (pasa poco): se renueva con la misma llave
+// y se le avisa al servidor, que olvida la de antes
+globalThis.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(renewSubscription(event));
+});
+
+async function renewSubscription(event) {
+  const previous = event.oldSubscription;
+  const key = previous?.options?.applicationServerKey;
+  const subscription = event.newSubscription
+    || (key ? await globalThis.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+  if (!subscription) return;
+  await fetch('/api/push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: subscription.toJSON(), previous: previous?.endpoint ?? null }),
+  }).catch(() => undefined);
+}
+
 // Background sync for timer
 globalThis.addEventListener('sync', (event) => {
   if (event.tag === 'timer-sync') {

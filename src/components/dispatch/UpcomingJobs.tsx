@@ -7,11 +7,13 @@ import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useNow } from '@/hooks/useNow'
 import { formatCurrency } from '@/lib/utils'
 import { ASK_BEFORE_MS, dayLabel, shortName, time12, untilLabel } from './format'
+import { JobAlertsPrompt } from './JobAlerts'
 
 // Los trabajos que llegaron por correo (LPC y Dignitary) y no han empezado, de
 // la compañía elegida y de nadie más. «Comenzar» crea el trabajo en la app con
 // la hora de ahora. Mientras la pantalla está abierta se lee el buzón cada
-// pocos minutos, así los nuevos aparecen solos.
+// pocos minutos, así los nuevos aparecen solos; y si llega el aviso de uno al
+// teléfono (JobAlerts), la lista se pide otra vez.
 
 const UpcomingJobSheet = dynamic(() => import('./UpcomingJobSheet').then(m => m.UpcomingJobSheet), { ssr: false })
 const DispatchSetupSheet = dynamic(() => import('./DispatchSetupSheet').then(m => m.DispatchSetupSheet), { ssr: false })
@@ -238,6 +240,16 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
     }
   }, [enabled])
 
+  // Llegó el aviso de un trabajo (public/sw.js): la lista se pide otra vez
+  useEffect(() => {
+    if (!enabled || !('serviceWorker' in navigator)) return
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'JOB_ALERT') setReloadKey(k => k + 1)
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [enabled])
+
   useEffect(() => {
     if (!undo) return
     const id = setTimeout(() => setUndo(null), 8000)
@@ -388,7 +400,15 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
 
   const { jobs, unassigned } = current
   const openJob = [...jobs, ...unassigned].find(j => j.id === openId) ?? null
-  if (jobs.length === 0 && unassigned.length === 0 && !undo) return setup || null
+  // Sin próximos: solo la invitación a los avisos (si aún no están activados)
+  if (jobs.length === 0 && unassigned.length === 0 && !undo) {
+    return (
+      <>
+        <JobAlertsPrompt />
+        {setup}
+      </>
+    )
+  }
 
   return (
     <section className="space-y-2.5" aria-label="Trabajos próximos por correo" data-guide="upcoming-jobs">
@@ -400,6 +420,8 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           Llegan por correo
         </button>
       </div>
+
+      <JobAlertsPrompt />
 
       {(expanded ? jobs : jobs.slice(0, SHOWN_FIRST)).map(job => (
         <UpcomingCard

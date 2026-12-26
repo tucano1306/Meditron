@@ -4,10 +4,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, Bus, Car, Check, Copy, Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { formatDateTimeInFlorida } from '@/lib/utils'
+import { JobAlertsSettings } from './JobAlerts'
 
-// «Trabajos por correo»: la dirección de Meditron del chofer, los pasos para
-// que Outlook (Hotmail) le reenvíe los trabajos de LPC y Dignitary, y a qué
-// compañía va cada clase de vehículo (carros a Por Pago, buses a Por Hora).
+// «Trabajos por correo»: la dirección de Meditron del chofer, los avisos en
+// este teléfono, los pasos para que Outlook (Hotmail) le reenvíe los trabajos
+// de LPC y Dignitary, y a qué compañía va cada clase de vehículo (carros a Por
+// Pago, buses a Por Hora).
 
 interface Choice {
   id: string
@@ -168,6 +170,9 @@ export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }
                 </span>
               </div>
             )}
+
+            {/* Que el teléfono suene cuando llegue uno */}
+            {view.mailbox.configured && view.address && <JobAlertsSettings />}
 
             {view.address && (
               <div className="card-depth card-tone-sky rounded-2xl p-4">

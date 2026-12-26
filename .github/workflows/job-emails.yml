@@ -1,0 +1,30 @@
+# Lee el buzón de trabajos de Meditron cada 5 minutos, para que el aviso de un
+# trabajo nuevo llegue al teléfono aunque nadie tenga la app abierta. La ruta
+# tiene su candado (una lectura por minuto como mucho) y no responde nada de
+# nadie. GitHub puede retrasar unos minutos las ejecuciones programadas.
+name: Avisos de trabajos por correo
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: job-emails
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Leer el buzón
+        env:
+          # Otra dirección de la app: variable MEDITRON_URL del repositorio
+          APP_URL: ${{ vars.MEDITRON_URL || 'https://meditron-liart.vercel.app' }}
+        # Un error no hace fallar la ejecución: la próxima vuelta lo intenta otra vez
+        run: |
+          status=$(curl -sS -m 90 -X POST -o /dev/null -w '%{http_code}' "$APP_URL/api/dispatch/poll" || true)
+          echo "Respuesta: ${status:-sin respuesta}"
