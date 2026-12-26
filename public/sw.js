@@ -213,6 +213,15 @@ async function showJobAlert(message) {
   }
   const english = (await appLanguage()) === 'en';
   const say = (text) => (english ? alertInEnglish(text) : text);
+  // Lo que muestra el pantallazo de la app (src/components/dispatch/JobAlertScreen.tsx)
+  const shown = {
+    kind: alert.kind || null,
+    title: alert.title || 'Meditron',
+    body: alert.body || '',
+    tag: alert.tag || null,
+    url: alert.url || '/dashboard/payment',
+    card: alert.card || null,
+  };
   await globalThis.registration.showNotification(say(alert.title) || 'Meditron', {
     body: say(alert.body) || '',
     icon: '/icons/icon-192.png',
@@ -225,16 +234,9 @@ async function showJobAlert(message) {
     vibrate: ALERT_VIBRATION,
     timestamp: alert.timestamp || Date.now(),
     actions: [{ action: 'open', title: (english ? ALERT_ACTIONS_EN : ALERT_ACTIONS)[alert.kind] || (english ? 'Open Meditron' : 'Abrir Meditron') }],
-    data: { url: alert.url || '/dashboard/payment', kind: alert.kind || null },
+    // Con el aviso completo: al tocarlo o al abrir la app sale su pantallazo
+    data: { url: shown.url, kind: shown.kind, alert: shown },
   });
-  const shown = {
-    kind: alert.kind || null,
-    title: alert.title || 'Meditron',
-    body: alert.body || '',
-    tag: alert.tag || null,
-    url: alert.url || '/dashboard/payment',
-    card: alert.card || null,
-  };
   const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
   // Antes de avisarle a la app, que así ya lo encuentra anotado
   await rememberDelivery({
@@ -253,10 +255,25 @@ globalThis.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || '/dashboard/payment', globalThis.location.origin);
   if (target.origin !== globalThis.location.origin) return;
-  event.waitUntil(openApp(target));
+  event.waitUntil(openApp(target, event.notification.data?.alert || null));
 });
 
-async function openApp(target) {
+// El aviso que se tocó: la app lo saca en el pantallazo al abrirse (una app web
+// no se puede abrir sola; al tocar el aviso, sí)
+const OPENED_URL = '/prefs/opened-alert';
+
+async function rememberOpened(alert) {
+  if (!alert) return;
+  try {
+    const cache = await caches.open(PREFS_CACHE);
+    await cache.put(OPENED_URL, new Response(JSON.stringify({ alert, openedAt: Date.now() }), { headers: { 'Content-Type': 'application/json' } }));
+  } catch {
+    // Sin caché: se abre igual, sin pantallazo
+  }
+}
+
+async function openApp(target, alert) {
+  await rememberOpened(alert);
   const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const open = windows.find((client) => new URL(client.url).origin === target.origin);
   if (!open) {
@@ -266,9 +283,10 @@ async function openApp(target) {
   // Si el teléfono no la deja traer al frente, igual se abre la pantalla del trabajo
   const focused = await open.focus().catch(() => open);
   // Con ?company= se abre otra vez, para que quede elegida la compañía del trabajo
-  if ((target.search || new URL(focused.url).pathname !== target.pathname) && 'navigate' in focused) {
-    await focused.navigate(target.href).catch(() => undefined);
-  }
+  const navigate = (target.search || new URL(focused.url).pathname !== target.pathname) && 'navigate' in focused;
+  const navigated = navigate ? await focused.navigate(target.href).then(() => true, () => false) : false;
+  // La misma pantalla: el pantallazo sale sin recargarla
+  if (!navigated && alert) focused.postMessage({ type: 'JOB_ALERT_OPENED', alert });
 }
 
 // El navegador cambió la suscripción (pasa poco): se renueva con la misma llave

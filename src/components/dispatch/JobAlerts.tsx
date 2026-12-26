@@ -89,11 +89,12 @@ function LoudAlertSteps() {
       <ol className="mt-1.5 list-decimal space-y-1 pl-5">
         <li>Toca <strong className="text-ink">Probar con la app cerrada</strong> y sal de la app.</li>
         <li>Cuando llegue, <strong className="text-ink">mantén presionado</strong> el aviso de Meditron y toca <strong className="text-ink">⚙ Configuración</strong>.</li>
-        <li>Elige <strong className="text-ink">Predeterminado</strong> (no «Silencio»).</li>
-        <li>Activa <strong className="text-ink">Mostrar en pantalla</strong> (en algunos teléfonos se llama <strong className="text-ink">Emergente</strong>).</li>
+        <li>Elige <strong className="text-ink">Predeterminado</strong> o <strong className="text-ink">Alertar</strong> (no «Silencio»).</li>
+        <li>Activa <strong className="text-ink">Mostrar en pantalla</strong> (en algunos teléfonos: <strong className="text-ink">Emergente</strong> o <strong className="text-ink">Mostrar como ventana emergente</strong>).</li>
         <li>En <strong className="text-ink">Sonido</strong>, elige uno fuerte.</li>
       </ol>
       <p className="mt-1.5">Revisa también que el teléfono no esté en silencio ni en «No molestar». Con la app abierta, el aviso sale en toda la pantalla con su timbre.</p>
+      <p className="mt-1.5">Una app web no se puede abrir sola: con la app cerrada sale el aviso del teléfono. Al tocarlo, o al abrir Meditron, sale el pantallazo con el trabajo.</p>
       <p className="mt-2.5 font-bold text-ink">¿Te sale solo cuando abres la app?</p>
       <p className="mt-0.5">Es el ahorro de batería: el teléfono frena a Chrome con la app cerrada y el aviso espera. Para quitarlo:</p>
       <BatterySteps />

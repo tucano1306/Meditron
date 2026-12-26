@@ -214,6 +214,11 @@ export const exact: Record<string, string> = {
   "Llegó a tu teléfono": "It reached your phone",
   "Meditron tardó": "Meditron took",
   "en ver el correo (lo normal es hasta unos 10 min). Esa parte no es de tu teléfono.": "to see the email (it normally takes up to about 10 min). That part isn't your phone.",
+  "o": "or",
+  "Alertar": "Alert",
+  "(en algunos teléfonos:": "(on some phones:",
+  "Mostrar como ventana emergente": "Show as pop-up",
+  "Una app web no se puede abrir sola: con la app cerrada sale el aviso del teléfono. Al tocarlo, o al abrir Meditron, sale el pantallazo con el trabajo.": "A web app can't open by itself: with the app closed, the phone shows the alert. When you tap it, or open Meditron, the full-screen alert shows the job.",
 }
 
 export const patterns: Record<string, string> = {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import { BellRing, Bus, CalendarClock, Car, Clock, Volume2, X, XCircle } from 'lucide-react'
 import type { AlertCard } from '@/lib/push'
 import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from '@/lib/alert-sound'
@@ -8,8 +9,10 @@ import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from 
 // El pantallazo de un trabajo que llega con la app abierta, como en las apps de
 // delivery: ocupa la pantalla con lo que te toca, la hora y de dónde a dónde, y
 // suena un timbre y vibra hasta tocar «Ver trabajo» o «Cerrar». El aviso llega
-// por public/sw.js; con la app cerrada lo muestra el teléfono. Se monta una vez
-// en el layout.
+// por public/sw.js; con la app cerrada lo muestra el teléfono (una app web no
+// se puede abrir sola). Al tocar ese aviso, o al abrir la app con avisos sin
+// ver, sale también el pantallazo, sin timbre: ya sonó el del teléfono. Se
+// monta una vez en el layout.
 
 type AlertKind = 'job' | 'cancel' | 'time' | 'summary' | 'test'
 
@@ -20,6 +23,8 @@ interface ShownAlert {
   readonly tag: string | null
   readonly url: string
   readonly card: AlertCard | null
+  /** Sin timbre: el aviso del teléfono ya sonó (se tocó o se abrió la app después) */
+  readonly quiet: boolean
 }
 
 const KINDS = new Set<string>(['job', 'cancel', 'time', 'summary', 'test'])
@@ -28,7 +33,7 @@ const MAX_QUEUE = 5
 let nextId = 0
 
 /** El aviso que pasó el service worker, si está completo */
-function shownAlertOf(value: unknown): ShownAlert | null {
+function shownAlertOf(value: unknown, quiet = false): ShownAlert | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
   if (typeof raw.kind !== 'string' || !KINDS.has(raw.kind)) return null
@@ -42,7 +47,64 @@ function shownAlertOf(value: unknown): ShownAlert | null {
     tag: typeof raw.tag === 'string' ? raw.tag : null,
     url: raw.url,
     card: raw.card && typeof raw.card === 'object' ? raw.card as AlertCard : null,
+    quiet,
   }
+}
+
+/** El mismo aviso (un trabajo tiene siempre la misma etiqueta) */
+function sameAlert(a: ShownAlert, b: ShownAlert): boolean {
+  return a.tag !== null && a.tag === b.tag
+}
+
+/** Los que estaban esperando van detrás de lo que ya se ve, sin repetir */
+function withWaiting(prev: readonly ShownAlert[], found: readonly ShownAlert[]): ShownAlert[] {
+  const next = [...prev]
+  for (const alert of found) {
+    if (!next.some(earlier => sameAlert(earlier, alert))) next.push(alert)
+  }
+  return next.slice(0, MAX_QUEUE)
+}
+
+/** Donde public/sw.js deja el aviso que se tocó para abrir la app */
+const PREFS_CACHE = 'meditron-prefs'
+const OPENED_URL = '/prefs/opened-alert'
+/** Lo que puede tardar en abrirse la app después de tocar el aviso */
+const OPENED_FRESH_MS = 2 * 60_000
+
+/** El aviso que se tocó para abrir la app, una sola vez */
+async function takeOpenedAlert(): Promise<ShownAlert | null> {
+  if (typeof caches === 'undefined') return null
+  try {
+    const cache = await caches.open(PREFS_CACHE)
+    const saved = await cache.match(OPENED_URL)
+    if (!saved) return null
+    await cache.delete(OPENED_URL)
+    const { alert, openedAt } = await saved.json() as { alert?: unknown; openedAt?: unknown }
+    if (typeof openedAt !== 'number' || Date.now() - openedAt > OPENED_FRESH_MS) return null
+    return shownAlertOf(alert, true)
+  } catch {
+    return null
+  }
+}
+
+/** Los avisos que siguen en el teléfono sin ver, los más nuevos primero */
+async function waitingAlerts(): Promise<ShownAlert[]> {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const list = await registration?.getNotifications() ?? []
+    const timeOf = (notification: Notification) => (notification as Notification & { timestamp?: number }).timestamp ?? 0
+    return [...list]
+      .sort((a, b) => timeOf(b) - timeOf(a))
+      .map(notification => shownAlertOf((notification.data as { alert?: unknown } | null)?.alert, true))
+      .filter((alert): alert is ShownAlert => alert !== null)
+  } catch {
+    return []
+  }
+}
+
+/** Sin sesión todavía no: el pantallazo espera a que entres */
+function isAuthPage(pathname: string | null): boolean {
+  return /^\/(?:login|register)(?:\/|$)/.test(pathname ?? '')
 }
 
 /** El aviso del teléfono del mismo trabajo ya no hace falta */
@@ -206,6 +268,7 @@ function Details({ alert, theme }: { readonly alert: ShownAlert; readonly theme:
 export function JobAlertScreen() {
   const [queue, setQueue] = useState<ShownAlert[]>([])
   const [needsTap, setNeedsTap] = useState(false)
+  const pathname = usePathname()
   const current = queue[0] ?? null
 
   // Llega el aviso de un trabajo con la app a la vista: sale el pantallazo
@@ -213,18 +276,44 @@ export function JobAlertScreen() {
     if (!('serviceWorker' in navigator)) return
     const onMessage = (event: MessageEvent) => {
       const data = event.data as { type?: unknown; alert?: unknown } | null
+      if (data?.type === 'JOB_ALERT_OPENED') {
+        // Se tocó el aviso del teléfono con la app ya abierta en su pantalla
+        const opened = shownAlertOf(data.alert, true)
+        if (opened) setQueue(prev => withWaiting(prev, [opened]))
+        return
+      }
       if (data?.type !== 'JOB_ALERT' || document.visibilityState !== 'visible') return
       const alert = shownAlertOf(data.alert)
       if (!alert) return
-      setQueue(prev => [alert, ...prev.filter(earlier => !alert.tag || earlier.tag !== alert.tag)].slice(0, MAX_QUEUE))
+      setQueue(prev => [alert, ...prev.filter(earlier => !sameAlert(earlier, alert))].slice(0, MAX_QUEUE))
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)
   }, [])
 
+  // Al abrir la app o volver a ella: el aviso que se tocó y los que siguen sin
+  // ver en el teléfono
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || isAuthPage(pathname)) return
+    let active = true
+    const catchUp = () => {
+      if (document.visibilityState !== 'visible') return
+      void Promise.all([takeOpenedAlert(), waitingAlerts()]).then(([opened, waiting]) => {
+        const found = opened ? [opened, ...waiting] : waiting
+        if (active && found.length > 0) setQueue(prev => withWaiting(prev, found))
+      })
+    }
+    catchUp()
+    document.addEventListener('visibilitychange', catchUp)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', catchUp)
+    }
+  }, [pathname])
+
   // Suena y vibra mientras se ve; si se sale de la app, se calla
   const currentId = current?.id ?? null
-  const ringStyle = current ? ringStyleOf(current.kind) : null
+  const ringStyle = current && !current.quiet ? ringStyleOf(current.kind) : null
   useEffect(() => {
     if (currentId === null || !ringStyle) return
     let active = true
@@ -268,16 +357,20 @@ export function JobAlertScreen() {
 
   /**
    * «Ver trabajo»: la pantalla de su compañía (se abre otra vez para que quede
-   * elegida). Primero se quita el aviso del teléfono: al cambiar de página se
-   * cortaría.
+   * elegida). Primero se quitan los avisos del teléfono de esa pantalla: al
+   * cambiar de página se cortaría. Los de otra compañía siguen en la fila.
    */
   const open = () => {
     const alert = current
-    setQueue([])
-    void closeSystemAlert(alert.tag).then(() => {
+    const seen = alert.kind === 'test' ? [alert] : queue.filter(other => other.kind !== 'test' && other.url === alert.url)
+    setQueue(queue.filter(other => !seen.includes(other)))
+    void Promise.all(seen.map(other => closeSystemAlert(other.tag))).then(() => {
       if (alert.kind === 'test') return
       const target = new URL(alert.url, globalThis.location.origin)
-      if (target.origin === globalThis.location.origin) globalThis.location.assign(target.href)
+      if (target.origin !== globalThis.location.origin) return
+      // Ya estás en su pantalla (se abrió al tocar el aviso): no hace falta abrirla otra vez
+      if (target.pathname === globalThis.location.pathname && target.search === globalThis.location.search) return
+      globalThis.location.assign(target.href)
     })
   }
 
@@ -318,7 +411,7 @@ export function JobAlertScreen() {
           </div>
           <h2 id="job-alert-heading" className="mt-5 text-center text-[32px] font-black leading-tight tracking-tight">{headingOf(current)}</h2>
           {subtitle && <p className="mt-1 text-center text-[16px] font-semibold text-white/90">{subtitle}</p>}
-          {needsTap && (
+          {needsTap && !current.quiet && (
             <button type="button" onClick={unmute} className="mt-3 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[14px] font-bold text-ink shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-white/50 touch-manipulation">
               <Volume2 className="h-4 w-4" /> Toca para oír el timbre
             </button>
