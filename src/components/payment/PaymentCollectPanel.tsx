@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Banknote, CalendarDays, CheckCircle2, ChevronRight, History, Lock } from 'lucide-react'
+import { Banknote, Briefcase, CalendarDays, CheckCircle2, ChevronRight, History, Hourglass, Lock } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
@@ -15,11 +15,12 @@ import { coveredJobOf, type JobPayment } from '@/lib/job-payments'
 import { scopeParam, useFetchData } from './data'
 import { JobPaymentSheet } from './JobPaymentSheet'
 import { ReceivedPayments } from './ReceivedPayments'
-import { useShownWeek, WeekNav } from './WeekNav'
+import { HeroChip, HeroFigure, useShownWeek, WeekNav } from './WeekNav'
 
 // Cobros: lo que te deben, gastos incluidos (el total está arriba, en la
-// tarjeta morada). Aquí, lo de la semana que corre (lunes a domingo; las otras
-// con las flechas), por compañía y por periodo de pago, para cobrarlo: «te
+// tarjeta azul). Aquí, lo de la semana que corre (lunes a domingo; las otras
+// con las flechas, en la tarjeta morada que dice cuánto te deben de esa
+// semana), por compañía y por periodo de pago, para cobrarlo: «te
 // pagó» anota el pago con sus datos (con todo lo que esa compañía te debe, de
 // la semana que sea) y «Cobrar todo» solo marca lo que se ve. Lo de semanas
 // anteriores se avisa arriba para que no se olvide. Abajo, los pagos ya anotados.
@@ -168,9 +169,14 @@ function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]
   )
 }
 
+/** Todos de compañías que pagan por día: se cuentan días */
+function allPerDay(jobs: readonly PaymentJob[]): boolean {
+  return jobs.length > 0 && jobs.every(job => job.company?.payType === 'per_day')
+}
+
 /** "3 trabajos" o, si todos son de compañías que pagan por día, "2 días" */
 function owedCount(jobs: readonly PaymentJob[]): string {
-  const perDay = jobs.length > 0 && jobs.every(job => job.company?.payType === 'per_day')
+  const perDay = allPerDay(jobs)
   return countLabel(perDay ? new Set(jobs.map(job => `${job.companyId}:${job.date}`)).size : jobs.length, perDay)
 }
 
@@ -358,11 +364,19 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
 
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
-        <WeekNav start={week.start} today={today} onChange={show}>
-          {weekJobs.length > 0 ? `${formatCurrency(weekOwed)} por cobrar · ${owedCount(weekJobs)}` : `Nada por cobrar ${isThisWeek ? 'esta semana' : 'en esa semana'}`}
-        </WeekNav>
-      </section>
+      {/* La semana en grande: cuánto te deben de ella y de cuántos trabajos */}
+      <WeekNav start={week.start} today={today} onChange={show}>
+        <HeroFigure key={week.start} amount={weekOwed}>
+          {weekJobs.length > 0 ? (
+            <>
+              <HeroChip tone="amber" icon={Hourglass}>por cobrar</HeroChip>
+              <HeroChip icon={allPerDay(weekJobs) ? CalendarDays : Briefcase}>{owedCount(weekJobs)}</HeroChip>
+            </>
+          ) : (
+            <HeroChip tone="emerald" icon={CheckCircle2}>Nada por cobrar {isThisWeek ? 'esta semana' : 'en esa semana'}</HeroChip>
+          )}
+        </HeroFigure>
+      </WeekNav>
 
       <EarlierNotice owed={jobs.filter(job => job.date < week.start)} open={openJobs.filter(job => job.date < week.start)} onShow={show} />
       <OpenJobsNotice jobs={openJobs.filter(inWeek)} onOpen={onOpenJob} />

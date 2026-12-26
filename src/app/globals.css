@@ -1347,6 +1347,46 @@ html, body {
   background-image: linear-gradient(180deg, rgb(255 255 255 / 0) 40%, rgb(var(--card-rgb) / 0.07) 100%);
 }
 
+/* La semana de Trabajos y Cobros (WeekNav): morada como la pestaña elegida,
+   con un brillo rosa arriba y uno celeste abajo, el borde que brilla y una
+   sombra morada que la despega. La cifra grande con su sombra, para que se lea
+   de un vistazo, y las pastillas de color con su resplandor. */
+.week-hero {
+  color: #ffffff;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.2) 0%, rgb(255 255 255 / 0) 42%) padding-box,
+    radial-gradient(65% 85% at 100% 0%, rgb(236 72 153 / 0.5) 0%, rgb(236 72 153 / 0) 70%) padding-box,
+    radial-gradient(75% 95% at 0% 100%, rgb(56 189 248 / 0.45) 0%, rgb(56 189 248 / 0) 70%) padding-box,
+    linear-gradient(135deg, #6d5cff 0%, #5b3df5 45%, #7c3aed 100%) padding-box,
+    linear-gradient(160deg, rgb(255 255 255 / 0.95) 0%, rgb(196 181 253 / 0.5) 45%, rgb(255 255 255 / 0.8) 100%) border-box;
+  box-shadow:
+    0 0 0 1px rgb(167 139 250 / 0.3),
+    0 0 24px -6px rgb(124 58 237 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 24px 40px -22px rgb(76 29 149 / 0.85);
+}
+.week-hero-amount { text-shadow: 0 2px 14px rgb(30 10 90 / 0.35); }
+.week-hero-chip-amber { box-shadow: 0 4px 14px -4px rgb(251 191 36 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.6); }
+.week-hero-chip-emerald { box-shadow: 0 4px 14px -4px rgb(52 211 153 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.6); }
+
+/* Al cambiar de semana, la cifra entra subiendo un poco */
+@keyframes week-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.week-hero-in { animation: week-hero-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .week-hero-in { animation: none; }
+}
+
 /* Una tarjeta que ya tiene su degradado (la compañía elegida): solo el borde
    que brilla, el brillo de arriba y la sombra de color */
 .card-lit {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Briefcase, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Briefcase, Clock, Gauge, Plus, Search, SlidersHorizontal, TrendingUp, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatHM } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
@@ -12,7 +12,7 @@ import { LoadMore } from '@/components/ui/LoadMore'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
-import { PreviousWeekButton, useShownWeek, WeekNav } from './WeekNav'
+import { HeroChip, HeroFigure, PreviousWeekButton, useShownWeek, WeekHero, WeekNav } from './WeekNav'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
 
@@ -104,7 +104,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   const { week, isThisWeek, show } = useShownWeek(today)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
-  const headerRef = useRef<HTMLElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
 
   const searching = query.trim().length >= 2
   const params = new URLSearchParams(searching ? { q: query.trim() } : { from: week.start, to: week.end })
@@ -131,67 +131,79 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
     headerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  const countChip = <HeroChip icon={Briefcase}>{totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}</HeroChip>
+
   return (
     <div className="space-y-4">
-      <section ref={headerRef} className="scroll-mt-20 rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
-        {/* Semana o búsqueda */}
+      <div ref={headerRef} className="scroll-mt-20 space-y-3">
+        {/* La semana en grande (o lo que se busca): lo ganado y lo demás en pastillas */}
         {searching ? (
-          <div className="text-center">
-            <div className="text-[15px] font-bold text-ink">Resultados para “{query.trim()}”</div>
-            <div className="text-[12px] text-ink-2 tabular-nums">
-              {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatCurrency(shown.earned)} · en todas las fechas
+          <WeekHero>
+            <div className="px-2 pt-1 text-center">
+              <div className="truncate text-[18px] font-extrabold leading-tight tracking-tight">Resultados para “{query.trim()}”</div>
+              <div className="mt-0.5 text-[13px] font-semibold text-white/85">En todas las fechas</div>
             </div>
-          </div>
+            <HeroFigure amount={shown.earned}>
+              <HeroChip tone="emerald" icon={TrendingUp}>ganado</HeroChip>
+              {countChip}
+            </HeroFigure>
+          </WeekHero>
         ) : (
           <WeekNav start={week.start} today={today} loading={loading} onChange={show}>
-            {formatCurrency(shown.earned)} · {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
-            {totals.count > 0 && ` · ${formatCurrency(shown.rate)}/h`}
+            <HeroFigure key={week.start} amount={shown.earned}>
+              <HeroChip tone="emerald" icon={TrendingUp}>ganado</HeroChip>
+              {countChip}
+              <HeroChip icon={Clock}>{formatHM(totals.seconds)}</HeroChip>
+              {totals.count > 0 && <HeroChip icon={Gauge}>{formatCurrency(shown.rate)}/h</HeroChip>}
+            </HeroFigure>
           </WeekNav>
         )}
 
-        {/* Buscar y filtrar */}
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder={scope ? 'Buscar cliente, número o nota' : 'Buscar compañía, cliente o nota'}
-              className="w-full rounded-lg border border-ink/[0.16] bg-white py-2 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
-              style={{ fontSize: '16px' }}
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-3 hover:text-ink">
-                <X className="h-4 w-4" />
+        <section className="rounded-xl border border-ink/[0.09] bg-white p-3 shadow-sm sm:p-4">
+          {/* Buscar y filtrar */}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder={scope ? 'Buscar cliente, número o nota' : 'Buscar compañía, cliente o nota'}
+                className="w-full rounded-lg border border-ink/[0.16] bg-white py-2 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
+                style={{ fontSize: '16px' }}
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-3 hover:text-ink">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {onAdvancedSearch && (
+              <button
+                type="button"
+                onClick={() => onAdvancedSearch(query.trim())}
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-ink/[0.16] px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-ink/[0.05] touch-manipulation"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Más filtros
               </button>
             )}
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-ink/[0.06] p-1 sm:w-auto" role="tablist" aria-label="Filtrar por cobro">
+              {([['all', 'Todos'], ['paid', 'Cobrados'], ['pending', 'Por cobrar']] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={status === value}
+                  onClick={() => setStatus(value)}
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${status === value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-          {onAdvancedSearch && (
-            <button
-              type="button"
-              onClick={() => onAdvancedSearch(query.trim())}
-              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-ink/[0.16] px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-ink/[0.05] touch-manipulation"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Más filtros
-            </button>
-          )}
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-ink/[0.06] p-1 sm:w-auto" role="tablist" aria-label="Filtrar por cobro">
-            {([['all', 'Todos'], ['paid', 'Cobrados'], ['pending', 'Por cobrar']] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={status === value}
-                onClick={() => setStatus(value)}
-                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-all touch-manipulation ${status === value ? 'bg-white text-ink shadow-sm' : 'text-ink-2 hover:text-ink'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
       {/* Lista por día */}
       {days.length === 0 && !loading ? (
