@@ -185,7 +185,7 @@ type AlertsByUser = Map<string, PushAlert[]>
  * mismo trabajo vale el último (nuevo y luego otra hora: sigue siendo nuevo).
  * Un error aquí no frena la lectura.
  */
-async function collectAlert(userId: string, jobNumber: string, before: JobSnapshot | null, outcome: SavedOutcome, alerts: AlertsByUser): Promise<void> {
+async function collectAlert(userId: string, jobNumber: string, before: JobSnapshot | null, outcome: SavedOutcome, alerts: AlertsByUser, mailAt: number | null): Promise<void> {
   try {
     const after = await prisma.upcomingJob.findUnique({ where: { userId_jobNumber: { userId, jobNumber } } })
     const kind = alertKindOf(before, after, outcome)
@@ -194,10 +194,10 @@ async function collectAlert(userId: string, jobNumber: string, before: JobSnapsh
     const list = alerts.get(userId) ?? []
     // Su compañía y lo que te toca, para el aviso y el pantallazo
     const details = await alertDetailsOf(userId, after)
-    const alert = jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null, details)
+    const alert = { ...jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null, details), mailAt }
     const index = list.findIndex(earlier => earlier.tag === alert.tag)
     if (index < 0) list.push(alert)
-    else list[index] = list[index].kind === 'job' && kind === 'time' ? jobAlert('job', after, now, null, details) : alert
+    else list[index] = list[index].kind === 'job' && kind === 'time' ? { ...jobAlert('job', after, now, null, details), mailAt } : alert
     alerts.set(userId, list)
   } catch (error) {
     console.error('Error preparing job alert:', error)
@@ -232,7 +232,7 @@ async function processCandidate(client: ImapFlow, candidate: Candidate, userId: 
     outcome = await saveDispatchJob(userId, reading.job, receivedAt)
     if (outcome !== 'ignored') {
       savedFor[userId] = (savedFor[userId] ?? 0) + 1
-      await collectAlert(userId, jobNumber, before, outcome, alerts)
+      await collectAlert(userId, jobNumber, before, outcome, alerts, candidate.internalDate?.getTime() ?? null)
     }
   }
   await prisma.dispatchMail.create({

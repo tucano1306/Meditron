@@ -218,6 +218,8 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
   const url = alerts[0]?.url ?? '/dashboard/payment'
   // Todos son de la misma compañía (alertsToSend los junta por compañía)
   const company = alerts[0]?.card?.company ?? null
+  // El correo más nuevo: lo que tardó Meditron en ver la tanda
+  const mailTimes = alerts.map(alert => alert.mailAt).filter((at): at is number => typeof at === 'number')
   return {
     kind: 'summary',
     tag: `jobs-${url}`,
@@ -225,6 +227,7 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
     title: `${icon} ${text.charAt(0).toUpperCase()}${text.slice(1)}`,
     body: [numbers.map(n => `#${n}`).join(', '), company].filter(Boolean).join('\n'),
     card: { number: null, numbers, company, amount: null, amountLabel: null, amountNote: null, when: null, vehicle: null, from: null, to: null },
+    mailAt: mailTimes.length > 0 ? Math.max(...mailTimes) : null,
   }
 }
 

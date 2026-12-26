@@ -42,6 +42,12 @@ export interface PushAlert {
   url: string
   kind: 'job' | 'cancel' | 'time' | 'summary' | 'test'
   card?: AlertCard
+  /**
+   * Cuándo llegó el correo al buzón de Meditron (ms). Con la hora de envío y
+   * la de llegada al teléfono dice dónde se demoró un aviso: en ver el correo
+   * o en el teléfono.
+   */
+  mailAt?: number | null
 }
 
 /** La suscripción como la da el navegador (PushSubscription.toJSON()) */

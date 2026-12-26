@@ -189,7 +189,22 @@ globalThis.addEventListener('push', (event) => {
   event.waitUntil(showJobAlert(event.data));
 });
 
+// Cuándo llegó el último aviso y cuánto tardó desde que salió del servidor: si
+// el teléfono frena a Chrome con la app cerrada, el aviso llega recién al
+// abrirla, y la app lo nota y explica cómo quitar el freno (src/lib/alert-delivery.ts)
+const DELIVERY_URL = '/prefs/last-alert';
+
+async function rememberDelivery(record) {
+  try {
+    const cache = await caches.open(PREFS_CACHE);
+    await cache.put(DELIVERY_URL, new Response(JSON.stringify(record), { headers: { 'Content-Type': 'application/json' } }));
+  } catch {
+    // Sin caché: el aviso ya salió igual
+  }
+}
+
 async function showJobAlert(message) {
+  const receivedAt = Date.now();
   let alert = {};
   try {
     alert = message ? message.json() : {};
@@ -221,6 +236,14 @@ async function showJobAlert(message) {
     card: alert.card || null,
   };
   const windows = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  // Antes de avisarle a la app, que así ya lo encuentra anotado
+  await rememberDelivery({
+    kind: alert.kind || null,
+    mailAt: Number(alert.mailAt) || null,
+    sentAt: Number(alert.timestamp) || null,
+    receivedAt,
+    appOpen: windows.some((client) => client.visibilityState === 'visible'),
+  });
   for (const client of windows) client.postMessage({ type: 'JOB_ALERT', kind: shown.kind, alert: shown });
 }
 
