@@ -15,7 +15,7 @@ import { PeriodPicker } from '../PeriodPicker'
 import { FuelSheet, type FuelSheetMode } from './FuelSheet'
 import { FuelTanks } from './FuelTanks'
 import { DayMeterCard } from './DayMeterCard'
-import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD } from './theme'
+import { FUEL_BADGE, FUEL_BUTTON, FUEL_CARD, FUEL_PAGE_BUTTON } from './theme'
 
 // Gasolina: cuánto gastas por día, semana (lunes a domingo) y mes (menos lo
 // que las compañías te pagan para ella), y los tickets de cada periodo. Se
@@ -115,7 +115,6 @@ function groupByDay(shown: readonly FuelExpense[], all: readonly FuelExpense[]):
 /** Al abrir se ve solo la última echada; cada «Ver más» muestra estas más */
 const FIRST_SHOWN = 1
 const PAGE_SIZE = 5
-const PAGE_BUTTON = 'inline-flex items-center gap-1.5 rounded-xl border border-ink/[0.16] bg-white px-4 py-2 text-[13px] font-semibold text-ink shadow-sm hover:bg-ink/[0.04] touch-manipulation'
 
 interface FuelPanelProps {
   /** Alguna compañía registra el Trip del día (opción de la compañía) */
@@ -246,12 +245,12 @@ export function FuelPanel({ tripMeter = false, onMeterChanged, onJobChanged }: F
                 <span className="text-[12px] tabular-nums text-ink-2">{visible.length} de {items.length} echadas</span>
                 <div className="flex flex-wrap justify-center gap-2">
                   {hidden > 0 && (
-                    <button type="button" onClick={showMore} className={PAGE_BUTTON}>
+                    <button type="button" onClick={showMore} className={FUEL_PAGE_BUTTON}>
                       <ChevronDown className="h-4 w-4" /> Ver {Math.min(PAGE_SIZE, hidden)} más
                     </button>
                   )}
                   {shownCount > FIRST_SHOWN && (
-                    <button type="button" onClick={showLast} className={PAGE_BUTTON}>
+                    <button type="button" onClick={showLast} className={FUEL_PAGE_BUTTON}>
                       <ChevronUp className="h-4 w-4" /> Ver solo la última
                     </button>
                   )}
@@ -262,7 +261,8 @@ export function FuelPanel({ tripMeter = false, onMeterChanged, onJobChanged }: F
         )}
       </section>
 
-      <FuelTanks period={period} date={anchor} refresh={refresh} onJobChanged={onJobChanged} />
+      {/* Va por semana, la que corre al abrir: no sigue el periodo de los tickets */}
+      <FuelTanks refresh={refresh} onJobChanged={onJobChanged} />
 
       {sheet && <FuelSheet key={sheet.kind === 'edit' ? sheet.expense.id : sheet.kind} mode={sheet} onClose={() => setSheet(null)} onSaved={saved} />}
     </div>

@@ -7,7 +7,7 @@ import { prisma } from './prisma'
 import { dateKeyToUTC, toDateKey } from './companies'
 import { getFloridaDateString } from './utils'
 import type { TankInfo } from './fuel'
-import { vehicleAt, vehicleName, wallInstant, wallOf, type VehicleUseSpan } from './vehicle'
+import { vehicleAt, vehicleName, wallInstant, type VehicleUseSpan } from './vehicle'
 import { saveTankGallons, vehicleFleet } from './vehicle-store'
 import { paymentEarnedSelect, paymentJobEarned, paymentJobFuelBack, shiftsEarned, shiftTip } from './earnings-store'
 import { COUNTED_JOBS } from './payment-store'
@@ -259,6 +259,7 @@ export async function dayMeterSummary(userId: string, date: string): Promise<Day
 }
 
 const earlier = (a: string, b: string) => (a < b ? a : b)
+const later = (a: string, b: string) => (a > b ? a : b)
 
 export interface TanksResult {
   cycles: TankCycle[]
@@ -269,10 +270,13 @@ export interface TanksResult {
 }
 
 /**
- * Tanques de cada vehículo que se cerraron entre `start` y `end` (inclusive),
- * del más nuevo al más viejo; si el periodo llega a hoy, primero el tanque
- * actual del vehículo en uso (estimado). El último tanque de un vehículo que se
- * dejó de usar en esas fechas sale también, estimado.
+ * Tanques de cada vehículo con trabajos entre `start` y `end` (inclusive), del
+ * más nuevo al más viejo; si el periodo llega a hoy, primero el tanque actual
+ * del vehículo en uso (estimado). Un tanque que empezó antes o se cerró
+ * después sale en los dos periodos, entero: quien lo muestra deja solo sus
+ * trabajos de esas fechas. Los tanques sin ningún trabajo salen en las fechas
+ * en que se cerraron. El último tanque de un vehículo que se dejó de usar sale
+ * también, estimado, si tiene trabajos en esas fechas.
  * Los tickets se leen hasta hoy: un "lleno" de después puede quitar una aguja
  * que no cuadra, y el tanque sale igual en todas las fechas.
  */
@@ -292,15 +296,20 @@ export async function tanksBetween(userId: string, start: string, end: string, w
   const firstDay = starts.reduce(earlier)
   if (firstDay > last) return { cycles: [], hasFills, currentHasFills }
 
-  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, firstDay, last, withTips))
+  // Hasta el lleno que cierra el último tanque del periodo: sus trabajos de
+  // después también se llevan de su gasolina (sin ellos, cada uno saldría con más)
+  const closingDay = (list: readonly TankTicket[]) => list.find(t => t.fullTank && t.date > last)?.date ?? today
+  const lastDay = keys.map(key => closingDay(tickets.get(key)!)).reduce(later)
+  const jobs = jobsByVehicle(fleet, await vehicleJobsBetween(userId, firstDay, lastDay, withTips))
   const inRange = (day: string) => day >= start && day <= end
   const cycles = keys.flatMap(key => buildTankCycles(tickets.get(key)!, jobs.get(key) ?? [], true, capacityOf(fleet, key)).cycles
     .map(cycle => withVehicle(cycle, key, fleet))
     .filter(cycle => {
-      if (cycle.to) return inRange(cycle.to.date)
-      // El último tanque de un vehículo que se dejó de usar, si tiene trabajos
-      if (cycle.endedAt !== null) return cycle.jobs.length > 0 && inRange(wallOf(cycle.endedAt).date)
-      return key === fleet.currentId && last === today
+      // Con trabajos en esas fechas, aunque el tanque empiece antes o se cierre después
+      if (cycle.jobs.some(fuel => inRange(fuel.job.date))) return true
+      // Sin trabajos en esas fechas: el que se cerró en ellas sin ninguno y, si llegan a hoy, el tanque actual
+      if (cycle.to) return cycle.jobs.length === 0 && inRange(cycle.to.date)
+      return cycle.endedAt === null && key === fleet.currentId && last === today
     }))
   return { cycles: cycles.sort((a, b) => endInstant(b) - endInstant(a)), hasFills, currentHasFills }
 }

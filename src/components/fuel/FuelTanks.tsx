@@ -1,25 +1,31 @@
 'use client'
 
-import { useState } from 'react'
-import { Car, Check, ChevronDown, ChevronRight, Fuel, Loader2, TriangleAlert } from 'lucide-react'
-import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, tipsParam, type FuelPeriod, type TankInfo } from '@/lib/fuel'
+import { useRef, useState } from 'react'
+import { CalendarDays, Car, Check, ChevronDown, ChevronRight, ChevronUp, Fuel, Loader2, TriangleAlert, Undo2 } from 'lucide-react'
+import { gallonsLabel, pricePerGallonLabel, tankLevelLabel, tipsParam, type TankInfo } from '@/lib/fuel'
 import { basisLabel, type FillMismatch, type JobFuel, type TankCycle, type TankFill, type VehicleSource } from '@/lib/fuel-tanks'
+import { addDaysToKey } from '@/lib/date-keys'
 import { formatKeyShort } from '@/lib/report-format'
 import { sinceLabel } from '@/lib/vehicle'
 import { formatHM } from '@/lib/display'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useFetchData } from '../payment/data'
+import { paymentWeek, PreviousWeekButton, useShownWeek } from '../payment/WeekNav'
 import { JobWindow, type JobRef } from '../JobWindow'
+import { PeriodNav } from '../PeriodPicker'
 import { formatTimeValue } from '../TimeField'
 import { SubsidyCompare, WITH_FUEL_PAY, WITHOUT_FUEL_PAY } from './SubsidyCompare'
 import { VehicleRow } from './VehicleRow'
-import { FUEL_BADGE, FUEL_CARD } from './theme'
+import { FUEL_BADGE, FUEL_CARD, FUEL_PAGE_BUTTON } from './theme'
 
 // Gasolina por trabajo, de un llenado al siguiente: cuánto se llevó la
 // gasolina de lo que ganaste en cada trabajo. El tanque actual se estima con
 // el anterior hasta que se vuelve a llenar. Tocar un trabajo lo abre (en su
 // modo y con su compañía) y al cerrarlo sigues en la lista.
+// Va por semana, de lunes a domingo (al abrir, la que corre): cada tanque
+// lista solo sus trabajos de esa semana. Se ven los dos tanques más nuevos y
+// los demás con «Ver más»; al final, «Ver la semana anterior».
 
 interface TanksData {
   cycles: TankCycle[]
@@ -28,6 +34,65 @@ interface TanksData {
   currentHasFills: boolean
   sources: VehicleSource[]
   tank: TankInfo
+  /** Lunes y domingo de la semana que se pidió */
+  start: string
+  end: string
+}
+
+/** Trabajos de un tanque que caen antes o después de la semana que se ve */
+interface OtherWeekJobs {
+  side: 'before' | 'after'
+  count: number
+  /** Un día de la semana más cercana que los tiene: tocar el aviso lleva a ella */
+  day: string
+  /** Todos son de la semana de al lado */
+  adjacent: boolean
+}
+
+/** Los trabajos de un tanque en la semana que se ve, y los que caen en otras */
+interface WeekJobs {
+  shown: JobFuel[]
+  before: OtherWeekJobs | null
+  after: OtherWeekJobs | null
+}
+
+function weekJobsOf(jobs: readonly JobFuel[], start: string, end: string): WeekJobs {
+  const before = jobs.filter(f => f.job.date < start).map(f => f.job.date)
+  const after = jobs.filter(f => f.job.date > end).map(f => f.job.date)
+  return {
+    shown: jobs.filter(f => f.job.date >= start && f.job.date <= end),
+    before: before.length === 0 ? null : {
+      side: 'before',
+      count: before.length,
+      day: before.reduce((a, b) => (a > b ? a : b)),
+      adjacent: before.every(day => day >= addDaysToKey(start, -7)),
+    },
+    after: after.length === 0 ? null : {
+      side: 'after',
+      count: after.length,
+      day: after.reduce((a, b) => (a < b ? a : b)),
+      adjacent: after.every(day => day <= addDaysToKey(end, 7)),
+    },
+  }
+}
+
+/** "1 trabajo más de este tanque es de la semana anterior": tocarlo lleva a esa semana */
+function OtherWeekRow({ other, more, onShow }: { readonly other: OtherWeekJobs; readonly more: boolean; readonly onShow: (day: string) => void }) {
+  const many = other.count > 1
+  let when: string
+  if (other.side === 'before') when = other.adjacent ? 'de la semana anterior' : 'de semanas anteriores'
+  else when = other.adjacent ? 'de la semana siguiente' : 'de semanas siguientes'
+  return (
+    <button
+      type="button"
+      onClick={() => onShow(other.day)}
+      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[12px] text-ink-2 transition-colors hover:bg-ink/[0.04] active:bg-ink/[0.07] touch-manipulation"
+    >
+      <CalendarDays className="h-3.5 w-3.5 flex-shrink-0 text-ink-3" aria-hidden />
+      <span className="min-w-0 flex-1">{other.count} {many ? 'trabajos' : 'trabajo'}{more ? ' más' : ''} de este tanque {many ? 'son' : 'es'} {when}</span>
+      <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-3" aria-hidden />
+    </button>
+  )
 }
 
 /** "jue 3 dic 9:14 PM", y "(aguja en ⅝)" si fue a medias */
@@ -190,15 +255,19 @@ function MismatchNotice({ mismatch, fill }: { readonly mismatch: FillMismatch; r
 
 interface TankCardProps {
   readonly cycle: TankCycle
+  /** Sus trabajos de la semana que se ve (los demás, en un aviso) */
+  readonly week: WeekJobs
   readonly open: boolean
   readonly onToggle: () => void
   /** Tiene varios vehículos: cada tanque dice de cuál es */
   readonly showVehicle: boolean
   /** Abre uno de sus trabajos */
   readonly onOpenJob: (job: JobRef) => void
+  /** Lleva a la semana de ese día (la de sus trabajos que caen en otra) */
+  readonly onShowWeek: (day: string) => void
 }
 
-function TankCard({ cycle, open, onToggle, showVehicle, onOpenJob }: TankCardProps) {
+function TankCard({ cycle, week, open, onToggle, showVehicle, onOpenJob, onShowWeek }: TankCardProps) {
   // El último tanque de un vehículo que ya no usa: no es el actual, pero aún no se vuelve a llenar
   const ended = cycle.to === null && cycle.endedAt !== null
   const current = cycle.to === null && !ended
@@ -255,7 +324,10 @@ function TankCard({ cycle, open, onToggle, showVehicle, onOpenJob }: TankCardPro
       </button>
       {open && cycle.jobs.length > 0 && (
         <div className="border-t border-ink/[0.06] bg-ink/[0.015]">
-          {cycle.jobs.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} onOpen={onOpenJob} />)}
+          {week.shown.map(fuel => <JobRow key={`${fuel.job.kind}:${fuel.job.id}`} fuel={fuel} unpriced={cycle.unpriced} onOpen={onOpenJob} />)}
+          {/* Un tanque que cruza de una semana a otra: sus demás trabajos están en esa semana */}
+          {week.before && <OtherWeekRow other={week.before} more={week.shown.length > 0} onShow={onShowWeek} />}
+          {week.after && <OtherWeekRow other={week.after} more={week.shown.length > 0} onShow={onShowWeek} />}
           {!cycle.unpriced && (
             <p className="px-4 pb-2.5 text-[11px] text-ink-3">
               La gasolina del tanque se repartió entre sus trabajos {bases.map(basisLabel).join(' y ')}.
@@ -267,31 +339,60 @@ function TankCard({ cycle, open, onToggle, showVehicle, onOpenJob }: TankCardPro
   )
 }
 
+/** Al abrir se ven los dos tanques más nuevos de la semana; cada «Ver más», estos más */
+const FIRST_TANKS = 2
+const TANKS_PAGE = 3
+
 interface FuelTanksProps {
-  readonly period: FuelPeriod
-  /** Un día del periodo que se ve */
-  readonly date: string
   /** Cambia cuando se guarda o borra un ticket */
   readonly refresh: number
   /** Se corrigió (o borró) un trabajo abierto desde la lista */
   readonly onJobChanged?: (message: string) => void
 }
 
-export function FuelTanks({ period, date, refresh, onJobChanged }: FuelTanksProps) {
+export function FuelTanks({ refresh, onJobChanged }: FuelTanksProps) {
+  const today = getFloridaDateString()
+  // La semana que se ve (lunes a domingo): al abrir, la que corre
+  const { week, isThisWeek, show } = useShownWeek(today)
   const [changes, setChanges] = useState(0)
-  const [openKey, setOpenKey] = useState<string | null>(null)
+  // De la semana: cuántos tanques se ven y cuál está abierto ('' ninguno; null
+  // el más nuevo con trabajos). Otra semana empieza de nuevo
+  const [view, setView] = useState<{ week: string; count: number; open: string | null }>({ week: week.start, count: FIRST_TANKS, open: null })
+  const shownView = view.week === week.start ? view : { week: week.start, count: FIRST_TANKS, open: null }
   // El trabajo que se tocó en la lista
   const [openJob, setOpenJob] = useState<JobRef | null>(null)
+  const weekRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   // Lo ganado sigue la vista "Con / Sin propina cash"
   const withTips = useTipsView() === 'with'
-  const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=${period}&date=${date}&r=${refresh}-${changes}&${tipsParam(withTips)}`)
+  const { data, loading } = useFetchData<TanksData>(`/api/fuel/tanks?period=week&date=${week.start}&r=${refresh}-${changes}&${tipsParam(withTips)}`)
   const cycles = data?.cycles ?? []
-  // El primero (el tanque actual o el más reciente) se ve abierto
   const keyOf = (cycle: TankCycle) => `${cycle.vehicle?.id ?? ''}:${cycle.from.at}`
-  const shown = openKey ?? (cycles[0] ? keyOf(cycles[0]) : null)
+  // Cada tanque con sus trabajos de la semana (la de los datos: mientras llega otra, sigue la anterior)
+  const tanks = data ? cycles.map(cycle => ({ cycle, key: keyOf(cycle), week: weekJobsOf(cycle.jobs, data.start, data.end) })) : []
+  const visible = tanks.slice(0, shownView.count)
+  const hidden = tanks.length - visible.length
+  // Abierto, el más nuevo con trabajos de la semana (el actual puede no tener ninguno aún)
+  const openKey = shownView.open ?? (tanks.find(t => t.week.shown.length > 0) ?? tanks[0])?.key ?? null
   const showVehicle = (data?.tank.vehicles ?? 0) > 1 || new Set(cycles.map(c => c.vehicle?.id ?? null)).size > 1
   // El vehículo en uso aún no tiene llenados (p. ej. uno nuevo): sus trabajos esperan el primero
   const waitingFirstFill = data !== null && data.hasFills && !data.currentHasFills && data.tank.vehicles > 1
+
+  // Otra semana: empieza de nuevo, con los dos tanques más nuevos
+  const goWeek = (day: string) => {
+    show(day)
+    setView({ week: paymentWeek(day).start, count: FIRST_TANKS, open: null })
+  }
+  // Desde abajo («Ver la semana anterior» o el aviso de un tanque): además sube a sus fechas
+  const showWeek = (day: string) => {
+    goWeek(day)
+    weekRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const showMore = () => setView({ ...shownView, count: shownView.count + TANKS_PAGE })
+  const showFirst = () => {
+    setView({ ...shownView, count: FIRST_TANKS })
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
 
   let body: React.ReactNode
   if (!data) {
@@ -303,14 +404,51 @@ export function FuelTanks({ period, date, refresh, onJobChanged }: FuelTanksProp
         <p className="text-[13px] text-ink-2">Cada vez que eches gasolina, anótala: «Llené el tanque», o hasta dónde quedó la aguja. Desde la segunda vez verás cuánto se llevó la gasolina de cada trabajo.</p>
       </div>
     )
-  } else if (cycles.length === 0) {
-    body = <p className="px-4 py-6 text-center text-[13px] text-ink-2">Ningún tanque se terminó en estas fechas.</p>
   } else {
     body = (
-      <div className="divide-y divide-ink/[0.08]">
-        {cycles.map(cycle => (
-          <TankCard key={keyOf(cycle)} cycle={cycle} showVehicle={showVehicle} open={shown === keyOf(cycle)} onToggle={() => setOpenKey(shown === keyOf(cycle) ? '' : keyOf(cycle))} onOpenJob={setOpenJob} />
-        ))}
+      <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        {tanks.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-ink-2">{isThisWeek ? 'Esta semana aún no hay trabajos con tu vehículo.' : 'Esa semana no hubo trabajos con tu vehículo.'}</p>
+        ) : (
+          <div ref={listRef} className="scroll-mt-20 divide-y divide-ink/[0.08]">
+            {visible.map(({ cycle, key, week: jobs }) => (
+              <TankCard
+                key={key}
+                cycle={cycle}
+                week={jobs}
+                showVehicle={showVehicle}
+                open={openKey === key}
+                onToggle={() => setView({ ...shownView, open: openKey === key ? '' : key })}
+                onOpenJob={setOpenJob}
+                onShowWeek={showWeek}
+              />
+            ))}
+          </div>
+        )}
+        {/* Los dos tanques más nuevos se ven solos; los demás, de a TANKS_PAGE */}
+        {tanks.length > FIRST_TANKS && (
+          <div className="flex flex-col items-center gap-2 border-t border-ink/[0.08] px-4 py-3">
+            <span className="text-[12px] tabular-nums text-ink-2">{visible.length} de {tanks.length} tanques de la semana</span>
+            <div className="flex flex-wrap justify-center gap-2">
+              {hidden > 0 && (
+                <button type="button" onClick={showMore} className={FUEL_PAGE_BUTTON}>
+                  <ChevronDown className="h-4 w-4" /> Ver {Math.min(TANKS_PAGE, hidden)} más
+                </button>
+              )}
+              {shownView.count > FIRST_TANKS && (
+                <button type="button" onClick={showFirst} className={FUEL_PAGE_BUTTON}>
+                  <ChevronUp className="h-4 w-4" /> Ver solo los {FIRST_TANKS} últimos
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {/* Lo de antes, solo si se pide: semana por semana */}
+        {hidden === 0 && (
+          <div className="border-t border-ink/[0.08] px-4 py-3">
+            <PreviousWeekButton start={week.start} onShow={showWeek} />
+          </div>
+        )}
       </div>
     )
   }
@@ -329,6 +467,23 @@ export function FuelTanks({ period, date, refresh, onJobChanged }: FuelTanksProp
           <p className="text-[12px] text-ink-2">Anota cada vez que le eches gasolina al {data.tank.vehicle ?? 'vehículo que usas'}: desde la segunda vez verás la gasolina de sus trabajos.</p>
         )}
         {data && <VehicleSources sources={data.sources} onChanged={() => setChanges(c => c + 1)} />}
+        {/* La semana que se ve: flechas, o tocar las fechas para ir a la de otro día */}
+        {data?.hasFills && (
+          <div ref={weekRef} className="scroll-mt-20 border-t border-ink/[0.08] pt-2">
+            <PeriodNav period="week" anchor={week.start} today={today} onDayChange={goWeek} />
+            {!isThisWeek && (
+              <div className="mt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => goWeek(today)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-[12px] font-semibold text-brand transition-colors hover:brightness-95 touch-manipulation"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> Volver a esta semana
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {body}
       {/* Al corregirlo, la gasolina se vuelve a calcular */}

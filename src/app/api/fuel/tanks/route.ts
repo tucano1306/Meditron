@@ -11,8 +11,9 @@ export const dynamic = 'force-dynamic'
 const ID = /^[a-z0-9]{10,40}$/i
 
 // GET - Gasolina por trabajo, de tanque lleno a tanque lleno:
-//   ?period=day|week|month&date=YYYY-MM-DD → los tanques que se cerraron en ese
-//     periodo (y el actual si llega a hoy) y qué compañías usan el vehículo
+//   ?period=day|week|month&date=YYYY-MM-DD → los tanques con trabajos en ese
+//     periodo (enteros; también el actual si llega a hoy y los sin trabajos que
+//     se cerraron en él), sus fechas y qué compañías usan el vehículo
 //   ?kind=payment|hourly&job=<id> → la gasolina de un trabajo
 //   ?tips=without → lo ganado sin la propina cash
 export async function GET(request: NextRequest) {
