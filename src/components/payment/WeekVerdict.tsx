@@ -33,7 +33,7 @@ function lookOf(comparison: WeekComparison, current: number, previous: number): 
   const percent = comparison.percent !== null && comparison.percent > 0 ? ` (${comparison.percent}%)` : ''
   if (comparison.tone === 'less') {
     return {
-      header: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700', Icon: PartyPopper, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
+      header: 'bg-[#047857]', Icon: PartyPopper, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
       title: '¡Gastaste menos!',
       text: `En gastos personales se te fueron ${formatCurrency(current)}: ${formatCurrency(comparison.diff)} menos${percent} que la semana anterior. ¡Sigue así!`,
       cta: '¡Vamos!', confetti: 40,
@@ -41,14 +41,14 @@ function lookOf(comparison: WeekComparison, current: number, previous: number): 
   }
   if (comparison.tone === 'more') {
     return {
-      header: 'bg-gradient-to-br from-amber-500 via-orange-500 to-red-500', Icon: TrendingUp, iconColor: 'text-orange-600', kickerColor: 'text-orange-600',
+      header: 'bg-[#c2410c]', Icon: TrendingUp, iconColor: 'text-orange-600', kickerColor: 'text-orange-600',
       title: 'Gastaste más que la semana anterior',
       text: `En gastos personales se te fueron ${formatCurrency(current)}: ${formatCurrency(comparison.diff)} más${percent} que la semana anterior (${formatCurrency(previous)}). Esta semana puedes bajarle.`,
       cta: 'Entendido', confetti: 0,
     }
   }
   return {
-    header: 'bg-gradient-to-br from-sky-500 via-sky-600 to-indigo-600', Icon: Equal, iconColor: 'text-sky-600', kickerColor: 'text-sky-600',
+    header: 'bg-[#0369a1]', Icon: Equal, iconColor: 'text-sky-600', kickerColor: 'text-sky-600',
     title: 'Igual que la semana anterior',
     text: `En gastos personales se te fueron ${formatCurrency(current)}, lo mismo que la semana anterior.`,
     cta: 'Listo', confetti: 0,

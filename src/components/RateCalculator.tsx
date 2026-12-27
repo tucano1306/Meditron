@@ -90,7 +90,7 @@ export function RateCalculator({ onSave, hourlyRate = HOURLY_RATE, companyId }: 
   }
 
   return (
-    <Card className="bg-gradient-to-br from-purple-50 to-indigo-50 border-purple-200">
+    <Card className="border-ink/[0.07]">
       <CardHeader className="pb-3 sm:pb-4">
         <CardTitle className="flex items-center gap-2 text-purple-700 text-base sm:text-xl">
           <Calculator className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -174,7 +174,7 @@ export function RateCalculator({ onSave, hourlyRate = HOURLY_RATE, companyId }: 
                   <span className="text-sm sm:text-base text-gray-600 truncate">{formatHoursHM(result.totalHours)}</span>
                 </div>
                 <ArrowRight className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-gradient-to-br from-green-50 to-emerald-50 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg border border-green-200">
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-emerald-50 px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg border border-green-200">
                   <DollarSign className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 flex-shrink-0" />
                   <span className="text-lg sm:text-xl font-bold text-green-700">
                     ${result.paymentAmount.toFixed(2)}

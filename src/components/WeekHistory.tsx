@@ -146,10 +146,9 @@ function WeekBadges({ entries, status, trackPaid, isCurrent }: { readonly entrie
       badges.push(<span key="owed" className={`${PILL} ${TONE.owed}`}><Hourglass className="h-2.5 w-2.5" />Por cobrar {formatCurrency(status.unpaid)}</span>)
     } else if (finished.every(isPaid)) {
       badges.push(
-        <span key="paid" className={`${PILL} relative overflow-hidden border-transparent bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow`}>
+        <span key="paid" className={`${PILL} relative border-transparent bg-[#047857] text-white`}>
           <CheckCircle2 className="h-2.5 w-2.5" />
           Revisado
-          <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer" />
         </span>
       )
     } else if (!isCurrent) {

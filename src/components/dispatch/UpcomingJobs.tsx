@@ -104,7 +104,7 @@ function UpcomingCard({ job, glow, now, busy, asking, error, onOpen, onStart, on
     <article data-upcoming-id={job.id} className={`card-depth ${tone} rounded-2xl p-3.5 ${glow ? 'upcoming-glow' : ''}`}>
       <button type="button" onClick={onOpen} className="block w-full text-left touch-manipulation" aria-label={`Ver el trabajo #${job.jobNumber}`}>
         <div className="flex items-start gap-3">
-          <div className="flex min-w-[76px] flex-shrink-0 flex-col items-center rounded-xl bg-white/85 px-2 py-1.5 shadow-sm ring-1 ring-ink/[0.06]">
+          <div className="flex min-w-[76px] flex-shrink-0 flex-col items-center rounded-xl bg-ink/[0.04] px-2 py-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wide text-sky-700">{day ?? 'Sin fecha'}</span>
             <span className="text-[16px] font-extrabold leading-tight text-ink">{time12(job.time) ?? '—'}</span>
           </div>

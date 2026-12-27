@@ -35,9 +35,10 @@ interface JobCardProps {
   readonly now?: number
 }
 
-const CARD = 'group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.09] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]'
-/** La del trabajo sin cerrar (.job-live): borde verde que brilla, más alta y con sombra verde */
-const LIVE_CARD = 'job-live group relative flex min-h-[100px] w-full items-stretch gap-3 rounded-2xl px-3.5 py-4 text-left transition-transform duration-150 touch-manipulation active:scale-[0.99]'
+/** Tarjeta de un trabajo: blanca y plana, con un filo apenas marcado (estilo «Fintech moderna») */
+const CARD = 'group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.07] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,border-color] duration-150 hover:border-ink/[0.16] touch-manipulation active:scale-[0.99]'
+/** La del trabajo sin cerrar: el mismo blanco con el borde índigo, para que se vea que falta cerrarlo */
+const LIVE_CARD = 'group relative flex min-h-[100px] w-full items-stretch gap-3 rounded-2xl border-[1.5px] border-brand/60 bg-white px-3.5 py-4 text-left shadow-sm transition-transform duration-150 touch-manipulation active:scale-[0.99]'
 
 export function JobCard({ job, averageRate, onOpen, standOut = false, now }: JobCardProps) {
   // Con o sin la propina cash, como diga el interruptor (el mismo de cada trabajo)
@@ -49,7 +50,7 @@ export function JobCard({ job, averageRate, onOpen, standOut = false, now }: Job
   // corre ahora mismo, en grande
   const live = standOut && job.closedAt === null
   if (live && now !== undefined && isRunningNow(job, now)) return <LiveJobCard job={job} earned={earned} covered={covered} onOpen={onOpen} />
-  const card = (
+  return (
     <button
       type="button"
       onClick={() => onOpen(job)}
@@ -57,7 +58,7 @@ export function JobCard({ job, averageRate, onOpen, standOut = false, now }: Job
       data-guide={job.closedAt === null ? 'job-open' : undefined}
       className={live ? LIVE_CARD : CARD}
     >
-      <div className={`flex w-[68px] flex-shrink-0 flex-col justify-center border-r pr-2 text-[12px] leading-snug tabular-nums text-ink-2 ${live ? 'border-emerald-200' : 'border-ink/[0.08]'}`}>
+      <div className={`flex w-[68px] flex-shrink-0 flex-col justify-center border-r pr-2 text-[12px] leading-snug tabular-nums text-ink-2 ${live ? 'border-brand/20' : 'border-ink/[0.08]'}`}>
         <span className="text-[13px] font-semibold text-ink">{formatTime12(job.startTime)}</span>
         {isEndPending(job) ? (
           <span className={live ? 'font-semibold text-emerald-700' : undefined}>en curso</span>
@@ -103,14 +104,6 @@ export function JobCard({ job, averageRate, onOpen, standOut = false, now }: Job
         )}
       </div>
     </button>
-  )
-  if (!live) return card
-  return (
-    // Un poco más ancha que las demás y con un resplandor verde detrás que respira
-    <div className="relative isolate -mx-1.5 py-1">
-      <span aria-hidden className="job-live-glow" />
-      {card}
-    </div>
   )
 }
 

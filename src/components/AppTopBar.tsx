@@ -19,8 +19,8 @@ interface ModeOption {
   value: AppMode
   label: string
   href: string
-  /** Degradado de la píldora y el brillo de su sombra */
-  gradient: string
+  /** Color liso de la píldora y el de su sombra (estilo «Fintech moderna») */
+  fill: string
   glow: string
   icon: typeof Clock
 }
@@ -28,11 +28,11 @@ interface ModeOption {
 const MODES: readonly ModeOption[] = [
   {
     value: 'hourly', label: 'Por Hora', href: HOME, icon: Clock,
-    gradient: 'linear-gradient(135deg, #34d399 0%, #10b981 50%, #0d9488 100%)', glow: 'rgba(16,185,129,0.55)',
+    fill: '#047857', glow: 'rgba(4,120,87,0.55)',
   },
   {
     value: 'payment', label: 'Por Pago', href: '/dashboard/payment', icon: DollarSign,
-    gradient: `linear-gradient(135deg, #7c6cff 0%, ${PAY_ACCENT} 50%, #7c3aed 100%)`, glow: 'rgba(91,61,245,0.55)',
+    fill: PAY_ACCENT, glow: 'rgba(91,61,245,0.55)',
   },
 ]
 /** Lo que tarda la píldora en deslizarse antes de cambiar de pantalla */
@@ -112,14 +112,14 @@ export function ModeSwitch({ active }: ModeSwitchProps) {
           className="absolute inset-y-0 left-0 w-1/2 transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none"
           style={{ transform: `translateX(${index * 100}%)` }}
         >
-          {/* Un degradado por modo: se cruzan al cambiar */}
+          {/* Un color por modo: se cruzan al cambiar */}
           {MODES.map(mode => (
             <span
               key={mode.value}
               className="absolute inset-0 rounded-full transition-opacity duration-300"
               style={{
-                backgroundImage: mode.gradient,
-                boxShadow: `0 6px 16px -6px ${mode.glow}, inset 0 1px 0 rgba(255,255,255,0.25)`,
+                backgroundColor: mode.fill,
+                boxShadow: `0 6px 14px -8px ${mode.glow}`,
                 opacity: mode.value === selected ? 1 : 0,
               }}
             />

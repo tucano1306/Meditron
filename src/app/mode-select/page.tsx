@@ -464,25 +464,9 @@ export default function ModeSelectPage() {
   const loading = status !== 'authenticated' || activeCompanies === null
 
   return (
-    // overflow-clip y no overflow-hidden: recorta el halo igual, pero con hidden
-    // la barra de arriba (sticky) se va con la página en vez de quedarse fija
+    // Fondo liso (estilo «Fintech moderna»). overflow-clip y no overflow-hidden:
+    // con hidden la barra de arriba (sticky) se va con la página en vez de quedarse fija
     <div className="relative min-h-[100dvh] overflow-clip bg-canvas font-notion">
-      {/* Halo de fondo */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[460px]"
-        style={{ background: 'radial-gradient(70% 90% at 50% -10%, rgba(16,185,129,0.12), rgba(16,185,129,0) 70%)' }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[460px] opacity-[0.35]"
-        style={{
-          backgroundImage: 'linear-gradient(rgba(55,53,47,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(55,53,47,0.06) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-          maskImage: 'radial-gradient(60% 70% at 50% 0%, black, transparent)',
-          WebkitMaskImage: 'radial-gradient(60% 70% at 50% 0%, black, transparent)',
-        }}
-      />
 
       {/* Topbar */}
       <AppTopBar mode="hourly" />

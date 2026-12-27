@@ -133,7 +133,7 @@ interface Theme {
 }
 
 const NEW_THEME: Theme = {
-  screen: 'from-emerald-500 via-emerald-600 to-teal-900',
+  screen: 'bg-[#047857]',
   glow: 'bg-white/25',
   accent: 'text-emerald-600',
   chip: 'bg-emerald-50 text-emerald-800',
@@ -142,7 +142,7 @@ const NEW_THEME: Theme = {
   Icon: BellRing,
 }
 const TIME_THEME: Theme = {
-  screen: 'from-amber-400 via-orange-500 to-orange-900',
+  screen: 'bg-[#c2410c]',
   glow: 'bg-white/25',
   accent: 'text-orange-600',
   chip: 'bg-orange-50 text-orange-800',
@@ -151,7 +151,7 @@ const TIME_THEME: Theme = {
   Icon: CalendarClock,
 }
 const CANCEL_THEME: Theme = {
-  screen: 'from-rose-500 via-rose-600 to-rose-950',
+  screen: 'bg-[#be123c]',
   glow: 'bg-white/25',
   accent: 'text-rose-600',
   chip: 'bg-rose-50 text-rose-800',
@@ -524,7 +524,7 @@ export function JobAlertScreen() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="job-alert-heading"
-      className={`keep-light fixed inset-0 z-[10010] overflow-y-auto bg-gradient-to-b ${theme.screen} text-white`}
+      className={`keep-light fixed inset-0 z-[10010] overflow-y-auto ${theme.screen} text-white`}
     >
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">

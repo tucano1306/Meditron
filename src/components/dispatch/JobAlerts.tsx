@@ -46,7 +46,7 @@ function Note({ note }: { readonly note: JobAlertsNote | null }) {
 
 function BellBadge({ ringing }: { readonly ringing: boolean }) {
   return (
-    <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-orange-500/30">
+    <span className="relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] bg-[#ea580c] text-white">
       <BellRing className={`h-6 w-6 ${ringing ? 'bell-ring' : ''}`} />
       {ringing && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[rgb(var(--surface))]" />}
     </span>
@@ -321,7 +321,7 @@ export function JobAlertsPrompt() {
         type="button"
         onClick={() => { void enable().then(ok => setJustEnabled(ok)) }}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-3 text-[15px] font-extrabold text-white shadow-md shadow-orange-500/25 disabled:opacity-60 touch-manipulation"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c2410c] px-3 py-3 text-[15px] font-extrabold text-white shadow-sm disabled:opacity-60 touch-manipulation"
       >
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <BellRing className="h-5 w-5" />} Activar avisos
       </button>
@@ -371,7 +371,7 @@ export function JobAlertsSettings() {
               type="button"
               onClick={() => { void enable() }}
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-3 text-[15px] font-extrabold text-white shadow-md shadow-orange-500/25 disabled:opacity-60 touch-manipulation"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c2410c] px-3 py-3 text-[15px] font-extrabold text-white shadow-sm disabled:opacity-60 touch-manipulation"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <BellRing className="h-5 w-5" />} Activar avisos
             </button>

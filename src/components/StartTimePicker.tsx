@@ -75,7 +75,7 @@ type Selection = { minutes: number } | { at: Date }
 
 const TONES = {
   neutral: { border: 'border-brand', chip: 'bg-brand-gradient text-white', button: 'bg-brand-gradient shadow-hero hover:brightness-110', accent: '#37352f' },
-  blue: { border: 'border-blue-300', chip: 'bg-blue-600 text-white', button: 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700', accent: '#2563eb' },
+  blue: { border: 'border-blue-300', chip: 'bg-blue-600 text-white', button: 'bg-blue-600 hover:bg-blue-700', accent: '#2563eb' },
 }
 
 export function StartTimePicker({ mode, currentStart, currentElapsed = 0, clock, minStart, rate, companyName, tone = 'neutral', busy, error, onConfirm, onCancel }: StartTimePickerProps) {

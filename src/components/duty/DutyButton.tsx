@@ -47,10 +47,12 @@ function PauseClock({ since }: { readonly since: string }) {
   return <>{formatDuration(dutySeconds(since, now))}</>
 }
 
+/** Colores lisos (estilo «Fintech moderna»): azul de noche fuera de turno,
+ *  verde en turno y naranja en pausa; el texto blanco se lee bien en los tres */
 const LOOKS = {
-  off: 'keep-light bg-gradient-to-r from-[#171433] to-[#2d2569] shadow-[0_12px_28px_-14px_rgba(45,37,105,0.9)]',
-  on: 'keep-light bg-gradient-to-r from-emerald-500 to-teal-600 shadow-[0_12px_28px_-12px_rgba(16,185,129,0.8)]',
-  paused: 'keep-light bg-gradient-to-r from-amber-600 to-orange-600 shadow-[0_12px_28px_-12px_rgba(234,88,12,0.75)]',
+  off: 'keep-light bg-[#1e1b4b] shadow-[0_12px_24px_-16px_rgba(30,27,75,0.85)]',
+  on: 'keep-light bg-[#047857] shadow-[0_12px_24px_-14px_rgba(4,120,87,0.75)]',
+  paused: 'keep-light bg-[#c2410c] shadow-[0_12px_24px_-14px_rgba(194,65,12,0.7)]',
 } as const
 
 export function DutyButton({ tripCompany, onChanged }: DutyButtonProps) {

@@ -15,7 +15,8 @@ import { shownColor } from '@/lib/display'
 // Las dos cosas que se hacen con una compañía de % del viaje: subir cada
 // trabajo (la captura) y, cuando pagan, subir el reporte de pago. Solo se ve
 // cuando la compañía elegida paga así. «Agregar trabajo», lo de cada viaje,
-// va grande y se mueve; «Me pagaron», en verde debajo.
+// va grande, verde y se mueve; «Me pagaron», blanco con su ícono verde debajo.
+// Sin caja alrededor (estilo «Fintech moderna»): la compañía va arriba, chiquita.
 
 interface FareActionsProps {
   readonly company: PayCompany
@@ -31,7 +32,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
   const resuming = reportDraft?.companyId === company.id && isUnfinished(reportDraft)
 
   return (
-    <section className="rounded-2xl border border-ink/[0.09] bg-white p-3 shadow-sm">
+    <section>
       <div className="flex items-center gap-2 px-1 pb-2.5">
         <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(company.color) }} />
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{company.name}</span>
@@ -43,9 +44,9 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
           type="button"
           data-guide="fare-paid"
           onClick={() => setOpen('report')}
-          className="card-depth card-tone-emerald flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-transform active:scale-[0.98] touch-manipulation"
+          className="flex w-full items-center gap-3 rounded-2xl border border-ink/[0.09] bg-white px-4 py-3 text-left shadow-sm transition-transform active:scale-[0.98] touch-manipulation"
         >
-          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md shadow-emerald-600/30">
+          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[14px] bg-emerald-100 text-emerald-700">
             <HandCoins className="h-6 w-6" />
           </span>
           <span className="min-w-0 flex-1">
@@ -54,7 +55,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
               ? <span className="mt-0.5 block truncate text-[12.5px] font-semibold text-amber-700">Seguir tu revisión</span>
               : <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">Reporte o a mano</span>}
           </span>
-          <ChevronRight className="h-5 w-5 flex-shrink-0 text-emerald-600" />
+          <ChevronRight className="h-5 w-5 flex-shrink-0 text-ink-3" />
         </button>
       </div>
 

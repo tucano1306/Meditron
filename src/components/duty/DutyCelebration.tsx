@@ -220,7 +220,7 @@ function lookOf(change: DutyChange, action: DutyAction): Look {
   switch (action) {
     case 'on':
       return {
-        tone: 'on', tag: 'On duty', header: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700',
+        tone: 'on', tag: 'On duty', header: 'bg-[#047857]',
         Icon: CarFront, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
         kicker: `On duty · desde las ${t(change.at)}`, title: '¡Estás ON DUTY!',
         text: 'Que tengas un buen día. Cuando termines, ponte OFF DUTY.', cta: '¡A trabajar!', confetti: 36,
@@ -230,7 +230,7 @@ function lookOf(change: DutyChange, action: DutyAction): Look {
       }
     case 'off':
       return {
-        tone: 'off', tag: 'Off duty', header: 'bg-gradient-to-br from-[#1f1b4d] via-[#33287a] to-[#5b3df5]',
+        tone: 'off', tag: 'Off duty', header: 'bg-[#1e1b4b]',
         Icon: Moon, iconColor: 'text-[#33287a]', kickerColor: 'text-brand',
         kicker: `Off duty · desde las ${t(change.workEnd)}`, title: '¡Buen trabajo!',
         text: 'Descansa. Cuando vuelvas a trabajar, ponte ON DUTY.', cta: 'Listo', confetti: 24,
@@ -240,7 +240,7 @@ function lookOf(change: DutyChange, action: DutyAction): Look {
       }
     case 'pause':
       return {
-        tone: 'pause', tag: 'En pausa', header: 'bg-gradient-to-br from-amber-500 via-orange-500 to-orange-600',
+        tone: 'pause', tag: 'En pausa', header: 'bg-[#c2410c]',
         Icon: Pause, iconColor: 'text-orange-600', kickerColor: 'text-orange-600',
         kicker: `En pausa · desde las ${t(change.at)}`, title: 'Reloj en pausa',
         text: 'Descansa entre trabajos: este tiempo no cuenta. Cuando salgas al próximo, toca "Seguir trabajando".', cta: 'Listo', confetti: 16,
@@ -250,7 +250,7 @@ function lookOf(change: DutyChange, action: DutyAction): Look {
       }
     case 'resume':
       return {
-        tone: 'on', tag: 'On duty', header: 'bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-700',
+        tone: 'on', tag: 'On duty', header: 'bg-[#047857]',
         Icon: Play, iconColor: 'text-emerald-600', kickerColor: 'text-emerald-600',
         kicker: `On duty · de vuelta a las ${t(change.at)}`, title: '¡De vuelta al trabajo!',
         text: 'El reloj sigue desde donde lo dejaste.', cta: '¡A trabajar!', confetti: 30,

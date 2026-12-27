@@ -13,7 +13,8 @@ import { PendingPill } from './shared'
 // Trabajos, en grande: su estado, el tiempo que lleva corriendo, la hora en que
 // empezó, la ruta y lo que te toca. Al tocarlo se abre (ahí se anota la propina
 // y se termina). Al comenzar un trabajo de Próximos, la lista lo trae al centro
-// de la pantalla.
+// de la pantalla. Tarjeta blanca con el borde índigo (estilo «Fintech moderna»,
+// .job-live en globals.css).
 
 interface LiveJobCardProps {
   readonly job: PaymentJob
@@ -32,14 +33,12 @@ export function LiveJobCard({ job, earned, covered, onOpen }: LiveJobCardProps) 
   const color = job.company ? shownColor(job.company.color) : null
 
   return (
-    // Más ancha que las demás y con un resplandor verde detrás que respira
-    <div data-job-id={job.id} className="relative isolate -mx-1.5 py-1.5">
-      <span aria-hidden className="job-live-glow" />
+    <div data-job-id={job.id} className="py-1">
       <button
         type="button"
         onClick={() => onOpen(job)}
         data-guide="job-open"
-        className="job-live group relative block w-full rounded-3xl px-4 pb-4 pt-3.5 text-left transition-transform duration-150 touch-manipulation active:scale-[0.99]"
+        className="job-live group relative block w-full rounded-[28px] px-5 pb-5 pt-4 text-left transition-transform duration-150 touch-manipulation active:scale-[0.99]"
       >
         <div className="flex items-center justify-between gap-2">
           <JobStatusPill closed={false} />
@@ -47,13 +46,13 @@ export function LiveJobCard({ job, earned, covered, onOpen }: LiveJobCardProps) 
         </div>
 
         {/* El tiempo que lleva */}
-        <div className="mt-3 text-center">
-          <div className="font-mono text-[44px] font-bold leading-none tracking-tight tabular-nums text-ink">{formatDuration(elapsed)}</div>
-          <div className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-700">Tiempo del trabajo</div>
+        <div className="mt-4">
+          <div className="text-[13px] font-medium text-ink-2">Tiempo del trabajo</div>
+          <div className="mt-1 text-[52px] font-bold leading-none tracking-[-0.04em] tabular-nums text-ink">{formatDuration(elapsed)}</div>
         </div>
 
         {/* Qué trabajo es y lo que te toca */}
-        <div className="mt-4 flex items-start gap-3 border-t border-emerald-200/80 pt-3">
+        <div className="mt-5 flex items-start gap-3 border-t border-ink/[0.08] pt-4">
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-1.5">
               {color && <span className="mt-[6px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
@@ -80,20 +79,24 @@ export function LiveJobCard({ job, earned, covered, onOpen }: LiveJobCardProps) 
           )}
         </div>
 
-        {/* La ruta */}
+        {/* La ruta: de dónde (punto hueco) a dónde (punto lleno) */}
         {(job.tripFrom || job.tripTo) && (
-          <div className="mt-3 space-y-1 rounded-xl bg-white/80 px-3 py-2 text-[13px] text-ink ring-1 ring-emerald-100">
+          <div className="mt-4 space-y-2.5 text-[14px] font-semibold text-ink">
             {job.tripFrom && (
-              <p className="flex items-start gap-2"><span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full bg-emerald-500" /><span className="line-clamp-1">{job.tripFrom}</span></p>
+              <p className="relative flex items-start gap-3">
+                <span className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full border-2 border-brand bg-white" />
+                {job.tripTo && <span aria-hidden className="absolute left-[4px] top-[18px] h-[calc(100%-6px)] w-0.5 bg-brand/25" />}
+                <span className="line-clamp-1">{job.tripFrom}</span>
+              </p>
             )}
             {job.tripTo && (
-              <p className="flex items-start gap-2"><span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full bg-rose-500" /><span className="line-clamp-1">{job.tripTo}</span></p>
+              <p className="flex items-start gap-3"><span className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full bg-brand" /><span className="line-clamp-1">{job.tripTo}</span></p>
             )}
           </div>
         )}
 
         {/* Lo que sigue: abrirlo para anotar la propina y terminarlo */}
-        <div className="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-[14px] font-bold text-white shadow-sm transition-colors group-hover:bg-emerald-700">
+        <div className="mt-5 flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl bg-brand px-3 py-2.5 text-[15px] font-bold text-white shadow-[0_10px_20px_-12px_rgb(91_61_245/0.8)] transition-colors group-hover:bg-brand-dark">
           <span className="min-w-0 text-center leading-snug">Toca para terminarlo o anotar la propina</span>
           <ChevronRight className="h-4 w-4 flex-shrink-0" />
         </div>

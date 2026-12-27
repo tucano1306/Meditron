@@ -108,10 +108,10 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <div className="min-h-[100dvh] bg-gradient-to-br from-emerald-50 via-white to-blue-50 flex items-center justify-center px-4 py-6 sm:p-4">
-        <Card className="w-full max-w-md border-0 shadow-xl">
+      <div className="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 sm:p-4">
+        <Card className="w-full max-w-md border-ink/[0.07]">
           <CardContent className="pt-10 sm:pt-12 pb-6 sm:pb-8 text-center">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-full mb-6">
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-[#047857] rounded-full mb-6">
               <Check className="w-10 h-10 text-white" />
             </div>
             <h2 className="text-2xl font-bold text-gray-900 mb-2">¡Cuenta Creada!</h2>
@@ -123,20 +123,20 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-emerald-50 via-white to-blue-50 flex items-center justify-center px-4 py-6 sm:p-4 pb-safe">
+    <div className="min-h-[100dvh] bg-canvas flex items-center justify-center px-4 py-6 sm:p-4 pb-safe">
       <div className="w-full max-w-md">
         {/* Logo y título */}
         <div className="text-center mb-6 sm:mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl shadow-lg shadow-emerald-200 mb-3 sm:mb-4">
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 bg-brand rounded-2xl shadow-hero mb-3 sm:mb-4">
             <Clock className="w-7 h-7 sm:w-8 sm:h-8 text-white" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-emerald-600 to-blue-600 bg-clip-text text-transparent">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
             Meditron
           </h1>
           <p className="text-gray-500 mt-1 text-sm sm:text-base">Control de Tiempo y Pagos</p>
         </div>
 
-        <Card className="border-0 shadow-xl shadow-gray-200/50">
+        <Card className="border-ink/[0.07]">
           <CardHeader className="text-center pb-2">
             <CardTitle className="text-xl">{step === 'account' ? 'Crear Cuenta' : '¿A qué te dedicas?'}</CardTitle>
             <CardDescription>
@@ -172,7 +172,7 @@ export default function RegisterPage() {
                     type="button"
                     onClick={handleCreate}
                     disabled={isLoading || !workType}
-                    className="flex-1 py-5 sm:py-6 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-xl font-medium text-base sm:text-lg shadow-lg shadow-emerald-200 transition-all active:scale-[0.98] touch-manipulation"
+                    className="flex-1 py-5 sm:py-6 bg-brand hover:bg-brand-dark text-white rounded-xl font-semibold text-base sm:text-lg shadow-hero transition-all active:scale-[0.98] touch-manipulation"
                   >
                     {isLoading ? (
                       <div className="flex items-center gap-2">
@@ -205,7 +205,7 @@ export default function RegisterPage() {
                     onChange={(e) => setName(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="Ej. María Pérez"
-                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all outline-none"
+                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all outline-none"
                   />
                 </div>
               </div>
@@ -224,7 +224,7 @@ export default function RegisterPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="tu@email.com"
-                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all outline-none"
+                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all outline-none"
                     required
                   />
                 </div>
@@ -245,13 +245,13 @@ export default function RegisterPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="Mínimo 8 caracteres"
-                    className="w-full pl-11 pr-14 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all outline-none"
+                    className="w-full pl-11 pr-14 py-3 rounded-xl border border-gray-200 focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all outline-none"
                     required
                   />
                   <button
                     type="button"
                     onClick={toggleShowPassword}
-                    className="absolute right-2 top-1/2 transform -translate-y-1/2 p-2 text-gray-400 hover:text-gray-600 active:text-emerald-600 touch-manipulation"
+                    className="absolute right-2 top-1/2 transform -translate-y-1/2 p-2 text-gray-400 hover:text-gray-600 active:text-brand touch-manipulation"
                     aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   >
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -273,7 +273,7 @@ export default function RegisterPage() {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="Repite tu contraseña"
-                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 transition-all outline-none"
+                    className="w-full pl-11 pr-4 py-3 rounded-xl border border-gray-200 focus:border-brand focus:ring-2 focus:ring-brand/20 transition-all outline-none"
                     required
                   />
                 </div>
@@ -289,7 +289,7 @@ export default function RegisterPage() {
               {/* Submit: sigue al paso de a qué te dedicas */}
               <Button
                 type="submit"
-                className="w-full py-5 sm:py-6 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-xl font-medium text-base sm:text-lg shadow-lg shadow-emerald-200 transition-all active:scale-[0.98] touch-manipulation"
+                className="w-full py-5 sm:py-6 bg-brand hover:bg-brand-dark text-white rounded-xl font-semibold text-base sm:text-lg shadow-hero transition-all active:scale-[0.98] touch-manipulation"
               >
                 <div className="flex items-center gap-2">
                   Continuar
@@ -303,7 +303,7 @@ export default function RegisterPage() {
             <div className="mt-6 text-center">
               <p className="text-gray-500">
                 ¿Ya tienes cuenta?{' '}
-                <Link href="/login" className="text-emerald-600 font-medium hover:underline">
+                <Link href="/login" className="text-brand font-medium hover:underline">
                   Inicia Sesión
                 </Link>
               </p>

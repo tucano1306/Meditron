@@ -355,10 +355,9 @@ function WeekStatusBadge({ hasPendingCorrections, hasResolvedCorrections, allPai
   }
   if (allPaid) {
     return (
-      <span className="relative inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow overflow-hidden">
+      <span className="relative inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#047857] text-white">
         <CheckCircle2 className="h-2.5 w-2.5" />
         REVISADO
-        <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer" />
       </span>
     )
   }

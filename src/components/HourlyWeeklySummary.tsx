@@ -142,10 +142,9 @@ export function HourlyWeeklySummary() {
                             Semana {week.weekNumber} - {week.year}
                           </h3>
                           {allReviewed && (
-                            <span className="relative inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-lg overflow-hidden">
+                            <span className="relative inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-[#047857] text-white">
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               REVISADO
-                              <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer" />
                             </span>
                           )}
                         </div>
@@ -228,7 +227,7 @@ export function HourlyWeeklySummary() {
 
                   {/* Expanded entries */}
                   {isExpanded && week.entries.length > 0 && (
-                    <div className="border-t border-purple-200 bg-gradient-to-br from-purple-50 to-indigo-50">
+                    <div className="border-t border-purple-200 bg-purple-50">
                       <div className="px-3 py-2 bg-purple-600 flex items-center gap-2">
                         <Clock className="h-4 w-4 text-white" />
                         <span className="text-white text-sm font-bold">Detalle de entradas</span>

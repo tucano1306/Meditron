@@ -48,7 +48,7 @@ export function WeekHero({ children }: { readonly children: ReactNode }) {
 export function HeroFigure({ amount, children }: { readonly amount: number; readonly children?: ReactNode }) {
   return (
     <div className="week-hero-in mt-2 text-center">
-      <div className="week-hero-amount text-[42px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[48px]">{formatCurrency(amount)}</div>
+      <div className="text-[42px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[48px]">{formatCurrency(amount)}</div>
       {children && <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">{children}</div>}
     </div>
   )
@@ -56,8 +56,8 @@ export function HeroFigure({ amount, children }: { readonly amount: number; read
 
 const CHIP_TONES = {
   glass: 'bg-white/[0.16] text-white ring-1 ring-inset ring-white/30',
-  amber: 'week-hero-chip-amber bg-amber-300 text-amber-950',
-  emerald: 'week-hero-chip-emerald bg-emerald-300 text-emerald-950',
+  amber: 'bg-amber-300 text-amber-950',
+  emerald: 'bg-emerald-300 text-emerald-950',
 } as const
 
 /** Una pastilla de la tarjeta morada: la de color dice qué es la cifra */
