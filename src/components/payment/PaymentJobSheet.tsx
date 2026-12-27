@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Trash2, User, Wallet, X,
+  AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, Bus, CalendarDays, Check, ChevronRight, Clock, Copy, Hash, Loader2, NotebookPen, Pencil, Plus, Receipt, Tag, Trash2, User, Wallet, X,
 } from 'lucide-react'
 import { formatCurrency, floridaShiftToUTC, getFloridaDateComponents, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong } from '@/lib/report-format'
@@ -48,7 +48,7 @@ import {
 // uno nuevo. En el teléfono sube desde abajo; en pantallas grandes es un panel.
 
 /** Parte del formulario que se abre al tocar una tarjeta del trabajo */
-export type EditFocus = 'company' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes' | 'trip'
+export type EditFocus = 'company' | 'passenger' | 'client' | 'when' | 'pay' | 'extras' | 'cobro' | 'details' | 'notes' | 'trip'
 
 export type SheetMode =
   /** El trabajo; `back` = la vista de la que se vino (el cobro) */
@@ -218,6 +218,25 @@ function useClientSuggestions(): string[] {
   return clients
 }
 
+/**
+ * Los pasajeros de la compañía del trabajo, solo los suyos (sus próximos
+ * primero), para escribir el nombre igual que en el próximo
+ */
+function usePassengerSuggestions(companyId: string | null): string[] {
+  const [names, setNames] = useState<{ companyId: string; list: string[] } | null>(null)
+  useEffect(() => {
+    if (!companyId) return
+    let alive = true
+    fetch(`/api/payment/clients?companyId=${encodeURIComponent(companyId)}`)
+      .then(res => res.json())
+      .then(json => { if (alive && json.success) setNames({ companyId, list: json.data }) })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [companyId])
+  // Si se cambia la compañía no quedan los nombres de la otra
+  return names?.companyId === companyId ? names.list : []
+}
+
 // ── Detalle ───────────────────────────────────────────────────────────────────
 
 interface DetailRowProps {
@@ -226,6 +245,23 @@ interface DetailRowProps {
   readonly value: React.ReactNode
   /** Tocar la fila abre su edición */
   readonly onEdit?: () => void
+}
+
+/** El mismo nombre, sin fijarse en mayúsculas ni espacios de más */
+const sameName = (a: string, b: string) => a.replaceAll(/\s+/g, ' ').trim().toLowerCase() === b.replaceAll(/\s+/g, ' ').trim().toLowerCase()
+
+/** La descripción es el mismo nombre del pasajero (así quedan los trabajos que salen de Próximos) */
+const followsPassenger = (d: Pick<JobDraft, 'client' | 'fare'>) => d.client.trim() !== '' && sameName(d.client, d.fare?.passenger ?? '')
+
+/**
+ * Quién es el cliente, en su fila del trabajo: el pasajero en las compañías de %
+ * del viaje y, sin compañía, el cliente. Con ese nombre y la recogida o el
+ * destino la app reconoce al cliente cuando lo repites (las estrellas)
+ */
+function nameRowOf(job: PaymentJob, fareShare: boolean): { label: string; value: string; focus: EditFocus } | null {
+  if (fareShare) return { label: 'Pasajero', value: job.fare?.passenger?.trim() ?? '', focus: 'passenger' }
+  if (!job.company) return { label: 'Cliente', value: job.client?.trim() ?? '', focus: 'client' }
+  return null
 }
 
 function DetailRow({ icon, label, value, onEdit }: DetailRowProps) {
@@ -290,6 +326,11 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
   // trabajo ya tiene algo; si no, plegadas pero siempre a mano para quien maneja
   const tripSaved = tracksTrip || hasTripData(job)
   const [tripOpen, setTripOpen] = useState(false)
+  // Quién es el cliente (arriba de todo) y la descripción, si dice otra cosa
+  const name = nameRowOf(job, Boolean(fareCompany))
+  const description = job.client && !(name && sameName(job.client, name.value)) ? job.client : null
+  // Sin recogida ni destino la app no lo reconoce cuando repite
+  const placed = Boolean(job.tripFrom?.trim() || job.tripTo?.trim())
 
   return (
     <div className="space-y-5">
@@ -342,6 +383,19 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
 
       {/* Datos: cada fila abre su parte del formulario */}
       <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">
+        {name && (
+          <DetailRow
+            icon={<User className="h-4 w-4" />}
+            label={name.label}
+            onEdit={() => onEdit(name.focus)}
+            value={name.value ? (
+              <span data-client-name>
+                <span className="font-semibold">{name.value}</span>
+                {!placed && <span className="mt-0.5 block text-[12px] leading-snug text-amber-700">Agrega la recogida o el destino para reconocerlo cuando repita</span>}
+              </span>
+            ) : <span className="text-ink-3">Toca para agregarlo</span>}
+          />
+        )}
         {job.company && (
           <DetailRow
             icon={<Building2 className="h-4 w-4" />}
@@ -368,7 +422,7 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
         )}
         <DetailRow icon={<CalendarDays className="h-4 w-4" />} label="Fecha" value={formatKeyLong(job.date)} onEdit={() => onEdit('when')} />
         <DetailRow icon={<Clock className="h-4 w-4" />} label="Horario" value={jobHoursLabel(job)} onEdit={() => onEdit('when')} />
-        {job.client && <DetailRow icon={<User className="h-4 w-4" />} label={job.company ? 'Descripción' : 'Cliente'} value={job.client} onEdit={() => onEdit('details')} />}
+        {description && <DetailRow icon={<Tag className="h-4 w-4" />} label="Descripción" value={description} onEdit={() => onEdit('client')} />}
         {job.jobNumber && <DetailRow icon={<Hash className="h-4 w-4" />} label="Trabajo #" value={<span className="font-mono font-semibold">{job.jobNumber}</span>} onEdit={() => onEdit('details')} />}
         {/* Quien maneja lo elige aquí mismo; los demás solo lo ven si lo anotaron */}
         {drives ? <VehicleRow job={job} onSaved={onQuickSaved} /> : job.vehicle && <DetailRow icon={<Bus className="h-4 w-4" />} label="Vehículo" value={vehicleLabel(job.vehicle)} onEdit={() => onEdit('details')} />}
@@ -487,9 +541,13 @@ interface JobFormProps {
   }
 }
 
+/** El trabajo como se compara para el aviso: el pasajero aparte de la tarifa */
+type JobChangeShape = JobDraft & { readonly passenger: string }
+
 /** Partes del trabajo, como se nombran en el aviso de lo que se guardó */
-const JOB_CHANGE_FIELDS: readonly ChangeField<JobDraft>[] = [
+const JOB_CHANGE_FIELDS: readonly ChangeField<JobChangeShape>[] = [
   ['companyId', 'compañía'],
+  ['passenger', 'pasajero'],
   ['date', 'fecha'],
   [['start', 'end'], 'horario'],
   [['amount', 'autoPay'], 'pago'],
@@ -506,6 +564,22 @@ const JOB_CHANGE_FIELDS: readonly ChangeField<JobDraft>[] = [
   ['trip', 'ruta'],
   ['notes', 'notas'],
 ]
+
+/**
+ * Lo que cambió, como lo dice el aviso. La descripción que solo siguió al
+ * pasajero (era su mismo nombre) no se nombra aparte; sin compañía es «cliente»
+ */
+function jobChanges(initial: JobDraft, draft: JobDraft, hasCompany: boolean): string[] {
+  const shape = (d: JobDraft, client: string): JobChangeShape => ({
+    ...d,
+    client,
+    passenger: d.fare?.passenger ?? '',
+    fare: d.fare ? { ...d.fare, passenger: '' } : null,
+  })
+  const mirrored = followsPassenger(initial) && sameName(draft.client, draft.fare?.passenger ?? '')
+  const fields = hasCompany ? JOB_CHANGE_FIELDS : JOB_CHANGE_FIELDS.map(([keys, label]): ChangeField<JobChangeShape> => [keys, keys === 'client' ? 'cliente' : label])
+  return changedParts(shape(initial, initial.client), shape(draft, mirrored ? initial.client : draft.client), fields)
+}
 
 /**
  * Lleva a la vista la parte marcada con `data-edit` y pone el cursor en su
@@ -684,6 +758,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   const paidByReport = jobFare?.paidTotal != null
   // Al editar un trabajo de % del viaje se edita también su tarifa y los datos del viaje
   const fareEdit = fareSettings !== null && jobId !== undefined
+  const passengers = usePassengerSuggestions(fareEdit ? company?.id ?? null : null)
   const fareDraft = draft.fare ?? fareDraftOf(null)
   const setFare = (patch: Partial<FareEditDraft>) => setDraft(d => ({ ...d, fare: { ...(d.fare ?? fareDraftOf(null)), ...patch } }))
   const fareLines = fareEdit ? chargesOf(fareDraft.lines) : []
@@ -728,7 +803,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
   else if (!payReady) blocked = perDayAuto ? 'Buscando el pago del día…' : 'Escribe cuánto te pagaron para poder guardar'
 
   // Al editar: lo que cambió se guarda al salir
-  const changes = autoSave ? changedParts(initial, draft, JOB_CHANGE_FIELDS) : []
+  const changes = autoSave ? jobChanges(initial, draft, Boolean(company)) : []
   usePublishExit(autoSave?.exitRef, { changes, blocked, draft })
 
   // Datos del viaje: recogida y destino son la ruta del trabajo; lo demás va en la tarifa
@@ -739,6 +814,23 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
     }
     const fields = Object.entries({ passenger, account, requirements, billing, serviceType, collect }).filter(([, v]) => v !== undefined)
     if (fields.length > 0) setFare(Object.fromEntries(fields) as Partial<FareEditDraft>)
+  }
+
+  // El pasajero. La descripción que era su mismo nombre (la de Próximos) lo sigue
+  const setPassenger = (passenger: string) => setDraft(d => ({
+    ...d,
+    fare: { ...(d.fare ?? fareDraftOf(null)), passenger },
+    ...(followsPassenger(d) ? { client: passenger } : {}),
+  }))
+  // Con el nombre hace falta la recogida o el destino para reconocerlo cuando repita
+  const placed = Boolean(draft.trip.from.trim() || draft.trip.to.trim())
+  const goToTrip = () => {
+    setTripOpen(true)
+    requestAnimationFrame(() => {
+      const section = bodyRef.current?.querySelector<HTMLElement>('[data-edit~="trip"]')
+      section?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      section?.querySelector<HTMLInputElement>('#edit-trip-from')?.focus({ preventScroll: true })
+    })
   }
 
   const pickCompany = (next: PayCompany | null) => {
@@ -797,6 +889,43 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             )}
           </div>
           {company && <p className="mt-1.5 text-[11px] text-ink-2">{describePay(company)} · {company.paysLater ? 'paga después' : 'paga al terminar'}</p>}
+        </section>
+      )}
+
+      {/* Quién es: el pasajero (va en la tarifa). Con su nombre y la recogida o el
+          destino la app reconoce al cliente cuando lo repites */}
+      {fareEdit && (
+        <section data-edit="passenger">
+          <label className={labelClass}>
+            Pasajero
+            <input
+              type="text"
+              list="payment-passengers"
+              value={fareDraft.passenger}
+              maxLength={80}
+              onChange={e => setPassenger(e.target.value)}
+              placeholder="Nombre del pasajero"
+              autoComplete="off"
+              autoCapitalize="words"
+              enterKeyHint="done"
+              className={inputClass}
+              style={{ fontSize: '16px' }}
+            />
+            <datalist id="payment-passengers">
+              {passengers.map(name => <option key={name} value={name} />)}
+            </datalist>
+          </label>
+          {fareDraft.passenger.trim() && !placed && (
+            <p data-needs-place className="mt-1.5 text-[12px] leading-snug text-ink-2">
+              <span>Para reconocerlo cuando repita, la app usa el nombre y la recogida o el destino.</span>
+              {showTrip && (
+                <>
+                  {' '}
+                  <button type="button" onClick={goToTrip} className="font-semibold text-brand underline underline-offset-2 touch-manipulation">Escribir la dirección</button>
+                </>
+              )}
+            </p>
+          )}
         </section>
       )}
 
@@ -950,7 +1079,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Detalles */}
       <section data-edit="details" className="space-y-3">
-        <label className={labelClass}>
+        <label data-edit="client" className={labelClass}>
           {company ? 'Descripción' : 'Cliente o descripción'} <span className="font-normal text-ink-3">(opcional)</span>
           <input type="text" list="payment-clients" value={draft.client} maxLength={80} onChange={e => set({ client: e.target.value })} placeholder="Ej: Hotel Marriott, boda Pérez…" className={inputClass} style={{ fontSize: '16px' }} />
           <datalist id="payment-clients">
@@ -982,7 +1111,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
         </label>
       </section>
 
-      {/* Lo que trae la captura del viaje: pasajero, cuenta, indicaciones… (la ruta, si se ve abajo, se edita allí) */}
+      {/* Lo que trae la captura del viaje: cuenta, indicaciones… (el pasajero va arriba y la ruta, si se ve abajo, se edita allí) */}
       {fareEdit && (
         <TripDetailsFields
           value={{
@@ -990,7 +1119,7 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
             passenger: fareDraft.passenger, account: fareDraft.account, requirements: fareDraft.requirements,
             billing: fareDraft.billing, serviceType: fareDraft.serviceType, collect: fareDraft.collect,
           }}
-          hide={showTrip ? ['pickup', 'dropoff', 'vehicle'] : ['vehicle']}
+          hide={showTrip ? ['pickup', 'dropoff', 'passenger', 'vehicle'] : ['passenger', 'vehicle']}
           onChange={tripDetailsChange}
         />
       )}

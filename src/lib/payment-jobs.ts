@@ -232,9 +232,12 @@ export function viewTotals(totals: Pick<JobTotals, 'earned' | 'amount' | 'rate' 
     : { earned: totals.amount, rate: ratePerHour(totals.amount, totals.seconds) }
 }
 
-/** Nombre del trabajo para mostrar: cliente, compañía, número o "Trabajo" */
-export function jobTitle(job: Pick<PaymentJob, 'client' | 'jobNumber'> & { company?: Pick<JobCompany, 'name'> | null }): string {
-  return job.client || job.company?.name || (job.jobNumber ? `Trabajo #${job.jobNumber}` : 'Trabajo')
+/** Nombre del trabajo para mostrar: cliente, pasajero, compañía, número o "Trabajo" */
+export function jobTitle(job: Pick<PaymentJob, 'client' | 'jobNumber'> & {
+  company?: Pick<JobCompany, 'name'> | null
+  fare?: Pick<JobFareInfo, 'passenger'> | null
+}): string {
+  return job.client || job.fare?.passenger || job.company?.name || (job.jobNumber ? `Trabajo #${job.jobNumber}` : 'Trabajo')
 }
 
 /** Registro de un día que la compañía ya pagó en otro registro: suma horas, no dinero */

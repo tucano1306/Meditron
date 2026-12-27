@@ -3,8 +3,9 @@
 //   2. un texto con huecos: "{0} trabajos" → "{0} jobs" (lo que llena el hueco también se traduce)
 //   3. "3 trabajos", "8 de 8", "Pago $165.00": números y montos con palabras del diccionario
 //   4. partes separadas por " · ", " — ", " → " o saltos de línea, cada una por su lado
-//   5. "Etiqueta: valor", "Algo (aparte)" y varias frases seguidas, cada pedazo por su lado
-//   6. fechas: "Jueves 24 dic 2026" → "Thursday, Dec 24, 2026"
+//   5. listas: "fecha, horario y propina" → "date, schedule and tip" (si cada cosa se traduce entera)
+//   6. "Etiqueta: valor", "Algo (aparte)" y varias frases seguidas, cada pedazo por su lado
+//   7. fechas: "Jueves 24 dic 2026" → "Thursday, Dec 24, 2026"
 // Si nada sirve devuelve null y el texto se queda como está (un nombre, una dirección, una nota).
 // Nada se traduce a medias: si lo que queda sigue siendo una frase en español, se deja entera.
 // No usa nada del navegador: se prueba con node directamente.
@@ -149,6 +150,17 @@ export function translateDates(text: string): string | null {
 
 // ── El traductor ───────────────────────────────────────────────────────────
 const MAX_DEPTH = 4
+const LIST_ITEM = 40
+
+/** Las cosas de una lista ("fecha, horario y propina"), o null si no lo parece */
+function listItems(text: string): { readonly items: string[]; readonly and: boolean } | null {
+  const last = text.lastIndexOf(' y ')
+  const head = last > 0 ? text.slice(0, last) : text
+  const items = head.split(', ')
+  if (last > 0) items.push(text.slice(last + 3))
+  if (items.length < 2 || items.some(item => !item.trim() || item.length > LIST_ITEM)) return null
+  return { items: items.map(item => item.trim()), and: last > 0 }
+}
 
 export function createTranslator(dictionary: Dictionary): Translate {
   const exact = new Map<string, string>()
@@ -276,6 +288,16 @@ export function createTranslator(dictionary: Dictionary): Translate {
         return part.replace(part.trim(), t)
       })
       return changed ? out.join('') : null
+    }
+
+    // Listas: "fecha, horario y propina" → "date, schedule and tip". Solo si cada cosa se
+    // traduce entera: si no, es una frase o un nombre y se deja como está
+    const listed = listItems(text)
+    if (listed) {
+      const out = listed.items.map(item => inner(item, depth + 1))
+      if (out.every((t): t is string => t !== null)) {
+        return listed.and ? `${out.slice(0, -1).join(', ')} and ${out.at(-1)}` : out.join(', ')
+      }
     }
 
     // "Etiqueta: valor" si la etiqueta está en el diccionario
