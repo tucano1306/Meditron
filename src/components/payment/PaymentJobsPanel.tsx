@@ -10,6 +10,7 @@ import { useTipsView } from '@/hooks/useTipsView'
 import { useJobPages } from '@/hooks/useJobPages'
 import { useNow } from '@/hooks/useNow'
 import { LoadMore } from '@/components/ui/LoadMore'
+import { RepeatStars } from '@/components/ui/RepeatStars'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
@@ -72,7 +73,11 @@ export function JobCard({ job, averageRate, onOpen, standOut = false, now }: Job
       <div className="min-w-0 flex-1 self-center">
         <div className="flex items-start gap-1.5">
           {job.company && <span className="mt-[5px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
-          <span className="line-clamp-2 min-w-0 break-words text-[16px] font-semibold leading-snug text-ink">{title}</span>
+          {/* Las estrellas al lado del nombre y, si no caben, debajo */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="line-clamp-2 min-w-0 break-words text-[16px] font-semibold leading-snug text-ink">{title}</span>
+            <RepeatStars count={job.repeats} />
+          </div>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <JobStatusPill closed={job.closedAt !== null} small />

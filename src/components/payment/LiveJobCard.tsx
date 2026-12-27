@@ -6,6 +6,7 @@ import { shownColor, withAlpha } from '@/lib/display'
 import { formatTime12 } from '@/lib/report-format'
 import { jobTitle, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
 import { useNow } from '@/hooks/useNow'
+import { RepeatStars } from '@/components/ui/RepeatStars'
 import { JobStatusPill } from './JobStatus'
 import { PendingPill } from './shared'
 
@@ -56,7 +57,10 @@ export function LiveJobCard({ job, earned, covered, onOpen }: LiveJobCardProps) 
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-1.5">
               {color && <span className="mt-[6px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
-              <span className="line-clamp-2 min-w-0 break-words text-[18px] font-bold leading-snug text-ink">{title}</span>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <span className="line-clamp-2 min-w-0 break-words text-[18px] font-bold leading-snug text-ink">{title}</span>
+                <RepeatStars count={job.repeats} size="md" />
+              </div>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {job.paymentStatus === 'pending' && <PendingPill small />}

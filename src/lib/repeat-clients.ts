@@ -1,0 +1,189 @@
+// Clientes que repites. Un trabajo es de un cliente que ya llevaste cuando un
+// trabajo de ANTES de la MISMA compañía tiene el mismo nombre (el del pasajero o
+// el cliente) y la misma dirección (la recogida o el destino de uno es la
+// recogida o el destino del otro). La tarjeta lleva cuántas veces lo llevaste
+// antes: de 1 a 5 estrellas y, con más, una estrella y el número (RepeatStars).
+//
+// Solo compara lo que la app ya guarda: no guarda nada nuevo. Nunca cuenta los
+// trabajos de otra compañía (los que no tienen compañía cuentan entre ellos), y
+// el mismo número de trabajo es el mismo viaje, no una vez más.
+//
+// Nombres: sin tildes ni mayúsculas, en cualquier orden ("Prueba, Ana" = "Ana
+// Prueba"), y una inicial vale por un nombre ("Ana P." = "Ana Prueba") si el
+// otro sí es igual entero. Direcciones: sin puntuación, el estado ni el país, con
+// "Street" = "St" y demás; la más corta tiene que caber entera en la otra ("200
+// Ocean Dr" está en "Hotel Ejemplo, 200 Ocean Dr Miami Beach, FL 33139"). Los
+// aeropuertos van por su código ("MIA - Miami International Airport / UA").
+// No usa la base de datos: se prueba con node directamente.
+
+/** Un trabajo hecho o por hacer, con lo que dice quién es el cliente */
+export interface ClientVisit {
+  readonly id: string
+  /** Su compañía (null: sin compañía) */
+  readonly companyId: string | null
+  readonly jobNumber: string | null
+  /** Cuándo fue o será (ms): cuentan las visitas de antes */
+  readonly at: number
+  /** El pasajero o el cliente */
+  readonly name: string | null
+  /** La recogida y el destino (los que haya) */
+  readonly places: readonly (string | null | undefined)[]
+}
+
+interface PlaceKey {
+  /** El código del aeropuerto ("mia"), si es un aeropuerto */
+  readonly airport: string | null
+  readonly words: ReadonlySet<string>
+}
+
+interface VisitKey {
+  readonly visit: ClientVisit
+  readonly name: readonly string[]
+  readonly places: readonly PlaceKey[]
+  readonly number: string | null
+}
+
+/** Sin tildes y en minúsculas */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'sr', 'sra', 'srta', 'don', 'dona', 'sir'])
+
+/** Las palabras del nombre, en su orden y sin "Mr." ni números: "Prueba, Ana (VIP)" → ["prueba", "ana"] */
+export function nameWords(name: string | null | undefined): string[] {
+  if (!name) return []
+  return plain(name)
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/['’`]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(word => word && !TITLES.has(word) && !/^\d+$/.test(word))
+}
+
+/** Una palabra del nombre que vale por la otra: igual, o la inicial de la otra */
+const fits = (x: string, y: string) => x === y || (x.length === 1 && y.startsWith(x)) || (y.length === 1 && x.startsWith(y))
+/** Igual entera (no solo la inicial) */
+const whole = (x: string, y: string) => x === y && x.length > 1
+
+/** El mismo nombre: el primero y el último valen, y al menos uno es igual entero (en cualquier orden) */
+export function sameName(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false
+  if (a.length === 1 || b.length === 1) return a.length === b.length && whole(a[0], b[0])
+  const first = a[0]
+  const last = a[a.length - 1]
+  const pair = (f: string, l: string) => fits(first, f) && fits(last, l) && (whole(first, f) || whole(last, l))
+  return pair(b[0], b[b.length - 1]) || pair(b[b.length - 1], b[0])
+}
+
+/** Las palabras con que se busca un nombre: la primera y la última, enteras */
+function nameAnchors(name: readonly string[]): string[] {
+  if (name.length === 0) return []
+  const ends = name.length === 1 ? [name[0]] : [name[0], name[name.length - 1]]
+  return [...new Set(ends.filter(word => word.length > 1))]
+}
+
+const SHORT: Readonly<Record<string, string>> = {
+  street: 'st', avenue: 'ave', av: 'ave', drive: 'dr', road: 'rd', boulevard: 'blvd', lane: 'ln', court: 'ct',
+  place: 'pl', parkway: 'pkwy', highway: 'hwy', terrace: 'ter', circle: 'cir', trail: 'trl', square: 'sq',
+  north: 'n', south: 's', east: 'e', west: 'w', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw',
+  suite: 'ste', apartment: 'apt', international: 'intl', fort: 'ft', mount: 'mt', saint: 'st',
+}
+/** Palabras que no dicen dónde es: el estado y las de enlace */
+const NOISE = new Set(['fl', 'florida', 'the', 'of', 'and', 'de', 'la', 'el'])
+/** El país al final: "…, FL 33133 US", "(United States of America)" */
+const COUNTRY = /(?:[\s,(]+(?:united states(?: of america)?|usa|us)\)?)+\s*$/
+
+/** El código de un aeropuerto: "MIA - Miami International Airport / UA", "Orlando International Airport (MCO)" o "MCO" */
+function airportOf(original: string, text: string): string | null {
+  const lead = /^\s*([a-z]{3})\s*[-–]/.exec(text)
+  if (lead && /\b(?:airport|aeropuerto)\b/.test(text)) return lead[1]
+  const inParens = /\(([a-z]{3})\)/.exec(text)
+  if (inParens && /\b(?:airport|aeropuerto)\b/.test(text)) return inParens[1]
+  if (/^\s*[A-Z]{3}\s*$/.test(original)) return text.trim()
+  return null
+}
+
+export function placeKey(place: string | null | undefined): PlaceKey | null {
+  if (!place?.trim()) return null
+  const text = plain(place)
+  const airport = airportOf(place, text)
+  const words = new Set(
+    text
+      .replace(COUNTRY, '')
+      .replace(/['’`]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map(word => SHORT[word] ?? word)
+      .filter(word => !NOISE.has(word)),
+  )
+  return airport || words.size > 0 ? { airport, words } : null
+}
+
+/** La misma dirección: el mismo aeropuerto, o la más corta (de 2 palabras o más) cabe entera en la otra */
+export function samePlace(a: PlaceKey, b: PlaceKey): boolean {
+  if (a.airport && b.airport) return a.airport === b.airport
+  const [small, big] = a.words.size <= b.words.size ? [a.words, b.words] : [b.words, a.words]
+  if (small.size === 0 || (small.size === 1 && big.size > 1)) return false
+  for (const word of small) if (!big.has(word)) return false
+  return true
+}
+
+function keyOf(visit: ClientVisit): VisitKey | null {
+  const name = nameWords(visit.name)
+  if (nameAnchors(name).length === 0) return null
+  const places = visit.places.map(placeKey).filter((key): key is PlaceKey => key !== null)
+  if (places.length === 0) return null
+  return { visit, name, places, number: visit.jobNumber?.trim().toLowerCase() || null }
+}
+
+/** Tiene nombre y dirección: puede ser de un cliente que repites */
+export function canRepeat(visit: ClientVisit): boolean {
+  return keyOf(visit) !== null
+}
+
+function sameClient(a: VisitKey, b: VisitKey): boolean {
+  return sameName(a.name, b.name) && a.places.some(p => b.places.some(q => samePlace(p, q)))
+}
+
+/** Fue antes (a la misma hora, el orden de siempre) */
+const before = (a: ClientVisit, b: ClientVisit) => a.at < b.at || (a.at === b.at && a.id < b.id)
+
+const bucketOf = (companyId: string | null, word: string) => `${companyId ?? ''}\u0000${word}`
+
+/**
+ * Por cada trabajo, cuántas veces llevaste antes a ese cliente en su misma
+ * compañía (solo los que ya lo llevaste). `history` puede traer los mismos
+ * trabajos de `targets`: uno no se cuenta a sí mismo.
+ */
+export function earlierVisits(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, number> {
+  // Por compañía y por la primera o la última palabra del nombre: el mismo nombre comparte una de ellas
+  const buckets = new Map<string, VisitKey[]>()
+  for (const visit of history) {
+    const key = keyOf(visit)
+    if (!key) continue
+    for (const word of nameAnchors(key.name)) {
+      const bucket = bucketOf(visit.companyId, word)
+      const list = buckets.get(bucket)
+      if (list) list.push(key)
+      else buckets.set(bucket, [key])
+    }
+  }
+  const counts = new Map<string, number>()
+  for (const target of targets) {
+    const key = keyOf(target)
+    if (!key) continue
+    const seen = new Set<string>()
+    const numbers = new Set<string>()
+    for (const word of nameAnchors(key.name)) {
+      for (const other of buckets.get(bucketOf(target.companyId, word)) ?? []) {
+        const { visit } = other
+        if (seen.has(visit.id) || visit.id === target.id || !before(visit, target)) continue
+        seen.add(visit.id)
+        // El mismo número de trabajo es el mismo viaje: ni este ni dos veces otro
+        if (other.number && (other.number === key.number || numbers.has(other.number))) continue
+        if (!sameClient(key, other)) continue
+        if (other.number) numbers.add(other.number)
+        counts.set(target.id, (counts.get(target.id) ?? 0) + 1)
+      }
+    }
+  }
+  return counts
+}

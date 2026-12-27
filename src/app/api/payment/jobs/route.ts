@@ -10,6 +10,7 @@ import { summarizeJobs } from '@/lib/payment-jobs'
 import { jobSearchOrder, jobSearchWhere, parseJobSearch, refineJobs } from '@/lib/payment-search'
 import { parsePageRequest } from '@/lib/job-page'
 import { jobPage } from '@/lib/job-page-store'
+import { withRepeats } from '@/lib/repeat-clients-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -32,7 +33,11 @@ export async function GET(request: NextRequest) {
     const params = new URL(request.url).searchParams
     const search = parseJobSearch(params)
     const page = parsePageRequest(params)
-    if (page) return NextResponse.json({ success: true, data: await jobPage(userId, search, page) })
+    if (page) {
+      const found = await jobPage(userId, search, page)
+      // Con cuántas veces llevaste antes a cada cliente (las estrellas de la tarjeta)
+      return NextResponse.json({ success: true, data: { ...found, jobs: await withRepeats(userId, found.jobs) } })
+    }
 
     const rows = await prisma.paymentEntry.findMany({
       where: jobSearchWhere(userId, search),
@@ -44,7 +49,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        jobs: found.slice(0, MAX_RESULTS),
+        jobs: await withRepeats(userId, found.slice(0, MAX_RESULTS)),
         totals: summarizeJobs(found),
         truncated: found.length > MAX_RESULTS || rows.length === MAX_SCAN,
       },

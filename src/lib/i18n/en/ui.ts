@@ -5,6 +5,7 @@ export const exact: Record<string, string> = {
   "Aviso enviado: debe sonar en unos segundos": "Alert sent: it should ring in a few seconds",
   "Borrando...": "Deleting...",
   "Cargando más": "Loading more",
+  "Cliente repetido: 1 vez antes": "Repeat client: 1 time before",
   "Descargar": "Download",
   "Error al cargar las compañías": "Couldn't load the companies",
   "Error al cargar tu perfil": "Couldn't load your profile",
@@ -29,6 +30,7 @@ export const exact: Record<string, string> = {
 export const patterns: Record<string, string> = {
   "Ahora sal de la app o bloquea el teléfono: en {0} segundos te llega el aviso": "Now leave the app or lock the phone: the alert arrives in {0} seconds",
   "Cerrar {0}": "Close {0}",
+  "Cliente repetido: {0} veces antes": "Repeat client: {0} times before",
   "No se guardó: {0}": "Not saved: {0}",
   "Se guarda al salir: {0}": "It saves when you leave: {0}",
 }

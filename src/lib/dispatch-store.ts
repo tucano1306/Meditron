@@ -17,6 +17,7 @@ import { rateFor, type Company } from './companies'
 import { getOrCreateWeek } from './week-utils'
 import { vehicleFromReport } from './vehicle-kind'
 import { plainName } from './vehicle-presets'
+import { upcomingRepeats } from './repeat-clients-store'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number }
 
@@ -388,6 +389,12 @@ export interface UpcomingJobView {
   cancelledAt: string | null
   receivedAt: string
   status: string
+  /**
+   * Cuántas veces llevaste antes a este cliente (el mismo nombre y la misma
+   * dirección) en la compañía del próximo: las estrellas de la tarjeta. 0 si
+   * nunca, o si todavía no tiene compañía (ver repeat-clients)
+   */
+  repeats: number
 }
 
 function stopsOf(value: Prisma.JsonValue | null): string[] {
@@ -415,7 +422,7 @@ export function carVehicleOf(job: Pick<UpcomingJob, 'vehicleType' | 'unit' | 'ca
   return vehicleTypeLabel(job.vehicleType)?.slice(0, 30) ?? null
 }
 
-function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null): UpcomingJobView {
+function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeats = 0): UpcomingJobView {
   return {
     id: row.id,
     source: row.source,
@@ -446,6 +453,7 @@ function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null): UpcomingJo
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     receivedAt: row.receivedAt.toISOString(),
     status: row.status,
+    repeats,
   }
 }
 
@@ -482,8 +490,9 @@ export async function listUpcoming(userId: string, mode: DispatchMode, companyId
       ? prisma.upcomingJob.findMany({ where: { ...upcomingWhere(userId), payCompanyId: null, companyId: null, AND: [classFits(mode)] }, orderBy: [{ pickupAt: 'asc' }, { createdAt: 'asc' }], take: 20 })
       : Promise.resolve([]),
   ])
-  const estimate = await estimator(userId, mode, companyId)
-  return { jobs: rows.map(row => viewOf(row, estimate(row))), unassigned: loose.map(row => viewOf(row, null)) }
+  // Los que no tienen compañía no llevan estrellas: no se cuentan en una compañía que no es la suya
+  const [estimate, repeats] = await Promise.all([estimator(userId, mode, companyId), upcomingRepeats(userId, mode, companyId, rows)])
+  return { jobs: rows.map(row => viewOf(row, estimate(row), repeats.get(row.id))), unassigned: loose.map(row => viewOf(row, null)) }
 }
 
 async function canTakeDispatch(userId: string, mode: DispatchMode, companyId: string): Promise<boolean> {
