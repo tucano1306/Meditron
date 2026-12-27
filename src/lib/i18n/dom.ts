@@ -69,11 +69,9 @@ function translateGroup(parent: Element, nodes: Text[]) {
   if (!hasText(joined)) return
   const en = englishOf(joined.trim(), parent)
   if (en === null) {
-    // Sin inglés: cada pedazo vuelve a su español
-    nodes.forEach((node, i) => {
-      if (node.nodeValue !== pieces[i]) node.nodeValue = pieces[i]
-      written.delete(node)
-    })
+    // Sin inglés el texto entero: cada pedazo por su lado ("· " y "en curso" → "· in progress").
+    // Lo que no tiene inglés vuelve a su español
+    nodes.forEach((node, i) => translateSingle(node, pieces[i], parent))
     return
   }
   nodes.forEach((node, i) => write(node, i === 0 ? spaced(joined, en) : ''))

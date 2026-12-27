@@ -205,6 +205,8 @@ export const exact: Record<string, string> = {
 }
 
 export const patterns: Record<string, string> = {
+  "{0}% de {1}": "{0}% of {1}",
+  "pagaste {0}": "you paid {0}",
   "+{0} del parking garantizado": "+{0} from guaranteed parking",
   "Agregar #{0} como trabajo nuevo": "Add #{0} as a new job",
   "Aplicar el trabajo #{0}": "Apply job #{0}",

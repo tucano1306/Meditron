@@ -269,7 +269,7 @@ export const patterns: Record<string, string> = {
   "+{0} sin anotar": "+{0} not logged",
   "A {0}{1} {2} con la corrección pendiente hasta que la marques resuelta.": "To {0}{1} {2} with the correction pending until you mark it resolved.",
   "Acordado: {0}": "Agreed: {0}",
-  "Al guardar, la app llena {0} con lo que dice el reporte y {1} con lo que te pagan: {2}.{3}{4}": "When you save, the app fills {0} with what the report says and {1} with what they pay you: {2}.{3}{4}",
+  "Al guardar, la app llena {0} con lo que dice el reporte y {1} con lo que te pagan: {2}.{3}{4}": "When you save, the app fills {0} with what the report says and what they pay you: {2}.{3}{4}",
   "Comprobado −{0}": "Verified −{0}",
   "Comprobado: {0} menos": "Verified: {0} less",
   "Cotejado el {0}": "Checked on {0}",

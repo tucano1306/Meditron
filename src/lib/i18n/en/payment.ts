@@ -474,6 +474,7 @@ export const patterns: Record<string, string> = {
   "Quitar{0} de Por Pago": "Remove{0} from Per Job",
   "Resultados para “{0}”": "Results for “{0}”",
   "Se anotan en cada trabajo: ábrelo y toca {0}. {1}": "They're logged on each job: open it and tap {0}. {1}",
+  "Se anotan en cada trabajo: ábrelo y toca {0}.": "They're logged on each job: open it and tap {0}.",
   "Semana {0}": "Week {0}",
   "Semana {0}: {1}": "Week {0}: {1}",
   "Si no, los días anteriores conservan {0} y el nuevo monto aplica desde hoy.": "If not, earlier days keep {0} and the new amount applies from today.",
