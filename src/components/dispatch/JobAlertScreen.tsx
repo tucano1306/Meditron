@@ -2,17 +2,20 @@
 
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
-import { BellRing, Bus, CalendarClock, Car, Clock, Volume2, X, XCircle } from 'lucide-react'
+import { ArrowRight, BellRing, Bus, CalendarClock, Car, Clock, Volume2, X, XCircle } from 'lucide-react'
 import type { AlertCard } from '@/lib/push'
 import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from '@/lib/alert-sound'
+import { openJobScreen } from '@/lib/job-focus'
 
 // El pantallazo de un trabajo que llega con la app abierta, como en las apps de
 // delivery: ocupa la pantalla con lo que te toca, la hora y de dónde a dónde, y
-// suena un timbre y vibra hasta tocar «Ver trabajo» o «Cerrar». El aviso llega
-// por public/sw.js; con la app cerrada lo muestra el teléfono (una app web no
-// se puede abrir sola). Al tocar ese aviso, o al abrir la app con avisos sin
-// ver, sale también el pantallazo, sin timbre: ya sonó el del teléfono. Se
-// monta una vez en el layout.
+// suena un timbre y vibra hasta tocar «Ver trabajo» o «Cerrar». Si llegan
+// varios, se ven todos en la misma pantalla, cada uno con su «Ver trabajo», que
+// abre ese trabajo en la pantalla de su compañía. El aviso llega por
+// public/sw.js; con la app cerrada lo muestra el teléfono (una app web no se
+// puede abrir sola). Al tocar ese aviso, o al abrir la app con avisos sin ver,
+// sale también el pantallazo, sin timbre: ya sonó el del teléfono. Se monta una
+// vez en el layout.
 
 type AlertKind = 'job' | 'cancel' | 'time' | 'summary' | 'test'
 
@@ -181,10 +184,32 @@ function headingOf(alert: ShownAlert): string {
 function primaryLabelOf(kind: AlertKind): string {
   switch (kind) {
     case 'test': return 'Listo'
-    case 'cancel': return 'Ver próximos'
     case 'summary': return 'Ver trabajos'
     default: return 'Ver trabajo'
   }
+}
+
+/** Varios a la vez: "¡3 trabajos nuevos!" o, si hay de otra clase, "3 avisos de trabajos" */
+function headingOfMany(alerts: readonly ShownAlert[]): string {
+  const jobs = alerts.filter(alert => alert.kind === 'job').length
+  return jobs === alerts.length ? `¡${jobs} trabajos nuevos!` : `${alerts.length} avisos de trabajos`
+}
+
+/** En la lista de varios: qué aviso es cada uno */
+function kindLabelOf(kind: AlertKind): string {
+  switch (kind) {
+    case 'job': return 'Nuevo'
+    case 'time': return 'Cambió la hora'
+    case 'cancel': return 'Cancelado'
+    case 'summary': return 'Varios'
+    default: return 'Prueba'
+  }
+}
+
+/** El número del trabajo del aviso (de su tarjeta o de su etiqueta "job-…"), para abrirlo */
+function jobNumberOf(alert: ShownAlert): string | null {
+  if (alert.kind !== 'job' && alert.kind !== 'time' && alert.kind !== 'cancel') return null
+  return alert.card?.number ?? (alert.tag?.startsWith('job-') ? alert.tag.slice(4) : null)
 }
 
 function Row({ icon: Icon, children }: { readonly icon: ComponentType<{ className?: string }>; readonly children: ReactNode }) {
@@ -213,6 +238,11 @@ function Route({ from, to }: { readonly from: string | null; readonly to: string
   )
 }
 
+/** "Era hoy · 9:30 AM": la hora del trabajo que cancelaron */
+function wasWhen(when: string | null): string {
+  return when ? `Era ${when.replace(/^Hoy|^Mañana/, word => word.toLowerCase())}` : 'Ya no tienes que hacerlo'
+}
+
 /** Lo del trabajo en la tarjeta blanca, según el aviso */
 function Details({ alert, theme }: { readonly alert: ShownAlert; readonly theme: Theme }) {
   const card = alert.card
@@ -235,7 +265,7 @@ function Details({ alert, theme }: { readonly alert: ShownAlert; readonly theme:
   if (alert.kind === 'cancel') {
     return (
       <div className="space-y-3">
-        <p className="text-[22px] font-extrabold leading-tight text-ink">{card.when ? `Era ${card.when.replace(/^Hoy|^Mañana/, word => word.toLowerCase())}` : 'Ya no tienes que hacerlo'}</p>
+        <p className="text-[22px] font-extrabold leading-tight text-ink">{wasWhen(card.when)}</p>
         <Route from={card.from} to={card.to} />
       </div>
     )
@@ -261,6 +291,111 @@ function Details({ alert, theme }: { readonly alert: ShownAlert; readonly theme:
         {card.vehicle && <Row icon={VehicleIcon}>{card.vehicle}</Row>}
         <Route from={card.from} to={card.to} />
       </div>
+    </div>
+  )
+}
+
+/** En la lista de varios, arriba a la derecha: lo que te toca */
+function CompactHeadline({ alert, theme }: { readonly alert: ShownAlert; readonly theme: Theme }) {
+  const card = alert.card
+  if (!card?.amount || alert.kind === 'cancel' || alert.kind === 'summary') return null
+  return (
+    <div className="flex-shrink-0 text-right">
+      {card.amountLabel && <p className={`text-[11px] font-bold uppercase tracking-wide ${theme.accent}`}>{card.amountLabel}</p>}
+      <p className="text-[26px] font-black leading-none tracking-tight text-ink">{card.amount}</p>
+    </div>
+  )
+}
+
+/** En la lista de varios: lo del trabajo en dos renglones (se ven dos o tres sin bajar) */
+function CompactDetails({ alert, theme }: { readonly alert: ShownAlert; readonly theme: Theme }) {
+  const card = alert.card
+  if (!card) return <p className="mt-2 text-[14px] font-semibold text-ink-2">Ábrelo en Próximos para verlo.</p>
+  if (alert.kind === 'summary') {
+    return (
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {(card.numbers ?? []).map(number => (
+          <span key={number} className="rounded-lg bg-ink/[0.06] px-2 py-0.5 font-mono text-[13px] font-bold text-ink">#{number}</span>
+        ))}
+      </div>
+    )
+  }
+  const VehicleIcon = /sprinter|bus|coach/i.test(card.vehicle ?? '') ? Bus : Car
+  let when: ReactNode = card.when
+  // La hora nueva, en el color del aviso, y debajo la de antes tachada
+  if (alert.kind === 'time') when = <span className={`font-extrabold ${theme.accent}`}>{card.when ?? 'Sin hora'}</span>
+  else if (alert.kind === 'cancel') when = wasWhen(card.when)
+  return (
+    <div className="mt-2.5 space-y-1.5 text-[15px] font-semibold text-ink">
+      {(when || card.vehicle) && (
+        <p className="flex min-w-0 items-center gap-1.5">
+          {when && <Clock className="h-4 w-4 flex-shrink-0 text-ink-3" />}
+          {when && <span className="min-w-0 truncate">{when}</span>}
+          {when && card.vehicle && <span className="flex-shrink-0 text-ink-3">·</span>}
+          {card.vehicle && <VehicleIcon className="h-4 w-4 flex-shrink-0 text-ink-3" />}
+          {card.vehicle && <span className="min-w-0 truncate">{card.vehicle}</span>}
+        </p>
+      )}
+      {alert.kind === 'time' && card.before && <p className="truncate pl-[22px] text-[13px] font-medium text-ink-3 line-through">Antes: {card.before}</p>}
+      {(card.from || card.to) && (
+        <p className="flex min-w-0 items-center gap-1.5">
+          <span className="h-2 w-2 flex-shrink-0 rounded-full bg-ink" />
+          {card.from && <span className="min-w-0 truncate">{card.from}</span>}
+          {card.from && card.to && <ArrowRight className="h-4 w-4 flex-shrink-0 text-ink-3" />}
+          {card.to && <span className="h-2 w-2 flex-shrink-0 bg-ink" />}
+          {card.to && <span className="min-w-0 truncate">{card.to}</span>}
+        </p>
+      )}
+      {alert.kind === 'job' && card.amountNote && <p className="text-[13px] font-medium text-ink-2">{card.amountNote}</p>}
+    </div>
+  )
+}
+
+interface AlertBoxProps {
+  readonly alert: ShownAlert
+  /** En la lista de varios: más chica y con qué es */
+  readonly compact: boolean
+  /** Si son de varias compañías, la de cada uno */
+  readonly showCompany: boolean
+  readonly autoFocus: boolean
+  readonly onOpen: () => void
+}
+
+/** La tarjeta blanca de un aviso, con su «Ver trabajo» */
+function AlertBox({ alert, compact, showCompany, autoFocus, onOpen }: AlertBoxProps) {
+  const theme = themeOf(alert.kind)
+  const card = alert.card
+  const button = `flex w-full items-center justify-center gap-2 rounded-2xl font-extrabold text-white shadow-lg outline-none transition-transform focus-visible:ring-4 active:scale-[0.98] touch-manipulation ${theme.button} ${theme.focus}`
+  if (compact) {
+    return (
+      <div className="alert-in rounded-[22px] bg-white p-4 text-ink shadow-xl">
+        <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase leading-5 tracking-wide ${theme.chip}`}>{kindLabelOf(alert.kind)}</span>
+            {card?.number && <span className={`rounded-full px-2.5 py-0.5 font-mono text-[13px] font-bold leading-5 ${theme.chip}`}>#{card.number}</span>}
+            {showCompany && card?.company && <span className="w-full truncate text-[13px] font-semibold text-ink-2">{card.company}</span>}
+          </div>
+          <CompactHeadline alert={alert} theme={theme} />
+        </div>
+        <CompactDetails alert={alert} theme={theme} />
+        <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-3 py-3 text-[16px] ${button}`}>
+          {primaryLabelOf(alert.kind)}
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="alert-in rounded-[28px] bg-white p-5 text-ink shadow-2xl">
+      {(card?.number || alert.kind === 'test') && (
+        <div className="mb-3 flex items-center gap-2">
+          {alert.kind === 'test' && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[12px] font-extrabold uppercase tracking-wide text-amber-800">Prueba</span>}
+          {card?.number && <span className={`rounded-full px-2.5 py-1 font-mono text-[13px] font-bold ${theme.chip}`}>#{card.number}</span>}
+        </div>
+      )}
+      <Details alert={alert} theme={theme} />
+      <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-5 py-4 text-[18px] ${button}`}>
+        {primaryLabelOf(alert.kind)}
+      </button>
     </div>
   )
 }
@@ -334,11 +469,10 @@ export function JobAlertScreen() {
     }
   }, [currentId, ringStyle])
 
-  /** «Cerrar»: el siguiente, si llegó más de uno */
+  /** «Cerrar»: todos los que se ven, con sus avisos del teléfono */
   const dismiss = () => {
-    if (!current) return
-    void closeSystemAlert(current.tag)
-    setQueue(prev => prev.slice(1))
+    for (const alert of queue) void closeSystemAlert(alert.tag)
+    setQueue([])
   }
 
   useEffect(() => {
@@ -346,8 +480,8 @@ export function JobAlertScreen() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
-      void closeSystemAlert(queue[0]?.tag ?? null)
-      setQueue(prev => prev.slice(1))
+      for (const alert of queue) void closeSystemAlert(alert.tag)
+      setQueue([])
     }
     globalThis.addEventListener('keydown', onKey, true)
     return () => globalThis.removeEventListener('keydown', onKey, true)
@@ -356,21 +490,16 @@ export function JobAlertScreen() {
   if (!current) return null
 
   /**
-   * «Ver trabajo»: la pantalla de su compañía (se abre otra vez para que quede
-   * elegida). Primero se quitan los avisos del teléfono de esa pantalla: al
-   * cambiar de página se cortaría. Los de otra compañía siguen en la fila.
+   * «Ver trabajo»: ese trabajo abierto en la pantalla de su compañía (src/lib/job-focus.ts).
+   * Los demás ya se vieron en la misma pantalla y siguen en Próximos: se
+   * cierran también. Primero se quitan sus avisos del teléfono: al cambiar de
+   * página se cortaría.
    */
-  const open = () => {
-    const alert = current
-    const seen = alert.kind === 'test' ? [alert] : queue.filter(other => other.kind !== 'test' && other.url === alert.url)
-    setQueue(queue.filter(other => !seen.includes(other)))
+  const open = (alert: ShownAlert) => {
+    const seen = queue
+    setQueue([])
     void Promise.all(seen.map(other => closeSystemAlert(other.tag))).then(() => {
-      if (alert.kind === 'test') return
-      const target = new URL(alert.url, globalThis.location.origin)
-      if (target.origin !== globalThis.location.origin) return
-      // Ya estás en su pantalla (se abrió al tocar el aviso): no hace falta abrirla otra vez
-      if (target.pathname === globalThis.location.pathname && target.search === globalThis.location.search) return
-      globalThis.location.assign(target.href)
+      if (alert.kind !== 'test') openJobScreen(alert.url, jobNumberOf(alert))
     })
   }
 
@@ -379,11 +508,16 @@ export function JobAlertScreen() {
     setNeedsTap(false)
   }
 
-  const theme = themeOf(current.kind)
+  // Varios a la vez: se ven todos, cada uno con su botón
+  const many = queue.length > 1
+  // El color de los nuevos si llegó alguno; si no, el del más reciente
+  const lead = many ? queue.find(alert => alert.kind === 'job') ?? current : current
+  const theme = themeOf(lead.kind)
   const { Icon } = theme
-  const card = current.card
-  const more = queue.length - 1
-  const subtitle = current.kind === 'test' ? 'Es una prueba: así llega cada trabajo' : card?.company ?? null
+  // La compañía va arriba si es una sola; si son varias, en cada tarjeta
+  const companies = [...new Set(queue.map(alert => alert.card?.company).filter((name): name is string => Boolean(name)))]
+  const test = !many && current.kind === 'test'
+  const subtitle = test ? 'Es una prueba: así llega cada trabajo' : companies.length === 1 ? companies[0] : null
 
   return (
     <div
@@ -395,22 +529,21 @@ export function JobAlertScreen() {
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-white/15 px-3 py-1 text-[12px] font-bold uppercase tracking-wider">Meditron</span>
-          {more > 0 && <span className="rounded-full bg-white px-2.5 py-1 text-[12px] font-extrabold text-ink">+{more} más</span>}
           <button type="button" onClick={dismiss} aria-label="Cerrar" className="ml-auto rounded-full bg-white/15 p-2.5 text-white outline-none hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white touch-manipulation">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col items-center justify-center py-2">
-          <div className="relative flex h-32 w-32 items-center justify-center">
+        <div className={`flex flex-col items-center justify-center ${many ? 'pb-4 pt-1' : 'flex-1 py-2'}`}>
+          <div className={`relative flex items-center justify-center ${many ? 'h-16 w-16' : 'h-32 w-32'}`}>
             <span className={`alert-pulse absolute inset-0 rounded-full ${theme.glow}`} />
             <span className={`alert-pulse alert-pulse-late absolute inset-0 rounded-full ${theme.glow}`} />
-            <span className="relative flex h-28 w-28 items-center justify-center rounded-full bg-white shadow-2xl">
-              <Icon className={`h-14 w-14 ${theme.accent} alert-shake`} />
+            <span className={`relative flex items-center justify-center rounded-full bg-white shadow-2xl ${many ? 'h-14 w-14' : 'h-28 w-28'}`}>
+              <Icon className={`${many ? 'h-7 w-7' : 'h-14 w-14'} ${theme.accent} alert-shake`} />
             </span>
           </div>
-          <h2 id="job-alert-heading" className="mt-5 text-center text-[32px] font-black leading-tight tracking-tight">{headingOf(current)}</h2>
-          {subtitle && <p className="mt-1 text-center text-[16px] font-semibold text-white/90">{subtitle}</p>}
+          <h2 id="job-alert-heading" className={`text-center font-black leading-tight tracking-tight ${many ? 'mt-2 text-[26px]' : 'mt-5 text-[32px]'}`}>{many ? headingOfMany(queue) : headingOf(current)}</h2>
+          {subtitle && <p className={`mt-1 text-center font-semibold text-white/90 ${many ? 'text-[15px]' : 'text-[16px]'}`}>{subtitle}</p>}
           {needsTap && !current.quiet && (
             <button type="button" onClick={unmute} className="mt-3 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[14px] font-bold text-ink shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-white/50 touch-manipulation">
               <Volume2 className="h-4 w-4" /> Toca para oír el timbre
@@ -418,25 +551,13 @@ export function JobAlertScreen() {
           )}
         </div>
 
-        <div key={current.id} className="alert-in rounded-[28px] bg-white p-5 text-ink shadow-2xl">
-          {(card?.number || current.kind === 'test') && (
-            <div className="mb-3 flex items-center gap-2">
-              {current.kind === 'test' && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[12px] font-extrabold uppercase tracking-wide text-amber-800">Prueba</span>}
-              {card?.number && <span className={`rounded-full px-2.5 py-1 font-mono text-[13px] font-bold ${theme.chip}`}>#{card.number}</span>}
-            </div>
-          )}
-          <Details alert={current} theme={theme} />
-          <button
-            type="button"
-            onClick={open}
-            autoFocus
-            className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-[18px] font-extrabold text-white shadow-lg outline-none transition-transform focus-visible:ring-4 active:scale-[0.98] touch-manipulation ${theme.button} ${theme.focus}`}
-          >
-            {primaryLabelOf(current.kind)}
-          </button>
+        <div className="space-y-3">
+          {queue.map((alert, i) => (
+            <AlertBox key={alert.id} alert={alert} compact={many} showCompany={companies.length > 1} autoFocus={i === 0} onOpen={() => open(alert)} />
+          ))}
         </div>
 
-        {current.kind === 'test' ? (
+        {test ? (
           <p className="mt-3 text-center text-[13px] font-medium text-white/85">Suena con el volumen de multimedia del teléfono.</p>
         ) : (
           <button type="button" onClick={dismiss} className="mt-3 w-full rounded-2xl bg-white/15 py-3 text-[15px] font-bold text-white outline-none hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white touch-manipulation">

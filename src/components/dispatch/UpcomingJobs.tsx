@@ -6,6 +6,7 @@ import { AlertTriangle, Bus, Car, ChevronDown, ChevronRight, Mail, Play, Undo2, 
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useNow } from '@/hooks/useNow'
 import { formatCurrency } from '@/lib/utils'
+import type { JobFocus } from '@/lib/job-focus'
 import { ASK_BEFORE_MS, dayLabel, shortName, time12, untilLabel } from './format'
 import { JobAlertsPrompt } from './JobAlerts'
 
@@ -13,7 +14,9 @@ import { JobAlertsPrompt } from './JobAlerts'
 // la compañía elegida y de nadie más. «Comenzar» crea el trabajo en la app con
 // la hora de ahora. Mientras la pantalla está abierta se lee el buzón cada
 // pocos minutos, así los nuevos aparecen solos; y si llega el aviso de uno al
-// teléfono (JobAlerts), la lista se pide otra vez.
+// teléfono (JobAlerts), la lista se pide otra vez. «Ver trabajo» en el
+// pantallazo de un aviso abre ese trabajo (con su tarjeta en el medio de la
+// pantalla, debajo de la hoja).
 
 const UpcomingJobSheet = dynamic(() => import('./UpcomingJobSheet').then(m => m.UpcomingJobSheet), { ssr: false })
 const DispatchSetupSheet = dynamic(() => import('./DispatchSetupSheet').then(m => m.DispatchSetupSheet), { ssr: false })
@@ -34,6 +37,8 @@ interface UpcomingJobsProps {
   /** Cambia cuando la página vuelve a cargar lo suyo */
   readonly refreshKey?: number
   readonly onStarted: (started: StartedJob, job: UpcomingJobView) => void
+  /** «Ver trabajo» en el pantallazo de un aviso: ese trabajo se abre (src/lib/job-focus.ts) */
+  readonly focus?: JobFocus | null
 }
 
 const SYNC_EVERY_MS = 3 * 60 * 1000
@@ -41,6 +46,8 @@ const SYNC_EVERY_MS = 3 * 60 * 1000
 const SHOWN_FIRST = 2
 /** Entre el primer toque de "Es de …" y el que lo confirma */
 const CONFIRM_GUARD_MS = 600
+/** Lo que se ilumina la tarjeta del trabajo del aviso al cerrar su hoja */
+const GLOW_MS = 3600
 const HINT_KEY = 'meditron_dispatch_hint_hidden'
 
 function hintHiddenSaved(): boolean {
@@ -73,6 +80,8 @@ function Badge({ tone, children }: { readonly tone: 'rose' | 'amber' | 'slate' |
 
 interface CardProps {
   readonly job: UpcomingJobView
+  /** Es la del aviso que se abrió: se ilumina un momento */
+  readonly glow: boolean
   readonly now: number
   readonly busy: boolean
   readonly asking: boolean
@@ -83,7 +92,7 @@ interface CardProps {
   readonly onDismiss: () => void
 }
 
-function UpcomingCard({ job, now, busy, asking, error, onOpen, onStart, onCancelAsk, onDismiss }: CardProps) {
+function UpcomingCard({ job, glow, now, busy, asking, error, onOpen, onStart, onCancelAsk, onDismiss }: CardProps) {
   const cancelled = job.cancelledAt !== null
   const tone = cancelled ? 'card-tone-rose' : job.modifiedAt ? 'card-tone-amber' : 'card-tone-sky'
   const VehicleIcon = job.vehicleClass === 'bus' ? Bus : Car
@@ -92,7 +101,7 @@ function UpcomingCard({ job, now, busy, asking, error, onOpen, onStart, onCancel
   const people = [job.pax ? `${job.pax} pax` : null, shortName(job.passenger)].filter(Boolean).join(' · ')
   const vehicle = [job.vehicle, job.unit].filter(Boolean).join(' · ')
   return (
-    <article className={`card-depth ${tone} rounded-2xl p-3.5`}>
+    <article data-upcoming-id={job.id} className={`card-depth ${tone} rounded-2xl p-3.5 ${glow ? 'upcoming-glow' : ''}`}>
       <button type="button" onClick={onOpen} className="block w-full text-left touch-manipulation" aria-label={`Ver el trabajo #${job.jobNumber}`}>
         <div className="flex items-start gap-3">
           <div className="flex min-w-[76px] flex-shrink-0 flex-col items-center rounded-xl bg-white/85 px-2 py-1.5 shadow-sm ring-1 ring-ink/[0.06]">
@@ -179,7 +188,7 @@ function UpcomingCard({ job, now, busy, asking, error, onOpen, onStart, onCancel
   )
 }
 
-export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onStarted }: UpcomingJobsProps) {
+export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onStarted, focus = null }: UpcomingJobsProps) {
   const now = useNow(30_000)
   const key = companyId ? `${mode}:${companyId}` : null
   // Lo de cada compañía va con su clave: al cambiar de compañía no se ve nunca lo de la otra
@@ -199,6 +208,22 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
   const [reloadKey, setReloadKey] = useState(0)
   const reload = () => setReloadKey(k => k + 1)
 
+  // «Ver trabajo» en el pantallazo: solo en la pantalla de su compañía (o si
+  // llegó sin compañía), nunca en otra. La lista se ve entera y se pide otra
+  // vez (la que se ve puede ser de antes del correo)
+  const focusHere = focus && (!focus.company || focus.company === companyId) ? focus : null
+  const [focusSeen, setFocusSeen] = useState<number | null>(null)
+  const [focusDone, setFocusDone] = useState<number | null>(null)
+  /** La tarjeta (o la lista, con id null) que se lleva a la vista */
+  const [scrollTo, setScrollTo] = useState<{ id: string | null; nonce: number } | null>(null)
+  const [glowId, setGlowId] = useState<string | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  if (focusHere && focusHere.nonce !== focusSeen) {
+    setFocusSeen(focusHere.nonce)
+    setExpanded(true)
+    setReloadKey(k => k + 1)
+  }
+
   useEffect(() => {
     if (!companyId) return
     let cancelled = false
@@ -214,6 +239,32 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
 
   const current = data && data.key === key ? data.value : null
   const enabled = current?.enabled === true
+
+  // Cuando la lista trae el trabajo del aviso: su hoja abierta y su tarjeta en
+  // el medio de la pantalla (debajo); el aviso de varios, la lista a la vista
+  if (focusHere && focusDone !== focusHere.nonce && current?.enabled) {
+    const found = focusHere.job === null ? null : [...current.jobs, ...current.unassigned].find(j => j.jobNumber === focusHere.job) ?? null
+    if (focusHere.job === null || found) {
+      setFocusDone(focusHere.nonce)
+      setScrollTo({ id: found?.id ?? null, nonce: focusHere.nonce })
+      if (found) {
+        setOpenId(found.id)
+        setGlowId(null)
+      }
+    }
+  }
+  useEffect(() => {
+    if (!scrollTo) return
+    const section = sectionRef.current
+    const card = scrollTo.id ? section?.querySelector<HTMLElement>(`[data-upcoming-id="${CSS.escape(scrollTo.id)}"]`) : null
+    if (card) card.scrollIntoView({ block: 'center' })
+    else section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [scrollTo])
+  useEffect(() => {
+    if (!glowId) return
+    const id = setTimeout(() => setGlowId(null), GLOW_MS)
+    return () => clearTimeout(id)
+  }, [glowId])
 
   // Con la dirección configurada: leer el buzón al abrir, cada pocos minutos y
   // al volver a la app (y luego la lista, por si llegó algo)
@@ -411,7 +462,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
   }
 
   return (
-    <section className="space-y-2.5" aria-label="Trabajos próximos por correo" data-guide="upcoming-jobs">
+    <section ref={sectionRef} className="scroll-mt-24 space-y-2.5" aria-label="Trabajos próximos por correo" data-guide="upcoming-jobs">
       <div className="flex items-center gap-2 px-1">
         <Mail className="h-4 w-4 text-sky-600" />
         <h2 className="text-[14px] font-bold text-ink">Próximos</h2>
@@ -427,6 +478,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
         <UpcomingCard
           key={job.id}
           job={job}
+          glow={glowId === job.id}
           now={now}
           busy={busyId === job.id}
           asking={askingId === job.id}
@@ -465,7 +517,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
             <AlertTriangle className="h-4 w-4" /> ¿De qué compañía es?
           </p>
           {unassigned.map(job => (
-            <div key={job.id} className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-amber-200">
+            <div key={job.id} data-upcoming-id={job.id} className={`rounded-xl bg-white px-3 py-2.5 ring-1 ring-amber-200 ${glowId === job.id ? 'upcoming-glow' : ''}`}>
               <button type="button" onClick={() => setOpenId(job.id)} className="block w-full text-left touch-manipulation">
                 <p className="text-[13px] font-semibold text-ink">
                   #{job.jobNumber} · {[dayLabel(job.date, now), time12(job.time)].filter(Boolean).join(' ')}
@@ -529,7 +581,15 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           canStart={jobs.some(j => j.id === openJob.id)}
           onStart={() => { void start(openJob) }}
           onDismiss={() => { void dismiss(openJob) }}
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            setOpenId(null)
+            // La del aviso: al cerrar su hoja se ve dónde quedó, iluminada un momento
+            if (scrollTo?.id !== openJob.id) return
+            setScrollTo(null)
+            setGlowId(openJob.id)
+            const card = sectionRef.current?.querySelector<HTMLElement>(`[data-upcoming-id="${CSS.escape(openJob.id)}"]`)
+            card?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+          }}
         />
       )}
       {setup}

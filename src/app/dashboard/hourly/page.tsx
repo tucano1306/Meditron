@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { Timer } from '@/components/Timer'
 import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import { useJobFocus } from '@/lib/job-focus'
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
 import { notify } from '@/components/ui/SaveNotice'
@@ -238,6 +239,14 @@ export default function HourlyDashboardPage() {
     } catch { /* sin almacenamiento disponible */ }
   }
 
+  // «Ver trabajo» en el pantallazo de un aviso: la compañía de ese trabajo (la
+  // suya, nunca otra) y el trabajo abierto en Próximos. Como al abrir la
+  // pantalla con ?company=: elegida a propósito, aunque haya un turno en otra
+  const jobFocus = useJobFocus(company => {
+    followedRunningEntry.current = true
+    setSelectedId(company)
+  })
+
   const fetchDashboard = useCallback(async () => {
     if (!companyId) return
     requestedCompanyId.current = companyId
@@ -424,6 +433,7 @@ export default function HourlyDashboardPage() {
             companyName={company.name}
             refreshKey={refreshKey}
             onStarted={handleUpcomingStarted}
+            focus={jobFocus}
           />
         </div>
 

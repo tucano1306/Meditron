@@ -19,6 +19,7 @@ import type { SheetMode } from '@/components/payment/PaymentJobSheet'
 import { FareActions } from '@/components/fare/FareActions'
 import { SharedJobSheet } from '@/components/fare/SharedJobSheet'
 import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import { useJobFocus } from '@/lib/job-focus'
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useSharedCaptures } from '@/hooks/useSharedCaptures'
 // Lo que no se ve al abrir se baja aparte y se precarga después
@@ -158,6 +159,11 @@ export default function PaymentDashboardPage() {
     } catch { /* sin almacenamiento */ }
   }, [])
 
+  // «Ver trabajo» en el pantallazo de un aviso: la compañía de ese trabajo (la
+  // suya, nunca otra) y el trabajo abierto en Próximos. Como al abrir la
+  // pantalla con ?company=: elegida para esta vez, sin cambiar la guardada
+  const jobFocus = useJobFocus(setSelectedCompany)
+
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
@@ -296,6 +302,7 @@ export default function PaymentDashboardPage() {
           companyName={companies?.find(c => c.id === companyId)?.name ?? null}
           refreshKey={refreshKey}
           onStarted={(started, upcoming) => { void handleUpcomingStarted(started, upcoming) }}
+          focus={jobFocus}
         />
 
         {/* Compañía de % del viaje: subir cada trabajo y el reporte de pago */}

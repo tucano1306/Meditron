@@ -1510,6 +1510,23 @@ html, body {
   .job-live-glow { animation: none; }
 }
 
+/* «Ver trabajo» en el pantallazo de un aviso: al cerrar la hoja del trabajo,
+   su tarjeta de Próximos se ilumina un momento con un aro celeste que se abre */
+.upcoming-glow {
+  --upcoming-glow: 14 165 233;
+  outline: 3px solid rgb(var(--upcoming-glow) / 0.95);
+  outline-offset: 2px;
+  animation: upcoming-glow 1.2s ease-out 3 both;
+}
+.dark .upcoming-glow { --upcoming-glow: 56 189 248; }
+@keyframes upcoming-glow {
+  0%, 40% { outline-color: rgb(var(--upcoming-glow) / 0.95); outline-offset: 2px; }
+  100% { outline-color: rgb(var(--upcoming-glow) / 0); outline-offset: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upcoming-glow { animation: none; }
+}
+
 /* La semana de Trabajos y Cobros (WeekNav): morada como la pestaña elegida,
    con un brillo rosa arriba y uno celeste abajo, el borde que brilla y una
    sombra morada que la despega. La cifra grande con su sombra, para que se lea
