@@ -1,17 +1,19 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Briefcase, Clock, Gauge, Plus, Search, SlidersHorizontal, TrendingUp, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatHM, shownColor, withAlpha } from '@/lib/display'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
-import { isCoveredByDayPay, isEndPending, jobTitle, methodLabel, newestJobFirst, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
+import { isCoveredByDayPay, isEndPending, isRunningNow, jobTitle, methodLabel, newestJobFirst, ratePerHour, summarizeJobs, vehicleLabel, viewEarned, viewTotals, type PaymentJob } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import { useJobPages } from '@/hooks/useJobPages'
+import { useNow } from '@/hooks/useNow'
 import { LoadMore } from '@/components/ui/LoadMore'
 import { METHOD_ICONS, PendingPill, RateBadge, relativeDayLabel } from './shared'
 import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
+import { LiveJobCard } from './LiveJobCard'
 import { HeroChip, HeroFigure, PreviousWeekButton, useShownWeek, WeekHero, WeekNav } from './WeekNav'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
@@ -23,26 +25,35 @@ interface JobCardProps {
   readonly job: PaymentJob
   readonly averageRate?: number
   readonly onOpen: (job: PaymentJob) => void
-  /** En la lista de Trabajos: mientras sigue en curso, se despega de las demás */
+  /**
+   * En la lista de Trabajos: sin cerrar, se despega de las demás; y el que
+   * corre ahora mismo (sin terminar, de las últimas 24 h) se ve en grande,
+   * con su estado y el tiempo corriendo (LiveJobCard)
+   */
   readonly standOut?: boolean
+  /** La hora del teléfono (ms), para saber si el trabajo sigue corriendo */
+  readonly now?: number
 }
 
 const CARD = 'group flex min-h-[92px] w-full items-stretch gap-3 rounded-2xl border border-ink/[0.09] bg-white px-3.5 py-3.5 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 hover:border-ink/[0.18] hover:shadow-md touch-manipulation active:scale-[0.99]'
-/** La del trabajo en curso (.job-live): borde verde que brilla, más alta y con sombra verde */
+/** La del trabajo sin cerrar (.job-live): borde verde que brilla, más alta y con sombra verde */
 const LIVE_CARD = 'job-live group relative flex min-h-[100px] w-full items-stretch gap-3 rounded-2xl px-3.5 py-4 text-left transition-transform duration-150 touch-manipulation active:scale-[0.99]'
 
-export function JobCard({ job, averageRate, onOpen, standOut = false }: JobCardProps) {
+export function JobCard({ job, averageRate, onOpen, standOut = false, now }: JobCardProps) {
   // Con o sin la propina cash, como diga el interruptor (el mismo de cada trabajo)
   const withTips = useTipsView() === 'with'
   const earned = viewEarned(job, withTips)
   const covered = isCoveredByDayPay(job)
   const title = jobTitle(job)
-  // Sin cerrar = en curso; al cerrarlo vuelve a verse como las demás
+  // Sin cerrar = en curso; al cerrarlo vuelve a verse como las demás. El que
+  // corre ahora mismo, en grande
   const live = standOut && job.closedAt === null
+  if (live && now !== undefined && isRunningNow(job, now)) return <LiveJobCard job={job} earned={earned} covered={covered} onOpen={onOpen} />
   const card = (
     <button
       type="button"
       onClick={() => onOpen(job)}
+      data-job-id={job.id}
       data-guide={job.closedAt === null ? 'job-open' : undefined}
       className={live ? LIVE_CARD : CARD}
     >
@@ -112,15 +123,51 @@ interface PaymentJobsPanelProps {
   readonly onAdd: () => void
   /** Abre la pestaña Buscar (con todos los filtros) con este texto */
   readonly onAdvancedSearch?: (query: string) => void
+  /**
+   * Un trabajo que se acaba de comenzar: la lista vuelve a la semana que corre
+   * (sin búsqueda ni filtro) y, cuando llega, lo centra en la pantalla.
+   * `nonce` cambia con cada trabajo que se comienza
+   */
+  readonly focus?: { readonly id: string; readonly nonce: number } | null
+  /** Ya se centró: la página deja de pedirlo */
+  readonly onFocused?: () => void
 }
 
-export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch }: PaymentJobsPanelProps) {
+/** Lo que tarda en bajar suave hasta la tarjeta */
+const SCROLL_MS = 650
+
+/** La tarjeta en el medio de la pantalla, con un pequeño salto al llegar */
+function centerOnScreen(el: HTMLElement, still: boolean) {
+  el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+  if (still) return
+  el.animate(
+    [
+      { transform: 'scale(0.94)', opacity: 0.55 },
+      { transform: 'scale(1.03)', opacity: 1, offset: 0.6 },
+      { transform: 'scale(1)', opacity: 1 },
+    ],
+    { duration: 700, delay: SCROLL_MS / 2, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+  )
+}
+
+export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch, focus = null, onFocused }: PaymentJobsPanelProps) {
   const today = getFloridaDateString()
   // Solo la semana que corre (lunes a domingo); las otras, con las flechas
   const { week, isThisWeek, show } = useShownWeek(today)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const headerRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // Llegó otro trabajo para centrar: la semana que corre, sin búsqueda ni filtro
+  // (si la lista ya estaba abierta en otra semana o buscando otra cosa)
+  const [focusSeen, setFocusSeen] = useState(focus?.nonce ?? null)
+  if (focus && focus.nonce !== focusSeen) {
+    setFocusSeen(focus.nonce)
+    setQuery('')
+    setStatus('all')
+    show(today)
+  }
 
   const searching = query.trim().length >= 2
   const params = new URLSearchParams(searching ? { q: query.trim() } : { from: week.start, to: week.end })
@@ -131,7 +178,33 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
   const pages = useJobPages(`/api/payment/jobs?${params}`, PAGE_SIZE)
   const { jobs, loading } = pages
 
+  // Cuando la lista ya trae el trabajo que se comenzó: al centro de la pantalla
+  const centered = useRef<number | null>(null)
+  const recenter = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const target = focus && !loading && jobs.some(job => job.id === focus.id) ? focus : null
+  useEffect(() => {
+    if (!target || centered.current === target.nonce) return
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-job-id="${CSS.escape(target.id)}"]`)
+    if (!el) return
+    centered.current = target.nonce
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    centerOnScreen(el, still)
+    // Si algo de arriba cambió de alto mientras bajaba, otra vez al centro
+    if (recenter.current !== null) clearTimeout(recenter.current)
+    recenter.current = setTimeout(() => {
+      recenter.current = null
+      if (!el.isConnected) return
+      const box = el.getBoundingClientRect()
+      const off = box.top + box.height / 2 - window.innerHeight / 2
+      if (Math.abs(off) > 48) el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+    }, SCROLL_MS + 150)
+    onFocused?.()
+  }, [target, onFocused])
+  useEffect(() => () => { if (recenter.current !== null) clearTimeout(recenter.current) }, [])
+
   const withTips = useTipsView() === 'with'
+  // Para saber cuál trabajo corre ahora mismo (ese se ve en grande)
+  const now = useNow(60_000)
   // Los totales son de la semana (o la búsqueda) entera, aunque falten páginas
   const totals = pages.totals ?? summarizeJobs(jobs)
   const shown = viewTotals(totals, withTips)
@@ -235,7 +308,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
           {!searching && <div className="mt-3"><PreviousWeekButton start={week.start} onShow={showPrevious} /></div>}
         </div>
       ) : (
-        <div className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        <div ref={listRef} className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {days.map(([date, list]) => {
             const dayTotals = pages.days[date] ?? summarizeJobs(list)
             return (
@@ -247,7 +320,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
                   </span>
                 </div>
                 {list.map(job => (
-                  <JobCard key={job.id} job={job} averageRate={averageRate} onOpen={onOpen} standOut />
+                  <JobCard key={job.id} job={job} averageRate={averageRate} onOpen={onOpen} standOut now={now} />
                 ))}
               </section>
             )

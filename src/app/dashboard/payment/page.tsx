@@ -112,6 +112,8 @@ export default function PaymentDashboardPage() {
   const [manager, setManager] = useState<{ create: boolean; editId?: string } | null>(null)
   // La compañía que se mantuvo presionada: su menú (configurar o borrar)
   const [companyMenu, setCompanyMenu] = useState<string | null>(null)
+  // El trabajo que se acaba de comenzar: Trabajos lo trae al centro de la pantalla
+  const [focusJob, setFocusJob] = useState<{ id: string; nonce: number } | null>(null)
   // Texto con el que se abre Buscar desde la búsqueda rápida de Trabajos
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
@@ -169,6 +171,15 @@ export default function PaymentDashboardPage() {
 
   const refresh = useCallback(() => setRefreshKey(k => k + 1), [])
 
+  // El trabajo que se comenzó ya se centró; si no aparece en la lista (ya
+  // estaba en otra semana), se deja de buscar, así no salta después
+  const clearFocusJob = useCallback(() => setFocusJob(null), [])
+  useEffect(() => {
+    if (!focusJob) return
+    const id = setTimeout(() => setFocusJob(null), 10_000)
+    return () => clearTimeout(id)
+  }, [focusJob])
+
   const handleChanged = useCallback((text: string, undo?: () => Promise<void>) => {
     refresh()
     setToast({ text, undo })
@@ -204,9 +215,12 @@ export default function PaymentDashboardPage() {
     setToast({ text: `Trabajo guardado · ${formatCurrency(earned)} · ${formatCurrency(ratePerHour(earned, job.duration))}/h`, job })
   }, [refresh])
 
-  // «Comenzar» en un trabajo que llegó por correo: ya está en curso en Trabajos
+  // «Comenzar» en un trabajo que llegó por correo: ya está en curso en Trabajos,
+  // y la app lleva hasta su tarjeta (en grande, en el medio de la pantalla)
   const handleUpcomingStarted = async (started: StartedJob, upcoming: UpcomingJobView) => {
     refresh()
+    setTab('jobs')
+    setFocusJob(prev => ({ id: started.entryId, nonce: (prev?.nonce ?? 0) + 1 }))
     const text = started.existing ? `El trabajo #${upcoming.jobNumber} ya estaba en la app` : `Comenzaste el trabajo #${upcoming.jobNumber}`
     try {
       const res = await fetch(`/api/payment/jobs/${encodeURIComponent(started.entryId)}`)
@@ -349,6 +363,8 @@ export default function PaymentDashboardPage() {
                     onOpen={job => setSheet({ kind: 'view', job })}
                     onAdd={() => setSheet({ kind: 'create' })}
                     onAdvancedSearch={openSearch}
+                    focus={focusJob}
+                    onFocused={clearFocusJob}
                   />
                 </TabsContent>
                 <TabsContent value="collect">

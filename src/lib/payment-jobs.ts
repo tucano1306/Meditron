@@ -155,6 +155,19 @@ export function isEndPending(job: Pick<PaymentJob, 'endPending' | 'closedAt'>): 
   return job.endPending && job.closedAt === null
 }
 
+/** Hasta cuándo un trabajo sin terminar cuenta como el que corre ahora */
+const RUNNING_FOR_MS = 24 * 3600_000
+
+/**
+ * El trabajo corre ahora mismo: empezó hace menos de 24 h y sigue sin
+ * terminar (la salida es la que propuso la app). Uno más viejo sin cerrar se
+ * quedó así: no es el de ahora
+ */
+export function isRunningNow(job: Pick<PaymentJob, 'endPending' | 'closedAt' | 'startTime'>, now: number): boolean {
+  const since = now - Date.parse(job.startTime)
+  return isEndPending(job) && since >= -60_000 && since < RUNNING_FOR_MS
+}
+
 /** Del trabajo más nuevo al más viejo: por día y, el mismo día, por la hora en que empezó */
 export function newestJobFirst(a: Pick<PaymentJob, 'id' | 'date' | 'startTime'>, b: Pick<PaymentJob, 'id' | 'date' | 'startTime'>): number {
   return b.date.localeCompare(a.date)
