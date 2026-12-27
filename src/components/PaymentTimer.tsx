@@ -36,6 +36,8 @@ interface PaymentTimerProps {
   readonly onManageCompanies: (create?: boolean) => void
   /** Abre la configuración de una compañía (al tocar la elegida) */
   readonly onEditCompany: (companyId: string) => void
+  /** Mantener presionada una compañía: su menú (configurar o borrar) */
+  readonly onCompanyMenu?: (companyId: string) => void
   /**
    * Anota un trabajo a mano. Se ofrece en lugar del cronómetro cuando la
    * compañía elegida no lo usa (sin esto, solo se avisa)
@@ -319,7 +321,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
   )
 }
 
-export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany, onAddJob }: Readonly<PaymentTimerProps>) {
+export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany, onCompanyMenu, onAddJob }: Readonly<PaymentTimerProps>) {
   const [isRunning, setIsRunning] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [startTime, setStartTime] = useState<Date | null>(null)
@@ -583,6 +585,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
           onManage={() => onManageCompanies()}
           onAdd={() => onManageCompanies(true)}
           onEdit={onEditCompany}
+          onMenu={onCompanyMenu}
           running={isRunning}
           disabled={isLoading}
         />

@@ -298,3 +298,45 @@ export async function rebalanceDays(db: Db, userId: string, days: { companyId: s
     await rebalanceDayPay(db, userId, companyId, date)
   }
 }
+
+// ── Borrar una compañía con lo suyo ───────────────────────────────────────
+
+/** Lo que se va al borrar una compañía: solo lo de ella, nada pasa a otra */
+export interface CompanyDeletion {
+  /** Trabajos terminados (con sus fotos y lo que toca de cada viaje) */
+  jobs: number
+  /** Pagos anotados con «Me pagaron» */
+  payments: number
+  /** Trabajos por correo que todavía no empiezan */
+  upcoming: number
+  /** Un trabajo en curso con ella: no se borra hasta terminarlo */
+  running: boolean
+}
+
+// Sus pagos, y los de antes sin compañía que solo cubren trabajos de ella
+async function paymentIdsOf(db: Db, userId: string, companyId: string): Promise<string[]> {
+  const own = await db.jobPayment.findMany({ where: { userId, companyId }, select: { id: true } })
+  const loose = await db.jobPayment.findMany({
+    where: { userId, companyId: null, entries: { some: { companyId } } },
+    select: { id: true, entries: { select: { companyId: true } } },
+  })
+  return [...own.map(p => p.id), ...loose.filter(p => p.entries.every(e => e.companyId === companyId)).map(p => p.id)]
+}
+
+export async function companyDeletion(db: Db, userId: string, companyId: string): Promise<CompanyDeletion> {
+  const jobs = await db.paymentEntry.count({ where: { userId, companyId, completed: true } })
+  const running = await db.paymentEntry.count({ where: { userId, companyId, completed: false } })
+  const payments = await paymentIdsOf(db, userId, companyId)
+  const upcoming = await db.upcomingJob.count({ where: { userId, payCompanyId: companyId, status: 'upcoming' } })
+  return { jobs, payments: payments.length, upcoming, running: running > 0 }
+}
+
+/** Borra la compañía con sus trabajos, sus pagos y sus trabajos por correo (dentro de una transacción) */
+export async function deleteCompanyWithJobs(tx: Prisma.TransactionClient, userId: string, companyId: string): Promise<void> {
+  const payments = await paymentIdsOf(tx, userId, companyId)
+  if (payments.length > 0) await tx.jobPayment.deleteMany({ where: { userId, id: { in: payments } } })
+  // Las fotos del viaje y lo que toca de cada viaje se borran con su trabajo
+  await tx.paymentEntry.deleteMany({ where: { userId, companyId } })
+  await tx.upcomingJob.deleteMany({ where: { userId, payCompanyId: companyId } })
+  await tx.payCompany.delete({ where: { id: companyId } })
+}

@@ -18,6 +18,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
 import { AutoSaveBar } from '../ui/AutoSaveBar'
+import { DeleteCompanyPanel } from './DeleteCompany'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
 import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 
@@ -574,20 +575,6 @@ function EditCompany({ company, autoSave, onChanged, onGone }: {
     else onChanged(company.archived ? `${company.name} volvió a la lista` : `${company.name} archivada`)
   }
 
-  const remove = async () => {
-    setBusy('delete')
-    setError(null)
-    const result = await sendJson(`/api/payment/companies/${company.id}`, 'DELETE')
-    setBusy(null)
-    if (!result.ok) {
-      setError(result.error ?? 'No se pudo borrar')
-      setConfirmDelete(false)
-      return
-    }
-    onChanged(`${company.name} borrada`)
-    onGone()
-  }
-
   return (
     <div className="space-y-6">
       {/* Cómo va con esta compañía */}
@@ -647,18 +634,19 @@ function EditCompany({ company, autoSave, onChanged, onGone }: {
           {company.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
           {company.archived ? 'Volver a mostrarla' : 'Archivar (ocultarla sin perder su historial)'}
         </button>
-        {company.jobCount === 0 && (confirmDelete ? (
-          <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
-            <p className="text-[13px] text-red-800">¿Borrar {company.name}? No tiene trabajos registrados.</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={remove} disabled={busy !== null} className="flex-1 rounded-lg bg-red-600 py-2.5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:opacity-60">
-                {busy === 'delete' ? 'Borrando…' : 'Sí, borrar'}
-              </button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-4 py-2.5 text-[14px] font-semibold text-ink-2 hover:bg-white">
-                Cancelar
-              </button>
-            </div>
-          </div>
+        {confirmDelete ? (
+          // Dice qué se va con ella (sus trabajos, pagos y trabajos por correo) antes de borrarla
+          <DeleteCompanyPanel
+            company={company}
+            offerArchive={false}
+            onBusy={value => setBusy(value ? 'delete' : null)}
+            onDeleted={message => {
+              onChanged(message)
+              onGone()
+            }}
+            onArchived={message => onChanged(message)}
+            onCancel={() => setConfirmDelete(false)}
+          />
         ) : (
           <button
             type="button"
@@ -668,7 +656,7 @@ function EditCompany({ company, autoSave, onChanged, onGone }: {
           >
             <Trash2 className="h-4 w-4" /> Borrar compañía
           </button>
-        ))}
+        )}
       </section>
 
       {/* Pegada abajo: qué se guarda al salir, o por qué no se guardó */}

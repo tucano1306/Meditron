@@ -23,7 +23,7 @@ import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useSharedCaptures } from '@/hooks/useSharedCaptures'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
-  CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PaymentCollectPanel, PaymentInsightsPanel,
+  CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PayCompanyMenu, PaymentCollectPanel, PaymentInsightsPanel,
   PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, ExpensesTab,
 } from '@/components/payment/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
@@ -110,6 +110,8 @@ export default function PaymentDashboardPage() {
   const [companiesKey, setCompaniesKey] = useState(0)
   const [selectedCompany, setSelectedCompany] = useState<string | null>(initialCompanyId)
   const [manager, setManager] = useState<{ create: boolean; editId?: string } | null>(null)
+  // La compañía que se mantuvo presionada: su menú (configurar o borrar)
+  const [companyMenu, setCompanyMenu] = useState<string | null>(null)
   // Texto con el que se abre Buscar desde la búsqueda rápida de Trabajos
   const [searchSeed, setSearchSeed] = useState<{ q: string; nonce: number } | null>(null)
   // Trabajo de una compañía de % al que se le sube la captura (al terminar el cronómetro)
@@ -171,6 +173,16 @@ export default function PaymentDashboardPage() {
     refresh()
     setToast({ text, undo })
   }, [refresh])
+
+  // Se borró o se archivó la compañía del menú. Si era la elegida, se elige otra
+  // que sigue en la lista (solo se ve lo de esa; nada pasa de una a otra)
+  const menuCompany = companyMenu ? companies?.find(c => c.id === companyMenu) : undefined
+  const companyGone = (id: string, text: string) => {
+    setCompanyMenu(null)
+    if (companyId === id) changeCompany(companies?.find(c => !c.archived && c.id !== id)?.id ?? null)
+    setCompaniesKey(k => k + 1)
+    handleChanged(text)
+  }
 
   const handleTimerComplete = useCallback((job: PaymentJob | null) => {
     refresh()
@@ -259,6 +271,7 @@ export default function PaymentDashboardPage() {
           onCompanyChange={changeCompany}
           onManageCompanies={create => setManager({ create: Boolean(create) })}
           onEditCompany={id => setManager({ create: false, editId: id })}
+          onCompanyMenu={setCompanyMenu}
           onAddJob={fareCompany ? undefined : () => setSheet({ kind: 'create' })}
         />
 
@@ -408,6 +421,20 @@ export default function PaymentDashboardPage() {
           defaultCompanyId={companyId}
           onClose={() => setSheet(null)}
           onChanged={text => handleChanged(text)}
+        />
+      )}
+
+      {menuCompany && (
+        <PayCompanyMenu
+          key={menuCompany.id}
+          company={menuCompany}
+          onClose={() => setCompanyMenu(null)}
+          onConfigure={() => {
+            setCompanyMenu(null)
+            setManager({ create: false, editId: menuCompany.id })
+          }}
+          onDeleted={text => companyGone(menuCompany.id, text)}
+          onArchived={text => companyGone(menuCompany.id, text)}
         />
       )}
 

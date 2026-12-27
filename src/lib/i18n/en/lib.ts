@@ -300,6 +300,8 @@ export const exact: Record<string, string> = {
 }
 
 export const patterns: Record<string, string> = {
+  "${0} por día": "${0} per day",
+  "${0} por trabajo": "${0} per job",
   "(ya sin {0} de descanso)": "(already without {0} of rest)",
   ": ese día lo paga en el {0}": ": that day it's paid on {0}",
   ": parece su mínimo de {0} horas": ": it looks like their {0}-hour minimum",
