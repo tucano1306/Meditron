@@ -18,6 +18,7 @@ import { getOrCreateWeek } from './week-utils'
 import { vehicleFromReport } from './vehicle-kind'
 import { plainName } from './vehicle-presets'
 import { upcomingRepeats } from './repeat-clients-store'
+import type { RepeatSummary } from './repeat-clients'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number }
 
@@ -395,6 +396,9 @@ export interface UpcomingJobView {
    * nunca, o si todavía no tiene compañía (ver repeat-clients)
    */
   repeats: number
+  /** En cuántas de esas veces te dio propina y cuánto en total (0 si nunca) */
+  repeatTips: number
+  repeatTipTotal: number
 }
 
 function stopsOf(value: Prisma.JsonValue | null): string[] {
@@ -422,7 +426,7 @@ export function carVehicleOf(job: Pick<UpcomingJob, 'vehicleType' | 'unit' | 'ca
   return vehicleTypeLabel(job.vehicleType)?.slice(0, 30) ?? null
 }
 
-function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeats = 0): UpcomingJobView {
+function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: RepeatSummary): UpcomingJobView {
   return {
     id: row.id,
     source: row.source,
@@ -453,7 +457,9 @@ function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeats = 0
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     receivedAt: row.receivedAt.toISOString(),
     status: row.status,
-    repeats,
+    repeats: repeat?.repeats ?? 0,
+    repeatTips: repeat?.tips ?? 0,
+    repeatTipTotal: repeat?.tipTotal ?? 0,
   }
 }
 
@@ -480,12 +486,17 @@ export async function dispatchStateFor(userId: string, mode: DispatchMode, compa
  * Los próximos de una compañía (solo los suyos) y los que llegaron sin
  * compañía, para que el chofer diga de cuál son.
  */
-export async function listUpcoming(userId: string, mode: DispatchMode, companyId: string): Promise<{ jobs: UpcomingJobView[]; unassigned: UpcomingJobView[] }> {
+/** Los próximos que se ven de una compañía (solo los suyos), el más cercano primero */
+export function companyUpcoming(userId: string, mode: DispatchMode, companyId: string): Promise<UpcomingJob[]> {
   const companyWhere: Prisma.UpcomingJobWhereInput = mode === 'payment' ? { payCompanyId: companyId } : { companyId }
+  return prisma.upcomingJob.findMany({ where: { ...upcomingWhere(userId), ...companyWhere }, orderBy: [{ pickupAt: 'asc' }, { createdAt: 'asc' }], take: 50 })
+}
+
+export async function listUpcoming(userId: string, mode: DispatchMode, companyId: string): Promise<{ jobs: UpcomingJobView[]; unassigned: UpcomingJobView[] }> {
   // Los que llegaron sin compañía solo se ofrecen en una que los puede recibir (Redcoach no)
   const canTake = await canTakeDispatch(userId, mode, companyId)
   const [rows, loose] = await Promise.all([
-    prisma.upcomingJob.findMany({ where: { ...upcomingWhere(userId), ...companyWhere }, orderBy: [{ pickupAt: 'asc' }, { createdAt: 'asc' }], take: 50 }),
+    companyUpcoming(userId, mode, companyId),
     canTake
       ? prisma.upcomingJob.findMany({ where: { ...upcomingWhere(userId), payCompanyId: null, companyId: null, AND: [classFits(mode)] }, orderBy: [{ pickupAt: 'asc' }, { createdAt: 'asc' }], take: 20 })
       : Promise.resolve([]),

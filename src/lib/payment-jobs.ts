@@ -154,6 +154,12 @@ export interface PaymentJob {
    * lista de Trabajos y solo si ya lo llevaste (ver repeat-clients)
    */
   repeats?: number
+  /**
+   * En cuántas de esas veces te dio propina y cuánto en total (solo si te dio):
+   * la marca de propina de la tarjeta y su festejo
+   */
+  repeatTips?: number
+  repeatTipTotal?: number
 }
 
 /** El trabajo sigue: la salida que tiene es la que propuso la app */

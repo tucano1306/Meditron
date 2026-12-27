@@ -1619,3 +1619,198 @@ html[lang="en"] [data-lang="en"] { display: revert; }
 
 /* Las perillas de los interruptores siguen blancas */
 .dark .relative.rounded-full > .absolute.rounded-full.bg-white { background-color: #fff; }
+
+/* Cliente que ya te dio propina: explosión de billetes, monedas, signos de $,
+   estrellas y papelitos desde su marca, con un destello, dos ondas y el total
+   que sube flotando (ver components/ui/tip-explosion.ts). Va en una capa fija
+   encima de todo, para que no la recorte la tarjeta, y se borra sola. */
+.tip-boom {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 10060;
+}
+
+.tip-boom > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform, opacity;
+}
+
+.tip-boom-flash {
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.95) 0%, rgb(253 224 71 / 0.75) 28%, rgb(16 185 129 / 0.35) 52%, rgb(16 185 129 / 0) 70%);
+  animation: tip-boom-flash 0.55s ease-out both;
+}
+
+.tip-boom-ring {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 4px solid #f59e0b;
+  border-radius: 9999px;
+  animation: tip-boom-ring 0.75s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+}
+
+.tip-boom-ring-2 {
+  border-width: 3px;
+  border-color: #10b981;
+  animation-delay: 0.14s;
+}
+
+.tip-boom-piece {
+  opacity: 0;
+  animation: tip-boom-fly var(--dur, 1.2s) cubic-bezier(0.12, 0.75, 0.3, 1) var(--delay, 0s) both;
+}
+
+.tip-boom-dollar {
+  font: 900 var(--size, 20px) / 1 system-ui, sans-serif;
+  color: #059669;
+  text-shadow: 0 1px 0 #fff, 0 2px 6px rgb(5 150 105 / 0.45);
+}
+
+.tip-boom-star {
+  font: 900 var(--size, 18px) / 1 system-ui, sans-serif;
+  color: #f59e0b;
+  text-shadow: 0 0 8px rgb(251 191 36 / 0.8);
+}
+
+.tip-boom-coin {
+  width: var(--size, 14px);
+  height: var(--size, 14px);
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fef3c7 0%, #fbbf24 45%, #d97706 80%);
+  box-shadow: inset 0 0 0 1.5px #b45309, 0 1px 3px rgb(180 83 9 / 0.5);
+}
+
+.tip-boom-bill {
+  width: 26px;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #6ee7b7, #10b981 55%, #047857);
+  box-shadow: inset 0 0 0 1.5px #065f46, 0 2px 4px rgb(4 120 87 / 0.4);
+  color: #ecfdf5;
+  font: 800 10px / 14px system-ui, sans-serif;
+  text-align: center;
+}
+
+.tip-boom-confetti {
+  width: 9px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--color, #4f46e5);
+}
+
+.tip-boom-label {
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #10b981, #047857);
+  color: #fff;
+  font: 800 17px / 1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgb(5 150 105 / 0.45), 0 0 0 2px #fff;
+  animation: tip-boom-rise 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+
+@keyframes tip-boom-fly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.2) rotate(0deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.42), calc(-50% + var(--dy) * 0.42)) scale(1.2) rotate(calc(var(--rot) * 0.25));
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + var(--fall, 50px))) scale(0.85) rotate(var(--rot));
+  }
+}
+
+@keyframes tip-boom-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+@keyframes tip-boom-ring {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.5);
+  }
+}
+
+@keyframes tip-boom-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -150%) scale(1.25);
+  }
+  32% {
+    transform: translate(-50%, -165%) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -205%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -250%) scale(0.95);
+  }
+}
+
+/* La marca de propina rebota con la explosión */
+@keyframes tip-badge-pop {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: scale(1.45) rotate(-6deg);
+  }
+  55% {
+    transform: scale(0.92) rotate(3deg);
+  }
+  75% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.tip-badge-pop {
+  animation: tip-badge-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip-boom {
+    display: none;
+  }
+
+  .tip-badge-pop {
+    animation: none;
+  }
+}

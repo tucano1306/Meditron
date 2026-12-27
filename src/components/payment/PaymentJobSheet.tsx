@@ -27,6 +27,7 @@ import { Segmented } from '../fare/shared'
 import { moveMessage } from '@/lib/move-to-hourly'
 import { JobFuelView, useJobFuel } from '../fuel/JobFuelCard'
 import { TipBadge } from './TipBadge'
+import { RepeatClientLine } from '../history/RepeatClientLine'
 import { VehicleRow, useVehicleTypes } from './VehicleRow'
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools } from '@/lib/work-profiles'
@@ -331,6 +332,13 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
+
+      {/* Cliente que repites: sus propinas y sus viajes de antes en esta compañía */}
+      {(job.repeats ?? 0) > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <RepeatClientLine target={{ kind: 'job', id: job.id }} repeats={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} />
+        </div>
+      )}
 
       {/* Datos: cada fila abre su parte del formulario */}
       <div className="divide-y divide-ink/[0.08] rounded-xl border border-ink/[0.09] px-4">

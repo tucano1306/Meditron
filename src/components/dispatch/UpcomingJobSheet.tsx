@@ -6,7 +6,7 @@ import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { UpcomingJobView } from '@/lib/dispatch-store'
 import { formatCurrency } from '@/lib/utils'
 import { dayLabel, time12, untilLabel } from './format'
-import { RepeatStars, repeatLabel } from '@/components/ui/RepeatStars'
+import { RepeatClientLine } from '@/components/history/RepeatClientLine'
 
 interface UpcomingJobSheetProps {
   readonly job: UpcomingJobView
@@ -93,12 +93,7 @@ export function UpcomingJobSheet({ job, now, busy, error, canStart, onStart, onD
           {(job.pax || job.passenger) && (
             <Row icon={<Users />} label="Pasajeros">
               {[job.pax ? `${job.pax} pax` : null, job.passenger].filter(Boolean).join(' · ')}
-              {job.repeats > 0 && (
-                <p className="mt-1 flex items-center gap-1.5 text-[12px] font-semibold text-amber-700">
-                  <RepeatStars count={job.repeats} labelled={false} />
-                  <span>{repeatLabel(job.repeats)}</span>
-                </p>
-              )}
+              <RepeatClientLine target={{ kind: 'upcoming', id: job.id }} repeats={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} className="mt-1.5" />
             </Row>
           )}
           {(job.pickup || job.dropoff || job.stops.length > 0) && (

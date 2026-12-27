@@ -6,12 +6,14 @@
 //     que se comenzaron desde Próximos (su correo trae el pasajero) mientras la
 //     hora siga en esa compañía. Los próximos se borran a los 45 días.
 //   - Próximos: además, los próximos de antes que no se cancelaron.
+// Cada viaje trae la propina que anotaste en él (Por Pago: la del trabajo; Por
+// Hora: la cash, no la que paga la compañía en su reporte).
 // Solo lee: no guarda nada.
 
 import type { Prisma, UpcomingJob } from '@prisma/client'
 import { prisma } from './prisma'
 import type { PaymentJob } from './payment-jobs'
-import { canRepeat, earlierVisits, type ClientVisit } from './repeat-clients'
+import { canRepeat, repeatSummaries, type ClientVisit, type RepeatSummary } from './repeat-clients'
 
 /** Trabajos de antes que se revisan como máximo (los más recientes) */
 const MAX_HISTORY = 5000
@@ -30,22 +32,25 @@ const historySelect = {
   client: true,
   tripFrom: true,
   tripTo: true,
+  tip: true,
   fare: { select: { passenger: true } },
 } satisfies Prisma.PaymentEntrySelect
 
 type HistoryRow = Prisma.PaymentEntryGetPayload<{ select: typeof historySelect }>
 
-const visitOfRow = (row: HistoryRow): ClientVisit => ({
+export const visitOfRow = (row: Omit<HistoryRow, 'tip'> & { tip?: number | null }): ClientVisit => ({
   id: row.id,
   companyId: row.companyId,
   jobNumber: row.jobNumber,
   at: row.startTime.getTime(),
   name: row.fare?.passenger || row.client,
   places: [row.tripFrom, row.tripTo],
+  tip: row.tip ?? 0,
+  source: 'payment',
 })
 
 /** Los trabajos de Por Pago de esas compañías (y solo de ellas) */
-async function paymentHistory(userId: string, companyIds: readonly (string | null)[]): Promise<ClientVisit[]> {
+export async function paymentHistory(userId: string, companyIds: readonly (string | null)[]): Promise<ClientVisit[]> {
   if (companyIds.length === 0) return []
   const rows = await prisma.paymentEntry.findMany({
     where: { userId, completed: true, OR: companyIds.map(companyId => ({ companyId })), AND: WITH_NAME_AND_PLACE },
@@ -57,7 +62,7 @@ async function paymentHistory(userId: string, companyIds: readonly (string | nul
 }
 
 /** Los trabajos de Por Hora de esa compañía que se comenzaron desde Próximos */
-async function hourlyHistory(userId: string, companyId: string): Promise<ClientVisit[]> {
+export async function hourlyHistory(userId: string, companyId: string): Promise<ClientVisit[]> {
   const started = await prisma.upcomingJob.findMany({
     where: { userId, companyId, status: 'started', timeEntryId: { not: null }, passenger: { not: null } },
     select: { id: true, jobNumber: true, passenger: true, pickup: true, dropoff: true, timeEntryId: true },
@@ -68,7 +73,7 @@ async function hourlyHistory(userId: string, companyId: string): Promise<ClientV
   // La hora tiene que seguir en esa compañía (si se borró o se cambió de compañía, ya no cuenta)
   const entries = await prisma.timeEntry.findMany({
     where: { userId, companyId, id: { in: started.flatMap(row => row.timeEntryId ?? []) } },
-    select: { id: true, startTime: true, tripFrom: true, tripTo: true },
+    select: { id: true, startTime: true, tripFrom: true, tripTo: true, tip: true },
   })
   const byId = new Map(entries.map(entry => [entry.id, entry]))
   return started.flatMap(row => {
@@ -81,6 +86,8 @@ async function hourlyHistory(userId: string, companyId: string): Promise<ClientV
       at: entry.startTime.getTime(),
       name: row.passenger,
       places: [row.pickup, row.dropoff, entry.tripFrom, entry.tripTo],
+      tip: entry.tip,
+      source: 'hourly' as const,
     }]
   })
 }
@@ -96,7 +103,8 @@ const visitOfJob = (job: PaymentJob): ClientVisit => ({
 
 /**
  * Los trabajos con `repeats`: cuántas veces llevaste antes a ese cliente en su
- * compañía (solo si ya lo llevaste). Si algo falla salen sin estrellas: la
+ * compañía (solo si ya lo llevaste), y si te dio propina, en cuántas y cuánto
+ * (`repeatTips`, `repeatTipTotal`). Si algo falla salen sin estrellas: la
  * lista de trabajos nunca se queda sin cargar por ellas
  */
 export async function withRepeats(userId: string, jobs: readonly PaymentJob[]): Promise<PaymentJob[]> {
@@ -104,10 +112,13 @@ export async function withRepeats(userId: string, jobs: readonly PaymentJob[]): 
     const targets = jobs.map(visitOfJob).filter(canRepeat)
     if (targets.length === 0) return [...jobs]
     const companies = [...new Set(targets.map(visit => visit.companyId))]
-    const counts = earlierVisits(targets, await paymentHistory(userId, companies))
+    const summaries = repeatSummaries(targets, await paymentHistory(userId, companies))
     return jobs.map(job => {
-      const repeats = counts.get(job.id)
-      return repeats ? { ...job, repeats } : job
+      const summary = summaries.get(job.id)
+      if (!summary) return job
+      return summary.tips > 0
+        ? { ...job, repeats: summary.repeats, repeatTips: summary.tips, repeatTipTotal: summary.tipTotal }
+        : { ...job, repeats: summary.repeats }
     })
   } catch (error) {
     console.error('Error counting repeat clients:', error)
@@ -116,28 +127,33 @@ export async function withRepeats(userId: string, jobs: readonly PaymentJob[]): 
 }
 
 /** Un próximo: cuándo es la recogida (sin hora, después de todos) */
-const visitOfUpcoming = (row: UpcomingJob, companyId: string): ClientVisit => ({
+export const visitOfUpcoming = (row: Pick<UpcomingJob, 'id' | 'jobNumber' | 'pickupAt' | 'passenger' | 'pickup' | 'dropoff'>, companyId: string): ClientVisit => ({
   id: row.id,
   companyId,
   jobNumber: row.jobNumber,
   at: row.pickupAt?.getTime() ?? Number.MAX_SAFE_INTEGER,
   name: row.passenger,
   places: [row.pickup, row.dropoff],
+  source: 'upcoming',
 })
+
+/** Los viajes de antes de los próximos de una compañía: los hechos y los próximos de antes que no se cancelaron */
+export async function upcomingHistory(userId: string, mode: 'payment' | 'hourly', companyId: string, rows: readonly UpcomingJob[]): Promise<ClientVisit[]> {
+  const done = mode === 'payment' ? await paymentHistory(userId, [companyId]) : await hourlyHistory(userId, companyId)
+  const upcoming = rows.filter(row => !row.cancelledAt).map(row => visitOfUpcoming(row, companyId))
+  return [...done, ...upcoming]
+}
 
 /**
  * Los próximos de una compañía (todos de ella): cuántas veces llevaste antes a
- * su cliente en esa compañía, por id (solo los que ya lo llevaste). Si algo
- * falla, ninguno lleva estrellas y Próximos carga igual
+ * su cliente en esa compañía y sus propinas, por id (solo los que ya lo
+ * llevaste). Si algo falla, ninguno lleva estrellas y Próximos carga igual
  */
-export async function upcomingRepeats(userId: string, mode: 'payment' | 'hourly', companyId: string, rows: readonly UpcomingJob[]): Promise<Map<string, number>> {
+export async function upcomingRepeats(userId: string, mode: 'payment' | 'hourly', companyId: string, rows: readonly UpcomingJob[]): Promise<Map<string, RepeatSummary>> {
   try {
     const targets = rows.map(row => visitOfUpcoming(row, companyId)).filter(canRepeat)
     if (targets.length === 0) return new Map()
-    const done = mode === 'payment' ? await paymentHistory(userId, [companyId]) : await hourlyHistory(userId, companyId)
-    // Los próximos de antes también cuentan, menos los que se cancelaron
-    const upcoming = rows.filter(row => !row.cancelledAt).map(row => visitOfUpcoming(row, companyId))
-    return earlierVisits(targets, [...done, ...upcoming])
+    return repeatSummaries(targets, await upcomingHistory(userId, mode, companyId, rows))
   } catch (error) {
     console.error('Error counting repeat clients:', error)
     return new Map()

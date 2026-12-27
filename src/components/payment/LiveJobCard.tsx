@@ -6,7 +6,7 @@ import { shownColor, withAlpha } from '@/lib/display'
 import { formatTime12 } from '@/lib/report-format'
 import { jobTitle, vehicleLabel, type PaymentJob } from '@/lib/payment-jobs'
 import { useNow } from '@/hooks/useNow'
-import { RepeatStars } from '@/components/ui/RepeatStars'
+import { RepeatBadge } from '@/components/ui/RepeatBadge'
 import { JobStatusPill } from './JobStatus'
 import { PendingPill } from './shared'
 
@@ -59,7 +59,7 @@ export function LiveJobCard({ job, earned, covered, onOpen }: LiveJobCardProps) 
               {color && <span className="mt-[6px] h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />}
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="line-clamp-2 min-w-0 break-words text-[18px] font-bold leading-snug text-ink">{title}</span>
-                <RepeatStars count={job.repeats} size="md" />
+                <RepeatBadge target={{ kind: 'job', id: job.id }} count={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} size="md" />
               </div>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
       await rebalanceDayPay(tx, userId, created.companyId, created.date)
       return tx.paymentEntry.findUniqueOrThrow({ where: { id: created.id }, include: jobInclude })
     }, { maxWait: 10_000, timeout: 30_000 })
-    return NextResponse.json({ success: true, data: serializeJob(row) })
+    return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(row)]))[0] })
   } catch (error) {
     console.error('Error creating payment job:', error)
     return NextResponse.json({ success: false, error: 'Error al guardar el trabajo' }, { status: 500 })

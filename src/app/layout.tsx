@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { GuideProvider } from "@/components/guide/GuideProvider";
 import { AppSplash } from "@/components/brand/AppSplash";
 import { NoticeHost } from "@/components/ui/SaveNotice";
+import { ClientHistoryHost } from "@/components/history/ClientHistoryHost";
 import { JobAlertScreen } from "@/components/dispatch/JobAlertScreen";
 import { PreferencesHost } from "@/components/providers/PreferencesHost";
 import { PREFERENCES_SCRIPT, THEME_COLORS } from "@/lib/preferences";
@@ -74,6 +75,7 @@ export default function RootLayout({
           <GuideProvider>{children}</GuideProvider>
         </AuthProvider>
         <NoticeHost />
+        <ClientHistoryHost />
         <JobAlertScreen />
         <PreferencesHost />
       </body>

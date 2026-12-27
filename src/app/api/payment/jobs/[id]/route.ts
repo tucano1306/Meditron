@@ -9,6 +9,7 @@ import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/
 import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
 import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
+import { withRepeats } from '@/lib/repeat-clients-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,7 +28,8 @@ export async function GET(_request: NextRequest, context: Context) {
     const { id } = await context.params
     const row = await prisma.paymentEntry.findFirst({ where: { id, userId: authResult.user.id, completed: true }, include: jobInclude })
     if (!row) return NextResponse.json({ success: false, error: 'Trabajo no encontrado' }, { status: 404 })
-    return NextResponse.json({ success: true, data: serializeJob(row) })
+    // Con sus estrellas y propinas, como en la lista
+    return NextResponse.json({ success: true, data: (await withRepeats(authResult.user.id, [serializeJob(row)]))[0] })
   } catch (error) {
     console.error('Error getting payment job:', error)
     return NextResponse.json({ success: false, error: 'Error al cargar el trabajo' }, { status: 500 })
@@ -149,7 +151,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       ])
       return tx.paymentEntry.findUniqueOrThrow({ where: { id }, include: jobInclude })
     }, { maxWait: 10_000, timeout: 30_000 })
-    return NextResponse.json({ success: true, data: serializeJob(row) })
+    return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(row)]))[0] })
   } catch (error) {
     console.error('Error updating payment job:', error)
     return NextResponse.json({ success: false, error: 'Error al guardar el trabajo' }, { status: 500 })
