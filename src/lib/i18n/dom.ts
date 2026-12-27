@@ -4,14 +4,15 @@
 // página y lo que React vaya pintando después (MutationObserver): cada texto se
 // cambia por su inglés del diccionario y se guarda el original, para volver al
 // español sin recargar. Lo que no está en el diccionario (nombres, direcciones,
-// notas) se queda igual. Un elemento con translate="no" no se toca; uno con
-// data-en="…" usa ese inglés (letras de los días, palabras que dependen del lugar).
+// notas) se queda igual. Un elemento con translate="no" no se toca (salvo <html>,
+// que lo lleva para que no traduzca Chrome); uno con data-en="…" usa ese inglés
+// (letras de los días, palabras que dependen del lugar).
 
 import { createTranslator, spanishLeft, type Translate } from './translate'
 import { english } from './en'
 
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'aria-description', 'aria-valuetext']
-const SKIP = '[translate="no"], .notranslate, script, style, noscript, textarea, code, pre, [contenteditable=""], [contenteditable="true"]'
+const SKIP = ':not(html)[translate="no"], .notranslate, script, style, noscript, textarea, code, pre, [contenteditable=""], [contenteditable="true"]'
 
 let translate: Translate | null = null
 let observer: MutationObserver | null = null

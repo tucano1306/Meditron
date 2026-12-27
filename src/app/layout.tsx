@@ -55,9 +55,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // La clase del modo oscuro y el idioma los pone PREFERENCES_SCRIPT antes de pintar
-    <html lang="es" suppressHydrationWarning>
+    // La clase del modo oscuro y el idioma los pone PREFERENCES_SCRIPT antes de pintar.
+    // translate="no" y el meta de Google: el traductor de Chrome no la toca. La app ya
+    // trae su inglés (src/lib/i18n/dom.ts); los dos a la vez se pisan y repiten textos
+    // ("Good evening, Pedro, Pedro") o mezclan los idiomas.
+    <html lang="es" translate="no" suppressHydrationWarning>
       <head>
+        <meta name="google" content="notranslate" />
         <script dangerouslySetInnerHTML={{ __html: PREFERENCES_SCRIPT }} />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
