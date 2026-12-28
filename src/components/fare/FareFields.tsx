@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
-import { FARE_LIMITS, fareExtraOf, isBaseCharge, round2, type FareCharge } from '@/lib/fare-share'
+import { EXTRA_STOPS_LABEL, FARE_LIMITS, fareExtraOf, isBaseCharge, isStopCharge, round2, type FareCharge } from '@/lib/fare-share'
 import { PAY_ACCENT } from '../payment/shared'
 import { inputClass, labelClass, parseAmount, Segmented } from './shared'
 
@@ -38,16 +38,21 @@ export function withoutFareExtras(charges: readonly FareCharge[]): FareCharge[] 
 }
 
 /** Las líneas de la tarifa: nombre y monto de cada una */
-export function ChargeLinesInput({ lines, onChange, action }: {
+export function ChargeLinesInput({ lines, onChange, action, focusLast = null }: {
   readonly lines: ChargeDraft[]
   readonly onChange: (lines: ChargeDraft[]) => void
   /** Botón a la derecha de "Agregar línea" */
   readonly action?: ReactNode
+  /** Al abrirse: el cursor en el monto de la última línea (la de Extra Stops que se acaba de agregar) */
+  readonly focusLast?: 'amount' | null
 }) {
-  // La línea recién agregada recibe el cursor
-  const [added, setAdded] = useState(false)
+  // La línea recién agregada recibe el cursor (la de Extra Stops, en su monto)
+  const [added, setAdded] = useState<'label' | 'amount' | null>(focusLast)
   const valid = chargesOf(lines) !== null
   const update = (i: number, patch: Partial<ChargeDraft>) => onChange(lines.map((line, j) => (j === i ? { ...line, ...patch } : line)))
+  const room = lines.length < FARE_LIMITS.lines
+  // Solo algunos viajes tienen Extra Stops: se agregan con un toque
+  const canAddStops = room && !lines.some(line => isStopCharge(line.label))
 
   return (
     <div className="space-y-2 rounded-xl border border-ink/[0.16] p-3">
@@ -59,7 +64,7 @@ export function ChargeLinesInput({ lines, onChange, action }: {
             onChange={e => update(i, { label: e.target.value })}
             placeholder="Ej: Flat Rate"
             aria-label="Línea de la tarifa"
-            autoFocus={added && i === lines.length - 1}
+            autoFocus={added === 'label' && i === lines.length - 1}
             className="min-w-0 flex-1 rounded-lg border border-ink/[0.16] px-2.5 py-2 text-ink focus:border-brand focus:outline-none"
             style={{ fontSize: '16px' }}
           />
@@ -73,6 +78,7 @@ export function ChargeLinesInput({ lines, onChange, action }: {
               onChange={e => update(i, { amount: e.target.value })}
               placeholder="0.00"
               aria-label={`Monto de ${line.label || 'la línea'}`}
+              autoFocus={added === 'amount' && i === lines.length - 1}
               // El Flat Rate: recibe el cursor al tocar el pago del trabajo
               data-base={isBaseCharge(line.label) ? '' : undefined}
               className="w-full rounded-lg border border-ink/[0.16] py-2 pl-6 pr-2.5 text-right tabular-nums text-ink focus:border-brand focus:outline-none"
@@ -84,12 +90,19 @@ export function ChargeLinesInput({ lines, onChange, action }: {
           </button>
         </div>
       ))}
-      <div className="flex items-center justify-between">
-        {lines.length < FARE_LIMITS.lines ? (
-          <button type="button" onClick={() => { setAdded(true); onChange([...lines, { label: '', amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
-            <Plus className="h-4 w-4" /> Agregar línea
-          </button>
-        ) : <span />}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {room && (
+            <button type="button" onClick={() => { setAdded('label'); onChange([...lines, { label: '', amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
+              <Plus className="h-4 w-4" /> Agregar línea
+            </button>
+          )}
+          {canAddStops && (
+            <button type="button" onClick={() => { setAdded('amount'); onChange([...lines, { label: EXTRA_STOPS_LABEL, amount: '' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
+              <Plus className="h-4 w-4" /> Extra Stops
+            </button>
+          )}
+        </div>
         {action}
       </div>
       {!valid && <p className="text-[12px] text-red-600">Cada línea necesita un nombre y un monto.</p>}

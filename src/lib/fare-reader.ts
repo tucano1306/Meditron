@@ -42,7 +42,7 @@ Return:
 - passenger: the passenger name or initials exactly as written.
 - pickup and dropoff: the PU and DO stops. Join the place line and the city line with ", " ("Kaufman and Rossman, Miami, FL 33133 US"). Leave out masked parts written as asterisks. Include flight details only if they are part of the stop name.
 - requirements: the notes to the driver, exactly as written; null if it says there are no additional requirements.
-- charges: every line of the PAYMENT section in the order shown, with its label exactly as written and its amount as a plain number without currency ("US$176.00" is 176). Do not include the Total line. Never compute, round or invent an amount.
+- charges: every line of the PAYMENT section in the order shown, with its label exactly as written and its amount as a plain number without currency ("US$176.00" is 176). Some trips have an "Extra Stops" line (sometimes with the number of stops): it is a line like the others, keep it with its own amount. Do not include the Total line. Never compute, round or invent an amount.
 - collect: true if Collect is Yes, false if No, null if not shown.
 - billing_method: the Method value as written ("Credit Card", "Direct Bill/Invoice").
 - account: the Company value in the additional info, if shown.
@@ -143,7 +143,15 @@ export interface PayrollBlock {
   printedTotal: number | null
   /** Las líneas suman el total impreso y el bloque se ve completo */
   consistent: boolean
+  /** Se ve entero en la foto: nada cortado por el borde, tapado o ilegible */
+  complete: boolean
 }
+
+/**
+ * La foto se tomó con el marco de un trabajo (JobFrameCamera): se lee ese
+ * trabajo y no los pedazos de los de arriba o abajo que se ven en el borde
+ */
+export const ONE_JOB_NOTE = 'This photo was taken around a single trip block of the report. Pieces of the trips above or below it may show cut off at the top or bottom edge: ignore those pieces, do not return them and do not count them in unread_blocks.'
 
 const PAYROLL_SYSTEM = `You read photos or screenshots of a driver payroll report from a limousine dispatch system (for example "Detailed Driver Payroll Report", often printed on paper and photographed with a phone, several trips per sheet). A photo may be rotated, tilted, curved or taken at an angle: read it in the orientation that makes the text upright. The report has one block per trip, each with a "Conf#" number, PU Date and PU Time, Duration, Routing Information and the pay columns.
 
@@ -152,7 +160,7 @@ Return one entry per block whose Conf# number is visible:
 - pu_date: the PU Date as YYYY-MM-DD ("11/04/2026" is "2026-11-04"); pu_time: the PU Time in 24-hour HH:MM ("01:00 PM" is "13:00").
 - duration_hours: the Duration as a number ("1.40h" is 1.4).
 - pickup and dropoff: from Routing Information (PU: and DO:), as printed.
-- lines: every pay line that has an amount, from Base Charges Pay, Other Charges Pay, Fixed Base Pay, Overtime Pay, Other Inc./Ded./Reimb./Grat. and Trip Gratuity Pay. label is the charge name without its percentage; a name can wrap across two printed lines and its amount can be printed next to either of them or between them ("Flat" above "Rate (30.000%) $52.80" is label "Flat Rate", percent 30, amount 52.8; "Fuel" above "Surcharge (50.000%)" with $5.70 beside them is label "Fuel Surcharge", percent 50, amount 5.7; "TMP Fuel" above "Surcharge (100.000%)" is "TMP Fuel Surcharge"). percent is null when no percentage is printed. Deductions are negative. "Trip Total" and "Total From Reservation" are not lines.
+- lines: every pay line that has an amount, from Base Charges Pay, Other Charges Pay, Fixed Base Pay, Overtime Pay, Other Inc./Ded./Reimb./Grat. and Trip Gratuity Pay. label is the charge name without its percentage; a name can wrap across two printed lines and its amount can be printed next to either of them or between them ("Flat" above "Rate (30.000%) $52.80" is label "Flat Rate", percent 30, amount 52.8; "Fuel" above "Surcharge (50.000%)" with $5.70 beside them is label "Fuel Surcharge", percent 50, amount 5.7; "TMP Fuel" above "Surcharge (100.000%)" is "TMP Fuel Surcharge"). Some trips also have an "Extra Stops" line in Base Charges Pay (the extra stops of that trip): it is its own line ("Extra Stops (30.000%) $7.50" is label "Extra Stops", percent 30, amount 7.5), never part of the Flat Rate. percent is null when no percentage is printed. Deductions are negative. "Trip Total" and "Total From Reservation" are not lines.
 - trip_total: the "Trip Total" amount of the block.
 - complete: false if any part of the block is cut off by the edge of the photo, covered or unreadable; true otherwise.
 
@@ -218,7 +226,8 @@ function readBlock(raw: unknown): PayrollBlock | null {
   const lines = readPaidLines(item?.lines)
   const printed = readNumber(item?.trip_total, -FARE_LIMITS.amount, FARE_LIMITS.amount)
   const printedTotal = printed === null ? null : round2(printed)
-  const consistent = item?.complete === true && lines.length > 0 && printedTotal !== null && Math.abs(sumAmounts(lines) - printedTotal) < 0.005
+  const complete = item?.complete === true
+  const consistent = complete && lines.length > 0 && printedTotal !== null && Math.abs(sumAmounts(lines) - printedTotal) < 0.005
   return {
     conf,
     date: readDateKey(item?.pu_date),
@@ -229,6 +238,7 @@ function readBlock(raw: unknown): PayrollBlock | null {
     lines,
     printedTotal,
     consistent,
+    complete,
   }
 }
 
@@ -241,15 +251,18 @@ function better(a: PayrollBlock, b: PayrollBlock): PayrollBlock {
 export type PayrollReadResult =
   | { ok: true; blocks: PayrollBlock[]; /** Viajes que se ven pero sin su Conf# legible */ unread: number }
   | { ok: false; reason: VisionFailure | 'not_payroll' }
+  /** Una foto de un trabajo trae varios enteros: hay que tomar una por trabajo */
+  | { ok: false; reason: 'many_jobs'; count: number }
 
-export async function readPayrollReport(images: readonly VisionImage[]): Promise<PayrollReadResult> {
-  const result = await readImagesAsJson({
-    system: PAYROLL_SYSTEM,
-    schema: PAYROLL_SCHEMA,
-    prompt: images.length > 1 ? 'Read every trip block in these pages of the payroll report.' : 'Read every trip block in this payroll report.',
-    images,
-    effort: 'medium',
-  })
+/**
+ * `oneJob`: la foto salió del marco de un trabajo. Se queda solo el trabajo que
+ * se ve entero; si se ven enteros varios, no se lee (podrían mezclarse).
+ */
+export async function readPayrollReport(images: readonly VisionImage[], options: { oneJob?: boolean } = {}): Promise<PayrollReadResult> {
+  const prompt = options.oneJob
+    ? `Read the trip block in this photo of the payroll report. ${ONE_JOB_NOTE}`
+    : images.length > 1 ? 'Read every trip block in these pages of the payroll report.' : 'Read every trip block in this payroll report.'
+  const result = await readImagesAsJson({ system: PAYROLL_SYSTEM, schema: PAYROLL_SCHEMA, prompt, images, effort: 'medium' })
   if (!result.ok) return result
   const trips = Array.isArray(result.data.trips) ? result.data.trips : []
   const byConf = new Map<string, PayrollBlock>()
@@ -261,5 +274,11 @@ export async function readPayrollReport(images: readonly VisionImage[]): Promise
   }
   if (result.data.is_payroll !== true || byConf.size === 0) return { ok: false, reason: 'not_payroll' }
   const unread = Math.round(readNumber(result.data.unread_blocks, 0, FARE_LIMITS.payrollItems) ?? 0)
-  return { ok: true, blocks: [...byConf.values()], unread }
+  const blocks = [...byConf.values()]
+  if (options.oneJob) {
+    const whole = blocks.filter(block => block.complete)
+    if (whole.length > 1) return { ok: false, reason: 'many_jobs', count: whole.length }
+    if (whole.length === 1) return { ok: true, blocks: whole, unread: 0 }
+  }
+  return { ok: true, blocks, unread }
 }

@@ -83,9 +83,9 @@ export function SheetPhotosField({ jobId, photos, onChange, onView, texts = EMAI
             title="Tomar foto"
             hint=""
             camera
+            jobFrame
             compact
             disabled={busy}
-            cameraHint="Toda la hoja, derecha y con buena luz"
             maxSide={SHEET_PHOTO_SIDE}
             onChange={files => void add(files[0])}
           />

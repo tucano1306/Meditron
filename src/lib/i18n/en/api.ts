@@ -173,4 +173,5 @@ export const patterns: Record<string, string> = {
   "{0} está archivada": "{0} is archived",
   "{0} no usa cronómetro. Agrega el trabajo a mano o actívalo en su configuración.": "{0} doesn't use the timer. Add the job by hand or turn the timer on in its settings.",
   "{0} no usa cronómetro. Anota las horas a mano o actívalo en su configuración.": "{0} doesn't use the timer. Enter the hours by hand or turn the timer on in its settings.",
+  "Esta foto tiene {0} trabajos. Toma una foto por trabajo, con el marco de la cámara.": "This photo has {0} jobs. Take one photo per job, with the camera frame.",
 }

@@ -263,6 +263,10 @@ export const exact: Record<string, string> = {
   "¿Borrar esta revisión y leer otro reporte?": "Delete this review and read another report?",
   "¿Es la misma propina?": "Is it the same tip?",
   "¿Se leyó mal un monto? Corregirlo": "Was an amount misread? Fix it",
+  "Una foto no se pudo leer": "One photo couldn't be read",
+  "Una foto no se pudo leer.": "One photo couldn't be read.",
+  ": no se ve su número (Conf#). Toma otra foto de ese trabajo.": ": its number (Conf#) doesn't show. Take another photo of that job.",
+  "Paradas de más del viaje": "The trip's extra stops",
 }
 
 export const patterns: Record<string, string> = {
@@ -348,4 +352,12 @@ export const patterns: Record<string, string> = {
   "{0}: no se ve su número (Conf#). Toma otra foto de esa hoja completa.": "{0}: its number (Conf#) doesn't show. Take another photo of that whole sheet.",
   "{0}{1}: ya los habías revisado y su hoja quedó guardada, pero perdieron lo que pagaron. Toca y la app lee otra vez sus hojas, sin otra foto.": "{0}{1}: you had already reviewed them and their sheet was saved, but they lost what they paid. Tap and the app reads their sheets again, no new photo.",
   "· con lo que falta serían {0}": "· with what's missing it'd be {0}",
+  "{0} fotos no se pudieron leer": "{0} photos couldn't be read",
+  "{0} fotos no se pudieron leer.": "{0} photos couldn't be read.",
+  "Una foto no se pudo leer: {0}": "One photo couldn't be read: {0}",
+  "{0} fotos no se pudieron leer: {1}": "{0} photos couldn't be read: {1}",
+  "{0}: no se ve su número (Conf#). Toma otra foto de ese trabajo.": "{0}: its number (Conf#) doesn't show. Take another photo of that job.",
+  "Toma una foto de cada trabajo {0}, con el teléfono de lado: la cámara te dice cuándo está bien.": "Take a photo of each job {0}, with the phone sideways: the camera tells you when it's right.",
+  "Paradas de más del viaje · {0}": "The trip's extra stops · {0}",
+  "{0} fotos": "{0} photos",
 }

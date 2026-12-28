@@ -4,7 +4,7 @@
 // total impreso cuadra y la cuenta de cada trabajo: lo registrado frente a lo
 // pagado. Sin Prisma: lo comparten el servidor y la app.
 
-import { applyPlan, chargeKey, cleanJobNumber, fareExtraOf, isBaseCharge, isFuelCharge, percentLabel, type FareCharge, type PaidLine, type PlanLine } from './fare-share'
+import { applyPlan, cleanJobNumber, fareExtraOf, isBaseCharge, isFuelCharge, isStopCharge, lineKey, percentLabel, type FareCharge, type PaidLine, type PlanLine } from './fare-share'
 import { addExtras, driveTimeInNote, extrasOf, followGuide, guideExtras, missingExtras, missingGuarantee, vehicleFromReport, type PayExtraParts, type VehicleGratuity, type VehicleRate } from './pay-guide'
 import { rateOf } from './companies'
 import { payFaults, ROUNDING_HOURS, sureMissing, type DriveElsewhere, type PayFault } from './pay-faults'
@@ -68,8 +68,8 @@ export interface ReportSheet {
 }
 
 export const REPORT_LIMITS = {
-  /** Hojas que se suben de una vez */
-  sheets: 24,
+  /** Fotos que se suben de una vez (hojas, o un trabajo por foto) */
+  sheets: 40,
   trips: 120,
   lines: 25,
   label: 40,
@@ -505,15 +505,16 @@ export function compareHourly(entry: JobPayLike, rate: number, lines: readonly R
 
 function fareHelp(label: string, percent: number | null): string {
   if (isBaseCharge(label)) return percent === null ? 'Tarifa del viaje' : `Tarifa del viaje · ${percentLabel(percent)}`
+  if (isStopCharge(label)) return percent === null ? 'Paradas de más del viaje' : `Paradas de más del viaje · ${percentLabel(percent)}`
   if (fareExtraOf(label) !== null) return 'Gasto que te devuelven'
   if (isFuelCharge(label)) return 'Para la gasolina'
   if (isGratuity(label)) return 'Propina de la tarifa'
   return 'Otros pagos o descuentos'
 }
 
-/** El orden del reporte: tarifa base, cargos y propina */
+/** El orden del reporte: tarifa base (con los Extra Stops), cargos y propina */
 function fareOrder(label: string): number {
-  if (isBaseCharge(label)) return 0
+  if (isBaseCharge(label) || isStopCharge(label)) return 0
   return isGratuity(label) ? 2 : 1
 }
 
@@ -523,15 +524,14 @@ function fareOrder(label: string): number {
  */
 export function fareCompareLines(charges: readonly FareCharge[], plan: readonly PlanLine[], paid: readonly PaidLine[], parkingFloor?: number | null): CompareLine[] {
   const lines = new Map<string, CompareLine>()
-  const keyOf = (label: string) => fareExtraOf(label) ?? chargeKey(label)
   for (const share of applyPlan(charges, plan, parkingFloor).lines) {
-    const key = keyOf(share.label)
+    const key = lineKey(share.label)
     const seen = lines.get(key)
     if (seen) seen.mine = round2((seen.mine ?? 0) + share.share)
     else lines.set(key, { key, name: share.label, help: fareHelp(share.label, share.percent), mine: share.share, paid: null, diff: 0 })
   }
   for (const line of paid) {
-    const key = keyOf(line.label)
+    const key = lineKey(line.label)
     const seen = lines.get(key)
     if (seen) seen.paid = round2((seen.paid ?? 0) + line.amount)
     else lines.set(key, { key, name: line.label, help: fareHelp(line.label, line.percent), mine: null, paid: line.amount, diff: 0 })

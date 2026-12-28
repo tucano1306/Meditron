@@ -7,18 +7,19 @@ import { canHaveDriver, fareCompanyOf } from '@/lib/fare-jobs'
 import { jobInclude, serializeJob } from '@/lib/payment-store'
 import { FARE_LIMITS, fareSettingsProblem, isPayrollTarget, learnPlan } from '@/lib/fare-share'
 import type { PaymentJob } from '@/lib/payment-jobs'
-import { visionError, visionFailure, visionGate } from '@/lib/vision-route'
+import { manyJobsText, visionError, visionFailure, visionGate } from '@/lib/vision-route'
 import { saveProof } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const MAX_PER_HOUR = 40
+/** Cada trabajo es una foto (y una lectura) */
+const MAX_PER_HOUR = 90
 
 // POST - Lee las fotos del reporte de pago de una compañía de % y busca cada
 // trabajo por su número. Formulario con `companyId`, `target` (me | driver) e
-// `images`. El usuario revisa y luego aplica el pago. Del reporte de tu pago se
+// `images` (y `oneJob` si la foto es de un trabajo). El usuario revisa y luego aplica el pago. Del reporte de tu pago se
 // guardan las fotos (`proofIds`): son lo que lo deja cobrado al aplicarlo.
 export async function POST(request: NextRequest) {
   try {
@@ -39,8 +40,11 @@ export async function POST(request: NextRequest) {
     const blocked = await visionGate(`fare-read:${userId}`, MAX_PER_HOUR)
     if (blocked) return blocked
 
-    const result = await readPayrollReport(images.value)
+    // Una foto del marco de un trabajo (la app nueva lo dice): solo ese trabajo
+    const oneJob = form.get('oneJob') === '1'
+    const result = await readPayrollReport(images.value, { oneJob })
     if (!result.ok) {
+      if (result.reason === 'many_jobs') return visionError(422, manyJobsText(result.count))
       return visionFailure(result.reason === 'not_payroll' ? 'not_expected' : result.reason, 'No se ve un reporte de pago con números de trabajo (Conf#) en esta foto.')
     }
 

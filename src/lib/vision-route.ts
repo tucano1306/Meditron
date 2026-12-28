@@ -37,3 +37,8 @@ export function visionFailure(reason: VisionFailure | 'not_expected', notWhat: s
   const { status, error } = FAILURES[reason]
   return visionError(status, error)
 }
+
+/** Una foto del marco de un trabajo trae varios trabajos enteros (pueden mezclarse) */
+export function manyJobsText(count: number): string {
+  return `Esta foto tiene ${count} trabajos. Toma una foto por trabajo, con el marco de la cámara.`
+}

@@ -6,6 +6,8 @@ import { compressImage, openableImage } from '@/lib/image-client'
 import { MAX_TRIP_PHOTO_BYTES } from '@/lib/trip-photos'
 import { PAY_ACCENT } from '../payment/shared'
 import { CameraCapture, canUseInPageCamera } from './CameraCapture'
+import { enterLandscape, isJobPhoto } from './job-photo'
+import { JobFrameCamera } from './JobFrameCamera'
 
 // Piezas compartidas de las compañías de % del viaje y de la gasolina: elegir
 // fotos, mandarlas a leer, avisos y campos.
@@ -116,7 +118,8 @@ function Thumbs({ files, onRemove }: { readonly files: readonly File[]; readonly
   return (
     <div className="flex flex-wrap gap-2">
       {urls.map((url, i) => (
-        <span key={url} className="relative h-20 w-16 overflow-hidden rounded-lg border border-ink/[0.16] bg-ink/[0.04]">
+        // La foto de un trabajo es ancha: se ve entera
+        <span key={url} className={`relative overflow-hidden rounded-lg border border-ink/[0.16] bg-ink/[0.04] ${isJobPhoto(files[i]) ? 'h-14 w-44' : 'h-20 w-16'}`}>
           {/* Si el navegador no puede mostrarla (una HEIC de antes), queda el ícono y no una imagen rota */}
           <ImageIcon className="absolute inset-0 m-auto h-5 w-5 text-ink-4" aria-hidden="true" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -152,6 +155,13 @@ interface PhotoPickerProps {
   readonly moreTitle?: string
   /** Con la cámara: dos botones pequeños en vez del grande (dentro de una lista) */
   readonly compact?: boolean
+  /**
+   * Con la cámara: fotos del reporte de pago, un trabajo por foto (con el
+   * teléfono de lado, el marco de un trabajo y avisos de cerca, lejos, luz…)
+   */
+  readonly jobFrame?: boolean
+  /** Con jobFrame: también la hoja completa con la cámara de siempre (reportes en tabla o la hoja del total) */
+  readonly fullSheet?: boolean
   /** Se eligieron fotos: la lista completa */
   readonly onChange: (files: File[]) => void
 }
@@ -160,12 +170,14 @@ const secondaryPickButton = 'flex w-full items-center justify-center gap-2 round
 
 /** Botón grande para elegir fotos o capturas (cámara o galería) */
 export function PhotoPicker({
-  files, max, title, hint, icon, disabled = false, camera = false, cameraHint = 'Que se vea todo y se lea bien', maxSide, moreTitle, compact = false, onChange,
+  files, max, title, hint, icon, disabled = false, camera = false, cameraHint = 'Que se vea todo y se lea bien', maxSide, moreTitle, compact = false, jobFrame = false, fullSheet = false, onChange,
 }: PhotoPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const [note, setNote] = useState<string | null>(null)
   const [liveCamera, setLiveCamera] = useState(false)
+  /** La cámara de un trabajo por foto, con cuántas cabían al abrirla */
+  const [jobCamera, setJobCamera] = useState<number | null>(null)
   /** Pasando a JPEG las fotos HEIC que se eligieron */
   const [preparing, setPreparing] = useState(false)
   const room = max - files.length
@@ -200,8 +212,12 @@ export function PhotoPicker({
 
   // La cámara se abre dentro de la app; la del teléfono solo si el navegador no puede
   const openCamera = () => {
-    if (canUseInPageCamera()) setLiveCamera(true)
-    else cameraRef.current?.click()
+    if (!canUseInPageCamera()) cameraRef.current?.click()
+    else if (jobFrame) {
+      // De lado: se pide dentro del toque (si el teléfono no deja, se usa derecha)
+      void enterLandscape()
+      setJobCamera(room)
+    } else setLiveCamera(true)
   }
 
   return (
@@ -210,6 +226,18 @@ export function PhotoPicker({
       {camera && (
         // capture: el teléfono abre la cámara directo (sin esto, Android abre la galería)
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => void pick(e.currentTarget)} />
+      )}
+      {jobCamera !== null && (
+        <JobFrameCamera
+          maxSide={maxSide ?? 2400}
+          room={jobCamera}
+          onCapture={file => add([file])}
+          onFallback={() => {
+            setJobCamera(null)
+            cameraRef.current?.click()
+          }}
+          onClose={() => setJobCamera(null)}
+        />
       )}
       {liveCamera && (
         <CameraCapture
@@ -256,6 +284,17 @@ export function PhotoPicker({
             <span className="truncate">{files.length > 0 || compact ? 'De la galería' : 'Elegir de la galería'}</span>
           </button>
         </div>
+      )}
+      {room > 0 && camera && jobFrame && fullSheet && (
+        <button
+          type="button"
+          disabled={blocked}
+          onClick={() => (canUseInPageCamera() ? setLiveCamera(true) : cameraRef.current?.click())}
+          className="flex w-full items-center justify-center gap-1.5 py-1 text-[12px] font-semibold text-ink-2 hover:text-ink disabled:opacity-50 touch-manipulation"
+        >
+          <Camera className="h-3.5 w-3.5" />
+          Hoja completa (reporte en tabla o la hoja del total)
+        </button>
       )}
       {room > 0 && !camera && (
         <button

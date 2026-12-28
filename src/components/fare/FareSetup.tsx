@@ -167,7 +167,7 @@ function PlanEditor({ title, subtitle, plan, onChange }: {
           )}
           <p className="text-[12px] text-ink-2">
             {linkedIndex >= 0 && 'El Flat Rate siempre va: solo cambia su %. '}
-            Tolls, parking y misceláneos no salen del Flat Rate: es el % de lo que pagaste (te lo devuelven).
+            Tolls, parking y misceláneos no salen del Flat Rate: es el % de lo que pagaste (te lo devuelven). Los Extra Stops llevan el % del Flat Rate de lo que cobran por ellos; si la compañía les paga otro, agrega la línea «Extra Stops».
           </p>
           {lines.length < FARE_LIMITS.lines && (
             <button type="button" onClick={() => { setAdded(true); commit([...lines, { label: '', percent: '0' }]) }} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>

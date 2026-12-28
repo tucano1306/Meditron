@@ -26,8 +26,8 @@ export const REPORT_NEEDS_PHOTOS = 'Para cobrar con el reporte hace falta guarda
 export const MAX_PROOF_BYTES_PER_USER = 300 * 1024 * 1024
 /** Fotos de un pago anotado o de una semana */
 export const MAX_PROOFS_PER_PAYMENT = 4
-/** Fotos que se mandan juntas al guardar un reporte */
-export const MAX_PROOFS_PER_REQUEST = 30
+/** Fotos que se mandan juntas al guardar un reporte (una por trabajo, con la cámara del marco) */
+export const MAX_PROOFS_PER_REQUEST = 60
 /**
  * Una foto que no respalda nada (se tomó y no se guardó el cobro) se borra a los
  * días: más de lo que dura un reporte a medias en el teléfono (7 días desde la

@@ -113,6 +113,8 @@ export const FARE_LIMITS = {
   text: 300,
   /** Capturas o fotos que se leen juntas */
   images: 3,
+  /** Fotos del reporte de pago de una vez (una por trabajo) */
+  reportPhotos: 40,
   /** Trabajos de un reporte de pago que se guardan de una vez */
   payrollItems: 60,
 } as const
@@ -185,7 +187,7 @@ export interface ShareLine {
   amount: number
   percent: number
   share: number
-  /** Sale del Flat Rate (si no, es un gasto que te devuelven) */
+  /** Sale del Flat Rate (si no, es de su propio monto: los Extra Stops o un gasto que te devuelven) */
   fromBase: boolean
   /**
    * Parking garantizado: pagaste menos que el mínimo de la compañía y te toca
@@ -265,6 +267,42 @@ export function fareRefunds(
   return totals
 }
 
+// ── Extra Stops (paradas de más) ─────────────────────────────────────────────
+
+/**
+ * Extra Stops del viaje: solo algunos viajes los tienen. En el reporte de pago
+ * salen con los Base Charges y su propio %: te toca ese % de lo que cobraron
+ * por las paradas (el de tu Flat Rate si no tienes la línea "Extra Stops" en tus
+ * porcentajes). No es un gasto que te devuelven ni se suma al Flat Rate.
+ */
+const STOP_CHARGE = /^(paradas?(extras?|adicionales?)?|(extra|additional)?stops?(charges?|fees?)?)(x?\d+)?$/
+
+export function isStopCharge(label: string): boolean {
+  return STOP_CHARGE.test(chargeKey(label))
+}
+
+/** El nombre con que se agrega la línea de los Extra Stops (en la tarifa y en tus %) */
+export const EXTRA_STOPS_LABEL = 'Extra Stops'
+
+/** La misma clave para "Extra Stop", "Extra Stops" o "Stops" */
+const STOPS_KEY = chargeKey(EXTRA_STOPS_LABEL)
+
+/** "Extra Stops" y "Extra Stop" son la misma línea; las demás, por su nombre (tolls, parking y misceláneos, por su gasto) */
+export function lineKey(label: string): string {
+  return fareExtraOf(label) ?? (isStopCharge(label) ? STOPS_KEY : chargeKey(label))
+}
+
+/** Tu % de los Extra Stops: el de su línea en tus % o, si no está, el de tu Flat Rate */
+export function stopPercent(plan: readonly PlanLine[]): number {
+  const own = plan.find(line => isStopCharge(line.label)) ?? plan.find(line => isBaseCharge(line.label))
+  return Math.max(0, own?.percent ?? 0)
+}
+
+/** Un % de tus porcentajes que sale del Flat Rate (los de tolls, parking, misceláneos y Extra Stops son de su propio monto) */
+function fromFlatRate(label: string): boolean {
+  return fareExtraOf(label) === null && !isStopCharge(label)
+}
+
 // ── Gasolina que la compañía paga en cada viaje ──────────────────────────────
 
 /** Línea de gasolina de la tarifa o del pago: "Fuel Surcharge", "TMP Fuel Surcharge", "TMP"... */
@@ -290,9 +328,9 @@ function extraPercent(label: string, plan: readonly PlanLine[]): number {
   return plan.find(line => fareExtraOf(line.label) === extra)?.percent ?? 100
 }
 
-/** Cuánto del Flat Rate suman unos porcentajes (sin tolls, parking ni misceláneos) */
+/** Cuánto del Flat Rate suman unos porcentajes (sin tolls, parking, misceláneos ni Extra Stops) */
 export function basePercentOf(plan: readonly PlanLine[]): number {
-  return Math.round(plan.reduce((sum, line) => sum + (fareExtraOf(line.label) === null ? line.percent : 0), 0) * 1000) / 1000
+  return Math.round(plan.reduce((sum, line) => sum + (fromFlatRate(line.label) ? line.percent : 0), 0) * 1000) / 1000
 }
 
 /**
@@ -316,17 +354,24 @@ function withParkingFloor(extras: readonly ShareLine[], floor: number | null | u
 
 /**
  * Lo que te toca de un viaje: cada uno de tus % sale del Flat Rate (tu parte,
- * la propina de la tarifa, la gasolina...), y de los tolls, parking y
- * misceláneos su % (te los devuelven). Las demás líneas de la tarifa (Std
- * Grat, Fuel Surcharge...) ya van dentro del Flat Rate: no se suman aparte.
- * Con `parkingFloor`, el parking garantizado de la compañía (withParkingFloor).
+ * la propina de la tarifa, la gasolina...), de los Extra Stops (si los hubo)
+ * su %, y de los tolls, parking y misceláneos su % (te los devuelven). Las
+ * demás líneas de la tarifa (Std Grat, Fuel Surcharge...) ya van dentro del
+ * Flat Rate: no se suman aparte. Con `parkingFloor`, el parking garantizado de
+ * la compañía (withParkingFloor).
  */
 export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLine[], parkingFloor?: number | null): ShareResult {
   const base = sumAmounts(charges.filter(charge => isBaseCharge(charge.label)))
   const parts: ShareLine[] = base > 0
     ? plan
-        .filter(line => fareExtraOf(line.label) === null && line.percent > 0)
+        .filter(line => fromFlatRate(line.label) && line.percent > 0)
         .map(line => ({ label: line.label, amount: base, percent: line.percent, share: round2(base * line.percent / 100), fromBase: true }))
+    : []
+  const stopsPercent = stopPercent(plan)
+  const stops: ShareLine[] = stopsPercent > 0
+    ? charges
+        .filter(charge => isStopCharge(charge.label))
+        .map(charge => ({ label: charge.label, amount: charge.amount, percent: stopsPercent, share: round2(charge.amount * stopsPercent / 100), fromBase: false }))
     : []
   const extras: ShareLine[] = charges
     .filter(charge => fareExtraOf(charge.label) !== null)
@@ -334,7 +379,9 @@ export function applyPlan(charges: readonly FareCharge[], plan: readonly PlanLin
       const percent = extraPercent(charge.label, plan)
       return { label: charge.label, amount: charge.amount, percent, share: round2(charge.amount * percent / 100), fromBase: false }
     })
-  const lines = [...parts, ...withParkingFloor(extras, parkingFloor)]
+  // Como en el reporte: los Extra Stops junto al Flat Rate
+  const flat = parts.findIndex(line => isBaseCharge(line.label)) + 1
+  const lines = [...parts.slice(0, flat), ...stops, ...parts.slice(flat), ...withParkingFloor(extras, parkingFloor)]
   return { total: sumAmounts(lines.map(line => ({ amount: line.share }))), base, basePercent: basePercentOf(plan), lines }
 }
 
@@ -379,6 +426,7 @@ export function chargeShares(charges: readonly FareCharge[], plan: readonly Plan
   const rows: ChargeShare[] = charges.map(charge => {
     let percent: number | null = null
     if (isBaseCharge(charge.label)) percent = basePercent
+    else if (isStopCharge(charge.label)) percent = stopPercent(plan)
     else if (fareExtraOf(charge.label) !== null) percent = extraPercent(charge.label, plan)
     return { label: charge.label, amount: charge.amount, percent, share: percent === null ? null : round2(charge.amount * percent / 100) }
   })
@@ -454,12 +502,13 @@ export interface DriverPaySplit {
 /**
  * Quién le paga al chofer cada parte de lo suyo (`lines`: lo del chofer por
  * línea). Si la compañía le paga directo lo que no es tarifa base, el dueño
- * solo pone su % del Flat Rate; si no, el dueño le paga todo.
+ * solo pone su % del Flat Rate (y de los Extra Stops, que también son tarifa
+ * base en el reporte); si no, el dueño le paga todo.
  */
 export function splitDriverPay(lines: readonly { label: string; amount: number }[], companyPaysExtras: boolean): DriverPaySplit {
   const total = sumAmounts(lines)
   if (!companyPaysExtras) return { fromOwner: total, fromCompany: 0 }
-  const fromOwner = sumAmounts(lines.filter(line => isBaseCharge(line.label)))
+  const fromOwner = sumAmounts(lines.filter(line => isBaseCharge(line.label) || isStopCharge(line.label)))
   return { fromOwner, fromCompany: round2(total - fromOwner) }
 }
 
@@ -478,7 +527,7 @@ export interface PlanChange {
  * El % que usó un trabajo del reporte de pago en cada línea, como % del Flat
  * Rate: el reporte trae lo pagado de cada línea, y lo pagado entre el Flat
  * Rate del viaje (lo pagado de la tarifa base entre su %) da su % del Flat
- * Rate. Tolls, parking y misceláneos se quedan con el % de su línea.
+ * Rate. Tolls, parking, misceláneos y Extra Stops se quedan con el % de su línea.
  */
 function reportPercents(lines: readonly PaidLine[]): { label: string; percent: number }[] {
   const baseLine = lines.find(line => isBaseCharge(line.label) && line.percent !== null && line.percent > 0 && line.amount > 0)
@@ -486,7 +535,7 @@ function reportPercents(lines: readonly PaidLine[]): { label: string; percent: n
   const found: { label: string; percent: number }[] = []
   for (const line of lines) {
     let percent: number | null = null
-    if (fareExtraOf(line.label) !== null) percent = line.percent
+    if (!fromFlatRate(line.label)) percent = line.percent
     else if (base) percent = round2(line.amount * 100 / base)
     if (percent !== null && percent >= 0 && percent <= 100) found.push({ label: line.label, percent })
   }
@@ -495,13 +544,17 @@ function reportPercents(lines: readonly PaidLine[]): { label: string; percent: n
 
 /**
  * Los porcentajes que usa un reporte de pago (cada trabajo con sus líneas)
- * frente a los guardados. Las líneas que no salen en el reporte no cambian.
+ * frente a los guardados. Las líneas que no salen en el reporte no cambian. Los
+ * Extra Stops se cuentan al final (si no tienen su línea, van con el % del Flat
+ * Rate) y solo se guardan aparte si la compañía les paga otro %.
  */
 export function learnPlan(plan: readonly PlanLine[], items: readonly (readonly PaidLine[])[]): { plan: PlanLine[]; changes: PlanChange[] } {
   const next = plan.map(line => ({ ...line }))
   const changes: PlanChange[] = []
   const seen = new Set<string>()
-  for (const line of items.flatMap(reportPercents)) {
+  const found = items.flatMap(reportPercents)
+  const stops = found.filter(line => isStopCharge(line.label))
+  for (const line of found.filter(line => !isStopCharge(line.label))) {
     const key = chargeKey(line.label)
     if (seen.has(key)) continue
     seen.add(key)
@@ -512,6 +565,17 @@ export function learnPlan(plan: readonly PlanLine[], items: readonly (readonly P
     } else if (Math.abs(current.percent - line.percent) >= 0.01) {
       changes.push({ label: current.label, from: current.percent, to: line.percent })
       current.percent = line.percent
+    }
+  }
+  const stop = stops[0]
+  if (stop && Math.abs(stopPercent(next) - stop.percent) >= 0.01) {
+    const current = next.find(p => isStopCharge(p.label))
+    if (current) {
+      changes.push({ label: current.label, from: current.percent, to: stop.percent })
+      current.percent = stop.percent
+    } else {
+      next.push({ label: EXTRA_STOPS_LABEL, percent: stop.percent })
+      changes.push({ label: EXTRA_STOPS_LABEL, from: null, to: stop.percent })
     }
   }
   return { plan: next, changes }

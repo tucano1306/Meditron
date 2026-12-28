@@ -17,6 +17,7 @@ import { JobNumber } from '../JobNumber'
 import { BottomSheet } from '../ui/BottomSheet'
 import { PAY_ACCENT } from '../payment/shared'
 import { uploadProofs } from '../payment/pay-proofs'
+import { oneJobField } from '../fare/job-photo'
 import { ErrorBox, ghostButton, ManualEntryButton, Notice, PhotoPicker, primaryButton, sendImages, sendJson } from '../fare/shared'
 import { notify } from '../ui/SaveNotice'
 import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type ReportDraft } from './report-draft'
@@ -38,12 +39,13 @@ const PARALLEL = 3
 type SheetRead = { status: 'reading' } | { status: 'ok'; sheet: ReportSheet } | { status: 'error'; error: string }
 
 /** Fotos de hojas que se mandan al guardar el reporte (lo que acepta el servidor) */
-const MAX_SHEET_PROOFS = 30
+const MAX_SHEET_PROOFS = 60
 
 type Step = { kind: 'pick' } | { kind: 'reading' } | { kind: 'review' } | { kind: 'done'; outcomes: ApplyOutcome[]; filled: ReviewItem[] }
 
 const jobsLabel = (count: number) => `${count} ${count === 1 ? 'trabajo' : 'trabajos'}`
-const sheetsLabel = (count: number) => `${count} ${count === 1 ? 'hoja' : 'hojas'}`
+/** Las fotos que se suben: una por trabajo (con la cámara del marco) o la hoja completa */
+const photosLabel = (count: number) => `${count} ${count === 1 ? 'foto' : 'fotos'}`
 
 const GROUPS: readonly { key: ReviewGroup; title: string; help: string }[] = [
   { key: 'confirm', title: 'Confírmalos tú', help: 'No reclames nada de estos hasta confirmarlos con la hoja' },
@@ -326,6 +328,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
 
   const unread = sheets.reduce((sum, sheet) => sum + sheet.unread, 0)
   const failed = files.filter(file => reads.get(file)?.status === 'error')
+  /** Por qué no se leyó (p. ej. una foto con dos trabajos) */
+  const failedError = failed.map(file => reads.get(file)).find(value => value?.status === 'error')?.error ?? null
   const chosen = items.filter(item => item.selected)
   const chosenTotal = chosen.reduce((sum, item) => sum + tripTotal(item.trip), 0)
   const fillCount = compared.filter(({ item, comparison }) => item.selected && comparison?.fill).length
@@ -401,7 +405,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
       for (let file = queue.shift(); file && !closed.current; file = queue.shift()) {
         const current = file
         // Con la compañía: la foto de cada hoja queda guardada, es la que respalda lo cobrado
-        const response = await sendImages<ReportSheet>('/api/payroll-report/read', 'image', [current], { companyId }, SHEET_PHOTO_SIDE)
+        // La foto de un trabajo (cámara con marco) se lee como un solo trabajo
+        const response = await sendImages<ReportSheet>('/api/payroll-report/read', 'image', [current], { companyId, ...oneJobField([current]) }, SHEET_PHOTO_SIDE)
         done.set(current, response.ok ? { status: 'ok', sheet: response.data } : { status: 'error', error: response.error })
         if (!closed.current) setReads(new Map(done))
       }
@@ -571,7 +576,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   } else if (step.kind === 'pick' && files.length > 0) {
     footer = (
       <button type="button" onClick={() => void read()} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
-        {allRead ? 'Volver a la revisión' : <><ScanText className="h-4 w-4" />Leer y comparar · {sheetsLabel(files.length)}</>}
+        {allRead ? 'Volver a la revisión' : <><ScanText className="h-4 w-4" />Leer y comparar · {photosLabel(files.length)}</>}
       </button>
     )
   }
@@ -603,7 +608,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
           )}
           <ol className="space-y-2">
             {[
-              `Toma una foto de cada hoja ${hint ?? `del reporte de ${companyName}`}: con uno o con varios trabajos.`,
+              `Toma una foto de cada trabajo ${hint ?? `del reporte de ${companyName}`}, con el teléfono de lado: la cámara te dice cuándo está bien.`,
               'La app busca cada trabajo por su número (Conf#), en Por Hora y en Por Pago, y lo llena con lo que dice la hoja.',
               'Antes de guardar lo audita: si pagaron de menos, te pide confirmarlo con la hoja.',
             ].map((text, i) => (
@@ -621,11 +626,13 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
           <PhotoPicker
             files={files}
             max={REPORT_LIMITS.sheets}
-            title="Tomar foto del reporte"
-            hint="Una foto por hoja, todas las que tengas"
-            moreTitle="Otra hoja"
+            title="Tomar foto de cada trabajo"
+            hint="Un trabajo por foto, con el teléfono de lado"
+            moreTitle="Otro trabajo"
             icon={<FileScan className="h-5 w-5" />}
             camera
+            jobFrame
+            fullSheet
             cameraHint="Toda la hoja, derecha y con buena luz"
             maxSide={SHEET_PHOTO_SIDE}
             onChange={picked => { setFiles(picked); setError(null) }}
@@ -644,7 +651,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
         <div className="flex flex-col items-center gap-4 py-8 text-center" aria-live="polite">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white"><ScanText className="h-7 w-7" /></span>
           <div>
-            <div className="text-[16px] font-bold text-ink">{readCount < files.length ? `Leyendo tu reporte · ${readCount} de ${sheetsLabel(files.length)}` : 'Buscando cada trabajo por su número…'}</div>
+            <div className="text-[16px] font-bold text-ink">{readCount < files.length ? `Leyendo tu reporte · ${readCount} de ${photosLabel(files.length)}` : 'Buscando cada trabajo por su número…'}</div>
             <div className="mt-1 text-[12px] text-ink-2">Cada hoja se lee dos veces para comparar las lecturas. No cierres esta ventana</div>
           </div>
           <div className="h-2 w-full max-w-xs overflow-hidden rounded-full bg-ink/[0.08]">
@@ -696,13 +703,13 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
               {controls.map(control => <ControlNotice key={`${control.period?.start ?? 'total'}-${control.printed}`} control={control} />)}
               {failed.length > 0 && (
                 <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
-                  {failed.length === 1 ? 'Una hoja no se pudo leer' : `${failed.length} hojas no se pudieron leer`}.{' '}
+                  {failed.length === 1 ? 'Una foto no se pudo leer' : `${failed.length} fotos no se pudieron leer`}{failedError ? `: ${failedError}` : '.'}{' '}
                   <button type="button" onClick={() => void read()} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><RotateCcw className="h-3 w-3" />Leer otra vez</button>
                 </Notice>
               )}
               {unread > 0 && (
                 <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
-                  {unread === 1 ? 'Un viaje no se leyó' : `${unread} viajes no se leyeron`}: no se ve su número (Conf#). Toma otra foto de esa hoja completa.
+                  {unread === 1 ? 'Un viaje no se leyó' : `${unread} viajes no se leyeron`}: no se ve su número (Conf#). Toma otra foto de ese trabajo.
                 </Notice>
               )}
             </>

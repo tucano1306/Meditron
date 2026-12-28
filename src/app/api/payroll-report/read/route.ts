@@ -4,17 +4,17 @@ import { validateSession } from '@/lib/auth-utils'
 import { formOf, imagesFromForm } from '@/lib/image-upload'
 import { readPayrollSheet } from '@/lib/payroll-reader'
 import { saveProof } from '@/lib/pay-proof'
-import { visionError, visionFailure, visionGate } from '@/lib/vision-route'
+import { manyJobsText, visionError, visionFailure, visionGate } from '@/lib/vision-route'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-/** Un reporte trae muchas hojas y cada una es una lectura */
-const MAX_PER_HOUR = 80
+/** Un reporte trae muchas hojas o un trabajo por foto, y cada una es una lectura */
+const MAX_PER_HOUR = 120
 
 // POST - Lee con IA una hoja del reporte de pago (formulario con `image` y
-// `companyId`, la compañía del reporte). La app junta las hojas y busca los
+// `companyId`, la compañía del reporte; `oneJob` si es la foto de un trabajo). La app junta las hojas y busca los
 // trabajos. La foto de la hoja se guarda (`proofId`): es lo único que deja
 // cobrado un trabajo de Por Pago al guardar el reporte. Una versión de antes de
 // la app no manda la compañía: se lee igual, sin guardar la foto.
@@ -43,8 +43,10 @@ export async function POST(request: NextRequest) {
     const blocked = await visionGate(`payroll-read:${userId}`, MAX_PER_HOUR)
     if (blocked) return blocked
 
-    const result = await readPayrollSheet(images.value[0])
+    // Una foto del marco de un trabajo (la app nueva lo dice): solo ese trabajo
+    const result = await readPayrollSheet(images.value[0], { oneJob: form.get('oneJob') === '1' })
     if (!result.ok) {
+      if (result.reason === 'many_jobs') return visionError(422, manyJobsText(result.count))
       return visionFailure(result.reason === 'not_payroll' ? 'not_expected' : result.reason, 'No se ve un reporte de pago con números de trabajo (Conf#) en esta foto.')
     }
     if (!companyId) return NextResponse.json({ success: true, data: result.sheet })

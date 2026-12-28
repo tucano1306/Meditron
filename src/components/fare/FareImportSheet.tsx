@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Clock, Info, Link2, Loader2, Pencil, ScanText, Share2, TriangleAlert } from 'lucide-react'
+import { Check, Clock, Info, Link2, Loader2, Pencil, Plus, ScanText, Share2, TriangleAlert } from 'lucide-react'
 import {
-  applyPlan, chargeShares, driverShareLines, FARE_LIMITS, fareExtraOf, fareRefunds, isBaseCharge, percentLabel, round2, splitDriverPay, type FareCharge,
+  applyPlan, chargeShares, driverShareLines, EXTRA_STOPS_LABEL, FARE_LIMITS, fareExtraOf, fareRefunds, isBaseCharge, isStopCharge, percentLabel, round2, splitDriverPay, sumAmounts, type FareCharge,
 } from '@/lib/fare-share'
 import { formatKeyLong, formatTime12 } from '@/lib/report-format'
 import { floridaShiftToUTC, formatCurrency, getFloridaDateString } from '@/lib/utils'
@@ -185,6 +185,9 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
   // Con el parking garantizado de la compañía, como lo guarda el servidor
   const mine = applyPlan(charges, fare.plan, fare.parkingFloor)
   const parking = mine.lines.find(line => line.floor !== undefined)
+  // Los Extra Stops del viaje (si los hubo): su % de lo que cobraron por ellos
+  const stopLines = mine.lines.filter(line => isStopCharge(line.label))
+  const stops = stopLines.length > 0 ? { percent: stopLines[0].percent, amount: sumAmounts(stopLines) } : null
   // Dueño con chofer: lo que le pone él a su chofer (y lo que la compañía le paga directo)
   const driver = byDriver && fare.role === 'owner' && fare.hasDriver
     ? splitDriverPay(driverShareLines(charges, fare.driverPlan), fare.companyPaysExtras)
@@ -199,6 +202,9 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
       <div className="mt-1 text-[34px] font-bold leading-none tabular-nums text-emerald-600">{formatCurrency(mine.total)}</div>
       {mine.base > 0 && (
         <div className="mt-2 text-[12px] text-ink-2 tabular-nums">{percentLabel(mine.basePercent)} del Flat Rate de {formatCurrency(mine.base)}</div>
+      )}
+      {stops && (
+        <div className="mt-1 text-[12px] text-ink-2 tabular-nums">Más {percentLabel(stops.percent)} de {formatCurrency(stops.amount)} de Extra Stops</div>
       )}
       {refunded > 0 && (
         <div className="mt-1 text-[12px] text-ink-2 tabular-nums">
@@ -248,20 +254,36 @@ function PayHero({ company, charges, byDriver }: { readonly company: PayCompany;
 function ChargesEditor({ company, lines, onChange }: { readonly company: PayCompany; readonly lines: ChargeDraft[]; readonly onChange: (lines: ChargeDraft[]) => void }) {
   // Sin tarifa leída (a mano) se empieza escribiendo y sigue abierto hasta "Listo"
   const [editing, setEditing] = useState(() => !chargesOf(lines)?.length)
+  // Con «+ Extra Stops» el editor se abre con el cursor en su monto
+  const [focusLast, setFocusLast] = useState<'amount' | null>(null)
   const charges = chargesOf(lines)
   const rows = charges && company.fare ? chargeShares(charges, company.fare.plan, company.fare.parkingFloor) : null
   const showEditor = editing || !charges || charges.length === 0
   // Lo tuyo sale del Flat Rate: sin él solo cuentan tolls, parking y misceláneos
   const noBase = Boolean(charges && charges.length > 0 && !charges.some(c => isBaseCharge(c.label)))
+  // Solo algunos viajes tienen Extra Stops: se agregan con un toque, sin abrir antes el editor
+  const canAddStops = lines.length < FARE_LIMITS.lines && !lines.some(line => isStopCharge(line.label))
+  const addStops = () => {
+    onChange([...lines, { label: EXTRA_STOPS_LABEL, amount: '' }])
+    setFocusLast('amount')
+    setEditing(true)
+  }
 
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
         <h3 className="text-[13px] font-semibold text-ink">Tarifa del viaje</h3>
         {!showEditor && (
-          <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
-            <Pencil className="h-3.5 w-3.5" /> Corregir
-          </button>
+          <div className="flex items-center gap-1">
+            {canAddStops && (
+              <button type="button" onClick={addStops} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
+                <Plus className="h-3.5 w-3.5" /> Extra Stops
+              </button>
+            )}
+            <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold hover:bg-brand/[0.06]" style={{ color: PAY_ACCENT }}>
+              <Pencil className="h-3.5 w-3.5" /> Corregir
+            </button>
+          </div>
         )}
       </div>
 
@@ -269,6 +291,7 @@ function ChargesEditor({ company, lines, onChange }: { readonly company: PayComp
         <ChargeLinesInput
           lines={lines}
           onChange={onChange}
+          focusLast={focusLast}
           action={charges && charges.length > 0 && (
             <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-brand px-3 py-1.5 text-[12px] font-semibold text-white">Listo</button>
           )}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Search, Trash2, X } from 'lucide-react'
 import {
-  applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, storedParkingFloor, sumAmounts,
+  applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, lineKey, percentLabel, round2, splitDriverPay, storedParkingFloor, sumAmounts,
   type PaidLine, type PlanChange, type PayrollTarget,
 } from '@/lib/fare-share'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
@@ -17,8 +17,9 @@ import { PAY_ACCENT, PendingPill } from '../payment/shared'
 import { JobStatusPill } from '../payment/JobStatus'
 import { useFetchData } from '../payment/data'
 import { uploadProofs } from '../payment/pay-proofs'
+import { isJobPhoto, oneJobField } from './job-photo'
 import {
-  ErrorBox, ghostButton, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
+  ErrorBox, ghostButton, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson, type ApiResult,
 } from './shared'
 
 // Subir el reporte de pago de una compañía de % del viaje: la IA lee cada
@@ -239,9 +240,9 @@ type Outcome = { conf: string; ok: true; job: PaymentJob; created: boolean } | {
 
 type Step =
   | { kind: 'pick' }
-  | { kind: 'reading' }
-  /** unread: viajes que se ven en las fotos pero sin su Conf# legible */
-  | { kind: 'review'; planChanges: PlanChange[]; unread: number }
+  | { kind: 'reading'; done: number; total: number }
+  /** unread: viajes que se ven en las fotos pero sin su Conf# legible · failed: fotos que no se pudieron leer */
+  | { kind: 'review'; planChanges: PlanChange[]; unread: number; failed?: { count: number; error: string } }
   | { kind: 'done'; outcomes: Outcome[]; planUpdated: boolean }
 
 function linesOf(drafts: readonly LineDraft[]): PaidLine[] | null {
@@ -272,7 +273,7 @@ function expectedLines(job: PaymentJob | null, company: PayCompany, target: Payr
   const fare = job?.fare
   if (!fare || fare.charges.length === 0 || !company.fare) return new Map()
   const plan = target === 'me' ? company.fare.plan : company.fare.driverPlan
-  return new Map(applyPlan(fare.charges, plan, target === 'me' ? myParkingFloor(job, company) : null).lines.map(l => [chargeKey(l.label), l.share]))
+  return new Map(applyPlan(fare.charges, plan, target === 'me' ? myParkingFloor(job, company) : null).lines.map(l => [lineKey(l.label), l.share]))
 }
 
 /** Se puede aplicar: con número; los del chofer necesitan el trabajo; los nuevos, día y hora */
@@ -396,7 +397,7 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
             </p>
           )}
           {item.lines.map((line, i) => {
-            const expectedShare = perLine.get(chargeKey(line.label))
+            const expectedShare = perLine.get(lineKey(line.label))
             return (
               <div key={i} className="space-y-0.5">
                 <div className="flex items-center gap-1.5">
@@ -468,6 +469,74 @@ function ItemCard({ item, company, target, onChange, onRemove }: {
   )
 }
 
+interface PayrollRead {
+  items: ReadItem[]
+  unread: number
+  planChanges: PlanChange[]
+  proofIds?: string[]
+}
+
+/** Lecturas a la vez (cada una es una llamada a la IA) */
+const READ_PARALLEL = 3
+
+/** Cada foto de un trabajo en su propia lectura; las demás, de a FARE_LIMITS.images */
+function readBatches(files: readonly File[]): File[][] {
+  const batches = files.filter(isJobPhoto).map(file => [file])
+  const pages = files.filter(file => !isJobPhoto(file))
+  for (let i = 0; i < pages.length; i += FARE_LIMITS.images) batches.push(pages.slice(i, i + FARE_LIMITS.images))
+  return batches
+}
+
+async function inParallel<T, R>(list: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(list.length)
+  let next = 0
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++
+      results[i] = await work(list[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker))
+  return results
+}
+
+/** El mismo trabajo en dos fotos: se queda el que cuadra o el más completo */
+function betterItem(a: ReadItem, b: ReadItem): ReadItem {
+  if (a.consistent !== b.consistent) return a.consistent ? a : b
+  return b.lines.length > a.lines.length ? b : a
+}
+
+type MergedRead =
+  | { ok: true; items: ReadItem[]; unread: number; planChanges: PlanChange[]; proofIds: string[]; failed: { count: number; error: string } | null }
+  | { ok: false; error: string }
+
+/** Junta las lecturas de cada foto. Un % del plan solo se propone si todas las fotos dicen lo mismo */
+function mergeReads(results: readonly ApiResult<PayrollRead>[]): MergedRead {
+  const good = results.flatMap(result => (result.ok ? [result.data] : []))
+  const bad = results.flatMap(result => (result.ok ? [] : [result.error]))
+  if (good.length === 0) return { ok: false, error: bad[0] ?? 'No se pudo leer el reporte' }
+  const byConf = new Map<string, ReadItem>()
+  for (const data of good) {
+    for (const item of data.items) {
+      const seen = byConf.get(item.conf)
+      byConf.set(item.conf, seen ? betterItem(seen, item) : item)
+    }
+  }
+  const changes = new Map<string, PlanChange | null>()
+  for (const change of good.flatMap(data => data.planChanges)) {
+    const seen = changes.get(change.label)
+    changes.set(change.label, seen === undefined || (seen && Math.abs(seen.to - change.to) < 0.001) ? change : null)
+  }
+  return {
+    ok: true,
+    items: [...byConf.values()],
+    unread: good.reduce((sum, data) => sum + (data.unread ?? 0), 0),
+    planChanges: [...changes.values()].filter((change): change is PlanChange => change !== null),
+    proofIds: good.flatMap(data => data.proofIds ?? []),
+    failed: bad.length > 0 ? { count: bad.length, error: bad[0] } : null,
+  }
+}
+
 interface PayrollImportSheetProps {
   readonly company: PayCompany
   readonly onClose: () => void
@@ -518,24 +587,31 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
     ? round2(chosen.reduce((sum, item) => sum + (expectedOf(item.job, company, target) ?? 0), 0))
     : null
 
-  // Una foto por hoja; se leen todas juntas al tocar «Leer el reporte»
+  // Cada foto de un trabajo se lee sola (así no se mezcla con otro); las hojas
+  // completas de la galería, de a tres. Al final se junta todo por Conf#
   const read = async () => {
     if (files.length === 0) return
-    setStep({ kind: 'reading' })
+    const batches = readBatches(files)
+    let done = 0
+    setStep({ kind: 'reading', done, total: batches.length })
     setError(null)
-    const result = await sendImages<{ items: ReadItem[]; unread: number; planChanges: PlanChange[]; proofIds?: string[] }>(
-      '/api/fare/read-payroll', 'images', files, { companyId: company.id, target }, REPORT_PHOTO_SIDE,
-    )
-    if (!result.ok) {
-      setError(result.error)
+    const results = await inParallel(batches, READ_PARALLEL, async batch => {
+      const result = await sendImages<PayrollRead>('/api/fare/read-payroll', 'images', batch, { companyId: company.id, target, ...oneJobField(batch) }, REPORT_PHOTO_SIDE)
+      done += 1
+      setStep({ kind: 'reading', done, total: batches.length })
+      return result
+    })
+    const read = mergeReads(results)
+    if (!read.ok) {
+      setError(read.error)
       setStep({ kind: 'pick' })
       return
     }
-    setItems(result.data.items.map((item, i) => toDraft(item, target, i)))
-    setReadProofIds(result.data.proofIds ?? [])
+    setItems(read.items.map((item, i) => toDraft(item, target, i)))
+    setReadProofIds(read.proofIds)
     setLearn(false)
     setManual(false)
-    setStep({ kind: 'review', planChanges: result.data.planChanges, unread: result.data.unread ?? 0 })
+    setStep({ kind: 'review', planChanges: read.planChanges, unread: read.unread, failed: read.failed ?? undefined })
   }
 
   const apply = async () => {
@@ -627,26 +703,26 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
           {!withDriver && (
             <p className="text-[13px] text-ink-2">
               {fare?.role === 'hired'
-                ? 'Toma una foto de cada hoja del reporte de pago que te pasa el dueño del vehículo. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'
-                : 'Toma una foto de cada hoja del reporte de pago. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'}
+                ? 'Toma una foto de cada trabajo del reporte de pago que te pasa el dueño del vehículo, con el teléfono de lado. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'
+                : 'Toma una foto de cada trabajo del reporte de pago, con el teléfono de lado. La IA busca cada trabajo por su número (Conf#) y llena lo que te pagaron en cada uno.'}
             </p>
           )}
           <PhotoPicker
             files={files}
-            max={FARE_LIMITS.images}
-            title={`Tomar foto del reporte de ${company.name}`}
-            hint="Una foto por hoja: si son varias, tómalas todas"
-            moreTitle="Otra hoja"
+            max={FARE_LIMITS.reportPhotos}
+            title="Tomar foto de cada trabajo"
+            hint="Un trabajo por foto, con el teléfono de lado"
+            moreTitle="Otro trabajo"
             icon={<FileScan className="h-5 w-5" />}
             camera
-            cameraHint="Toda la hoja, derecha y con buena luz"
+            jobFrame
             maxSide={REPORT_PHOTO_SIDE}
             onChange={picked => { setFiles(picked); setError(null) }}
           />
           {files.length > 0 && (
             <button type="button" onClick={read} className={`${primaryButton} w-full`} style={{ backgroundColor: PAY_ACCENT }}>
               <ScanText className="h-4 w-4" />
-              Leer el reporte · {files.length} {files.length === 1 ? 'hoja' : 'hojas'}
+              {files.length === 1 ? 'Leer el reporte · 1 foto' : `Leer el reporte · ${files.length} fotos`}
             </button>
           )}
           {error && <ErrorBox text={error} />}
@@ -658,7 +734,7 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
         </div>
       )}
 
-      {step.kind === 'reading' && <Reading text={files.length > 1 ? 'Leyendo las páginas del reporte…' : 'Leyendo el reporte…'} />}
+      {step.kind === 'reading' && <Reading text={step.total > 1 ? `Leyendo el reporte · ${step.done} de ${step.total}` : 'Leyendo el reporte…'} />}
 
       {step.kind === 'review' && (
         <div className="space-y-4">
@@ -679,7 +755,12 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
 
           {step.unread > 0 && (
             <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
-              {step.unread === 1 ? 'Un viaje de la foto no se leyó' : `${step.unread} viajes de la foto no se leyeron`}: no se ve su número (Conf#). Vuelve atrás y tómale otra foto a esa hoja completa.
+              {step.unread === 1 ? 'Un viaje de la foto no se leyó' : `${step.unread} viajes de la foto no se leyeron`}: no se ve su número (Conf#). Vuelve atrás y tómale otra foto a ese trabajo.
+            </Notice>
+          )}
+          {step.failed && (
+            <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
+              {step.failed.count === 1 ? 'Una foto no se leyó' : `${step.failed.count} fotos no se leyeron`}: {step.failed.error}
             </Notice>
           )}
 
@@ -689,15 +770,15 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
               <div className="text-[12px] font-semibold text-ink">Foto del reporte de pago</div>
               <PhotoPicker
                 files={manualPhotos}
-                max={FARE_LIMITS.images}
-                title="Tomar la foto del reporte"
+                max={FARE_LIMITS.reportPhotos}
+                title="Tomar la foto de cada trabajo"
                 hint="Sin ella no queda cobrado: es el respaldo del pago"
-                moreTitle="Otra hoja"
+                moreTitle="Otro trabajo"
                 icon={<FileScan className="h-5 w-5" />}
                 camera
+                jobFrame
                 compact={manualPhotos.length > 0}
                 disabled={saving}
-                cameraHint="Toda la hoja, derecha y con buena luz"
                 maxSide={REPORT_PHOTO_SIDE}
                 onChange={setManualPhotos}
               />

@@ -7,6 +7,7 @@
 import { nullable, readDateKey, readImagesAsJson, readNumber, readText, readTime, type VisionFailure, type VisionImage } from './ai-vision'
 import { round2 } from './job-pay'
 import { crossCheckSheets, needsThirdRead, settleDoubts } from './payroll-audit'
+import { ONE_JOB_NOTE } from './fare-reader'
 import { LINE_SECTIONS, parseReportTrip, REPORT_LIMITS, type ReportSheet, type ReportTrip } from './payroll-report'
 
 const SYSTEM = `You read one photo of one sheet of a chauffeur/limousine driver payroll report (often printed on paper and photographed with a phone). The photo may be rotated, tilted, curved or taken at an angle: read it in the orientation that makes the text upright.
@@ -26,8 +27,8 @@ Return:
   - vehicle: the Vehicle Type as printed.
   - pickup and dropoff: from Routing Information (PU: and DO:), as printed.
   - lines: every pay amount of the trip that is not zero.
-    - section: "base" for Base Charges Pay (Flat Rate, Hourly Rate) or Base From Res; "charges" for Other Charges Pay (Tolls, Parking, Fuel Surcharge, TMP Fuel Surcharge) or Other From Res; "trip_gratuity" for Trip Gratuity Pay (Std Grat, Coach and Van Gratuity) or Grat From Res; "fixed_base" for Fixed Base Pay or the Hourly column; "overtime" for Overtime Pay or OT; "other" for Other Inc./Ded./Reimb./Grat. or the columns Extra Grat, Driver Gratuity, Fixed Amt, Other and Deduct.
-    - label: the charge name without its percentage. A name can wrap across two printed lines, with its amount printed beside either of them or between them ("Flat" above "Rate (70.000%) $73.50" is label "Flat Rate", percent 70, amount 73.5; "TMP Fuel" above "Surcharge (100.000%)" is "TMP Fuel Surcharge"). For Fixed Base Pay the label is "Fixed Base Pay". In a table the label is the column name.
+    - section: "base" for Base Charges Pay (Flat Rate, Hourly Rate, Extra Stops) or Base From Res; "charges" for Other Charges Pay (Tolls, Parking, Fuel Surcharge, TMP Fuel Surcharge) or Other From Res; "trip_gratuity" for Trip Gratuity Pay (Std Grat, Coach and Van Gratuity) or Grat From Res; "fixed_base" for Fixed Base Pay or the Hourly column; "overtime" for Overtime Pay or OT; "other" for Other Inc./Ded./Reimb./Grat. or the columns Extra Grat, Driver Gratuity, Fixed Amt, Other and Deduct.
+    - label: the charge name without its percentage. A name can wrap across two printed lines, with its amount printed beside either of them or between them ("Flat" above "Rate (70.000%) $73.50" is label "Flat Rate", percent 70, amount 73.5; "TMP Fuel" above "Surcharge (100.000%)" is "TMP Fuel Surcharge"). Some trips also have an "Extra Stops" line (the extra stops of that trip), usually under the Flat Rate: it is its own line ("Extra Stops (70.000%) $17.50" is label "Extra Stops", percent 70, amount 17.5), never part of the Flat Rate. For Fixed Base Pay the label is "Fixed Base Pay". In a table the label is the column name.
     - percent: null when no percentage is printed.
     - hours and rate: only when printed as hours at a rate ("12.00h @ $30.00" is hours 12, rate 30); otherwise null.
     - amount: the printed amount; deductions are negative.
@@ -110,7 +111,11 @@ function readTrip(raw: unknown, summary: boolean): ReportTrip | null {
   return parsed.ok ? parsed.value : null
 }
 
-export type SheetReadResult = { ok: true; sheet: ReportSheet } | { ok: false; reason: VisionFailure | 'not_payroll' }
+export type SheetReadResult =
+  | { ok: true; sheet: ReportSheet }
+  | { ok: false; reason: VisionFailure | 'not_payroll' }
+  /** Una foto de un trabajo trae varios enteros: hay que tomar una por trabajo */
+  | { ok: false; reason: 'many_jobs'; count: number }
 
 const PROMPTS = [
   'Read this sheet of the payroll report.',
@@ -126,25 +131,43 @@ const MIN_READ_MS = 15_000
 
 /**
  * Lee la hoja dos veces a la vez y, si queda alguna duda, una tercera. Con una
- * sola lectura buena sigue, pero queda dicho (`readTwice`).
+ * sola lectura buena sigue, pero queda dicho (`readTwice`). `oneJob`: la foto
+ * salió del marco de un trabajo (se queda solo el que se ve entero).
  */
-export async function readPayrollSheet(image: VisionImage): Promise<SheetReadResult> {
+export async function readPayrollSheet(image: VisionImage, options: { oneJob?: boolean } = {}): Promise<SheetReadResult> {
   const startedAt = Date.now()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<SheetReadResult>(resolve => {
     timer = setTimeout(() => resolve({ ok: false, reason: 'unavailable' }), READ_DEADLINE_MS)
   })
-  const read = (prompt: string) => Promise.race([readOnce(image, prompt), late])
+  const note = options.oneJob ? ` ${ONE_JOB_NOTE}` : ''
+  const read = (prompt: string) => Promise.race([readOnce(image, prompt + note), late])
+  const done = (result: SheetReadResult) => (options.oneJob ? oneJobOnly(result) : result)
   try {
     const [first, second] = await Promise.all(PROMPTS.map(read))
-    if (!first.ok || !second.ok) return second.ok ? second : first
+    if (!first.ok || !second.ok) return done(second.ok ? second : first)
     const sheet = crossCheckSheets(first.sheet, second.sheet)
-    if (!needsThirdRead(sheet) || READ_DEADLINE_MS - (Date.now() - startedAt) < MIN_READ_MS) return { ok: true, sheet }
+    if (!needsThirdRead(sheet) || READ_DEADLINE_MS - (Date.now() - startedAt) < MIN_READ_MS) return done({ ok: true, sheet })
     const third = await read(THIRD_PROMPT)
-    return { ok: true, sheet: third.ok ? settleDoubts(sheet, [first.sheet, second.sheet], third.sheet) : sheet }
+    return done({ ok: true, sheet: third.ok ? settleDoubts(sheet, [first.sheet, second.sheet], third.sheet) : sheet })
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * La foto de un trabajo: se queda el trabajo que se ve entero (sin los pedazos
+ * de los vecinos). Si se ven enteros varios no se usa: podrían mezclarse. Las
+ * filas de una tabla resumen no cambian.
+ */
+function oneJobOnly(result: SheetReadResult): SheetReadResult {
+  if (!result.ok) return result
+  const blocks = result.sheet.trips.filter(trip => !trip.summary)
+  if (blocks.length === 0) return result
+  const whole = blocks.filter(trip => trip.complete)
+  if (whole.length > 1) return { ok: false, reason: 'many_jobs', count: whole.length }
+  if (whole.length === 1) return { ok: true, sheet: { ...result.sheet, trips: whole, unread: 0 } }
+  return result
 }
 
 async function readOnce(image: VisionImage, prompt: string): Promise<SheetReadResult> {
