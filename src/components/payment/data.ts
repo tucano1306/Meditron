@@ -49,6 +49,17 @@ export interface PaymentSummary {
   bestJob: PaymentJob | null
 }
 
+/**
+ * La semana (su lunes) con que abre el Resumen: la que corre o, mientras no
+ * tenga trabajos cerrados (un lunes temprano), la última del gráfico que tuvo.
+ * Cuenta solo lo que se ve (una compañía o todas).
+ */
+export function openingWeek(summary: Pick<PaymentSummary, 'week' | 'weeks'>): string {
+  if (summary.week.count > 0) return summary.week.start
+  const worked = summary.weeks.filter(week => week.start < summary.week.start && week.count > 0)
+  return worked.length ? worked[worked.length - 1].start : summary.week.start
+}
+
 export interface JobsResult {
   jobs: PaymentJob[]
   totals: JobTotals

@@ -7,7 +7,7 @@ import { formatHM, formatRange, shownColor } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
 import { isJobCounted, jobTitle, methodLabel, NO_PAYMENT_METHOD, ratePerHour, summarizeJobs, viewEarned, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
-import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type MethodTotals, type PaymentSummary } from './data'
+import { openingWeek, scopeParam, useFetchData, type CompanyTotals, type JobsResult, type MethodTotals, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
@@ -112,7 +112,9 @@ function WeeksChart({ scope, summary, refreshKey, withTips, tipsNoun, onOpen }: 
   readonly tipsNoun: string
   readonly onOpen: (job: PaymentJob) => void
 }) {
-  const [selected, setSelected] = useState(summary.week.start)
+  // La semana que tocaste; si no tocaste ninguna, la que corre (o la última con trabajos, si esta aún no tiene)
+  const [picked, setPicked] = useState<string | null>(null)
+  const selected = picked ?? openingWeek(summary)
   const weeks = summary.weeks.map(week => ({ ...week, shown: shownEarned(week, withTips) }))
   const scale = Math.max(1, ...weeks.map(w => w.shown)) * 1.08
   const worked = weeks.filter(w => w.count > 0)
@@ -140,7 +142,7 @@ function WeeksChart({ scope, summary, refreshKey, withTips, tipsNoun, onOpen }: 
               role="option"
               aria-selected={isSelected}
               aria-label={`Semana ${formatRange(week.start, week.end)}: ${formatCurrency(week.shown)}`}
-              onClick={() => setSelected(week.start)}
+              onClick={() => setPicked(week.start)}
               className="group flex flex-1 flex-col items-center gap-1 touch-manipulation"
             >
               <span className={`text-[10px] font-semibold tabular-nums transition-opacity ${isSelected ? 'opacity-100 text-ink' : 'opacity-0 text-ink-2 group-hover:opacity-100'}`}>
@@ -300,7 +302,7 @@ export function PaymentInsightsPanel({ scope, companyName = null, summary, refre
     <div className="space-y-4">
       {weekReport && (
         <>
-          <WeekReportCard scope={scope} companyName={companyName} refreshKey={refreshKey} withTips={withTips} />
+          <WeekReportCard scope={scope} companyName={companyName} refreshKey={refreshKey} withTips={withTips} openWeek={openingWeek(summary)} />
           <WeekVerdict />
         </>
       )}

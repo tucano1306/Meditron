@@ -19,7 +19,9 @@ import { PERSONAL_LOOK } from './personal-look'
 // (y el parking fijo) y lo que te queda: si la compañía te paga todo, lo mismo
 // que ganaste. Con varias compañías empieza en la elegida, solo con lo suyo; en
 // "Todas" se suman y se restan los gastos personales, que no son de ninguna.
-// Debajo, los gastos personales comparados con la semana anterior.
+// Abre en la semana que corre o, mientras no tenga trabajos cerrados (un lunes
+// temprano), en la última que tuvo. Debajo, los gastos personales comparados con
+// la semana anterior.
 
 const ICONS: Record<JobExtraKey, ReactNode> = {
   tolls: <Route className="h-4 w-4" />,
@@ -111,13 +113,16 @@ interface WeekReportCardProps {
   readonly refreshKey: number
   /** Lo ganado con la propina cash (interruptor del Resumen) */
   readonly withTips: boolean
+  /** Lunes de la semana con que abre: la que corre o, si aún no tiene trabajos cerrados, la última que tuvo */
+  readonly openWeek: string
 }
 
-export function WeekReportCard({ scope, companyName, refreshKey, withTips }: WeekReportCardProps) {
+export function WeekReportCard({ scope, companyName, refreshKey, withTips, openWeek }: WeekReportCardProps) {
   const today = getFloridaDateString()
   const thisWeek = fuelRange('week', today).start
-  /** Lunes de la semana que se ve */
-  const [start, setStart] = useState(thisWeek)
+  /** Lunes de la semana elegida con las flechas; sin elegir, la de openWeek */
+  const [picked, setPicked] = useState<string | null>(null)
+  const start = picked ?? openWeek
   const [view, setView] = useState<View>(companyName ? 'company' : 'all')
   // Solo lo de la compañía elegida: sin lo personal, que no es de ninguna
   const only = view === 'company' ? companyName : null
@@ -135,7 +140,7 @@ export function WeekReportCard({ scope, companyName, refreshKey, withTips }: Wee
           <div className="text-[11px] text-ink-2">Lunes a domingo · {only ? `solo ${only}` : 'todas tus compañías'}</div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-1">
-          <button type="button" onClick={() => setStart(addDaysToKey(start, -7))} aria-label="Semana anterior" className="rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
+          <button type="button" onClick={() => setPicked(addDaysToKey(start, -7))} aria-label="Semana anterior" className="rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] touch-manipulation">
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="min-w-[92px] text-center text-[12px] font-semibold tabular-nums text-ink">
@@ -143,7 +148,7 @@ export function WeekReportCard({ scope, companyName, refreshKey, withTips }: Wee
           </span>
           <button
             type="button"
-            onClick={() => setStart(addDaysToKey(start, 7))}
+            onClick={() => setPicked(addDaysToKey(start, 7))}
             disabled={start >= thisWeek}
             aria-label="Semana siguiente"
             className="rounded-lg p-1.5 text-ink-2 hover:bg-ink/[0.06] disabled:opacity-30 touch-manipulation"
