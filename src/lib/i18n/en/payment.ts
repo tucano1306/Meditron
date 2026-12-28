@@ -3,7 +3,6 @@
 
 export const exact: Record<string, string> = {
   "% del viaje": "% of the trip",
-  "(se suman a lo ganado)": "(added to what you earned)",
   "(te los devuelven)": "(you get them back)",
   "(tolls, parking y misceláneos van abajo)": "(tolls, parking and miscellaneous go below)",
   ") te los devuelven: no cuentan en lo ganado ni por hora.": ") you get them back: they don't count in what you earned or per hour.",
@@ -47,7 +46,6 @@ export const exact: Record<string, string> = {
   "Al salir, este trabajo queda en": "When you leave, this job stays in",
   "Al terminar cada trabajo con": "When each job finishes with",
   "Anota cuánto, la fecha y el # de depósito": "Enter how much, the date and the deposit #",
-  "Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.": "Enter what you paid in Parking: if it's less, the rest is added to what you earned in the week's Accounts in Summary.",
   "Anota lo que dice el pago": "Enter what the payment says",
   "Anotar": "Log",
   "Anotar gasto personal": "Log personal expense",
@@ -188,7 +186,6 @@ export const exact: Record<string, string> = {
   "Limpiar todo": "Clear all",
   "Lo anotado en el viaje:": "What you logged on the trip:",
   "Lo de otras semanas se ve con las flechas": "Other weeks are shown with the arrows",
-  "Lo ganado menos los gastos del viaje, sin contar la gasolina": "What you earned minus trip expenses, not counting gas",
   "Lo ganado menos tus gastos, sin contar la gasolina": "What you earned minus your expenses, not counting gas",
   "Lo que gastas tú, fuera de los trabajos": "What you spend, outside the jobs",
   "Lo que más:": "The most:",
@@ -277,7 +274,6 @@ export const exact: Record<string, string> = {
   "por trabajo.": "per job.",
   "Promedio por hora": "Average per hour",
   "Prueba con otras fechas o quita algún filtro.": "Try other dates or remove a filter.",
-  "que te sobró del parking fijo": "left over from the fixed parking",
   "Queda por cobrar: lo cobras cuando cierres el trabajo.": "It stays unpaid: you collect it when you close the job.",
   "quedan por cobrar": "remain unpaid",
   "quedas parejo": "you break even",
@@ -504,6 +500,12 @@ export const exact: Record<string, string> = {
   "Este trabajo ya está cobrado: pásalo a por cobrar antes de reabrirlo": "This job is already collected: move it to unpaid before reopening it",
   "Este trabajo está cobrado con la foto del reporte de su compañía: pásalo a por cobrar antes de cambiarlo de compañía": "This job is collected with its company's report photo: move it to unpaid before changing its company",
   "Este trabajo está cobrado con esta foto: pásalo a por cobrar antes de quitarla.": "This job is collected with this photo: move it to unpaid before removing it.",
+  "· por cobrar": "· unpaid",
+  "(aparte de lo ganado)": "(apart from what you earned)",
+  "Anota en Parking lo que pagaste: si es menos, las Cuentas de la semana del Resumen te dicen cuánto te sobra.": "Enter what you paid in Parking: if it's less, the week's accounts in Summary tell you how much you have left.",
+  "Lo ganado menos lo que gastaste y no te pagan, sin contar la gasolina": "What you earned minus what you spent and aren't paid back, not counting gas",
+  "Pagos y gastos del viaje del mes, sin propinas": "This month's pay and trip expenses, without tips",
+  "· cobrado": "· collected",
 }
 
 export const patterns: Record<string, string> = {
@@ -570,7 +572,6 @@ export const patterns: Record<string, string> = {
   "Solo {0}": "Only {0}",
   "Tarifa de {0}": "{0}'s rate",
   "Te debe {0}": "Owes you {0}",
-  "te sobran {0} (se suman a lo ganado)": "you have {0} left (added to what you earned)",
   "Tolls, parking y misceláneos ({0}) te los devuelven: no cuentan en lo ganado ni por hora.": "Tolls, parking and miscellaneous ({0}) you get them back: they don't count in what you earned or per hour.",
   "Trabajo terminado a las {0}": "Job finished at {0}",
   "Usar pago del día ({0})": "Use the day's pay ({0})",
@@ -617,7 +618,6 @@ export const patterns: Record<string, string> = {
   "· en curso, cierra el {0}": "· in progress, closes {0}",
   "· te debe {0}": "· owes you {0}",
   "· te devuelven {0}": "· you get back {0}",
-  "· {0} a lo ganado": "· {0} to what you earned",
   "· {0} por cobrar": "· {0} unpaid",
   "¿Borrar este gasto de {0}? No se puede deshacer.": "Delete this expense from {0}? It can't be undone.",
   "¿Borrar este misceláneo de {0}? No se puede deshacer.": "Delete this miscellaneous from {0}? It can't be undone.",
@@ -650,4 +650,8 @@ export const patterns: Record<string, string> = {
   "El viernes {0}": "On Friday, {0}",
   "El sábado {0}": "On Saturday, {0}",
   "El domingo {0}": "On Sunday, {0}",
+  "· {0} más de lo que anotaste": "· {0} more than you entered",
+  "· por cobrar {0}": "· {0} unpaid",
+  "te sobran {0} (aparte de lo ganado)": "you have {0} left (apart from what you earned)",
+  "{0} más de lo que anotaste": "{0} more than you entered",
 }

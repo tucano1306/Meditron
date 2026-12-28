@@ -18,6 +18,9 @@ export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'other', label: 'Otro' },
 ]
 
+/** Clave de los trabajos sin forma de pago (ni la de su compañía) en «Cómo te pagan» */
+export const NO_PAYMENT_METHOD = 'none'
+
 export const VEHICLES: { value: string; label: string }[] = [
   { value: 'suburban', label: 'Suburban' },
   { value: 'sprinter', label: 'Sprinter' },

@@ -4,7 +4,7 @@ import { companyWhere, parseCompanyIds } from '@/lib/payment-search'
 import { validateSession } from '@/lib/auth-utils'
 import { COUNTED_JOBS, jobInclude, serializeJob } from '@/lib/payment-store'
 import { addDaysToKey, getPayPeriod } from '@/lib/companies'
-import { jobEarned, jobOwed, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
+import { jobEarned, jobOwed, NO_PAYMENT_METHOD, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { getFloridaDateString } from '@/lib/utils'
 
 export const runtime = 'nodejs'
@@ -18,23 +18,28 @@ function inRange(job: PaymentJob, from: string, to: string): boolean {
   return job.date >= from && job.date <= to
 }
 
-/** Los N grupos que más ganaron (clientes, métodos...) */
-function topGroups(jobs: PaymentJob[], keyOf: (job: PaymentJob) => string | null, limit: number) {
-  const groups = new Map<string, { key: string; earned: number; tips: number; count: number; seconds: number }>()
+const cents = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Cómo te pagan en el mes: lo que te paga cada forma de pago (pagos y gastos
+ * del viaje, lo que te deben y lo ya cobrado; la propina cash no, esa te la da
+ * el cliente). Un trabajo sin forma de pago va con la de su compañía; si
+ * tampoco tiene, en "sin anotar".
+ */
+function methodGroups(jobs: PaymentJob[], companyMethods: ReadonlyMap<string, string | null>) {
+  const groups = new Map<string, { key: string; owed: number; pending: number; count: number }>()
   for (const job of jobs) {
-    const key = keyOf(job)
-    if (!key) continue
-    const group = groups.get(key) ?? { key, earned: 0, tips: 0, count: 0, seconds: 0 }
-    group.earned += jobEarned(job)
-    group.tips += job.tip
+    const key = job.paymentMethod || (job.companyId ? companyMethods.get(job.companyId) : null) || NO_PAYMENT_METHOD
+    const group = groups.get(key) ?? { key, owed: 0, pending: 0, count: 0 }
+    const owed = jobOwed(job)
+    group.owed += owed
+    if (job.paymentStatus === 'pending') group.pending += owed
     group.count += 1
-    group.seconds += job.duration
     groups.set(key, group)
   }
   return [...groups.values()]
-    .map(g => ({ ...g, rate: ratePerHour(g.earned, g.seconds) }))
-    .sort((a, b) => b.earned - a.earned)
-    .slice(0, limit)
+    .map(g => ({ ...g, owed: cents(g.owed), pending: cents(g.pending) }))
+    .sort((a, b) => b.owed - a.owed)
 }
 
 /** Lo ganado con cada compañía (los días cuentan para las que pagan por día) */
@@ -67,7 +72,7 @@ export async function GET(request: NextRequest) {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const userId = authResult.user.id
-    const companies = companyWhere(parseCompanyIds(new URL(request.url).searchParams)) ?? {}
+    const scope = companyWhere(parseCompanyIds(new URL(request.url).searchParams)) ?? {}
 
     const today = getFloridaDateString()
     const week = getPayPeriod(today, WEEK_STARTS_ON)
@@ -76,18 +81,21 @@ export async function GET(request: NextRequest) {
     const from = chartStart < monthStart ? chartStart : monthStart
 
     // Solo los trabajos cerrados: uno en curso no cuenta hasta que se cierre
-    const [rows, pendingRows] = await Promise.all([
+    const [rows, pendingRows, companies] = await Promise.all([
       prisma.paymentEntry.findMany({
-        where: { userId, ...COUNTED_JOBS, date: { gte: new Date(`${from}T00:00:00Z`) }, ...companies },
+        where: { userId, ...COUNTED_JOBS, date: { gte: new Date(`${from}T00:00:00Z`) }, ...scope },
         include: jobInclude,
         orderBy: { startTime: 'asc' },
       }),
       prisma.paymentEntry.findMany({
-        where: { userId, ...COUNTED_JOBS, paymentStatus: 'pending', ...companies },
+        where: { userId, ...COUNTED_JOBS, paymentStatus: 'pending', ...scope },
         include: jobInclude,
         orderBy: { date: 'asc' },
       }),
+      // La forma de pago de cada compañía: la de sus trabajos que no tienen una
+      prisma.payCompany.findMany({ where: { userId }, select: { id: true, paymentMethod: true } }),
     ])
+    const companyMethods = new Map(companies.map(company => [company.id, company.paymentMethod]))
     const jobs = rows.map(serializeJob)
     const pending = pendingRows.map(serializeJob)
     const monthJobs = jobs.filter(j => j.date >= monthStart)
@@ -119,8 +127,7 @@ export async function GET(request: NextRequest) {
         },
         weekDays,
         weeks,
-        topClients: topGroups(monthJobs, j => j.client, 5),
-        byMethod: topGroups(monthJobs, j => j.paymentMethod, 7),
+        byMethod: methodGroups(monthJobs, companyMethods),
         byCompany: companyGroups(monthJobs),
         bestJob: best,
       },

@@ -1,16 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { Award, Building2, Download, Users, Wallet } from 'lucide-react'
+import { Award, Building2, CircleHelp, Download, Wallet } from 'lucide-react'
 import { formatCurrency, getFloridaDateString, getMonthName } from '@/lib/utils'
 import { formatHM, formatRange, shownColor } from '@/lib/display'
 import { formatKeyShort } from '@/lib/report-format'
 import { addDaysToKey } from '@/lib/companies'
-import { isJobCounted, jobTitle, methodLabel, ratePerHour, summarizeJobs, viewEarned, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
-import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type PaymentSummary } from './data'
+import { isJobCounted, jobTitle, methodLabel, NO_PAYMENT_METHOD, ratePerHour, summarizeJobs, viewEarned, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
+import { scopeParam, useFetchData, type CompanyTotals, type JobsResult, type MethodTotals, type PaymentSummary } from './data'
 import { countLabel } from '@/lib/pay-companies'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
+import { jobsLabel } from './PeriodTile'
 import { WeekReportCard } from './WeekReportCard'
 import { WeekVerdict } from './WeekVerdict'
 
@@ -170,36 +171,42 @@ function WeeksChart({ scope, summary, refreshKey, withTips, tipsNoun, onOpen }: 
 
 // ── Mes ───────────────────────────────────────────────────────────────────────
 
-function GroupBars({ title, icon, groups: all, label, withTips }: {
-  readonly title: string
-  readonly icon: React.ReactNode
-  readonly groups: PaymentSummary['topClients']
-  readonly label: (key: string) => React.ReactNode
-  readonly withTips: boolean
-}) {
-  if (all.length === 0) return null
-  const groups = all.map(g => {
-    const earned = shownEarned(g, withTips)
-    return { ...g, earned, rate: ratePerHour(earned, g.seconds) }
-  }).sort((a, b) => b.earned - a.earned)
-  const max = Math.max(1, ...groups.map(g => g.earned))
+/**
+ * Cómo te pagan en el mes: lo que te paga cada forma de pago (pagos y gastos
+ * del viaje, sin las propinas) y lo que falta por cobrar de eso. Si todo está
+ * por cobrar, suma lo mismo que «Por cobrar».
+ */
+function MethodBars({ methods }: { readonly methods: readonly MethodTotals[] }) {
+  if (methods.length === 0) return null
+  const max = Math.max(1, ...methods.map(m => m.owed))
   return (
     <section className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-ink">{icon}{title}</div>
-      <div className="space-y-2.5">
-        {groups.map(group => (
-          <div key={group.key}>
-            <div className="flex items-baseline justify-between gap-2 text-[13px]">
-              <span className="min-w-0 truncate text-ink">{label(group.key)}</span>
-              <span className="flex-shrink-0 tabular-nums text-ink-2">
-                <span className="font-semibold text-ink">{formatCurrency(group.earned)}</span> · {group.count} · {formatCurrency(group.rate)}/h
-              </span>
+      <div className="flex items-center gap-2 text-[14px] font-semibold text-ink"><Wallet className="h-4 w-4 text-ink-2" />Cómo te pagan</div>
+      <p className="mb-3 mt-0.5 text-[11px] text-ink-2">Pagos y gastos del viaje del mes, sin propinas</p>
+      <div className="space-y-3">
+        {methods.map(method => {
+          const none = method.key === NO_PAYMENT_METHOD
+          return (
+            <div key={method.key}>
+              <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-ink">
+                  {none ? <CircleHelp className="h-3.5 w-3.5" /> : METHOD_ICONS[method.key as PaymentMethod] ?? METHOD_ICONS.other}
+                  <span className="truncate">{none ? 'Sin anotar' : methodLabel(method.key) ?? 'Otro'}</span>
+                </span>
+                <span className="flex-shrink-0 font-semibold tabular-nums text-ink">{formatCurrency(method.owed)}</span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
+                <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${(method.owed / max) * 100}%`, backgroundColor: PAY_ACCENT }} />
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-2 text-[11px] tabular-nums text-ink-2">
+                <span>{jobsLabel(method.count)}</span>
+                {method.pending > 0.004
+                  ? <span className="font-semibold text-amber-700">· por cobrar {formatCurrency(method.pending)}</span>
+                  : <span>· cobrado</span>}
+              </div>
             </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
-              <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${(group.earned / max) * 100}%`, backgroundColor: PAY_ACCENT }} />
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </section>
   )
@@ -325,25 +332,7 @@ export function PaymentInsightsPanel({ scope, companyName = null, summary, refre
 
       {/* Comparar compañías solo cuando se ven todas */}
       {!scope && <CompanyBars title={`Compañías de ${monthName.toLowerCase()}`} companies={summary.byCompany ?? []} withTips={withTips} />}
-      <GroupBars
-        title={`Clientes de ${monthName.toLowerCase()}`}
-        icon={<Users className="h-4 w-4 text-ink-2" />}
-        groups={summary.topClients}
-        label={key => key}
-        withTips={withTips}
-      />
-      <GroupBars
-        title="Cómo te pagan"
-        icon={<Wallet className="h-4 w-4 text-ink-2" />}
-        groups={summary.byMethod}
-        withTips={withTips}
-        label={key => (
-          <span className="inline-flex items-center gap-1.5">
-            {METHOD_ICONS[key as PaymentMethod]}
-            {methodLabel(key)}
-          </span>
-        )}
-      />
+      <MethodBars methods={summary.byMethod ?? []} />
       <ExportCard scope={scope} />
     </div>
   )

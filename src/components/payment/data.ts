@@ -5,14 +5,18 @@ import type { JobTotals, PaymentJob } from '@/lib/payment-jobs'
 
 // Datos del modo "Por pago" que piden los paneles.
 
-export interface GroupTotals {
+/**
+ * Lo que te paga una forma de pago en el mes (Cómo te pagan): pagos y gastos
+ * del viaje, lo que te deben y lo ya cobrado. Sin la propina cash: esa te la
+ * da el cliente.
+ */
+export interface MethodTotals {
+  /** La forma de pago (PAYMENT_METHODS) o NO_PAYMENT_METHOD */
   key: string
-  /** Pagos + propinas */
-  earned: number
-  tips: number
+  owed: number
+  /** Lo que falta por cobrar de eso */
+  pending: number
   count: number
-  seconds: number
-  rate: number
 }
 
 /** Lo ganado con una compañía en el mes */
@@ -40,8 +44,7 @@ export interface PaymentSummary {
   pending: JobTotals & { oldestDate: string | null }
   weekDays: { date: string; earned: number; tips: number; seconds: number; count: number }[]
   weeks: (JobTotals & { start: string; end: string })[]
-  topClients: GroupTotals[]
-  byMethod: GroupTotals[]
+  byMethod: MethodTotals[]
   byCompany: CompanyTotals[]
   bestJob: PaymentJob | null
 }

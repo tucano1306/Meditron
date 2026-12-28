@@ -98,7 +98,7 @@ function ParkingHelp({ amount, fareShare }: { readonly amount: number; readonly 
   if (fareShare) {
     return <>{paid} En la tarifa anota lo que pagaste: lo que te toca, Cobros y la revisión del reporte cuentan el mínimo.</>
   }
-  return <>{paid} Anota en Parking lo que pagaste: si es menos, lo que sobra se suma a lo ganado en las Cuentas de la semana del Resumen.</>
+  return <>{paid} Anota en Parking lo que pagaste: si es menos, las Cuentas de la semana del Resumen te dicen cuánto te sobra.</>
 }
 
 /** El parking fijo escrito: null si está vacío; NaN si no es un monto válido */

@@ -14,10 +14,11 @@ import { scopeParam, useFetchData } from './data'
 import { jobsLabel } from './PeriodTile'
 import { PERSONAL_LOOK } from './personal-look'
 
-// Cuentas de la semana (lunes a domingo) en el Resumen de Por Pago: lo ganado,
-// los gastos del viaje con lo que te pagan de ellos (y el parking fijo) y lo
-// que te queda. Con varias compañías empieza en la elegida, solo con lo suyo;
-// en "Todas" se suman y se restan los gastos personales, que no son de ninguna.
+// Cuentas de la semana (lunes a domingo) en el Resumen de Por Pago: lo ganado
+// (lo mismo que en Trabajos), los gastos del viaje con lo que te pagan de ellos
+// (y el parking fijo) y lo que te queda: si la compañía te paga todo, lo mismo
+// que ganaste. Con varias compañías empieza en la elegida, solo con lo suyo; en
+// "Todas" se suman y se restan los gastos personales, que no son de ninguna.
 // Debajo, los gastos personales comparados con la semana anterior.
 
 const ICONS: Record<JobExtraKey, ReactNode> = {
@@ -63,7 +64,7 @@ function Row({ icon, label, detail, value, tone = 'text-ink', children }: {
 
 /**
  * "Larry's paga $10 por trabajo, o lo que pagaste si fue más: te paga $24 por 2
- * trabajos. Gastaste $18 → te sobran $6 (se suman a lo ganado)"
+ * trabajos. Gastaste $18 → te sobran $6 (aparte de lo ganado)"
  */
 function ParkingMath({ deal }: { readonly deal: ParkingDeal }) {
   return (
@@ -72,7 +73,7 @@ function ParkingMath({ deal }: { readonly deal: ParkingDeal }) {
       te paga <span className="tabular-nums">{formatCurrency(deal.paid)}</span> por {jobsLabel(deal.jobs)}. Gastaste{' '}
       <span className="tabular-nums">{formatCurrency(deal.spent)}</span> →{' '}
       {deal.extra > 0.004
-        ? <b className="text-emerald-600">te sobran {formatCurrency(deal.extra)} (se suman a lo ganado)</b>
+        ? <b className="text-emerald-600">te sobran {formatCurrency(deal.extra)} (aparte de lo ganado)</b>
         : <b className="text-ink-2">quedas parejo</b>}
     </div>
   )
@@ -170,7 +171,7 @@ export function WeekReportCard({ scope, companyName, refreshKey, withTips }: Wee
           <div className="card-night mt-3 rounded-2xl px-4 py-3">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">Te queda</div>
             <div className="text-[30px] font-extrabold leading-tight tabular-nums">{net.kept < 0 ? '−' : ''}{formatCurrency(Math.abs(net.kept))}</div>
-            <div className="text-[11px] text-white/75">{only ? 'Lo ganado menos los gastos del viaje, sin contar la gasolina' : 'Lo ganado menos tus gastos, sin contar la gasolina'}</div>
+            <div className="text-[11px] text-white/75">{only ? 'Lo ganado menos lo que gastaste y no te pagan, sin contar la gasolina' : 'Lo ganado menos tus gastos, sin contar la gasolina'}</div>
           </div>
 
           <div className="mt-2 divide-y divide-ink/[0.08]">
@@ -180,25 +181,22 @@ export function WeekReportCard({ scope, companyName, refreshKey, withTips }: Wee
               detail={`${jobsLabel(shown.jobs)} · ${withTips ? 'con propina cash' : 'sin propinas'}`}
               value={formatCurrency(net.earned)}
               tone="text-emerald-600"
-            >
-              {net.extra > 0 && (
-                <div className="ml-11 mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] tabular-nums text-emerald-800">
-                  Pagos {formatCurrency(net.pay)} <b>+ {formatCurrency(net.extra)}</b> que te sobró del parking fijo
-                </div>
-              )}
-            </Row>
+            />
 
             {tripLines.length === 0 ? (
               <Row icon={<Receipt className="h-4 w-4" />} label="Gastos del viaje" detail="Sin tolls, parking ni misceláneos" value={formatCurrency(0)} tone="text-ink-2" />
             ) : tripLines.map(({ key, label }) => {
               const line = shown.lines[key]
               const result = lineResult(line)
+              // Lo de más que no es del parking fijo (ese se explica debajo): un gasto que no anotaste
+              const fixed = key === 'parking' ? shown.parking.reduce((sum, deal) => sum + deal.extra, 0) : 0
+              const unnoted = Math.round((line.extra - fixed) * 100) / 100
               return (
                 <Row
                   key={key}
                   icon={ICONS[key]}
                   label={label}
-                  detail={`Gastaste ${formatCurrency(line.spent)}${key === 'misc' && shown.miscOutside > 0 ? ` (${formatCurrency(shown.miscOutside)} aparte)` : ''} · te pagan ${formatCurrency(line.back)}${line.extra > 0 ? ` · ${formatCurrency(line.extra)} a lo ganado` : ''}`}
+                  detail={`Gastaste ${formatCurrency(line.spent)}${key === 'misc' && shown.miscOutside > 0 ? ` (${formatCurrency(shown.miscOutside)} aparte)` : ''} · te pagan ${formatCurrency(line.back)}${unnoted > 0.004 ? ` · ${formatCurrency(unnoted)} más de lo que anotaste` : ''}`}
                   value={signed(result)}
                   tone={toneOf(result)}
                 >
