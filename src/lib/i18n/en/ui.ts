@@ -15,7 +15,7 @@ export const exact: Record<string, string> = {
   "Historial del cliente": "Client history",
   "Llenar el viaje con esta captura": "Fill the trip with this screenshot",
   "Los cambios se guardan solos al salir": "Changes save on their own when you leave",
-  "Mismo nombre y misma dirección, solo en esta compañía.": "Same name and same address, only in this company.",
+  "Mismo nombre y apellido, solo en esta compañía.": "Same first and last name, only in this company.",
   "No llegó a este teléfono: toca «Activar avisos» otra vez": "It didn't reach this phone: tap «Turn on alerts» again",
   "No se guardó:": "Not saved:",
   "No se pudieron activar. Revisa la conexión e inténtalo otra vez": "Couldn't turn them on. Check the connection and try again",

@@ -391,9 +391,9 @@ export interface UpcomingJobView {
   receivedAt: string
   status: string
   /**
-   * Cuántas veces llevaste antes a este cliente (el mismo nombre y la misma
-   * dirección) en la compañía del próximo: las estrellas de la tarjeta. 0 si
-   * nunca, o si todavía no tiene compañía (ver repeat-clients)
+   * Cuántas veces llevaste antes a este cliente (el mismo nombre y apellido)
+   * en la compañía del próximo: las estrellas de la tarjeta. 0 si nunca, o si
+   * todavía no tiene compañía (ver repeat-clients)
    */
   repeats: number
   /** En cuántas de esas veces te dio propina y cuánto en total (0 si nunca) */

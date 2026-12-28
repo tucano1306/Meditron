@@ -1,16 +1,24 @@
 // Clientes que repites. Un trabajo es de un cliente que ya llevaste cuando un
-// trabajo de ANTES de la MISMA compañía tiene el mismo nombre (el del pasajero o
-// el cliente) y la misma dirección (la recogida o el destino de uno es la
-// recogida o el destino del otro). La tarjeta lleva cuántas veces lo llevaste
-// antes: de 1 a 5 estrellas y, con más, una estrella y el número (RepeatStars).
+// trabajo de ANTES de la MISMA compañía es de ese cliente:
+//   - el mismo nombre y apellido (el del pasajero o la descripción del
+//     trabajo), aunque uno de los dos no tenga la dirección; o
+//   - un nombre que se le parece (con una inicial, "Ana P.", o uno solo, "Ana")
+//     y la misma dirección (la recogida o el destino de uno es la recogida o el
+//     destino del otro).
+// Dos nombres distintos nunca son el mismo cliente aunque vayan al mismo sitio:
+// un hotel o el aeropuerto los comparten muchos. La tarjeta lleva cuántas veces
+// lo llevaste antes: de 1 a 5 estrellas y, con más, una estrella y el número
+// (RepeatStars).
 //
 // Solo compara lo que la app ya guarda: no guarda nada nuevo. Nunca cuenta los
 // trabajos de otra compañía (los que no tienen compañía cuentan entre ellos), y
 // el mismo número de trabajo es el mismo viaje, no una vez más.
 //
 // Nombres: sin tildes ni mayúsculas, en cualquier orden ("Prueba, Ana" = "Ana
-// Prueba"), y una inicial vale por un nombre ("Ana P." = "Ana Prueba") si el
-// otro sí es igual entero. Direcciones: sin puntuación, el estado ni el país, con
+// Prueba") y con o sin el segundo nombre ("Ana María Prueba" = "Ana Prueba").
+// Una inicial vale por un nombre ("Ana P." = "Ana Prueba") si el otro sí es
+// igual entero, pero entonces también tiene que coincidir la dirección.
+// Direcciones: sin puntuación, el estado ni el país, con
 // "Street" = "St" y demás; la más corta tiene que caber entera en la otra ("200
 // Ocean Dr" está en "Hotel Ejemplo, 200 Ocean Dr Miami Beach, FL 33139"). Los
 // aeropuertos van por su código ("MIA - Miami International Airport / UA").
@@ -30,6 +38,8 @@ export interface ClientVisit {
   readonly at: number
   /** El pasajero o el cliente */
   readonly name: string | null
+  /** Otro nombre del mismo trabajo, si dice otro (la descripción cuando el pasajero es otro): también lo reconoce */
+  readonly otherName?: string | null
   /** La recogida y el destino (los que haya) */
   readonly places: readonly (string | null | undefined)[]
   /** La propina que te dio el cliente en ese viaje (la que anotaste; 0 o nada: ninguna) */
@@ -56,7 +66,8 @@ interface PlaceKey {
 
 interface VisitKey {
   readonly visit: ClientVisit
-  readonly name: readonly string[]
+  /** Sus nombres (el del pasajero y el de la descripción, si son distintos), en palabras */
+  readonly names: readonly (readonly string[])[]
   readonly places: readonly PlaceKey[]
   readonly number: string | null
 }
@@ -89,6 +100,20 @@ export function sameName(a: readonly string[], b: readonly string[]): boolean {
   const last = a[a.length - 1]
   const pair = (f: string, l: string) => fits(first, f) && fits(last, l) && (whole(first, f) || whole(last, l))
   return pair(b[0], b[b.length - 1]) || pair(b[b.length - 1], b[0])
+}
+
+/** Nombre y apellido: dos palabras o más, la primera y la última enteras (no una inicial) */
+const isFullName = (name: readonly string[]) => name.length >= 2 && name[0].length > 1 && name[name.length - 1].length > 1
+
+/**
+ * El mismo nombre y apellido, enteros, en cualquier orden y con o sin el
+ * segundo nombre: basta para saber que es el mismo cliente, sin la dirección
+ */
+export function sameFullName(a: readonly string[], b: readonly string[]): boolean {
+  if (!isFullName(a) || !isFullName(b)) return false
+  const first = a[0]
+  const last = a[a.length - 1]
+  return (first === b[0] && last === b[b.length - 1]) || (first === b[b.length - 1] && last === b[0])
 }
 
 /** Las palabras con que se busca un nombre: la primera y la última, enteras */
@@ -145,20 +170,31 @@ export function samePlace(a: PlaceKey, b: PlaceKey): boolean {
 }
 
 function keyOf(visit: ClientVisit): VisitKey | null {
-  const name = nameWords(visit.name)
-  if (nameAnchors(name).length === 0) return null
+  const names: string[][] = []
+  for (const text of [visit.name, visit.otherName]) {
+    const name = nameWords(text)
+    if (nameAnchors(name).length === 0) continue
+    if (!names.some(other => other.join(' ') === name.join(' '))) names.push(name)
+  }
+  if (names.length === 0) return null
   const places = visit.places.map(placeKey).filter((key): key is PlaceKey => key !== null)
-  if (places.length === 0) return null
-  return { visit, name, places, number: visit.jobNumber?.trim().toLowerCase() || null }
+  // Sin la dirección, solo con nombre y apellido se reconoce al cliente
+  if (places.length === 0 && !names.some(isFullName)) return null
+  return { visit, names, places, number: visit.jobNumber?.trim().toLowerCase() || null }
 }
 
-/** Tiene nombre y dirección: puede ser de un cliente que repites */
+/** Las palabras con que se busca a un cliente: las de todos sus nombres */
+const anchorsOf = (key: VisitKey) => [...new Set(key.names.flatMap(nameAnchors))]
+
+/** Tiene nombre y apellido, o un nombre y la dirección: puede ser de un cliente que repites */
 export function canRepeat(visit: ClientVisit): boolean {
   return keyOf(visit) !== null
 }
 
 function sameClient(a: VisitKey, b: VisitKey): boolean {
-  return sameName(a.name, b.name) && a.places.some(p => b.places.some(q => samePlace(p, q)))
+  if (a.names.some(x => b.names.some(y => sameFullName(x, y)))) return true
+  // Un nombre que se le parece (una inicial, uno solo) necesita además la misma dirección
+  return a.names.some(x => b.names.some(y => sameName(x, y))) && a.places.some(p => b.places.some(q => samePlace(p, q)))
 }
 
 /** Fue antes (a la misma hora, el orden de siempre) */
@@ -192,7 +228,7 @@ export function earlierMatches(targets: readonly ClientVisit[], history: readonl
   for (const visit of history) {
     const key = keyOf(visit)
     if (!key) continue
-    for (const word of nameAnchors(key.name)) {
+    for (const word of anchorsOf(key)) {
       const bucket = bucketOf(visit.companyId, word)
       const list = buckets.get(bucket)
       if (list) list.push(key)
@@ -206,7 +242,7 @@ export function earlierMatches(targets: readonly ClientVisit[], history: readonl
     const seen = new Set<string>()
     const loose: ClientVisit[] = []
     const byNumber = new Map<string, ClientVisit>()
-    for (const word of nameAnchors(key.name)) {
+    for (const word of anchorsOf(key)) {
       for (const other of buckets.get(bucketOf(target.companyId, word)) ?? []) {
         const { visit } = other
         if (seen.has(visit.id)) continue

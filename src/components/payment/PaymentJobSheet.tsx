@@ -256,8 +256,9 @@ const followsPassenger = (d: Pick<JobDraft, 'client' | 'fare'>) => d.client.trim
 
 /**
  * Quién es el cliente, en su fila del trabajo: el pasajero en las compañías de %
- * del viaje y, sin compañía, el cliente. Con ese nombre y la recogida o el
- * destino la app reconoce al cliente cuando lo repites (las estrellas)
+ * del viaje y, sin compañía, el cliente. Con ese nombre (y, si es solo una
+ * inicial, la recogida o el destino) la app reconoce al cliente cuando lo
+ * repites (las estrellas)
  */
 function nameRowOf(job: PaymentJob, fareShare: boolean): { label: string; value: string; focus: EditFocus } | null {
   if (fareShare) return { label: 'Pasajero', value: job.fare?.passenger?.trim() ?? '', focus: 'passenger' }

@@ -1,5 +1,6 @@
 // Servidor de los clientes que repites (ver repeat-clients): trae los trabajos
-// de antes de la misma compañía que tienen nombre y dirección, y cuenta.
+// de antes de la misma compañía que tienen nombre (con o sin la dirección), y
+// cuenta.
 //   - Por Pago: los trabajos anotados (PaymentEntry), con el pasajero de la
 //     tarifa o el cliente y la ruta del viaje.
 //   - Por Hora: las horas no guardan el cliente, así que cuentan los trabajos
@@ -18,11 +19,8 @@ import { canRepeat, repeatSummaries, type ClientVisit, type RepeatSummary } from
 /** Trabajos de antes que se revisan como máximo (los más recientes) */
 const MAX_HISTORY = 5000
 
-/** Solo los que tienen nombre y dirección pueden ser de un cliente que repites */
-const WITH_NAME_AND_PLACE: Prisma.PaymentEntryWhereInput[] = [
-  { OR: [{ tripFrom: { not: null } }, { tripTo: { not: null } }] },
-  { OR: [{ client: { not: null } }, { fare: { is: { passenger: { not: null } } } }] },
-]
+/** Solo los que tienen nombre pueden ser de un cliente que repites (la dirección ayuda, pero no hace falta) */
+const WITH_NAME: Prisma.PaymentEntryWhereInput = { OR: [{ client: { not: null } }, { fare: { is: { passenger: { not: null } } } }] }
 
 const historySelect = {
   id: true,
@@ -44,6 +42,7 @@ export const visitOfRow = (row: Omit<HistoryRow, 'tip'> & { tip?: number | null 
   jobNumber: row.jobNumber,
   at: row.startTime.getTime(),
   name: row.fare?.passenger || row.client,
+  otherName: row.fare?.passenger ? row.client : null,
   places: [row.tripFrom, row.tripTo],
   tip: row.tip ?? 0,
   source: 'payment',
@@ -53,7 +52,7 @@ export const visitOfRow = (row: Omit<HistoryRow, 'tip'> & { tip?: number | null 
 export async function paymentHistory(userId: string, companyIds: readonly (string | null)[]): Promise<ClientVisit[]> {
   if (companyIds.length === 0) return []
   const rows = await prisma.paymentEntry.findMany({
-    where: { userId, completed: true, OR: companyIds.map(companyId => ({ companyId })), AND: WITH_NAME_AND_PLACE },
+    where: { userId, completed: true, OR: companyIds.map(companyId => ({ companyId })), AND: [WITH_NAME] },
     select: historySelect,
     orderBy: { startTime: 'desc' },
     take: MAX_HISTORY,
@@ -98,6 +97,7 @@ const visitOfJob = (job: PaymentJob): ClientVisit => ({
   jobNumber: job.jobNumber,
   at: new Date(job.startTime).getTime(),
   name: job.fare?.passenger || job.client,
+  otherName: job.fare?.passenger ? job.client : null,
   places: [job.tripFrom, job.tripTo],
 })
 

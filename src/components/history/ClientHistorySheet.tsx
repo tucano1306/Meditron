@@ -83,7 +83,7 @@ function HistoryBody({ history, onlyTips, onFilter }: { readonly history: Client
           {shown.map(visit => <VisitRow key={visit.id} visit={visit} />)}
         </ol>
       )}
-      <p className="text-center text-[12px] text-ink-3">Mismo nombre y misma dirección, solo en esta compañía.</p>
+      <p className="text-center text-[12px] text-ink-3">Mismo nombre y apellido, solo en esta compañía.</p>
     </div>
   )
 }
