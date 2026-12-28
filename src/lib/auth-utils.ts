@@ -61,6 +61,12 @@ export async function validateSession(): Promise<AuthResult> {
     }
   }
 
+  // Antes de leer o guardar cobros: las tablas de la regla de la foto y, una
+  // sola vez, lo cobrado sin foto de vuelta a por cobrar. Si falla, el pedido
+  // sigue y se intenta otra vez en un minuto
+  const { ensurePaidRule } = await import('./pay-proof-schema')
+  await ensurePaidRule()
+
   return {
     success: true,
     user

@@ -21,6 +21,7 @@ import { refreshTotals, touch, type Touched } from './pay-periods'
 import { extrasOf, guideOf, vehicleFromReport } from './pay-guide'
 import { jobInclude, serializeJob } from './payment-store'
 import { jobOwed, type PaymentJob } from './payment-jobs'
+import { PROOF_GONE, PROOF_NEEDS_UPDATE, REPORT_NEEDS_PHOTOS, usableProofs } from './pay-proof'
 import {
   atVehicleRate, cashTipInReport, farePaidLines, filledJob, fillFrom, hourlyParts, isConsistent, modeOfTrip, unreadAmount,
   type AbsentJob, type HourlyMatch, type JobMatch, type JobMode, type PaymentMatch, type ReportTrip,
@@ -484,8 +485,15 @@ async function applyHourly(userId: string, owner: ReportOwner, companies: readon
   return outcomes
 }
 
-async function applyPayments(userId: string, owner: ReportOwner, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[]> {
+async function applyPayments(userId: string, owner: ReportOwner, items: readonly ApplyItem[], learnFor: ReadonlySet<string>, proofIds: readonly string[] | undefined): Promise<ApplyOutcome[]> {
   if (items.length === 0) return []
+  // Lo de Por Pago queda cobrado: solo con la foto de las hojas del reporte, guardada al leerlas
+  let problem: string | null = null
+  if (proofIds === undefined) problem = PROOF_NEEDS_UPDATE
+  else if (proofIds.length === 0) problem = REPORT_NEEDS_PHOTOS
+  const proofs = problem ? null : await usableProofs(prisma, userId, proofIds ?? [], 'report', owner.ids)
+  if (!problem && !proofs) problem = PROOF_GONE
+  if (problem || !proofs) return items.map(item => fail(item.trip.conf, problem ?? PROOF_GONE))
   const outcomes: ApplyOutcome[] = []
   const groups = new Map<string, PayrollItemInput[]>()
   for (const { trip, jobId, link, companyId } of items) {
@@ -539,7 +547,7 @@ async function applyPayments(userId: string, owner: ReportOwner, items: readonly
       const candidate: FareSettings = { ...company.settings, plan: next.plan }
       if (next.changes.length > 0 && !fareSettingsProblem(candidate)) learned = candidate
     }
-    const applied = await applyPayroll(userId, company, 'me', group, learned)
+    const applied = await applyPayroll(userId, company, 'me', group, learned, proofs)
     outcomes.push(...applied.map(outcome => (outcome.ok ? { conf: outcome.conf, ok: true as const, created: outcome.created } : outcome)))
   }
   return outcomes
@@ -547,9 +555,11 @@ async function applyPayments(userId: string, owner: ReportOwner, items: readonly
 
 /**
  * Guarda lo pagado en cada trabajo del reporte, en el modo en que esté, solo en
- * los de la compañía del reporte (`companyId`). null: esa compañía no es del usuario.
+ * los de la compañía del reporte (`companyId`). Los de Por Pago quedan cobrados
+ * con las fotos de las hojas (`proofIds`, undefined: una versión de antes de la
+ * app). null: esa compañía no es del usuario.
  */
-export async function applyReport(userId: string, companyId: string, items: readonly ApplyItem[], learnFor: ReadonlySet<string>): Promise<ApplyOutcome[] | null> {
+export async function applyReport(userId: string, companyId: string, items: readonly ApplyItem[], learnFor: ReadonlySet<string>, proofIds?: readonly string[]): Promise<ApplyOutcome[] | null> {
   const companies = await getUserCompanies(userId)
   const owner = await reportOwnerOf(userId, companyId, companies)
   if (!owner) return null
@@ -557,6 +567,6 @@ export async function applyReport(userId: string, companyId: string, items: read
   const unread = items.filter(item => unreadAmount(item.trip) !== null)
   const ready = items.filter(item => !unread.includes(item))
   const hourly = await applyHourly(userId, owner, companies, ready.filter(item => item.mode === 'hourly'))
-  const payments = await applyPayments(userId, owner, ready.filter(item => item.mode === 'payment'), new Set([...learnFor].filter(id => owner.ids.has(id))))
+  const payments = await applyPayments(userId, owner, ready.filter(item => item.mode === 'payment'), new Set([...learnFor].filter(id => owner.ids.has(id))), proofIds)
   return [...hourly, ...payments, ...unread.map(item => fail(item.trip.conf, 'Las líneas no suman el Trip Total de la hoja: corrígelas antes de guardar'))]
 }

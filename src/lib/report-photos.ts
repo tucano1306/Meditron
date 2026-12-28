@@ -34,20 +34,30 @@ const MAX_FREED = 200
 
 /**
  * Hace espacio borrando las hojas más viejas de trabajos ya cobrados y sin una
- * revisión pedida pendiente (nunca las de `keep`). Si así no alcanza, no borra
- * nada. Dice si ya hay espacio.
+ * revisión pedida pendiente (nunca las de `keep`). Cada trabajo cobrado se
+ * queda con su hoja más nueva: es la foto que respalda el cobro. Si así no
+ * alcanza, no borra nada. Dice si ya hay espacio.
  */
 async function freeSpace(userId: string, needed: number, keep: readonly string[]): Promise<boolean> {
   const old = await prisma.reportPhoto.findMany({
     where: { userId, entryId: { notIn: [...keep] }, entry: { collectedAt: { not: null }, NOT: { correctionPending: true, correctionResolved: false } } },
-    select: { id: true, size: true },
+    select: { id: true, size: true, entryId: true },
     orderBy: { createdAt: 'asc' },
     take: MAX_FREED,
   })
+  // De cada trabajo, la hoja más nueva no se toca
+  const newest = new Map<string, string>()
+  const all = await prisma.reportPhoto.findMany({
+    where: { userId, entryId: { in: [...new Set(old.map(photo => photo.entryId))] } },
+    select: { id: true, entryId: true },
+    orderBy: { createdAt: 'asc' },
+  })
+  for (const photo of all) newest.set(photo.entryId, photo.id)
   const ids: string[] = []
   let freed = 0
   for (const photo of old) {
     if (freed >= needed) break
+    if (newest.get(photo.entryId) === photo.id) continue
     ids.push(photo.id)
     freed += photo.size
   }

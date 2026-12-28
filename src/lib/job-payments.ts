@@ -33,6 +33,8 @@ export interface JobPayment {
   reference: string | null
   note: string | null
   jobs: CoveredJob[]
+  /** Las fotos del reporte de pago o del depósito que lo respaldan (sin ellas no deja nada cobrado) */
+  proofs: { id: string; at: string }[]
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100

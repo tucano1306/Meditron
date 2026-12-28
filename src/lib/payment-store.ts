@@ -22,11 +22,6 @@ export const COUNTED_JOBS = { completed: true, closedAt: { not: null } } satisfi
 /** Un trabajo se cobra solo cerrado: mientras sigue en curso queda por cobrar */
 export const COLLECT_NEEDS_CLOSE = 'Cierra el trabajo antes de cobrarlo'
 
-/** Al cerrarlo, con la compañía que paga al terminar (o sin compañía) queda cobrado; si paga después, por cobrar */
-export function paidWhenClosed(company: { readonly paysLater: boolean } | null): boolean {
-  return !company?.paysLater
-}
-
 /**
  * Lo que se trae de la compañía junto con cada trabajo (sus % y su parking fijo
  * solo para leer la tarifa; no salen al cliente)
@@ -47,7 +42,8 @@ function durationOf(row: Pick<PaymentEntry, 'startTime' | 'endTime' | 'duration'
   return row.duration ?? Math.max(0, Math.round((end.getTime() - row.startTime.getTime()) / 1000))
 }
 
-const statusOf = (value: string): PaymentJob['paymentStatus'] => (value === 'pending' ? 'pending' : 'paid')
+/** Cobrado solo si así está guardado: cualquier otra cosa es por cobrar */
+const statusOf = (value: string): PaymentJob['paymentStatus'] => (value === 'paid' ? 'paid' : 'pending')
 
 /** Solo las cifras de un trabajo: para sumar y ordenar muchos sin traerlos enteros */
 export const jobSumSelect = {
@@ -242,7 +238,8 @@ export function parseJobInput(body: Record<string, unknown>, partial: boolean, f
     data.paymentMethod = body.paymentMethod || null
   }
   if (body.paymentStatus !== undefined || !partial) {
-    const status = body.paymentStatus ?? 'paid'
+    // Nace por cobrar: solo queda cobrado con la foto del reporte de pago (pay-proof.ts)
+    const status = body.paymentStatus ?? 'pending'
     if (status !== 'paid' && status !== 'pending') return { ok: false, error: 'Estado de cobro inválido' }
     data.paymentStatus = status
   }
@@ -303,7 +300,7 @@ export function withDerivedFields(
   const amount = (typeof data.amount === 'number' ? data.amount : current?.amount) ?? 0
   const duration = (typeof data.duration === 'number' ? data.duration : current?.duration) ?? 0
   const result = { ...data, hourlyRate: duration > 0 ? amount / (duration / 3600) : 0 }
-  const status = typeof data.paymentStatus === 'string' ? data.paymentStatus : current?.paymentStatus ?? 'paid'
+  const status = typeof data.paymentStatus === 'string' ? data.paymentStatus : current?.paymentStatus ?? 'pending'
   // Por cobrar otra vez: sale del pago con el que se había cobrado
   if (status === 'pending') Object.assign(result, { paidAt: null, jobPaymentId: null })
   else if (!current?.paidAt || current.paymentStatus === 'pending') result.paidAt = new Date()

@@ -92,6 +92,8 @@ export async function POST(request: NextRequest) {
         date: localDate,
         jobNumber: (start.value.jobNumber as string | null | undefined) ?? null,
         companyId: choice.value.companyId,
+        // Por cobrar: solo queda cobrado con la foto del reporte de pago
+        paymentStatus: 'pending',
         userId
       }
     })

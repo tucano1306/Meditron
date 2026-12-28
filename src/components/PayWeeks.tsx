@@ -16,7 +16,7 @@ import { PayDetail, payDetailOf } from './PayDetail'
 import { JobNumber } from './JobNumber'
 import { ExportCard } from './ExportCard'
 import { WeeklyReportSender } from './WeeklyReportSender'
-import { MarkOlderPaid, PayStatusPill, WeekPaymentPanel } from './WeekPayment'
+import { PayStatusPill, WeekPaymentPanel } from './WeekPayment'
 import { weekPayStatus, type WeekPayState } from '@/lib/week-payments'
 import { capitalize, payFrequencyOf, payPeriodOf, periodWords, previousPayPeriod, type PeriodWords } from '@/lib/pay-schedule'
 import { isSingleWeek, type DateRange } from '@/lib/date-keys'
@@ -406,9 +406,6 @@ export function PayWeeksList({ company, refreshTrigger = 0, onRefresh, initialFi
               <span>Falta cobrar</span>
               <span className="font-bold tabular-nums">{money(data.owedTotal)}</span>
             </div>
-          )}
-          {filter !== 'paid' && (
-            <MarkOlderPaid company={company} owed={data.owed} onChanged={paymentChanged} />
           )}
         </div>
       )}

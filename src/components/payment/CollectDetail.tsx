@@ -1,6 +1,7 @@
 'use client'
 
-import { CalendarDays, Check, ChevronRight, Loader2, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarDays, Camera, Check, ChevronRight, Loader2, Plus } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
@@ -9,18 +10,23 @@ import { isCoveredByDayPay, isJobCounted, JOB_EXTRAS, jobOwed, jobPay, jobRefund
 import { tripExpensesOf } from '@/lib/trip-expenses'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import { floridaDateKey } from './data'
+import { jobProofs, type ProofPhoto } from './pay-proofs'
+import { ProofPhotos } from './ProofPhotos'
 import { PendingPill } from './shared'
 
 // Un trabajo visto desde Cobros: solo lo del cobro, con los gastos que te
 // devuelven. Lo del trabajo (gasolina, datos, notas) está en "Ver trabajo".
 // El parking va con lo que te pagan por él (el garantizado de la compañía si
-// pagaste menos) y debajo lo que pagaste.
+// pagaste menos) y debajo lo que pagaste. Regla de seguridad: aquí no se marca
+// cobrado; queda cobrado solo con la foto del reporte de pago (al anotar el
+// pago o guardar el reporte), y esa foto se ve aquí.
 
 interface CollectDetailProps {
   readonly job: PaymentJob
-  /** Acción en curso ('status' = marcando cobrado / por cobrar) */
+  /** Acción en curso ('status' = pasando a por cobrar) */
   readonly busy: string | null
-  readonly onToggleStatus: () => void
+  /** Uno cobrado vuelve a por cobrar */
+  readonly onUncollect: () => void
   /** Anotar o corregir tolls, parking y misceláneos */
   readonly onEditExtras: () => void
   readonly onViewJob: () => void
@@ -49,11 +55,32 @@ function parkingDetail(job: PaymentJob, back: number, payer: string): string | n
   return `Pagaste ${formatCurrency(spent)} · ${paid} ${formatCurrency(back)}`
 }
 
-export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJob }: CollectDetailProps) {
+/** Cómo se cobra uno por cobrar: siempre con la foto del reporte de pago */
+function howToCollect(job: PaymentJob): string {
+  if (!isJobCounted(job)) return 'Sigue en curso: ciérralo cuando termine.'
+  if (job.company?.payType === 'fare_share') return 'Queda cobrado al guardar su reporte de pago con la foto («Me pagaron»).'
+  return 'Queda cobrado al anotar su pago con la foto del reporte o del depósito (en Cobros).'
+}
+
+/** Las fotos que respaldan el cobro de un trabajo cobrado (null mientras llegan) */
+function usePaidProofs(job: PaymentJob): readonly ProofPhoto[] | null {
+  const [photos, setPhotos] = useState<{ key: string; list: readonly ProofPhoto[] } | null>(null)
+  const key = job.paymentStatus === 'paid' ? `${job.id}:${job.paidAt ?? ''}` : null
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    void jobProofs([job.id]).then(result => {
+      if (live) setPhotos({ key, list: result.ok ? result.data[job.id] ?? [] : [] })
+    })
+    return () => { live = false }
+  }, [job.id, key])
+  return photos && photos.key === key ? photos.list : null
+}
+
+export function CollectDetail({ job, busy, onUncollect, onEditExtras, onViewJob }: CollectDetailProps) {
   const today = getFloridaDateString()
   const pending = job.paymentStatus === 'pending'
-  // Solo se cobra cerrado: uno en curso no se puede marcar cobrado
-  const open = !isJobCounted(job)
+  const proofs = usePaidProofs(job)
   const refunds = jobRefunds(job)
   const extras = JOB_EXTRAS.filter(e => refunds[e.key] > 0)
   const period = scheduledPeriod(job.company?.paySchedules ?? [], job.date)
@@ -94,29 +121,46 @@ export function CollectDetail({ job, busy, onToggleStatus, onEditExtras, onViewJ
         )}
       </section>
 
-      {/* Estado del cobro */}
-      <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${pending ? 'border-amber-200 bg-white' : 'border-emerald-200 bg-white'}`}>
-        <div className="min-w-0">
-          {pending ? <PendingPill /> : (
-            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-emerald-800">
-              <Check className="h-4 w-4" /> Cobrado
-            </span>
-          )}
-          <div className="mt-1 text-[12px] text-ink-2">
-            {pending
-              ? (open ? 'Sigue en curso: ciérralo para cobrarlo.' : 'Todavía no te pagan este trabajo.')
-              : job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
-          </div>
+      {/* Estado del cobro: por cobrar, o cobrado con la foto que lo respalda */}
+      {pending ? (
+        <div className="rounded-xl border border-amber-200 bg-white px-4 py-3" data-collect-state="pending">
+          <PendingPill />
+          <p className="mt-1 flex items-start gap-1.5 text-[12px] text-ink-2">
+            <Camera className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-ink-3" aria-hidden />
+            {howToCollect(job)}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={onToggleStatus}
-          disabled={busy !== null || (pending && open)}
-          className={`flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-60 touch-manipulation ${pending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'text-ink-2 hover:bg-ink/[0.05]'}`}
-        >
-          {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : pending ? 'Marcar cobrado' : 'Marcar por cobrar'}
-        </button>
-      </div>
+      ) : (
+        <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3" data-collect-state="paid">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-emerald-800">
+                <Check className="h-4 w-4" /> Cobrado
+              </span>
+              <div className="mt-1 text-[12px] text-ink-2">
+                {job.paidAt ? `El ${formatKeyLong(floridaDateKey(job.paidAt)).toLowerCase()}` : 'Pagado'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onUncollect}
+              disabled={busy !== null}
+              className="flex-shrink-0 rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 transition-colors hover:bg-ink/[0.05] disabled:opacity-60 touch-manipulation"
+            >
+              {busy === 'status' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Marcar por cobrar'}
+            </button>
+          </div>
+          {proofs === null ? (
+            <p className="flex items-center gap-2 text-[12px] text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Buscando la foto del reporte…</p>
+          ) : proofs.length > 0 ? (
+            <ProofPhotos photos={proofs} label="Foto del reporte de pago">
+              {proofs.length === 1 ? 'La foto que respalda este cobro' : 'Las fotos que respaldan este cobro'}
+            </ProofPhotos>
+          ) : (
+            <p className="text-[12px] text-amber-800">No tiene guardada la foto del reporte de pago.</p>
+          )}
+        </div>
+      )}
 
       {/* En qué pago entra, si la compañía paga por periodos */}
       {period && (

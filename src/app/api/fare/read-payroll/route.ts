@@ -8,6 +8,7 @@ import { jobInclude, serializeJob } from '@/lib/payment-store'
 import { FARE_LIMITS, fareSettingsProblem, isPayrollTarget, learnPlan } from '@/lib/fare-share'
 import type { PaymentJob } from '@/lib/payment-jobs'
 import { visionError, visionFailure, visionGate } from '@/lib/vision-route'
+import { saveProof } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,7 +18,8 @@ const MAX_PER_HOUR = 40
 
 // POST - Lee las fotos del reporte de pago de una compañía de % y busca cada
 // trabajo por su número. Formulario con `companyId`, `target` (me | driver) e
-// `images`. No guarda nada: el usuario revisa y luego aplica el pago.
+// `images`. El usuario revisa y luego aplica el pago. Del reporte de tu pago se
+// guardan las fotos (`proofIds`): son lo que lo deja cobrado al aplicarlo.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -43,6 +45,14 @@ export async function POST(request: NextRequest) {
     }
 
     const confs = result.blocks.map(block => block.conf)
+    const proofIds: string[] = []
+    if (target === 'me') {
+      for (const image of images.value) {
+        const proof = await saveProof(userId, { kind: 'report', companyId: company.row.id, image, confs })
+        if (!proof.ok) return visionError(proof.status, proof.error)
+        proofIds.push(proof.id)
+      }
+    }
     const rows = await prisma.paymentEntry.findMany({
       where: { userId, companyId: company.row.id, completed: true, jobNumber: { in: confs } },
       include: jobInclude,
@@ -64,6 +74,7 @@ export async function POST(request: NextRequest) {
         items: result.blocks.map(block => ({ ...block, job: byNumber.get(block.conf) ?? null })),
         unread: result.unread,
         planChanges: fits ? learned.changes : [],
+        proofIds,
       },
     })
   } catch (error) {

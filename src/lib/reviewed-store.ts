@@ -30,6 +30,8 @@ const reviewedSelect = {
   id: true, date: true, startTime: true, duration: true, jobNumber: true, vehicle: true, observation: true, companyPaid: true, paidLines: true, driveHours: true,
   correctionPending: true, correctionNote: true, correctionResolved: true, emailedAt: true, collectedAt: true, tripPhotoCount: true, reconciledAt: true,
   reviewTickets: { where: { sentAt: { not: null } }, select: { number: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+  // Las fotos de su hoja del reporte: solo con ella se marca cobrado
+  _count: { select: { reportPhotos: true } },
 } satisfies Prisma.TimeEntrySelect
 
 type ReviewedRow = Prisma.TimeEntryGetPayload<{ select: typeof reviewedSelect }>
@@ -109,6 +111,7 @@ function serializeRow(row: ReviewedRow, rows: readonly ReviewedRow[], company: C
     ticket,
     askedKinds: asked ? askedKindsOf(row.correctionNote, ticket, faults) : null,
     gpsPhotos: row.tripPhotoCount,
+    sheetPhotos: row._count.reportPhotos,
     emailedAt: row.emailedAt?.toISOString() ?? null,
     period: { start, end },
     reviewed: isReviewed(row),
@@ -184,10 +187,27 @@ export async function savedReviewOf(userId: string, jobId: string): Promise<Save
   }
 }
 
-/** Marca (o desmarca) como cobrados trabajos ya revisados. Devuelve cuántos cambió */
+/** Lo que se dice al marcar cobrado uno sin la foto de la hoja del reporte */
+export const SHEET_PHOTO_NEEDED = 'Un trabajo solo queda cobrado con la foto de la hoja del reporte de pago. Ponle la foto en su revisión y márcalo otra vez.'
+
+/** De esos trabajos, cuántos no tienen la foto de la hoja del reporte */
+export async function withoutSheetPhoto(userId: string, companyId: string, jobIds: readonly string[]): Promise<number> {
+  const withPhoto = await prisma.timeEntry.count({ where: { ...reviewedWhere(userId, companyId), id: { in: [...jobIds] }, reportPhotos: { some: { userId } } } })
+  return new Set(jobIds).size - withPhoto
+}
+
+/**
+ * Marca (o desmarca) como cobrados trabajos ya revisados. Regla de seguridad:
+ * solo queda cobrado el que tiene la foto de la hoja del reporte que lo
+ * respalda. Devuelve cuántos cambió.
+ */
 export async function setCollected(userId: string, companyId: string, jobIds: readonly string[], collected: boolean): Promise<number> {
   const { count } = await prisma.timeEntry.updateMany({
-    where: { ...reviewedWhere(userId, companyId), id: { in: [...jobIds] }, collectedAt: collected ? null : { not: null } },
+    where: {
+      ...reviewedWhere(userId, companyId),
+      id: { in: [...jobIds] },
+      ...(collected ? { collectedAt: null, reportPhotos: { some: { userId } } } : { collectedAt: { not: null } }),
+    },
     data: { collectedAt: collected ? new Date() : null },
   })
   return count

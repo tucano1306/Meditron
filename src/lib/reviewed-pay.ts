@@ -25,6 +25,8 @@ export interface ReviewedJob {
   askedKinds: FaultKind[] | null
   /** Capturas del GPS guardadas en el trabajo */
   gpsPhotos: number
+  /** Fotos de su hoja del reporte de pago: sin ella no se marca cobrado */
+  sheetPhotos: number
   /** Cuándo se envió por correo por última vez */
   emailedAt: string | null
   /** Periodo de pago en el que cae */

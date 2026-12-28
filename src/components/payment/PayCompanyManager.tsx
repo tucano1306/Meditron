@@ -126,7 +126,8 @@ async function sendJson(url: string, method: string, body?: unknown): Promise<{ 
 function Preview({ draft }: { readonly draft: Draft }) {
   const name = draft.name.trim() || 'esta compañía'
   const rate = rateOf(draft)
-  const state = draft.paysLater ? 'por cobrar' : 'como cobrados'
+  // Regla de seguridad: todo nace por cobrar y se cobra con la foto del reporte de pago
+  const state = 'por cobrar'
   let text: React.ReactNode
   if (draft.payType === 'per_day') {
     text = rate > 0
@@ -264,7 +265,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
       <div>
         <div className={labelClass}>¿Cuándo te paga?</div>
         <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-ink/[0.06] p-1" role="radiogroup" aria-label="Cuándo te paga">
-          {([[true, 'Después', 'quedan por cobrar'], [false, 'Al terminar', 'ya cobrados']] as const).map(([later, label, sub]) => {
+          {([[true, 'Después', 'por periodos'], [false, 'Al terminar', 'el mismo día']] as const).map(([later, label, sub]) => {
             const active = draft.paysLater === later
             return (
               <button
@@ -282,6 +283,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
             )
           })}
         </div>
+        <p className="mt-1.5 text-[11px] text-ink-2">Cada trabajo queda por cobrar hasta que anotes su pago con la foto del reporte.</p>
       </div>
 
       {draft.paysLater && (

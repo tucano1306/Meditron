@@ -12,6 +12,7 @@ import {
 } from './fare-share'
 import { fareRowData, fareSettingsOf, payColumns, readFareCharges, recomputeCompanyFares, type FareJobDetails } from './fare-store'
 import type { PaymentJob } from './payment-jobs'
+import { linkPaid, proofsForConf, type UsableProof } from './pay-proof'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number }
 
@@ -186,7 +187,7 @@ export async function saveFareJob(userId: string, company: FareCompany, input: F
     tripTo: input.dropoff,
     tip: input.tip,
     paymentMethod: company.row.paymentMethod,
-    // Nace en curso: se cobra al cerrarlo
+    // Nace en curso y por cobrar: queda cobrado solo con la foto del reporte de pago
     paymentStatus: 'pending',
   }, true)
   if (!parsed.ok) return parsed
@@ -374,8 +375,9 @@ async function createFromPayroll(tx: Prisma.TransactionClient, userId: string, c
 
 /**
  * Guarda lo que pagó la compañía en cada trabajo del reporte. `me`: tu pago
- * (el trabajo queda cobrado con ese monto; si no lo tenías, se crea). `driver`:
- * lo que la compañía calculó para tu chofer (solo en trabajos que ya tienes).
+ * (el trabajo queda cobrado con ese monto, atado a `proofs`, las fotos de las
+ * hojas del reporte; si no lo tenías, se crea). `driver`: lo que la compañía
+ * calculó para tu chofer (solo en trabajos que ya tienes; no cobra nada).
  */
 export async function applyPayroll(
   userId: string,
@@ -383,7 +385,10 @@ export async function applyPayroll(
   target: PayrollTarget,
   items: PayrollItemInput[],
   learned: FareSettings | null,
+  proofs: readonly UsableProof[] | null,
 ): Promise<PayrollOutcome[]> {
+  // Regla de seguridad: sin la foto del reporte no queda nada cobrado
+  if (target === 'me' && (!proofs || proofs.length === 0)) throw new Error('Payroll paid without a proof')
   const now = new Date()
   return prisma.$transaction(async tx => {
     const outcomes: PayrollOutcome[] = []
@@ -426,6 +431,8 @@ export async function applyPayroll(
             jobNumber: entry.jobNumber || item.conf,
           },
         })
+        // Cobrado con las hojas donde sale ese número
+        await linkPaid(tx, userId, [entry.id], proofsForConf(proofs ?? [], item.conf))
       } else {
         // El viaje lo manejó tu chofer: lo que le toca según sus porcentajes
         const expectedDriverPay = charges.length > 0 ? fareAmounts(charges, company.settings, true).expectedDriverPay : null

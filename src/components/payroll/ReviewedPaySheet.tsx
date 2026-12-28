@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight, FileScan, Mail, RotateCcw } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronRight, FileScan, Mail, RotateCcw } from 'lucide-react'
 import type { Company } from '@/lib/companies'
 import { formatRange } from '@/lib/display'
 import { capitalize, payFrequencyOf, periodWords } from '@/lib/pay-schedule'
@@ -21,7 +21,8 @@ import { ReviewTickets } from './ReviewTickets'
 
 // Lo que llevas para cobrar: los trabajos revisados con el reporte, por periodo
 // de pago, con lo que no cumple lo acordado primero. Al recibir el pago se
-// marcan como cobrados y salen de la cuenta.
+// marcan como cobrados y salen de la cuenta. Regla de seguridad: solo se marca
+// cobrado el que tiene guardada la foto de su hoja del reporte.
 
 interface ReviewedPaySheetProps {
   readonly company: Company
@@ -39,6 +40,9 @@ function JobRow({ job, onOpen }: { readonly job: ReviewedJob; readonly onOpen: (
       <span className="min-w-0 flex-1">
         {job.jobNumber ? <JobNumber value={job.jobNumber} className="text-ink" /> : <span className="text-[14px] font-semibold text-ink">Sin número</span>}
         <span className="block text-[12px] text-ink-2">{[formatKeyShort(job.date), vehicleLabel(job.vehicle)].filter(Boolean).join(' · ')}</span>
+        {job.sheetPhotos === 0 && !job.collected && (
+          <span className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-amber-800"><Camera className="h-3 w-3" />Falta la foto de su hoja</span>
+        )}
       </span>
       <span className="flex-shrink-0 text-[15px] font-bold tabular-nums text-ink">{formatCurrency(job.paid)}</span>
       <ChevronRight className="h-4 w-4 flex-shrink-0 text-ink-4" />
@@ -56,6 +60,9 @@ function PeriodCard({ company, group, collected, busy, onOpen, onMark }: {
   readonly onMark: (jobs: readonly ReviewedJob[], collected: boolean) => void
 }) {
   const noun = capitalize(periodWords(payFrequencyOf(company, group.start)).noun)
+  // Solo se cobra con la foto de su hoja: los que no la tienen se quedan por cobrar
+  const ready = collected ? group.jobs : group.jobs.filter(job => job.sheetPhotos > 0)
+  const withoutPhoto = group.jobs.length - ready.length
   return (
     <section className="rounded-2xl border border-ink/[0.12] px-3.5">
       <div className="flex items-baseline justify-between gap-3 border-b border-ink/[0.08] py-2.5">
@@ -63,14 +70,22 @@ function PeriodCard({ company, group, collected, busy, onOpen, onMark }: {
         <span className="text-[15px] font-bold tabular-nums text-ink">{formatCurrency(group.total)}</span>
       </div>
       <div className="divide-y divide-ink/[0.07]">{group.jobs.map(job => <JobRow key={job.id} job={job} onOpen={() => onOpen(job.id)} />)}</div>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => onMark(group.jobs, !collected)}
-        className="mb-3 mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink/[0.05] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.09] disabled:opacity-50 touch-manipulation"
-      >
-        {collected ? <><RotateCcw className="h-4 w-4" />Volver a por cobrar</> : <><Check className="h-4 w-4" /><span>Ya {group.jobs.length === 1 ? 'lo' : 'los'} cobré</span></>}
-      </button>
+      {ready.length > 0 && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onMark(ready, !collected)}
+          className="mb-3 mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink/[0.05] py-2.5 text-[13px] font-semibold text-ink hover:bg-ink/[0.09] disabled:opacity-50 touch-manipulation"
+        >
+          {collected ? <><RotateCcw className="h-4 w-4" />Volver a por cobrar</> : <><Check className="h-4 w-4" /><span>Ya {ready.length === 1 ? 'lo' : 'los'} cobré</span>{withoutPhoto > 0 && <span className="tabular-nums">({ready.length})</span>}</>}
+        </button>
+      )}
+      {withoutPhoto > 0 && (
+        <p className="mb-3 mt-1 flex items-start gap-1.5 text-[12px] leading-snug text-amber-800" data-needs-sheet-photo>
+          <Camera className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+          {withoutPhoto === 1 ? 'Uno no tiene la foto de su hoja del reporte: ábrelo y pónsela para cobrarlo.' : `${withoutPhoto} no tienen la foto de su hoja del reporte: ábrelos y pónsela para cobrarlos.`}
+        </p>
+      )}
     </section>
   )
 }

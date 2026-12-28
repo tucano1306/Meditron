@@ -16,6 +16,7 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { JobNumber } from '../JobNumber'
 import { BottomSheet } from '../ui/BottomSheet'
 import { PAY_ACCENT } from '../payment/shared'
+import { uploadProofs } from '../payment/pay-proofs'
 import { ErrorBox, ghostButton, ManualEntryButton, Notice, PhotoPicker, primaryButton, sendImages, sendJson } from '../fare/shared'
 import { notify } from '../ui/SaveNotice'
 import { clearDraft, draftLabel, isUnfinished, loadDraft, saveDraft, type ReportDraft } from './report-draft'
@@ -35,6 +36,9 @@ import { buildReview, changeItem, groupOf, isDriveMoved, keepCorrections, needsS
 const PARALLEL = 3
 
 type SheetRead = { status: 'reading' } | { status: 'ok'; sheet: ReportSheet } | { status: 'error'; error: string }
+
+/** Fotos de hojas que se mandan al guardar el reporte (lo que acepta el servidor) */
+const MAX_SHEET_PROOFS = 30
 
 type Step = { kind: 'pick' } | { kind: 'reading' } | { kind: 'review' } | { kind: 'done'; outcomes: ApplyOutcome[]; filled: ReviewItem[] }
 
@@ -283,6 +287,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   /** Trabajo del que se está viendo la hoja, con sus fotos */
   const [viewing, setViewing] = useState<{ conf: string; photos: SheetPhoto[] } | null>(null)
   const closed = useRef(false)
+  // Hojas de un reporte leído antes de guardar sus fotos: se suben una sola vez al guardarlo
+  const proofUploads = useRef(new Map<File, string>())
   useEffect(() => {
     closed.current = false
     return () => { closed.current = true }
@@ -394,7 +400,8 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
     const worker = async () => {
       for (let file = queue.shift(); file && !closed.current; file = queue.shift()) {
         const current = file
-        const response = await sendImages<ReportSheet>('/api/payroll-report/read', 'image', [current], {}, SHEET_PHOTO_SIDE)
+        // Con la compañía: la foto de cada hoja queda guardada, es la que respalda lo cobrado
+        const response = await sendImages<ReportSheet>('/api/payroll-report/read', 'image', [current], { companyId }, SHEET_PHOTO_SIDE)
         done.set(current, response.ok ? { status: 'ok', sheet: response.data } : { status: 'error', error: response.error })
         if (!closed.current) setReads(new Map(done))
       }
@@ -432,13 +439,35 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
   }
   useEffect(() => { readRef.current = read })
 
+  /**
+   * Las fotos de las hojas que respaldan lo cobrado de Por Pago: las guardadas al
+   * leerlas y, de las leídas antes (un reporte a medias de otra versión), se suben ahora
+   */
+  const sheetProofIds = async () => {
+    const sheets = files.flatMap(file => { const value = reads.get(file); return value?.status === 'ok' ? [{ file, proofId: value.sheet.proofId }] : [] })
+    const missing = sheets.filter(sheet => !sheet.proofId).map(sheet => sheet.file)
+    const uploaded = await uploadProofs(missing, 'report', companyId, proofUploads.current)
+    if (!uploaded.ok) return uploaded
+    const ids = [...sheets.flatMap(sheet => (sheet.proofId ? [sheet.proofId] : [])), ...uploaded.data]
+    return { ok: true as const, data: [...new Set(ids)].slice(0, MAX_SHEET_PROOFS) }
+  }
+
   const apply = async () => {
     if (chosen.length === 0) return
     setSaving(true)
     setError(null)
+    // Regla de seguridad: lo de Por Pago queda cobrado solo con la foto de su hoja
+    const paysJobs = chosen.some(item => (item.job?.mode ?? item.createIn?.mode) === 'payment')
+    const proofIds = paysJobs ? await sheetProofIds() : { ok: true as const, data: [] as string[] }
+    if (!proofIds.ok) {
+      setSaving(false)
+      setError(proofIds.error)
+      return
+    }
     const response = await sendJson<{ outcomes: ApplyOutcome[] }>('/api/payroll-report/apply', 'POST', {
       // El reporte es de esta compañía: solo se guarda en sus trabajos
       companyId,
+      proofIds: proofIds.data,
       items: chosen.map(item => ({
         trip: item.trip,
         mode: item.job?.mode ?? item.createIn?.mode,
@@ -602,7 +631,7 @@ function ReportReview({ userId, draft, offer, onResume, onRestart, focus, stacke
             onChange={picked => { setFiles(picked); setError(null) }}
           />
           {error && <ErrorBox text={error} />}
-          {onManual && <ManualEntryButton title="Escribirlo a mano" hint="Sin foto: eliges el trabajo y escribes lo que te pagaron" onClick={onManual} />}
+          {onManual && <ManualEntryButton title="Escribirlo a mano" hint="Eliges el trabajo, escribes lo que te pagaron y tomas la foto del reporte" onClick={onManual} />}
           {onDriverReport && (
             <button type="button" onClick={onDriverReport} className="flex w-full items-center justify-center gap-1.5 py-1 text-[13px] font-semibold text-ink-2 hover:text-ink touch-manipulation">
               <UserRound className="h-4 w-4" />El reporte es de mi chofer

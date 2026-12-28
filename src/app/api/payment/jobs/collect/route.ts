@@ -2,14 +2,16 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { isPaymentMethod } from '@/lib/payment-jobs'
-import { COLLECT_NEEDS_CLOSE, COUNTED_JOBS } from '@/lib/payment-store'
 import { clearPayrollPaid } from '@/lib/fare-jobs'
+import { PAID_NEEDS_PROOF, unlinkPaid } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-// POST - Marca varios trabajos como cobrados o por cobrar de una vez.
-// Body: ids, status (paid|pending) y, al cobrar, el método de pago (opcional)
+// POST - Pasa varios trabajos a por cobrar de una vez. Body: ids, status.
+// Regla de seguridad: aquí ya no se cobra (status paid, que mandaban «Cobrar
+// todo» y las versiones de antes de la app). Un trabajo solo queda cobrado con
+// la foto del reporte de pago: «Anotar pago» o «Me pagaron».
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -25,21 +27,19 @@ export async function POST(request: NextRequest) {
     if (paymentMethod !== undefined && paymentMethod !== null && !isPaymentMethod(paymentMethod)) {
       return NextResponse.json({ success: false, error: 'Método de pago inválido' }, { status: 400 })
     }
+    if (status === 'paid') return NextResponse.json({ success: false, error: PAID_NEEDS_PROOF }, { status: 400 })
 
     const userId = authResult.user.id
-    // Solo se cobran los cerrados: uno en curso sigue por cobrar
     const result = await prisma.$transaction(async tx => {
       const updated = await tx.paymentEntry.updateMany({
-        where: { id: { in: ids }, userId, ...(status === 'paid' ? COUNTED_JOBS : { completed: true }) },
-        data: status === 'paid'
-          ? { paymentStatus: 'paid', paidAt: new Date(), ...(paymentMethod ? { paymentMethod } : {}) }
-          : { paymentStatus: 'pending', paidAt: null, jobPaymentId: null },
+        where: { id: { in: ids }, userId, completed: true },
+        data: { paymentStatus: 'pending', paidAt: null, jobPaymentId: null },
       })
-      // Por cobrar otra vez: lo que anotaste que te pagaron se borra
-      if (status === 'pending') await clearPayrollPaid(tx, userId, ids)
+      // Por cobrar otra vez: lo que anotaste que te pagaron se borra y ya no tienen la foto del cobro
+      await clearPayrollPaid(tx, userId, ids)
+      await unlinkPaid(tx, userId, ids)
       return updated
     }, { maxWait: 10_000, timeout: 30_000 })
-    if (status === 'paid' && result.count === 0) return NextResponse.json({ success: false, error: COLLECT_NEEDS_CLOSE }, { status: 400 })
     return NextResponse.json({ success: true, data: { updated: result.count } })
   } catch (error) {
     console.error('Error collecting payment jobs:', error)

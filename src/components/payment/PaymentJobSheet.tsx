@@ -16,7 +16,7 @@ import { applyPlan, fareExtras, fareRefunds, isBaseCharge, round2, sumAmounts, w
 import { tripExpensesOf } from '@/lib/trip-expenses'
 import { describePay, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
 import { PayAmountField, plannedAmount, useDayCovered } from './PayAmountField'
-import { CollectOnClose, jobHoursLabel, METHOD_ICONS, PAY_ACCENT } from './shared'
+import { CollectWithPhoto, jobHoursLabel, METHOD_ICONS, PAY_ACCENT } from './shared'
 import { TimeField } from '../TimeField'
 import { MoveToHourly } from './MoveToHourly'
 import { SendJobsButton } from '../SendJobsEmail'
@@ -176,7 +176,8 @@ function companyDefaults(company: PayCompany | null, lastMethod: PaymentMethod |
     companyId: company.id,
     autoPay: paysPerDay(company),
     amount: suggested && !paysPerDay(company) ? String(suggested) : '',
-    paymentStatus: company.paysLater ? 'pending' : 'paid',
+    // Nace por cobrar: queda cobrado solo con la foto del reporte de pago
+    paymentStatus: 'pending',
     paymentMethod: company.paymentMethod ?? lastMethod,
   }
 }
@@ -197,7 +198,7 @@ function emptyDraft(company: PayCompany | null): JobDraft {
   return {
     companyId: '', autoPay: false,
     date: getFloridaDateString(), start: hhmm(start), end: hhmm(end), amount: '', tip: '', tolls: '', parking: '', misc: '', client: '',
-    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'paid', notes: '', trip: EMPTY_TRIP, fare: null,
+    jobNumber: '', vehicle: '', paymentMethod: lastMethod, paymentStatus: 'pending', notes: '', trip: EMPTY_TRIP, fare: null,
     ...companyDefaults(company, lastMethod),
   }
 }
@@ -529,8 +530,6 @@ interface JobFormProps {
   readonly fare?: JobFareInfo | null
   /** Parte del formulario que se muestra (y su primer campo de texto) al abrirlo */
   readonly focus?: EditFocus
-  /** El trabajo está cerrado: solo así se puede marcar cobrado (uno nuevo nace en curso) */
-  readonly closed?: boolean
   /** Editar sin botón Guardar: lo cambiado lo guarda la hoja al salir */
   readonly autoSave?: {
     readonly exitRef: RefObject<ExitState<JobDraft> | null>
@@ -722,7 +721,7 @@ function JobCompanyField({ choices, saved, company, onPick, onUndo }: JobCompany
   )
 }
 
-function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, closed = false, autoSave }: JobFormProps) {
+function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit, tripEntry, onTripChanged, fare = null, focus, autoSave }: JobFormProps) {
   const [draft, setDraft] = useState(initial)
   const bodyRef = useEditFocus(focus)
   const clients = useClientSuggestions()
@@ -1036,11 +1035,11 @@ function JobForm({ initial, companies, jobId, busy, error, submitLabel, onSubmit
 
       {/* Cobro */}
       <section data-edit="cobro" className="space-y-2">
-        {/* Solo se cobra cerrado (uno nuevo nace en curso); uno en curso que ya estaba cobrado (de antes) puede volver a por cobrar */}
-        {!closed && !(jobId && initial.paymentStatus === 'paid') ? (
+        {/* Regla de seguridad: aquí no se cobra (solo con la foto del reporte de pago, en Cobros); uno ya cobrado puede volver a por cobrar */}
+        {!(jobId && initial.paymentStatus === 'paid') ? (
           <>
             <div className={labelClass}>Cobro</div>
-            <CollectOnClose paidOnClose={!company?.paysLater} />
+            <CollectWithPhoto />
           </>
         ) : (<>
         <div className={labelClass}>¿Ya te pagaron?</div>
@@ -1306,12 +1305,13 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
     },
   })
 
-  const toggleStatus = async (job: PaymentJob) => {
+  // Regla de seguridad: aquí solo se pasa a por cobrar; cobrado queda solo con la foto del reporte de pago
+  const uncollect = async (job: PaymentJob) => {
+    if (job.paymentStatus !== 'paid') return
     setBusy('status')
     try {
-      const next: PaymentStatus = job.paymentStatus === 'pending' ? 'paid' : 'pending'
-      const updated = await request(`/api/payment/jobs/${job.id}`, 'PATCH', { paymentStatus: next })
-      onChanged(next === 'paid' ? 'Marcado como cobrado' : 'Marcado como por cobrar')
+      const updated = await request(`/api/payment/jobs/${job.id}`, 'PATCH', { paymentStatus: 'pending' })
+      onChanged('Marcado como por cobrar')
       if (updated) setMode({ kind: 'collect', job: updated })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de conexión')
@@ -1410,7 +1410,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
               <CollectDetail
                 job={mode.job}
                 busy={busy}
-                onToggleStatus={() => toggleStatus(mode.job)}
+                onUncollect={() => uncollect(mode.job)}
                 onEditExtras={() => { setError(null); setMode({ kind: 'edit', job: mode.job, focus: 'extras', back: mode }) }}
                 onViewJob={() => setMode({ kind: 'view', job: mode.job, back: mode })}
               />
@@ -1437,9 +1437,8 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
                 onDuplicate={() => {
                   const draft = draftFromJob(mode.job)
                   setError(null)
-                  // La copia es un trabajo nuevo: el cobro como en uno nuevo de esa compañía, no el del original
-                  const company = companies?.find(c => c.id === draft.companyId) ?? null
-                  setMode({ kind: 'create', prefill: { ...draft, date: getFloridaDateString(), paymentStatus: company?.paysLater ? 'pending' : 'paid' } })
+                  // La copia es un trabajo nuevo: nace por cobrar, aunque el original esté cobrado
+                  setMode({ kind: 'create', prefill: { ...draft, date: getFloridaDateString(), paymentStatus: 'pending' } })
                 }}
                 onDelete={() => remove(mode.job)}
                 onMove={() => { setError(null); setMode({ kind: 'move', jobs: [mode.job], back: mode.job }) }}
@@ -1471,7 +1470,6 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
             onTripChanged={message => refreshJob(mode.job.id, message)}
             fare={mode.job.fare}
             focus={mode.focus}
-            closed={mode.job.closedAt !== null}
             autoSave={{
               exitRef: editExit.exitRef,
               saving: editExit.saving,

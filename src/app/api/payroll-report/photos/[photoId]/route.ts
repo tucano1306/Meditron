@@ -45,7 +45,14 @@ export async function DELETE(_request: NextRequest, context: Context) {
     const authResult = await validateSession()
     if (!authResult.success) return authResult.response
     const { photoId } = await context.params
-    const { count } = await prisma.reportPhoto.deleteMany({ where: { id: photoId, userId: authResult.user.id } })
+    const userId = authResult.user.id
+    const photo = await prisma.reportPhoto.findFirst({ where: { id: photoId, userId }, select: { entryId: true, entry: { select: { collectedAt: true } } } })
+    if (!photo) return NextResponse.json(NOT_FOUND, { status: 404 })
+    // Regla de seguridad: un trabajo cobrado no se queda sin la foto que lo respalda
+    if (photo.entry.collectedAt !== null && await prisma.reportPhoto.count({ where: { entryId: photo.entryId, userId } }) <= 1) {
+      return NextResponse.json({ success: false, error: 'Este trabajo está cobrado con esta foto: pásalo a por cobrar antes de quitarla.' }, { status: 409 })
+    }
+    const { count } = await prisma.reportPhoto.deleteMany({ where: { id: photoId, userId } })
     return count > 0 ? NextResponse.json({ success: true }) : NextResponse.json(NOT_FOUND, { status: 404 })
   } catch (error) {
     console.error('Error deleting report photo:', error)

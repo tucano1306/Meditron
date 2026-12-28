@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Banknote, Briefcase, CalendarDays, Check, CheckCircle2, ChevronRight, History, Hourglass, Lock, RotateCcw } from 'lucide-react'
+import { Banknote, Briefcase, CalendarDays, Check, CheckCircle2, ChevronRight, History, Hourglass, Lock } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
@@ -21,9 +21,11 @@ import { HeroChip, HeroFigure, useShownWeek, WeekNav } from './WeekNav'
 // Cobros: lo que te deben, gastos incluidos (el total está arriba, en la
 // tarjeta azul). Aquí, lo de la semana que corre (lunes a domingo; las otras
 // con las flechas, en la tarjeta morada que dice cuánto te deben de esa
-// semana), por compañía y por periodo de pago, para cobrarlo: «te
-// pagó» anota el pago con sus datos (con todo lo que esa compañía te debe, de
-// la semana que sea) y «Cobrar todo» solo marca lo que se ve. Debajo de lo por
+// semana), por compañía y por periodo de pago, para cobrarlo. Regla de
+// seguridad: solo queda cobrado con la foto del reporte de pago o del depósito:
+// «te pagó» anota el pago con su foto (con todo lo que esa compañía te debe, de
+// la semana que sea) y las de % del viaje se cobran con su reporte («Me
+// pagaron»). No hay botón para marcar cobrado sin foto. Debajo de lo por
 // cobrar, lo ya cobrado de esa semana: con los sin cerrar (el aviso de arriba)
 // son los mismos trabajos que Trabajos, y nunca parece que falta una semana.
 // Lo de semanas anteriores se avisa arriba para que no se olvide. Abajo, los
@@ -95,22 +97,14 @@ function payableNow(jobs: readonly PaymentJob[], today: string): readonly Paymen
   return due.length > 0 ? due : jobs
 }
 
-/** Cómo se cobró: con un pago anotado, con el reporte de pago o marcándolo cobrado */
+/** Cómo se cobró: con un pago anotado o con el reporte de pago (los dos con su foto) */
 function collectedHow(job: PaymentJob, paidOn: ReadonlyMap<string, string>): string {
   if (job.jobPaymentId) {
     const day = paidOn.get(job.jobPaymentId)
     return day ? `Con el pago del ${formatKeyShort(day)}` : 'Con un pago anotado'
   }
   if (job.fare && (job.fare.reconciledAt !== null || job.fare.paidTotal !== null)) return 'Con el reporte de pago'
-  return job.paidAt ? `Marcado cobrado el ${formatKeyShort(floridaDateKey(job.paidAt))}` : 'Cobrado'
-}
-
-/**
- * Cobrado sin anotar un pago ni con el reporte de pago (con «Cobrar» o al
- * cerrarlo): si no te lo han pagado vuelve a por cobrar sin perder nada
- */
-function plainCollected(job: PaymentJob): boolean {
-  return isJobCounted(job) && !job.jobPaymentId && !(job.fare && (job.fare.reconciledAt !== null || job.fare.paidTotal !== null))
+  return job.paidAt ? `Cobrado el ${formatKeyShort(floridaDateKey(job.paidAt))}` : 'Cobrado'
 }
 
 /**
@@ -251,74 +245,27 @@ function collectedCount(jobs: readonly PaymentJob[]): string {
 
 /**
  * Lo ya cobrado de una compañía en la semana que se ve, debajo de lo por
- * cobrar: así esa semana trae los mismos trabajos que Trabajos. Lo marcado
- * cobrado sin anotar un pago ni con el reporte de pago puede volver de una vez a
- * por cobrar (si todavía no te lo pagan); lo demás, uno por uno al abrirlo.
+ * cobrar: así esa semana trae los mismos trabajos que Trabajos. Cada uno se
+ * cobró con la foto de su pago o de su reporte; si no te lo pagaron, vuelve a
+ * por cobrar al abrirlo.
  */
-function CollectedJobs({ jobs, paidOn, asking, busy, onAsk, onCancel, onConfirm, onOpen }: {
+function CollectedJobs({ jobs, paidOn, onOpen }: {
   readonly jobs: readonly PaymentJob[]
   /** Día de cada pago anotado (por id) */
   readonly paidOn: ReadonlyMap<string, string>
-  /** Está preguntando si los pasa a por cobrar */
-  readonly asking: boolean
-  readonly busy: boolean
-  readonly onAsk: () => void
-  readonly onCancel: () => void
-  readonly onConfirm: (jobs: PaymentJob[]) => void
   readonly onOpen: (job: PaymentJob) => void
 }) {
   // Como en Trabajos, uno sin cerrar sale en la lista pero no en la cuenta
   const counted = jobs.filter(isJobCounted)
   const total = counted.reduce((sum, job) => sum + jobOwed(job), 0)
-  const plain = jobs.filter(plainCollected)
   return (
     <div className="space-y-2" data-collected>
-      {/* Si no cabe todo en una línea, el botón baja: el total siempre se lee entero */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 pt-1">
         <span data-collected-head className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
           <CheckCircle2 className="h-3 w-3 flex-shrink-0" aria-hidden />
           <span>Cobrados · {owedCount(counted)} · {formatCurrency(total)}</span>
         </span>
-        {plain.length > 0 && !asking && (
-          <button
-            type="button"
-            onClick={onAsk}
-            disabled={busy}
-            className="ml-auto inline-flex flex-shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.05] disabled:opacity-50 touch-manipulation"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Pasar a por cobrar
-          </button>
-        )}
       </div>
-      {asking && plain.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3" role="alertdialog" aria-label="Pasar a por cobrar">
-          <p className="text-[14px] font-bold text-amber-900">
-            {plain.length === 1 ? '¿Pasar 1 trabajo a por cobrar?' : `¿Pasar ${plain.length} trabajos a por cobrar?`}
-          </p>
-          <p className="mt-0.5 text-[12px] text-amber-800">
-            {plain.length === 1 ? 'Si todavía no te lo pagan, vuelve a lo que te deben.' : 'Si todavía no te los pagan, vuelven a lo que te deben.'}
-            {plain.length < jobs.length ? ' Los cobrados con un pago anotado o con el reporte de pago se cambian uno por uno.' : ''}
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onConfirm(plain)}
-              disabled={busy}
-              className="rounded-lg bg-amber-600 px-3 py-2 text-[13px] font-semibold text-white hover:bg-amber-700 disabled:opacity-60 touch-manipulation"
-            >
-              Sí, pasar a por cobrar
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={busy}
-              className="rounded-lg px-3 py-2 text-[13px] font-semibold text-ink-2 hover:bg-ink/[0.05] disabled:opacity-60 touch-manipulation"
-            >
-              No
-            </button>
-          </div>
-        </div>
-      )}
       {jobs.map(job => <CollectJobCard key={job.id} job={job} onOpen={onOpen} how={collectedHow(job, paidOn)} />)}
     </div>
   )
@@ -362,11 +309,12 @@ function EarlierNotice({ owed, open, onShow }: {
   )
 }
 
-/** Lo que está por cobrar de una compañía: anotar el pago cuando llega */
+/** Lo que está por cobrar de una compañía: anotar el pago (con su foto) cuando llega */
 function RegisterPaymentButton({ name, onClick }: { readonly name: string; readonly onClick: () => void }) {
   return (
     <button
       type="button"
+      data-guide="collect-mark"
       onClick={onClick}
       className="flex w-full items-center gap-3 rounded-2xl bg-brand-gradient px-4 py-3.5 text-left text-white shadow-hero transition-[filter,transform] hover:brightness-110 touch-manipulation active:scale-[0.99]"
     >
@@ -375,7 +323,7 @@ function RegisterPaymentButton({ name, onClick }: { readonly name: string; reado
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-bold">¿Te pagó {name}?</span>
-        <span className="block text-[12px] text-white/80">Anota cuánto, la fecha y el # de depósito</span>
+        <span className="block text-[12px] text-white/80">Con la foto del reporte de pago o del depósito</span>
       </span>
       <ChevronRight className="h-4 w-4 flex-shrink-0 text-white/80" />
     </button>
@@ -396,7 +344,7 @@ interface PaymentCollectPanelProps {
   readonly onOpen: (job: PaymentJob) => void
   /** Abre el trabajo completo (ahí se cierra) */
   readonly onOpenJob: (job: PaymentJob) => void
-  /** Se cobraron (o se deshizo el cobro de) trabajos; `undo` revierte */
+  /** Se anotó (o se quitó) un pago; `undo` lo revierte */
   readonly onChanged: (message: string, undo?: () => Promise<void>) => void
 }
 
@@ -404,10 +352,6 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
   const today = getFloridaDateString()
   const { data: payments } = useFetchData<JobPayment[]>(`/api/payment/payments?r=${refreshKey}${scopeParam(scope)}`, scope ?? 'all')
   const [sheet, setSheet] = useState<PaymentSheetState | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // Compañía (y semana) que pregunta si pasa lo cobrado de la semana a por cobrar
-  const [asking, setAsking] = useState<string | null>(null)
   // Solo la semana que corre (lunes a domingo); las otras, con las flechas
   const { week, isThisWeek, show } = useShownWeek(today)
   // Lo ya cobrado de esa semana (de la compañía que se ve): con lo por cobrar y
@@ -416,56 +360,6 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
     `/api/payment/jobs?status=paid&from=${week.start}&to=${week.end}&r=${refreshKey}${scopeParam(scope)}`,
     scope ?? 'all',
   )
-
-  const setStatus = async (ids: string[], status: 'paid' | 'pending') => {
-    const res = await fetch('/api/payment/jobs/collect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, status }),
-    })
-    const json = await res.json()
-    if (!json.success) throw new Error(json.error || 'No se pudo actualizar')
-  }
-
-  const collect = async (list: PaymentJob[]) => {
-    if (list.length === 0) return
-    setBusy(true)
-    setError(null)
-    const ids = list.map(j => j.id)
-    const total = list.reduce((sum, j) => sum + jobOwed(j), 0)
-    try {
-      await setStatus(ids, 'paid')
-      onChanged(
-        `${list.length === 1 ? 'Trabajo cobrado' : `${list.length} trabajos cobrados`} · ${formatCurrency(total)}`,
-        () => setStatus(ids, 'pending'),
-      )
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error de conexión')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  /** Lo cobrado que todavía no te pagan vuelve a por cobrar (con deshacer) */
-  const uncollect = async (list: PaymentJob[]) => {
-    if (list.length === 0) return
-    setBusy(true)
-    setError(null)
-    const ids = list.map(j => j.id)
-    const total = list.reduce((sum, j) => sum + jobOwed(j), 0)
-    try {
-      await setStatus(ids, 'pending')
-      setAsking(null)
-      onChanged(
-        `${list.length === 1 ? 'Trabajo pasado a por cobrar' : `${list.length} trabajos pasados a por cobrar`} · ${formatCurrency(total)}`,
-        () => setStatus(ids, 'paid'),
-      )
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error de conexión')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   if (!jobs) {
     return <div className="h-48 rounded-xl border border-ink/[0.09] bg-white animate-pulse" />
@@ -482,7 +376,7 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
       <ReceivedPayments payments={payments ?? []} showCompany={scope === null} onOpen={payment => setSheet({ kind: 'edit', payment })} />
       {sheet?.kind === 'new' && (
         <JobPaymentSheet
-          company={{ name: sheet.group.label, perDay: sheet.group.perDay }}
+          company={{ id: sheet.group.companyId, name: sheet.group.label, perDay: sheet.group.perDay }}
           editing={null}
           pending={sheet.group.jobs.map(coveredJobOf)}
           preselected={payableNow(sheet.group.jobs, today).map(job => job.id)}
@@ -493,7 +387,7 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
       )}
       {sheet?.kind === 'edit' && (
         <JobPaymentSheet
-          company={sheet.payment.company ?? { name: 'la compañía', perDay: false }}
+          company={{ id: sheet.payment.companyId, ...(sheet.payment.company ?? { name: 'la compañía', perDay: false }) }}
           editing={sheet.payment}
           pending={pendingOf(sheet.payment.companyId)}
           onClose={closeSheet}
@@ -581,17 +475,6 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
                     <div className={`text-[12px] text-emerald-700 ${color ? 'pl-[18px]' : ''}`}>Nada por cobrar {isThisWeek ? 'esta semana' : 'en esa semana'}</div>
                   )}
                 </div>
-                {shown.length > 0 && (
-                  <button
-                    type="button"
-                    data-guide="collect-mark"
-                    onClick={() => collect(shown)}
-                    disabled={busy}
-                    className="flex-shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-                  >
-                    Cobrar {shown.length > 1 ? 'todo' : ''}
-                  </button>
-                )}
               </div>
               {/* El pago puede cubrir trabajos de cualquier semana: ahí van todos los que te debe */}
               {canRegister && <RegisterPaymentButton name={label} onClick={() => setSheet({ kind: 'new', group })} />}
@@ -612,24 +495,11 @@ export function PaymentCollectPanel({ scope, refreshKey, jobs, openJobs = [], on
                   {periodJobs.map(job => <CollectJobCard key={job.id} job={job} onOpen={onOpen} />)}
                 </div>
               ))}
-              {collected.length > 0 && (
-                <CollectedJobs
-                  jobs={collected}
-                  paidOn={paidOn}
-                  asking={asking === `${key}:${week.start}`}
-                  busy={busy}
-                  onAsk={() => setAsking(`${key}:${week.start}`)}
-                  onCancel={() => setAsking(null)}
-                  onConfirm={uncollect}
-                  onOpen={onOpen}
-                />
-              )}
+              {collected.length > 0 && <CollectedJobs jobs={collected} paidOn={paidOn} onOpen={onOpen} />}
             </section>
           )
         })
       )}
-
-      {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
       {received}
     </div>

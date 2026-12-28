@@ -200,8 +200,8 @@ export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpe
             href: '/dashboard/payment',
             targets: [
               { id: 'tab-collect', text: 'Toca Cobros: aquí ves lo que te deben.' },
-              { id: 'fare-paid', text: 'Cuando te paguen, toca Me pagaron.' },
-              { id: 'collect-mark', text: 'Cuando te paguen, toca Cobrar.' },
+              { id: 'fare-paid', text: 'Cuando te paguen, toca Me pagaron y toma la foto del reporte.' },
+              { id: 'collect-mark', text: 'Cuando te paguen, toca aquí y toma la foto del reporte o del depósito.' },
             ],
           }
         : {
@@ -217,7 +217,7 @@ export function guideRoute(step: GuideStepId, mode: GuideMode, openJob: GuideOpe
               { id: 'entry-save', text: 'Pon en Pagado lo que te pagó la empresa: se guarda solo al cerrar.' },
               // Compañías que anotan el pago por periodo
               { id: 'week-paid', text: 'Cuando te paguen, toca aquí.' },
-              { id: 'week-pay-save', text: 'Pon cuánto te pagaron y guarda.' },
+              { id: 'week-pay-save', text: 'Pon cuánto te pagaron, toma la foto del talonario y guarda.' },
             ],
           }
   }

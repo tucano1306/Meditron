@@ -712,6 +712,18 @@ export const exact: Record<string, string> = {
   "• Él no ve nada tuyo y tú no ves nada suyo.": "• They see nothing of yours and you see nothing of theirs.",
   "⚠ PENDIENTE": "⚠ PENDING",
   "✓ CORREGIDO": "✓ FIXED",
+  "# de cheque o depósito (opcional)": "Check or deposit # (optional)",
+  "# de cheque o depósito": "Check or deposit #",
+  // Regla de la foto: semana pagada y «Cobrado» de Por Hora
+  "¿Quitar el pago y su foto? Vuelve a «por cobrar»": "Remove the payment and its photo? It goes back to «unpaid»",
+  "Buscando la foto del talonario…": "Looking for the paystub photo…",
+  "El talonario, el cheque o el depósito": "The paystub, the check or the deposit",
+  "Falta la foto de su hoja": "Its sheet photo is missing",
+  "Foto del talonario": "Paystub photo",
+  "Foto del talonario o del depósito": "Photo of the paystub or the deposit",
+  "Hace falta la foto del talonario o del depósito.": "It needs the photo of the paystub or the deposit.",
+  "Tomar la foto del talonario": "Take the paystub photo",
+  "Uno no tiene la foto de su hoja del reporte: ábrelo y pónsela para cobrarlo.": "One doesn't have the photo of its report sheet: open it and add the photo to collect it.",
 }
 
 export const patterns: Record<string, string> = {
@@ -888,4 +900,8 @@ export const patterns: Record<string, string> = {
   "≈ {0}/h efectivos": "≈ {0}/h effective",
   "🎉 +{0} propina": "🎉 +{0} tip",
   "🎉 incl. {0} propina": "🎉 incl. {0} tip",
+  // Regla de la foto
+  "{0} no tienen la foto de su hoja del reporte: ábrelos y pónsela para cobrarlos.": "{0} don't have the photo of their report sheet: open them and add the photo to collect them.",
+  "Registrar el pago de {0}": "Record the payment from {0}",
+  "Corregir el pago de {0}": "Fix the payment from {0}",
 }

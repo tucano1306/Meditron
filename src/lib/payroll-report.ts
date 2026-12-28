@@ -63,6 +63,8 @@ export interface ReportSheet {
   /** Total del reporte o de la semana impreso en la hoja ("Total Payroll", "Total Net Pay") */
   total: number | null
   totalTrips: number | null
+  /** La foto guardada de esta hoja: respalda lo que se cobra con ella (pay-proof.ts) */
+  proofId?: string
 }
 
 export const REPORT_LIMITS = {

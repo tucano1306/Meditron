@@ -53,7 +53,7 @@ export function FareActions({ company, onChanged }: FareActionsProps) {
             <span className="block text-[16px] font-bold leading-tight text-ink">Me pagaron</span>
             {resuming
               ? <span className="mt-0.5 block truncate text-[12.5px] font-semibold text-amber-700">Seguir tu revisión</span>
-              : <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">Reporte o a mano</span>}
+              : <span className="mt-0.5 block truncate text-[12.5px] text-ink-2">Con la foto del reporte</span>}
           </span>
           <ChevronRight className="h-5 w-5 flex-shrink-0 text-ink-3" />
         </button>

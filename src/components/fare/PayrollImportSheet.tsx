@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, Check, ChevronDown, CircleAlert, FileScan, Loader2, Percent, Plus, ScanText, Search, Trash2, X } from 'lucide-react'
 import {
   applyPlan, chargeKey, cleanJobNumber, FARE_LIMITS, percentLabel, round2, splitDriverPay, storedParkingFloor, sumAmounts,
@@ -16,6 +16,7 @@ import { TimeField, formatTimeValue } from '../TimeField'
 import { PAY_ACCENT, PendingPill } from '../payment/shared'
 import { JobStatusPill } from '../payment/JobStatus'
 import { useFetchData } from '../payment/data'
+import { uploadProofs } from '../payment/pay-proofs'
 import {
   ErrorBox, ghostButton, ManualEntryButton, Notice, parseAmount, PhotoPicker, primaryButton, Reading, Segmented, sendImages, sendJson,
 } from './shared'
@@ -488,14 +489,22 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
   const [learn, setLearn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  /** Se escribe a mano (sin fotos del reporte) */
+  /** Se escribe a mano (sin leer las fotos del reporte) */
   const [manual, setManual] = useState(start === 'manual')
+  // Regla de seguridad: lo que te pagaron queda cobrado solo con la foto del
+  // reporte. Las fotos leídas ya quedan guardadas (sus ids); a mano, se toman aquí
+  const [readProofIds, setReadProofIds] = useState<string[]>([])
+  const [manualPhotos, setManualPhotos] = useState<File[]>([])
+  const proofUploads = useRef(new Map<File, string>())
+  const needsPhoto = target === 'me' && manual && manualPhotos.length === 0
 
   const startManual = () => {
     setError(null)
     setItems([])
     setLearn(false)
     setManual(true)
+    // Las hojas que ya tomó sirven de foto del reporte
+    setManualPhotos(files)
     setStep({ kind: 'review', planChanges: [], unread: 0 })
   }
 
@@ -514,7 +523,7 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
     if (files.length === 0) return
     setStep({ kind: 'reading' })
     setError(null)
-    const result = await sendImages<{ items: ReadItem[]; unread: number; planChanges: PlanChange[] }>(
+    const result = await sendImages<{ items: ReadItem[]; unread: number; planChanges: PlanChange[]; proofIds?: string[] }>(
       '/api/fare/read-payroll', 'images', files, { companyId: company.id, target }, REPORT_PHOTO_SIDE,
     )
     if (!result.ok) {
@@ -523,19 +532,31 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
       return
     }
     setItems(result.data.items.map((item, i) => toDraft(item, target, i)))
+    setReadProofIds(result.data.proofIds ?? [])
     setLearn(false)
     setManual(false)
     setStep({ kind: 'review', planChanges: result.data.planChanges, unread: result.data.unread ?? 0 })
   }
 
   const apply = async () => {
-    if (chosen.length === 0) return
+    if (chosen.length === 0 || needsPhoto) return
     setSaving(true)
     setError(null)
+    let proofIds = readProofIds
+    if (target === 'me' && manual) {
+      const uploaded = await uploadProofs(manualPhotos, 'report', company.id, proofUploads.current)
+      if (!uploaded.ok) {
+        setSaving(false)
+        setError(uploaded.error)
+        return
+      }
+      proofIds = uploaded.data
+    }
     const result = await sendJson<{ outcomes: Outcome[]; planUpdated: boolean }>('/api/fare/payroll', 'POST', {
       companyId: company.id,
       target,
       learnPlan: learn,
+      ...(target === 'me' ? { proofIds } : {}),
       items: chosen.map(item => ({
         conf: item.conf,
         jobId: item.job?.id ?? null,
@@ -569,7 +590,7 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
     footer = (
       <>
         <button type="button" onClick={onClose} disabled={saving} className={ghostButton}>Cancelar</button>
-        <button type="button" onClick={apply} disabled={saving || chosen.length === 0} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
+        <button type="button" onClick={apply} disabled={saving || chosen.length === 0 || needsPhoto} className={primaryButton} style={{ backgroundColor: PAY_ACCENT }}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           {saving ? 'Guardando…' : `Aplicar pago${chosen.length > 0 ? ` (${chosen.length})` : ''}`}
         </button>
@@ -631,7 +652,7 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
           {error && <ErrorBox text={error} />}
           <ManualEntryButton
             title="Escribirlo a mano"
-            hint={target === 'driver' ? 'Sin foto: eliges el viaje y escribes lo que le pagaron' : 'Sin foto: eliges el trabajo y escribes lo que te pagaron'}
+            hint={target === 'driver' ? 'Sin foto: eliges el viaje y escribes lo que le pagaron' : 'Eliges el trabajo, escribes lo que te pagaron y tomas la foto del reporte'}
             onClick={startManual}
           />
         </div>
@@ -660,6 +681,28 @@ export function PayrollImportSheet({ company, onClose, onApplied, start, onBack 
             <Notice tone="warn" icon={<CircleAlert className="h-4 w-4" />}>
               {step.unread === 1 ? 'Un viaje de la foto no se leyó' : `${step.unread} viajes de la foto no se leyeron`}: no se ve su número (Conf#). Vuelve atrás y tómale otra foto a esa hoja completa.
             </Notice>
+          )}
+
+          {/* A mano, lo tuyo queda cobrado solo con la foto del reporte */}
+          {manual && target === 'me' && (
+            <div className="space-y-1.5" data-report-photos>
+              <div className="text-[12px] font-semibold text-ink">Foto del reporte de pago</div>
+              <PhotoPicker
+                files={manualPhotos}
+                max={FARE_LIMITS.images}
+                title="Tomar la foto del reporte"
+                hint="Sin ella no queda cobrado: es el respaldo del pago"
+                moreTitle="Otra hoja"
+                icon={<FileScan className="h-5 w-5" />}
+                camera
+                compact={manualPhotos.length > 0}
+                disabled={saving}
+                cameraHint="Toda la hoja, derecha y con buena luz"
+                maxSide={REPORT_PHOTO_SIDE}
+                onChange={setManualPhotos}
+              />
+              {needsPhoto && items.length > 0 && <p className="text-[12px] font-semibold text-amber-800">Toma la foto del reporte para aplicar el pago.</p>}
+            </div>
           )}
 
           {manual && (

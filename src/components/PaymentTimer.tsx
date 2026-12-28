@@ -8,7 +8,7 @@ import { formatTime12 } from '@/lib/report-format'
 import { formatHM } from '@/lib/display'
 import { PAYMENT_METHODS, ratePerHour, VEHICLES, type PaymentJob, type PaymentMethod } from '@/lib/payment-jobs'
 import { StartTimePicker } from './StartTimePicker'
-import { CollectOnClose, METHOD_ICONS, PAY_ACCENT } from './payment/shared'
+import { CollectWithPhoto, METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
 import { AddJobButton } from './payment/AddJobButton'
 import { JobStatusPill } from './payment/JobStatus'
@@ -269,7 +269,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
 
           <div className="space-y-2">
             <div className="text-[12px] font-semibold text-ink">Cobro</div>
-            <CollectOnClose paidOnClose={!company?.paysLater} />
+            <CollectWithPhoto />
             <div className="flex flex-wrap gap-1.5 pt-1">
               {PAYMENT_METHODS.map(m => {
                 const active = draft.paymentMethod === m.value

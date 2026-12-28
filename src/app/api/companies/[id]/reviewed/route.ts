@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { getUserCompany } from '@/lib/company-store'
-import { findJobById, findJobsByNumber, MAX_COLLECT, reviewedPayOf, setCollected } from '@/lib/reviewed-store'
+import { findJobById, findJobsByNumber, MAX_COLLECT, reviewedPayOf, setCollected, SHEET_PHOTO_NEEDED, withoutSheetPhoto } from '@/lib/reviewed-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,6 +53,8 @@ export async function PATCH(request: NextRequest, context: Context) {
       return bad('Elige los trabajos')
     }
     if (typeof body?.collected !== 'boolean') return bad('Solicitud inválida')
+    // Sin la foto de la hoja del reporte no se cobra (tampoco desde una versión de antes de la app)
+    if (body.collected && await withoutSheetPhoto(userId, company.id, jobIds as string[]) > 0) return bad(SHEET_PHOTO_NEEDED)
     const changed = await setCollected(userId, company.id, jobIds as string[], body.collected)
     if (changed === 0) return bad('Esos trabajos ya no están así. Ábrelo otra vez.', 409)
     return NextResponse.json({ success: true, data: await reviewedPayOf(userId, company) })

@@ -35,15 +35,15 @@ export function PendingPill({ small = false }: { readonly small?: boolean }) {
 }
 
 /**
- * En lugar de "¿Ya te pagaron?" mientras el trabajo sigue en curso: solo se
- * cobra cerrado. Con la compañía que paga al terminar (o sin compañía) queda
- * cobrado al cerrarlo; si paga después, va a Cobros.
+ * En lugar de "¿Ya te pagaron?": regla de seguridad, un trabajo nace y se
+ * cierra por cobrar, y queda cobrado solo con la foto del reporte de pago (al
+ * anotar el pago o guardar el reporte, en Cobros).
  */
-export function CollectOnClose({ paidOnClose }: { readonly paidOnClose: boolean }) {
+export function CollectWithPhoto() {
   return (
-    <p className="flex items-start gap-2 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[12px] leading-relaxed text-ink-2">
+    <p className="flex items-start gap-2 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[12px] leading-relaxed text-ink-2" data-collect-with-photo>
       <Lock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-ink-3" aria-hidden />
-      <span>{paidOnClose ? 'Al cerrar el trabajo queda cobrado.' : 'Queda por cobrar: lo cobras cuando cierres el trabajo.'}</span>
+      <span>Queda por cobrar: se cobra con la foto del reporte de pago, en Cobros.</span>
     </p>
   )
 }

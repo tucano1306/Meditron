@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import {
-  COLLECT_NEEDS_CLOSE, jobInclude, keepPendingEnd, paidWhenClosed, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields,
+  jobInclude, keepPendingEnd, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields,
 } from '@/lib/payment-store'
 import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
@@ -10,6 +10,7 @@ import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
 import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
 import { withRepeats } from '@/lib/repeat-clients-store'
+import { PAID_NEEDS_PROOF, unlinkPaid } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -72,22 +73,20 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (body.closed === true) closedAt = { closedAt: current.closedAt ?? new Date(), endPending: false }
     else if (body.closed === false) closedAt = { closedAt: null }
 
-    // Solo se cobra cerrado: uno en curso no pasa a cobrado, y uno cobrado no se reabre
+    // Regla de seguridad: aquí no se cobra (ni con el botón, ni al cerrarlo, ni
+    // desde una versión vieja de la app). Solo queda cobrado con la foto del
+    // reporte de pago: «Anotar pago» o «Me pagaron». Volver a por cobrar sí
+    if (body.paymentStatus === 'paid' && current.paymentStatus !== 'paid') {
+      return NextResponse.json({ success: false, error: PAID_NEEDS_PROOF }, { status: 400 })
+    }
+    // Uno cobrado no se reabre ni pasa a otra compañía (su foto es de la suya): primero vuelve a por cobrar
     const willBeClosed = closedAt ? closedAt.closedAt !== null : current.closedAt !== null
-    if (body.paymentStatus === 'paid' && current.paymentStatus !== 'paid' && !willBeClosed) {
-      return NextResponse.json({ success: false, error: COLLECT_NEEDS_CLOSE }, { status: 400 })
+    const staysPaid = current.paymentStatus === 'paid' && body.paymentStatus !== 'pending'
+    if (staysPaid && current.closedAt !== null && !willBeClosed) {
+      return NextResponse.json({ success: false, error: 'Este trabajo ya está cobrado: pásalo a por cobrar antes de reabrirlo' }, { status: 400 })
     }
-    const paidOnClose = paidWhenClosed(choice.value.company)
-    if (current.closedAt !== null && !willBeClosed && (body.paymentStatus ?? current.paymentStatus) === 'paid') {
-      // Se cobró solo al cerrarlo: al reabrirlo vuelve a por cobrar. Si lo cobraste tú, primero se deshace el cobro
-      if (body.paymentStatus === 'paid' || !paidOnClose) {
-        return NextResponse.json({ success: false, error: 'Este trabajo ya está cobrado: márcalo por cobrar antes de reabrirlo' }, { status: 400 })
-      }
-      parsed.value.paymentStatus = 'pending'
-    }
-    // Al cerrarlo, si la compañía paga al terminar (o no tiene compañía), queda cobrado
-    if (current.closedAt === null && willBeClosed && body.paymentStatus === undefined && current.paymentStatus === 'pending' && paidOnClose) {
-      parsed.value.paymentStatus = 'paid'
+    if (staysPaid && choice.value.companyId !== current.companyId) {
+      return NextResponse.json({ success: false, error: 'Este trabajo está cobrado con la foto del reporte de su compañía: pásalo a por cobrar antes de cambiarlo de compañía' }, { status: 400 })
     }
 
     // «Terminar trabajo»: la salida es la hora del teléfono
@@ -140,8 +139,12 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...closedAt,
         },
       })
-      // Volvió a por cobrar: lo que anotaste que te pagaron se borra (antes de recalcular la tarifa)
-      if (current.paymentStatus === 'paid' && updated.paymentStatus === 'pending') await clearPayrollPaid(tx, userId, [id])
+      // Volvió a por cobrar: lo que anotaste que te pagaron se borra (antes de recalcular la
+      // tarifa) y ya no tiene la foto que respaldaba el cobro
+      if (current.paymentStatus === 'paid' && updated.paymentStatus === 'pending') {
+        await clearPayrollPaid(tx, userId, [id])
+        await unlinkPaid(tx, userId, [id])
+      }
       if (fare && fareDetails) await setFareDetails(tx, userId, updated, fare, fareDetails)
       else if (fare) await setFareExtras(tx, userId, updated, fare, extras.value)
       // El día de antes y el de ahora (por si cambió de fecha o de compañía)

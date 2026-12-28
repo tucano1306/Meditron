@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
 import { applyReport, type ApplyItem } from '@/lib/payroll-match'
 import { parseReportTrip, REPORT_LIMITS } from '@/lib/payroll-report'
+import { parseProofIds } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,6 +17,8 @@ const idOf = (value: unknown) => (typeof value === 'string' && value && value.le
 // Sin jobId el trabajo se agrega en el `companyId` del viaje (de esa compañía).
 // `sameTip`: su propina en cash es la del reporte.
 // `driveMoved`: el driving time de su nota lo paga la hoja en otro trabajo de ese día.
+// `proofIds`: las fotos de las hojas, guardadas al leerlas. Sin ellas lo de Por
+// Pago no queda cobrado (una versión de antes de la app no las manda).
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -45,7 +48,9 @@ export async function POST(request: NextRequest) {
       items.push({ trip: trip.value, mode: item.mode, jobId, link: item.link === true, companyId: idOf(item.companyId), fill: item.fill === true, sameTip: item.sameTip === true, driveMoved: item.driveMoved === true })
     }
     const learnFor = new Set(Array.isArray(body.learnPlanFor) ? body.learnPlanFor.map(idOf).filter((id): id is string => id !== null) : [])
-    const outcomes = await applyReport(authResult.user.id, reportCompany, items, learnFor)
+    const proofIds = parseProofIds(body.proofIds)
+    if (proofIds === null) return bad('Revisa las fotos del reporte')
+    const outcomes = await applyReport(authResult.user.id, reportCompany, items, learnFor, body.proofIds === undefined ? undefined : proofIds)
     if (!outcomes) return bad('Esa compañía ya no existe', 404)
     return NextResponse.json({ success: true, data: { outcomes } })
   } catch (error) {

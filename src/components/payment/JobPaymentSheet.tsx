@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, Loader2, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Camera, Check, Loader2, Trash2 } from 'lucide-react'
 import { JOB_PAYMENT_LIMITS, owedOf, paymentDifference, payUnits, type CoveredJob, type JobPayment } from '@/lib/job-payments'
 import { countLabel } from '@/lib/pay-companies'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
@@ -9,17 +9,23 @@ import { formatKeyShort } from '@/lib/report-format'
 import { changedParts, savedMessage, type ChangeField } from '@/lib/auto-save'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
-import { ErrorBox, ghostButton, inputClass, labelClass, parseAmount, primaryButton, sendJson } from '../fare/shared'
+import { ErrorBox, ghostButton, inputClass, labelClass, parseAmount, PhotoPicker, primaryButton, sendJson } from '../fare/shared'
+import { SHEET_PHOTO_SIDE } from '../payroll/sheet-photos'
 import { AutoSaveBar } from '../ui/AutoSaveBar'
 import { BottomSheet } from '../ui/BottomSheet'
+import { MAX_PAYMENT_PHOTOS, uploadProofs, type ProofPhoto } from './pay-proofs'
+import { ProofPhotos } from './ProofPhotos'
 import { METHOD_ICONS } from './shared'
 
 // Anotar lo que pagó una compañía (o corregirlo): cuánto, qué día, cómo, con
-// qué número y qué días o trabajos cubre. Los que cubre quedan cobrados.
-// Corregirlo se guarda al cerrar.
+// qué número, qué días o trabajos cubre y la foto del reporte de pago o del
+// depósito. Regla de seguridad: sin la foto no se guarda; con ella, los que
+// cubre quedan cobrados. Corregirlo se guarda al cerrar; una foto que se
+// agrega al corregirlo se guarda en el momento.
 
 interface JobPaymentSheetProps {
-  readonly company: { readonly name: string; readonly perDay: boolean }
+  /** `id`: la compañía del pago (sus fotos son solo suyas) */
+  readonly company: { readonly id: string | null; readonly name: string; readonly perDay: boolean }
   /** null: uno nuevo */
   readonly editing: JobPayment | null
   /** Trabajos por cobrar de la compañía */
@@ -113,9 +119,15 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
     note: editing?.note ?? '',
     jobIds: (editing?.jobs.map(job => job.id)) ?? [...(preselected ?? pending.map(job => job.id))],
   }))
-  const [busy, setBusy] = useState<'save' | 'delete' | null>(null)
+  const [busy, setBusy] = useState<'save' | 'delete' | 'photo' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // La foto del reporte de pago o del depósito: las nuevas (antes de guardar uno
+  // nuevo) y las ya guardadas con el pago
+  const [photos, setPhotos] = useState<File[]>([])
+  const [savedPhotos, setSavedPhotos] = useState<readonly ProofPhoto[]>(editing?.proofs ?? [])
+  const [photoAdded, setPhotoAdded] = useState(false)
+  const uploaded = useRef(new Map<File, string>())
   const set = (patch: Partial<Draft>) => setDraft(d => ({ ...d, ...patch }))
 
   const chosen = new Set(draft.jobIds)
@@ -129,6 +141,7 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
   else if (body.amount <= 0 || body.amount > JOB_PAYMENT_LIMITS.amount) blocked = 'Escribe cuánto te pagaron'
   else if (!draft.paidOn || draft.paidOn > today) blocked = 'Revisa la fecha del pago'
   else if (draft.netAmount.trim() && (body.netAmount === null || body.netAmount < 0)) blocked = 'Revisa lo depositado'
+  else if (!editing && photos.length === 0) blocked = 'Pon la foto del reporte de pago o del depósito'
 
   const toggle = (ids: readonly string[]) => {
     const on = ids.every(id => chosen.has(id))
@@ -158,15 +171,29 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
   usePublishExit(editing ? editExit.exitRef : undefined, { changes, blocked, draft: { id: editing?.id ?? '', patch } })
   const close = () => {
     if (!editing) { onClose(); return }
-    void editExit.leave(message => (message ? onSaved(message) : onClose()))
+    void editExit.leave(message => {
+      if (message) onSaved(message)
+      else if (photoAdded) onSaved('Foto del pago guardada')
+      else onClose()
+    })
   }
 
-  // Uno nuevo: con su botón (cerrar no anota nada)
+  // Uno nuevo: con su botón (cerrar no anota nada). Primero se suben sus fotos
   const create = async () => {
     if (blocked || busy) return
+    if (!company.id) {
+      setError('Este pago no tiene compañía')
+      return
+    }
     setBusy('save')
     setError(null)
-    const result = await sendJson<JobPayment>(PAYMENTS_URL, 'POST', body)
+    const proofIds = await uploadProofs(photos, 'payment', company.id, uploaded.current)
+    if (!proofIds.ok) {
+      setBusy(null)
+      setError(proofIds.error)
+      return
+    }
+    const result = await sendJson<JobPayment>(PAYMENTS_URL, 'POST', { ...body, proofIds: proofIds.data })
     setBusy(null)
     if (!result.ok) {
       setError(result.error)
@@ -174,6 +201,22 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
     }
     const { id } = result.data
     onSaved(`Pago de ${company.name} anotado · ${formatCurrency(body.amount)}`, async () => { await sendJson(urlOf(id), 'DELETE') })
+  }
+
+  // Corregir uno: la foto que se agrega se guarda en el momento
+  const addPhotos = async (files: File[]) => {
+    if (!editing || !company.id || files.length === 0 || busy) return
+    setBusy('photo')
+    setError(null)
+    const proofIds = await uploadProofs(files, 'payment', company.id, uploaded.current)
+    const result = proofIds.ok ? await sendJson<JobPayment>(urlOf(editing.id), 'PATCH', { proofIds: proofIds.data }) : proofIds
+    setBusy(null)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setSavedPhotos(result.data.proofs)
+    setPhotoAdded(true)
   }
 
   const remove = async () => {
@@ -193,7 +236,7 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
   return (
     <BottomSheet
       title={editing ? `Pago de ${company.name}` : `${company.name} te pagó`}
-      subtitle={editing ? 'Toca lo que quieras corregir' : 'Anota lo que dice el pago'}
+      subtitle={editing ? 'Toca lo que quieras corregir' : 'Con la foto del reporte de pago o del depósito'}
       onClose={close}
       locked={busy !== null || editExit.saving}
       footer={editing ? (
@@ -242,6 +285,39 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
 
         {covered.length > 0 && body.amount > 0 && <Difference amount={body.amount} jobs={covered} />}
 
+        {/* Regla de seguridad: sin la foto no queda nada cobrado */}
+        <div data-payment-photos>
+          <span className={labelClass}>Foto del reporte de pago o del depósito</span>
+          <div className="mt-1.5 space-y-2">
+            {savedPhotos.length > 0 && (
+              <ProofPhotos photos={savedPhotos} label="Foto del pago">
+                {savedPhotos.length === 1 ? 'La foto que respalda este pago' : 'Las fotos que respaldan este pago'}
+              </ProofPhotos>
+            )}
+            {editing && savedPhotos.length === 0 && (
+              <p className="text-[12px] font-semibold text-amber-800">Este pago no tiene foto: agrégala.</p>
+            )}
+            {savedPhotos.length < MAX_PAYMENT_PHOTOS && (editing ? company.id !== null : true) && (
+              <PhotoPicker
+                files={editing ? [] : photos}
+                max={MAX_PAYMENT_PHOTOS - savedPhotos.length}
+                title="Tomar la foto"
+                hint="El reporte de pago, el cheque o el depósito"
+                icon={<Camera className="h-5 w-5" />}
+                camera
+                compact={editing !== null}
+                disabled={busy !== null}
+                cameraHint="Que se lea el monto y la fecha"
+                maxSide={SHEET_PHOTO_SIDE}
+                moreTitle="Tomar otra"
+                onChange={files => (editing ? void addPhotos(files) : setPhotos(files))}
+              />
+            )}
+            {busy === 'photo' && <p className="flex items-center gap-2 text-[12px] text-ink-2" aria-live="polite"><Loader2 className="h-3.5 w-3.5 animate-spin" />Guardando la foto…</p>}
+            {!editing && <p className="text-[12px] text-ink-2">Sin la foto no se guarda: es el respaldo del cobro.</p>}
+          </div>
+        </div>
+
         {units.length > 0 && (
           <fieldset>
             <div className="flex items-baseline justify-between gap-2">
@@ -273,7 +349,7 @@ export function JobPaymentSheet({ company, editing, pending, preselected, defaul
                 </label>
               ))}
             </div>
-            <p className="mt-1 text-[12px] text-ink-2">{countLabel(chosenUnits.length, company.perDay)} · {editing ? 'lo que quites vuelve a por cobrar' : 'al guardar quedan cobrados'}</p>
+            <p className="mt-1 text-[12px] text-ink-2">{countLabel(chosenUnits.length, company.perDay)} · {editing ? 'lo que quites vuelve a por cobrar' : 'al guardar con la foto quedan cobrados'}</p>
           </fieldset>
         )}
 

@@ -1,19 +1,23 @@
 'use client'
 
 import { formatDecimalHours } from '@/lib/display'
-import { useEffect, useState } from 'react'
-import { AlertTriangle, BadgeCheck, Banknote, Check, ChevronRight, Hourglass, Pencil, Trash2, TrendingUp } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, BadgeCheck, Banknote, Camera, Check, Hourglass, Loader2, Pencil, Trash2, TrendingUp } from 'lucide-react'
 import type { Company } from '@/lib/companies'
 import type { PayPeriodSummary } from '@/lib/pay-periods'
-import type { OwedPeriod } from '@/lib/pay-period-page'
 import { formatKeyShort, hoursDecimal, money } from '@/lib/report-format'
 import { getFloridaDateString } from '@/lib/utils'
 import { weekPayStatus, type PaySummary, type WeekPayStatus } from '@/lib/week-payments'
 import { capitalize, payFrequencyOf, periodWords, type PeriodWords } from '@/lib/pay-schedule'
+import { PhotoPicker } from './fare/shared'
+import { MAX_PAYMENT_PHOTOS, uploadProofs, weekProofs, type ProofPhoto } from './payment/pay-proofs'
+import { ProofPhotos } from './payment/ProofPhotos'
+import { SHEET_PHOTO_SIDE } from './payroll/sheet-photos'
 import { OwedBanner, plural } from './OwedBanner'
 
 // Pago de cada semana de pago: si la empresa ya pagó, cuánto, y la diferencia
-// con lo que calcula la app.
+// con lo que calcula la app. Regla de seguridad: una semana solo queda pagada
+// con la foto de su talonario (o del depósito), que se ve en la semana pagada.
 
 const inputClass = 'mt-0.5 w-full rounded-lg border border-ink/[0.16] bg-white px-3 py-2 text-ink focus:border-brand focus:outline-none'
 
@@ -68,13 +72,30 @@ export function PayStatusPill({ status, words = periodWords('weekly') }: { reado
 interface FormProps {
   readonly company: Company
   readonly period: PayPeriodSummary
+  /** «Pagó otro monto»: el monto empieza vacío */
+  readonly otherAmount?: boolean
   readonly onDone: (saved: boolean) => void
 }
 
-function PaymentForm({ company, period, onDone }: FormProps) {
+/** Las fotos del talonario de una semana pagada; null mientras se buscan */
+function useWeekProofs(paymentId: string | null): readonly ProofPhoto[] | null {
+  const [found, setFound] = useState<{ id: string; photos: readonly ProofPhoto[] } | null>(null)
+  useEffect(() => {
+    if (!paymentId) return
+    let cancelled = false
+    void weekProofs(paymentId).then(result => {
+      if (!cancelled) setFound({ id: paymentId, photos: result.ok ? result.data : [] })
+    })
+    return () => { cancelled = true }
+  }, [paymentId])
+  if (!paymentId) return []
+  return found?.id === paymentId ? found.photos : null
+}
+
+function PaymentForm({ company, period, otherAmount = false, onDone }: FormProps) {
   const today = getFloridaDateString()
   const payment = period.payment
-  const [amount, setAmount] = useState(() => (payment?.amount ?? period.totalPay).toFixed(2))
+  const [amount, setAmount] = useState(() => (payment ? payment.amount.toFixed(2) : otherAmount ? '' : period.totalPay.toFixed(2)))
   const [paidOn, setPaidOn] = useState(() => payment?.paidOn ?? today)
   const [hours, setHours] = useState(() => (payment?.hours == null ? '' : String(payment.hours)))
   const [netAmount, setNetAmount] = useState(() => (payment?.netAmount == null ? '' : String(payment.netAmount)))
@@ -82,6 +103,11 @@ function PaymentForm({ company, period, onDone }: FormProps) {
   const [note, setNote] = useState(payment?.note ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // La foto del talonario: sin ella la semana no queda pagada
+  const savedPhotos = useWeekProofs(payment?.id ?? null)
+  const [photos, setPhotos] = useState<File[]>([])
+  const uploaded = useRef(new Map<File, string>())
+  const needsPhoto = photos.length === 0 && (savedPhotos?.length ?? 0) === 0
 
   const parsed = Number.parseFloat(amount)
   const preview = Number.isFinite(parsed)
@@ -89,8 +115,15 @@ function PaymentForm({ company, period, onDone }: FormProps) {
     : null
 
   const handleSave = async () => {
+    if (needsPhoto) return
     setSaving(true)
     setError(null)
+    const proofIds = await uploadProofs(photos, 'week', company.id, uploaded.current)
+    if (!proofIds.ok) {
+      setSaving(false)
+      setError(proofIds.error)
+      return
+    }
     const result = await send(`/api/companies/${company.id}/payments`, 'PUT', {
       weekStart: period.start,
       amount,
@@ -99,6 +132,7 @@ function PaymentForm({ company, period, onDone }: FormProps) {
       netAmount: netAmount.trim() || null,
       reference: reference.trim() || null,
       note: note.trim() || null,
+      proofIds: proofIds.data,
     })
     setSaving(false)
     if (result.error) setError(result.error)
@@ -107,7 +141,7 @@ function PaymentForm({ company, period, onDone }: FormProps) {
 
   return (
     <div className="space-y-3 rounded-xl border border-brand bg-white p-3 animate-fade-in">
-      <div className="text-[13px] font-semibold text-ink">{payment ? 'Corregir el pago' : 'Registrar el pago'} de {company.name}</div>
+      <div className="text-[13px] font-semibold text-ink">{payment ? `Corregir el pago de ${company.name}` : `Registrar el pago de ${company.name}`}</div>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-[11px] text-ink-2">
           Te pagaron (bruto)
@@ -122,6 +156,34 @@ function PaymentForm({ company, period, onDone }: FormProps) {
         </label>
       </div>
       <p className="-mt-1 text-[11px] text-ink-3">El total ganado del talonario, antes de impuestos. La app calcula {money(period.totalPay)}.</p>
+
+      {/* Regla de seguridad: sin la foto la semana no queda pagada */}
+      <div className="space-y-2" data-week-photos>
+        <div className="text-[11px] text-ink-2">Foto del talonario o del depósito</div>
+        {savedPhotos === null && <p className="flex items-center gap-2 text-[12px] text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Buscando la foto del talonario…</p>}
+        {savedPhotos && savedPhotos.length > 0 && (
+          <ProofPhotos photos={savedPhotos} label="Foto del talonario">
+            {savedPhotos.length === 1 ? 'La foto que respalda este pago' : 'Las fotos que respaldan este pago'}
+          </ProofPhotos>
+        )}
+        {savedPhotos && savedPhotos.length < MAX_PAYMENT_PHOTOS && (
+          <PhotoPicker
+            files={photos}
+            max={MAX_PAYMENT_PHOTOS - savedPhotos.length}
+            title="Tomar la foto del talonario"
+            hint="El talonario, el cheque o el depósito"
+            icon={<Camera className="h-5 w-5" />}
+            camera
+            compact={savedPhotos.length > 0}
+            disabled={saving}
+            cameraHint="Que se lea el monto y la fecha"
+            maxSide={SHEET_PHOTO_SIDE}
+            moreTitle="Tomar otra"
+            onChange={setPhotos}
+          />
+        )}
+        {needsPhoto && savedPhotos !== null && <p className="text-[12px] text-ink-2">Sin la foto no se guarda: es el respaldo del cobro.</p>}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-[11px] text-ink-2">
           Horas pagadas (opcional)
@@ -155,7 +217,7 @@ function PaymentForm({ company, period, onDone }: FormProps) {
         <button type="button" onClick={() => onDone(false)} className="rounded-xl bg-ink/[0.06] py-2.5 text-[14px] font-semibold text-ink hover:bg-ink/[0.12] touch-manipulation">
           Cancelar
         </button>
-        <button type="button" data-guide="week-pay-save" onClick={handleSave} disabled={saving || !Number.isFinite(parsed) || !paidOn} className="rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-50 touch-manipulation">
+        <button type="button" data-guide="week-pay-save" onClick={handleSave} disabled={saving || needsPhoto || !Number.isFinite(parsed) || !paidOn} className="rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-50 touch-manipulation">
           {saving ? 'Guardando...' : 'Guardar pago'}
         </button>
       </div>
@@ -182,29 +244,18 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
   const today = getFloridaDateString()
   const status = weekPayStatus(period, today)
   const words = periodWords(payFrequencyOf(company, period.start))
-  const [editing, setEditing] = useState(false)
+  /** Abierto el formulario; 'other': «Pagó otro monto» */
+  const [editing, setEditing] = useState<false | 'same' | 'other'>(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const photos = useWeekProofs(editing ? null : period.payment?.id ?? null)
 
   if (status.state === 'empty') return null
 
   const done = (saved: boolean) => {
     setEditing(false)
     if (saved) onChanged()
-  }
-
-  const payExact = async () => {
-    setBusy(true)
-    setError(null)
-    const result = await send(`/api/companies/${company.id}/payments`, 'PUT', {
-      weekStart: period.start,
-      amount: period.totalPay.toFixed(2),
-      paidOn: today,
-    })
-    setBusy(false)
-    if (result.error) setError(result.error)
-    else onChanged()
   }
 
   const remove = async () => {
@@ -217,7 +268,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
     else onChanged()
   }
 
-  if (editing) return <PaymentForm company={company} period={period} onDone={done} />
+  if (editing) return <PaymentForm company={company} period={period} otherAmount={editing === 'other'} onDone={done} />
 
   const errorBox = error && <div className="mt-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>
 
@@ -226,7 +277,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-ink/[0.2] px-3 py-2.5 text-[12px] text-ink-2">
         <span>{capitalize(words.the)} termina el {formatKeyShort(period.end)}; después podrás marcarl{words.noun === 'mes' ? 'o como pagado' : 'a como pagada'}.</span>
-        <button type="button" data-guide="week-paid" onClick={() => setEditing(true)} className="flex-shrink-0 font-semibold text-ink underline underline-offset-2">Ya me pagaron</button>
+        <button type="button" data-guide="week-paid" onClick={() => setEditing('same')} className="flex-shrink-0 font-semibold text-ink underline underline-offset-2">Ya me pagaron</button>
       </div>
     )
   }
@@ -245,14 +296,15 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" data-guide="week-paid" onClick={payExact} disabled={busy} className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-2 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50 touch-manipulation">
+          <button type="button" data-guide="week-paid" onClick={() => setEditing('same')} className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-2 py-2.5 text-[13px] font-semibold text-white touch-manipulation">
             <Check className="h-4 w-4 flex-shrink-0" />
-            {busy ? 'Guardando...' : `Sí, ${money(status.expected)}`}
+            {`Sí, ${money(status.expected)}`}
           </button>
-          <button type="button" onClick={() => setEditing(true)} disabled={busy} className="rounded-xl border border-amber-300 bg-white px-2 py-2.5 text-[13px] font-semibold text-ink disabled:opacity-50 touch-manipulation">
+          <button type="button" onClick={() => setEditing('other')} className="rounded-xl border border-amber-300 bg-white px-2 py-2.5 text-[13px] font-semibold text-ink touch-manipulation">
             Pagó otro monto
           </button>
         </div>
+        <p className="mt-2 flex items-center gap-1.5 text-[12px] text-amber-800"><Camera className="h-3.5 w-3.5 flex-shrink-0" />Hace falta la foto del talonario o del depósito.</p>
         {errorBox}
       </div>
     )
@@ -286,7 +338,7 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
             {paidWord} el {formatKeyShort(payment.paidOn)}{payment.reference ? ` · # ${payment.reference}` : ''}
           </div>
         </div>
-        <button type="button" onClick={() => setEditing(true)} aria-label="Corregir el pago" className="flex-shrink-0 rounded-lg p-1.5 text-ink-2 hover:bg-white/70 hover:text-ink">
+        <button type="button" onClick={() => setEditing('same')} aria-label="Corregir el pago" className="flex-shrink-0 rounded-lg p-1.5 text-ink-2 hover:bg-white/70 hover:text-ink">
           <Pencil className="h-4 w-4" />
         </button>
       </div>
@@ -315,11 +367,21 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
       {message && <p className="mt-2 text-[12px] text-ink">{message}</p>}
       {payment.netAmount !== null && <p className="mt-1 text-[12px] text-ink-2">Depositado: {money(payment.netAmount)} (después de impuestos)</p>}
       {payment.note && <p className="mt-1 text-[12px] text-ink-2">Nota: {payment.note}</p>}
+      {photos && photos.length > 0 && (
+        <div className="mt-2">
+          <ProofPhotos photos={photos} label="Foto del talonario">
+            {photos.length === 1 ? 'La foto que respalda este pago' : 'Las fotos que respaldan este pago'}
+          </ProofPhotos>
+        </div>
+      )}
+      {photos && photos.length === 0 && (
+        <p className="mt-2 flex items-center gap-1.5 text-[12px] font-semibold text-amber-800"><Camera className="h-3.5 w-3.5 flex-shrink-0" />Este pago no tiene foto: agrégala.</p>
+      )}
 
       <div className="mt-2 flex justify-end">
         {confirmDelete ? (
           <div className="flex items-center gap-2 text-[12px]">
-            <span className="text-ink-2">¿Quitar el pago? Vuelve a «por cobrar»</span>
+            <span className="text-ink-2">¿Quitar el pago y su foto? Vuelve a «por cobrar»</span>
             <button type="button" onClick={remove} disabled={busy} className="rounded-lg bg-[#dc2626] px-2.5 py-1 font-semibold text-white disabled:opacity-50">Quitar</button>
             <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg px-2 py-1 font-semibold text-ink-2 hover:bg-white/70">No</button>
           </div>
@@ -331,69 +393,6 @@ export function WeekPaymentPanel({ company, period, onChanged }: PanelProps) {
         )}
       </div>
       {errorBox}
-    </div>
-  )
-}
-
-// ── Marcar varias semanas viejas como pagadas ─────────────────────────────────
-
-interface BulkProps {
-  readonly company: Company
-  /** Semanas terminadas sin pago, de la más reciente a la más antigua */
-  readonly owed: OwedPeriod[]
-  readonly onChanged: () => void
-}
-
-export function MarkOlderPaid({ company, owed, onChanged }: BulkProps) {
-  const [open, setOpen] = useState(false)
-  const [through, setThrough] = useState(() => owed[0]?.start ?? '')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (owed.length < 2) return null
-
-  const chosen = owed.filter(p => p.start <= through)
-  const total = chosen.reduce((sum, p) => sum + p.totalPay, 0)
-  const words = periodWords(payFrequencyOf(company, getFloridaDateString()))
-
-  const apply = async () => {
-    setBusy(true)
-    setError(null)
-    const result = await send(`/api/companies/${company.id}/payments`, 'POST', { through })
-    setBusy(false)
-    if (result.error) setError(result.error)
-    else { setOpen(false); onChanged() }
-  }
-
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink/[0.12] bg-white px-3 py-2.5 text-left text-[12px] text-ink-2 hover:bg-ink/[0.03] touch-manipulation">
-        <span>¿Ya te pagaron {words.noun === 'mes' ? 'los meses anteriores' : `las ${words.plural} anteriores`}? <span className="font-semibold text-ink">Márcal{words.noun === 'mes' ? 'os' : 'as'} de una vez</span></span>
-        <ChevronRight className="h-4 w-4 flex-shrink-0" />
-      </button>
-    )
-  }
-
-  return (
-    <div className="space-y-3 rounded-xl border border-brand bg-white p-3 animate-fade-in">
-      <div className="text-[13px] font-semibold text-ink">Marcar periodos como pagados</div>
-      <label className="block text-[11px] text-ink-2">
-        Todos los periodos por cobrar hasta el del
-        <select value={through} onChange={e => setThrough(e.target.value)} className={inputClass} style={{ fontSize: '16px' }}>
-          {owed.map(p => (
-            <option key={p.start} value={p.start}>{formatKeyShort(p.start)} → {formatKeyShort(p.end)} · {money(p.totalPay)}</option>
-          ))}
-        </select>
-      </label>
-      <p className="text-[12px] text-ink-2">
-        Se marcan {chosen.length} {chosen.length === 1 ? 'periodo' : 'periodos'} como pagados por lo que calcula la app ({money(total)}). Si alguno tuvo otro monto, corrígelo después.
-      </p>
-      {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setOpen(false)} className="rounded-xl bg-ink/[0.06] py-2.5 text-[14px] font-semibold text-ink touch-manipulation">Cancelar</button>
-        <button type="button" onClick={apply} disabled={busy || chosen.length === 0} className="rounded-xl bg-brand py-2.5 text-[14px] font-semibold text-white disabled:opacity-50 touch-manipulation">
-          {busy ? 'Marcando...' : `Marcar ${chosen.length}`}
-        </button>
-      </div>
     </div>
   )
 }

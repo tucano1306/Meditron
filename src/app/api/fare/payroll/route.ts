@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { applyPayroll, canHaveDriver, fareCompanyOf, type PayrollItemInput } from '@/lib/fare-jobs'
 import { parsePaidLines } from '@/lib/fare-store'
 import { cleanJobNumber, FARE_LIMITS, fareSettingsProblem, isPayrollTarget, learnPlan, type FareSettings } from '@/lib/fare-share'
 import { isDateKey, TRIP_PLACE_MAX } from '@/lib/input'
+import { parseProofIds, PROOF_GONE, PROOF_NEEDS_UPDATE, REPORT_NEEDS_PHOTOS, usableProofs } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -43,7 +45,9 @@ function parseItem(raw: unknown): Result<PayrollItemInput> {
 
 // POST - Aplica el reporte de pago revisado: guarda lo pagado en cada trabajo
 // (te pagaron: queda cobrado; o lo que la compañía calculó para tu chofer). Con
-// `learnPlan` también guarda los porcentajes del reporte.
+// `learnPlan` también guarda los porcentajes del reporte. Te pagaron: solo con
+// las fotos del reporte (`proofIds`, guardadas al leerlo o al tomarlas para
+// escribirlo a mano). Sin ellas no queda nada cobrado.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -81,7 +85,18 @@ export async function POST(request: NextRequest) {
       if (next.changes.length > 0 && !fareSettingsProblem(candidate)) learned = candidate
     }
 
-    const outcomes = await applyPayroll(userId, company, target, items, learned)
+    // Regla de seguridad: lo que te pagaron queda cobrado solo con la foto del reporte
+    let proofs = null
+    if (target === 'me') {
+      const proofIds = parseProofIds(body.proofIds)
+      if (proofIds === null) return NextResponse.json({ success: false, error: 'Revisa las fotos del reporte' }, { status: 400 })
+      if (body.proofIds === undefined) return NextResponse.json({ success: false, error: PROOF_NEEDS_UPDATE }, { status: 400 })
+      if (proofIds.length === 0) return NextResponse.json({ success: false, error: REPORT_NEEDS_PHOTOS }, { status: 400 })
+      proofs = await usableProofs(prisma, userId, proofIds, 'report', new Set([company.row.id]))
+      if (!proofs) return NextResponse.json({ success: false, error: PROOF_GONE }, { status: 400 })
+    }
+
+    const outcomes = await applyPayroll(userId, company, target, items, learned, proofs)
     return NextResponse.json({ success: true, data: { outcomes, planUpdated: learned !== null } })
   } catch (error) {
     console.error('Error applying payroll:', error)

@@ -53,6 +53,9 @@ model User {
   upcomingJobs     UpcomingJob[]
   dispatchMails    DispatchMail[]
   pushSubscriptions PushSubscription[]
+  payProofs         PayProof[]
+  paidProofs        PaidProof[]
+  paidResets        PaidReset[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -468,8 +471,9 @@ model PaymentEntry {
   notes           String?
   /// cash | zelle | card | check | transfer | app | other
   paymentMethod   String?
-  /// paid (cobrado) | pending (por cobrar)
-  paymentStatus   String    @default("paid")
+  /// paid (cobrado) | pending (por cobrar). Solo queda cobrado con la foto del
+  /// reporte de pago que lo respalda (PaidProof)
+  paymentStatus   String    @default("pending")
   /// Cuándo se cobró
   paidAt          DateTime?
   /// El pago lo pone la compañía (paga por día): un solo pago por día aunque
@@ -512,6 +516,8 @@ model PaymentEntry {
   /// Pago de la compañía con el que se cobró (null: sin cobrar, o cobrado sin anotar el pago)
   jobPaymentId String?
   jobPayment   JobPayment? @relation(fields: [jobPaymentId], references: [id], onDelete: SetNull)
+  /// Las fotos del reporte que respaldan que está cobrado
+  paidProofs   PaidProof[]
 
   @@index([date])
   @@index([jobPaymentId])
@@ -627,6 +633,8 @@ model JobPayment {
   companyId String?
   company   PayCompany?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
   entries   PaymentEntry[]
+  /// La foto del reporte o del depósito que respalda el pago
+  proofs    PayProof[]
 
   @@index([userId, paidOn])
   @@index([companyId])
@@ -725,6 +733,8 @@ model WeekPayment {
 
   companyId String
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  /// La foto del talonario que respalda que se cobró
+  proofs    PayProof[]
 
   @@unique([companyId, weekStart])
 }
@@ -994,4 +1004,74 @@ model PushKey {
   publicKey  String
   privateKey String
   createdAt  DateTime @default(now())
+}
+
+/// Foto del reporte de pago (o del talonario) que respalda lo cobrado: nada
+/// queda cobrado sin su foto. Es la hoja del reporte leída, la del pago anotado
+/// o la del talonario de una semana de Por Hora. Va en su propia tabla para que
+/// las consultas de trabajos no carguen imágenes. Solo respalda trabajos de su
+/// compañía.
+model PayProof {
+  id        String   @id @default(cuid())
+  /// report: hoja del reporte de pago · payment: pago anotado · week: talonario de una semana (Por Hora)
+  kind      String
+  /// Compañía del reporte (de Por Pago o de Por Hora)
+  companyId String
+  /// Números de trabajo (Conf#) que se leyeron en la hoja
+  confs     String[] @default([])
+  /// image/jpeg, image/png o image/webp
+  mimeType  String
+  data      Bytes
+  /// Tamaño en bytes
+  size      Int
+  /// sha256 de la imagen: la misma foto no se guarda dos veces
+  hash      String
+  createdAt DateTime @default(now())
+
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Pago anotado que respalda (Por Pago)
+  jobPaymentId  String?
+  jobPayment    JobPayment?  @relation(fields: [jobPaymentId], references: [id], onDelete: Cascade)
+  /// Semana pagada que respalda (Por Hora)
+  weekPaymentId String?
+  weekPayment   WeekPayment? @relation(fields: [weekPaymentId], references: [id], onDelete: Cascade)
+  paid          PaidProof[]
+
+  @@index([userId, createdAt])
+  @@index([jobPaymentId])
+  @@index([weekPaymentId])
+}
+
+/// Qué foto respalda cada trabajo cobrado de Por Pago: sin una, no está cobrado
+model PaidProof {
+  createdAt DateTime @default(now())
+
+  entryId String
+  entry   PaymentEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  proofId String
+  proof   PayProof     @relation(fields: [proofId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, proofId])
+  @@index([proofId])
+  @@index([userId])
+}
+
+/// Cómo estaba lo que se pasó a por cobrar al empezar la regla de la foto, para
+/// poder devolverlo. kind: payment_entry | job_fare | job_payment | time_entry |
+/// week_payment, y una fila `done` que dice que ya se hizo.
+model PaidReset {
+  id        String   @id @default(cuid())
+  kind      String
+  rowId     String
+  before    Json
+  createdAt DateTime @default(now())
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([kind, rowId])
 }
