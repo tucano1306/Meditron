@@ -6,7 +6,7 @@ import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
 import { formatRange } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { isCoveredByDayPay, isJobCounted, JOB_EXTRAS, jobOwed, jobPay, jobRefunds, type PaymentJob } from '@/lib/payment-jobs'
+import { companyTip, isCoveredByDayPay, isJobCounted, JOB_EXTRAS, jobOwed, jobPay, jobRefunds, tipPaidByCompany, type PaymentJob } from '@/lib/payment-jobs'
 import { tripExpensesOf } from '@/lib/trip-expenses'
 import { EditHint, TapToEdit } from '../TapToEdit'
 import { floridaDateKey } from './data'
@@ -98,6 +98,7 @@ export function CollectDetail({ job, busy, onUncollect, onEditExtras, onViewJob 
         </div>
         <div className="mt-4 space-y-2 border-t border-ink/[0.08] pt-3 text-[13px]">
           <Line label={job.autoPay ? 'Pago del día' : 'Pago'} value={jobPay(job)} />
+          {companyTip(job) > 0 && <Line label="Propinas" value={companyTip(job)} />}
           {isCoveredByDayPay(job) && <p className="text-[11px] text-ink-3">El pago de este día está en otro registro.</p>}
           {extras.length > 0 ? (
             <TapToEdit onEdit={onEditExtras} label="Editar tolls, parking y misceláneos" className="block space-y-2 rounded-lg">
@@ -114,7 +115,7 @@ export function CollectDetail({ job, busy, onUncollect, onEditExtras, onViewJob 
             </button>
           )}
         </div>
-        {job.tip > 0 && (
+        {job.tip > 0 && !tipPaidByCompany(job) && (
           <p className="mt-3 border-t border-ink/[0.08] pt-2 text-[11px] text-ink-3">
             La propina cash de {formatCurrency(job.tip)} ya la tienes: no se cobra.
           </p>

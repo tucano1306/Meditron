@@ -8,6 +8,7 @@ import { summarizeOwed } from '@/lib/collect-summary'
 import { jobOwed, type PaymentJob } from '@/lib/payment-jobs'
 import { relativeDayLabel } from './shared'
 import { Sub, WeekBars } from './PaymentSummaryCards'
+import { countLabel } from '@/lib/pay-companies'
 
 // Arriba de Por Pago cuando se ve Cobros: lo que te deben con gastos (pago +
 // tolls, parking y misceláneos), y lo de esta semana con sus barras por día.
@@ -18,12 +19,13 @@ interface CollectSummaryCardProps {
   /** Días de la semana (lunes a domingo), como en la tarjeta de Trabajos */
   readonly weekDates: readonly string[]
   readonly today: string
+  /** La compañía anota un total por día (como Lyft): se cuentan días, no trabajos */
+  readonly perDay?: boolean
 }
 
-const plural = (n: number) => `${n} ${n === 1 ? 'trabajo' : 'trabajos'}`
-
-export function CollectSummaryCard({ jobs, weekDates, today }: CollectSummaryCardProps) {
+export function CollectSummaryCard({ jobs, weekDates, today, perDay = false }: CollectSummaryCardProps) {
   const [dayKey, setDayKey] = useState<string | null>(null)
+  const plural = (n: number) => countLabel(n, perDay)
 
   if (!jobs) return <div className="h-[232px] animate-pulse rounded-3xl bg-brand/[0.15]" />
 

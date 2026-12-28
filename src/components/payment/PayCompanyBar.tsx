@@ -1,6 +1,6 @@
 'use client'
 
-import { Building2, Plus, Settings2, TimerOff } from 'lucide-react'
+import { Building2, HandCoins, Plus, Settings2, TimerOff } from 'lucide-react'
 import { describePay, type PayCompany } from '@/lib/pay-companies'
 import { PAY_ACCENT } from './shared'
 import { shownColor } from '@/lib/display'
@@ -140,7 +140,9 @@ function CompanyChip({ company, active, disabled, onTap, onHold }: {
         )}
       </span>
       <span className={`mt-0.5 flex w-full items-center gap-1 text-[11px] tabular-nums ${active ? 'text-white/70' : 'text-ink-2'}`}>
-        {!company.timerEnabled && <TimerOff className="h-3 w-3 flex-shrink-0" aria-label="Sin cronómetro" />}
+        {company.payType === 'daily_total'
+          ? <HandCoins className="h-3 w-3 flex-shrink-0" aria-hidden />
+          : !company.timerEnabled && <TimerOff className="h-3 w-3 flex-shrink-0" aria-label="Sin cronómetro" />}
         <span className="truncate">{describePay(company)}</span>
       </span>
     </button>

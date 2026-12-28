@@ -25,7 +25,7 @@ import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useSharedCaptures } from '@/hooks/useSharedCaptures'
 // Lo que no se ve al abrir se baja aparte y se precarga después
 import {
-  CashTipsPanel, FareImportSheet, FuelPanel, PayCompanyManager, PayCompanyMenu, PaymentCollectPanel, PaymentInsightsPanel,
+  CashTipsPanel, DayTotalSheet, FareImportSheet, FuelPanel, PayCompanyManager, PayCompanyMenu, PaymentCollectPanel, PaymentInsightsPanel,
   PaymentJobSheet, PaymentSearchPanel, PAYMENT_PRELOADS, ExpensesTab,
 } from '@/components/payment/lazy'
 import { usePreloadOnIdle } from '@/hooks/usePreloadOnIdle'
@@ -106,6 +106,8 @@ export default function PaymentDashboardPage() {
   const visibleTabs = TABS.filter(t => showFuel || !t.driving)
   const { areaRef: swipeAreaRef, panelRef: swipePanelRef } = useSwipeTabs(visibleTabs.map(t => t.value), tab, setTab)
   const [sheet, setSheet] = useState<SheetMode | null>(null)
+  // El total de un día en una compañía de «Total del día» (como Lyft): el día y su total si ya está
+  const [dayTotal, setDayTotal] = useState<{ companyId: string; date: string; job: PaymentJob | null } | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
   // Compañías: la elegida para el próximo trabajo y la hoja para configurarlas
@@ -270,6 +272,26 @@ export default function PaymentDashboardPage() {
   // Sin cronómetro, "Agregar trabajo" va en el lugar del cronómetro
   const timerOff = companies?.find(c => c.id === companyId)?.timerEnabled === false
   const companyOfJob = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.fare) ?? null
+  // Compañía de «Total del día»: cada día se anota con su total, no como un trabajo
+  const dayTotalCompanyOf = (id: string | null | undefined) => companies?.find(c => c.id === id && c.payType === 'daily_total') ?? null
+  const selectedDayTotal = dayTotalCompanyOf(companyId)
+  // Lo que se ve es de esa compañía: las cuentas dicen días, no trabajos
+  const countsDays = selectedDayTotal !== null && scope === selectedDayTotal.id
+  // Ver un total del día (desde Trabajos, Resumen, Buscar…) abre su hoja; agregar uno con esa compañía elegida, también
+  let dayTotalSheet: { company: PayCompany; date: string | undefined; job: PaymentJob | null; fromSheet: boolean } | null = null
+  if (dayTotal) {
+    const company = dayTotalCompanyOf(dayTotal.companyId)
+    if (company) dayTotalSheet = { company, date: dayTotal.date, job: dayTotal.job, fromSheet: false }
+  } else if (sheet?.kind === 'view') {
+    const company = dayTotalCompanyOf(sheet.job.companyId)
+    if (company) dayTotalSheet = { company, date: undefined, job: sheet.job, fromSheet: true }
+  } else if (sheet?.kind === 'create' && !sheet.prefill && selectedDayTotal) {
+    dayTotalSheet = { company: selectedDayTotal, date: undefined, job: null, fromSheet: true }
+  }
+  const closeDayTotal = () => {
+    setDayTotal(null)
+    if (dayTotalSheet?.fromSheet) setSheet(null)
+  }
 
   return (
     <div className="min-h-[100dvh] bg-canvas font-notion">
@@ -295,6 +317,8 @@ export default function PaymentDashboardPage() {
           onEditCompany={id => setManager({ create: false, editId: id })}
           onCompanyMenu={setCompanyMenu}
           onAddJob={fareCompany ? undefined : () => setSheet({ kind: 'create' })}
+          onDayTotal={(date, job) => { if (companyId) setDayTotal({ companyId, date, job }) }}
+          refreshKey={refreshKey}
         />
 
         {/* Los trabajos de esta compañía que llegaron por correo: Comenzar */}
@@ -338,9 +362,10 @@ export default function PaymentDashboardPage() {
             jobs={pendingJobs}
             weekDates={summary.weekDays.map(day => day.date)}
             today={summary.today.date}
+            perDay={countsDays}
           />
         ) : summary ? (
-          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} showStats={tab === 'jobs'} />
+          <PaymentSummaryCards summary={summary} onPendingClick={goToCollect} onPeriodClick={setPeriod} showStats={tab === 'jobs'} perDay={countsDays} />
         ) : (
           <div className="space-y-3">
             <div className="h-[232px] animate-pulse rounded-3xl bg-brand/[0.15]" />
@@ -368,6 +393,7 @@ export default function PaymentDashboardPage() {
                     key={scopeKey}
                     scope={scope}
                     refreshKey={refreshKey}
+                    perDay={countsDays}
                     averageRate={averageRate}
                     onOpen={job => setSheet({ kind: 'view', job })}
                     onAdd={() => setSheet({ kind: 'create' })}
@@ -433,12 +459,22 @@ export default function PaymentDashboardPage() {
           summary={summary}
           scope={scope}
           refreshKey={refreshKey}
+          perDay={countsDays}
           onOpen={job => setSheet({ kind: 'view', job })}
           onClose={() => setPeriod(null)}
         />
       )}
 
-      {sheet && (
+      {dayTotalSheet ? (
+        <DayTotalSheet
+          key={`${dayTotalSheet.company.id}:${dayTotalSheet.job?.id ?? dayTotalSheet.date ?? 'new'}`}
+          company={dayTotalSheet.company}
+          job={dayTotalSheet.job}
+          initialDate={dayTotalSheet.date}
+          onClose={closeDayTotal}
+          onChanged={text => { closeDayTotal(); handleChanged(text) }}
+        />
+      ) : sheet && (
         <PaymentJobSheet
           key={sheetKey(sheet)}
           mode={sheet}

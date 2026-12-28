@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, Loader2, Percent, Plus, Route, Shuffle, SquareParking, Timer, Trash2, X,
+  Archive, ArchiveRestore, ArrowLeft, Briefcase, Building2, CalendarDays, Check, ChevronRight, Gauge, HandCoins, Loader2, Percent, Plus, Route, Shuffle, SquareParking, Timer, Trash2, X,
 } from 'lucide-react'
 import { defaultFareSettings, type FareSettings } from '@/lib/fare-share'
 import { FareSetup, fareSettingsValid } from '../fare/FareSetup'
@@ -13,7 +13,7 @@ import { frequencyAt, periodWords, scheduledPeriod, type ScheduleOwner } from '@
 import { PayScheduleField, sameScheduleDraft, scheduleBody, scheduleDraftOf, type ScheduleDraft } from '../PayScheduleField'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payment-jobs'
-import { PAY_COMPANY_TYPES, countLabel, describePay, shortMoney, type PayCompany, type PayCompanyType } from '@/lib/pay-companies'
+import { PAY_COMPANY_TYPES, countLabel, describePay, hasRate, shortMoney, type PayCompany, type PayCompanyType } from '@/lib/pay-companies'
 import { useProfile } from '@/hooks/useProfile'
 import { offersDrivingTools, workProfileOf } from '@/lib/work-profiles'
 import { METHOD_ICONS, PAY_ACCENT } from './shared'
@@ -23,7 +23,8 @@ import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
 import { changedParts, savedMessage, type ChangeField, type ExitState } from '@/lib/auto-save'
 
 // Hoja para crear y configurar las compañías del modo "Por pago": quién te
-// paga, cuánto (por día, por trabajo o variable) y cuándo.
+// paga, cuánto (por día, por trabajo, variable, el total de cada día o un % del
+// viaje) y cuándo.
 
 interface PayCompanyManagerProps {
   readonly companies: PayCompany[]
@@ -64,6 +65,7 @@ const TYPE_ICONS: Record<PayCompanyType, React.ReactNode> = {
   per_day: <CalendarDays className="h-4 w-4" />,
   per_job: <Briefcase className="h-4 w-4" />,
   variable: <Shuffle className="h-4 w-4" />,
+  daily_total: <HandCoins className="h-4 w-4" />,
   fare_share: <Percent className="h-4 w-4" />,
 }
 
@@ -148,6 +150,8 @@ function Preview({ draft }: { readonly draft: Draft }) {
     } else {
       text = <>Subes la captura de cada viaje de <b>{name}</b> y la app calcula tu %. Cuando llegue el reporte de pago, lo subes y compara lo pagado con lo esperado.</>
     }
+  } else if (draft.payType === 'daily_total') {
+    text = <>Al terminar cada día con <b>{name}</b> anotas cuánto hiciste en total (lo que dice su app), y si quieres las propinas y las horas. La app suma la semana, te da el promedio por día y lo que te deben. Se guarda {state}.</>
   } else {
     text = <>Al terminar cada trabajo con <b>{name}</b> escribes cuánto te pagó. Se guardan {state}.</>
   }
@@ -175,9 +179,11 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
   const [opened] = useState(draft)
   const driving = !profile || offersDrivingTools(profile.workType)
   const payTypes = PAY_COMPANY_TYPES.filter(t => driving || t.value !== 'fare_share' || opened.payType === 'fare_share')
-  const showTrip = driving || opened.trackTrip
+  // El total del día se anota entero: sin cronómetro, ruta ni parking por trabajo
+  const dayTotal = draft.payType === 'daily_total'
+  const showTrip = !dayTotal && (driving || opened.trackTrip)
   const showTripMeter = driving || opened.tripMeter
-  const showParking = driving || opened.parkingAllowance !== ''
+  const showParking = !dayTotal && (driving || opened.parkingAllowance !== '')
   const parking = parkingOf(draft)
   const example = workProfileOf(profile?.workType)?.companyExample ?? 'Ej: Transportes López'
 
@@ -218,7 +224,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
 
       <div>
         <div className={labelClass}>¿Cómo te paga?</div>
-        <div className={`mt-1.5 grid gap-1.5 ${payTypes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`} role="radiogroup" aria-label="Cómo te paga">
+        <div className={`mt-1.5 grid gap-1.5 ${payTypes.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`} role="radiogroup" aria-label="Cómo te paga">
           {payTypes.map(option => {
             const active = draft.payType === option.value
             return (
@@ -228,7 +234,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
                 role="radio"
                 aria-checked={active}
                 onClick={() => set({ payType: option.value })}
-                className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-[13px] font-semibold transition-all touch-manipulation ${active ? 'border-transparent text-white shadow-sm' : 'border-ink/[0.16] text-ink hover:bg-ink/[0.04]'}`}
+                className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-3 text-center text-[13px] font-semibold leading-tight transition-all touch-manipulation ${active ? 'border-transparent text-white shadow-sm' : 'border-ink/[0.16] text-ink hover:bg-ink/[0.04]'}`}
                 style={active ? { backgroundColor: PAY_ACCENT } : undefined}
               >
                 {TYPE_ICONS[option.value]}
@@ -242,7 +248,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
 
       {draft.payType === 'fare_share' && <FareSetup value={draft.fare} onChange={fare => set({ fare })} />}
 
-      {draft.payType !== 'variable' && draft.payType !== 'fare_share' && (
+      {hasRate(draft.payType) && (
         <label className={labelClass}>
           {draft.payType === 'per_day' ? 'Te paga por día' : 'Te paga por trabajo'}
           <div className="relative">
@@ -322,6 +328,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
         </div>
       </div>
 
+      {!dayTotal && (
       <button
         type="button"
         role="switch"
@@ -342,6 +349,7 @@ function CompanyFields({ draft, onChange, autoFocus, owner }: {
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${draft.timerEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </span>
       </button>
+      )}
 
       {showTrip && (
         <button
@@ -436,13 +444,14 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
     name: draft.name,
     color: draft.color,
     payType: draft.payType,
-    rate: draft.payType === 'variable' || draft.payType === 'fare_share' ? null : rateOf(draft),
+    rate: hasRate(draft.payType) ? rateOf(draft) : null,
     paysLater: draft.paysLater,
     paymentMethod: draft.paymentMethod || null,
-    trackTrip: draft.trackTrip,
+    // El total del día se anota entero: sin ruta, parking ni cronómetro por trabajo
+    trackTrip: draft.payType === 'daily_total' ? false : draft.trackTrip,
     tripMeter: draft.tripMeter,
-    parkingAllowance: parkingOf(draft),
-    timerEnabled: draft.timerEnabled,
+    parkingAllowance: draft.payType === 'daily_total' ? null : parkingOf(draft),
+    timerEnabled: draft.payType === 'daily_total' ? false : draft.timerEnabled,
     ...(draft.payType === 'fare_share' ? { fare: draft.fare } : {}),
   }
 }
@@ -450,9 +459,9 @@ function bodyOf(draft: Draft, saved: ScheduleDraft) {
 /** Por qué no se puede guardar como está; null = se puede */
 function blockedReason(draft: Draft): string | null {
   if (!draft.name.trim()) return 'Escribe el nombre de la compañía'
-  if (Number.isNaN(parkingOf(draft))) return 'Revisa el parking fijo'
+  if (draft.payType !== 'daily_total' && Number.isNaN(parkingOf(draft))) return 'Revisa el parking fijo'
   if (draft.payType === 'fare_share') return fareSettingsValid(draft.fare) ? null : 'Revisa los % del viaje'
-  return draft.payType === 'variable' || rateOf(draft) > 0 ? null : 'Escribe cuánto te paga'
+  return !hasRate(draft.payType) || rateOf(draft) > 0 ? null : 'Escribe cuánto te paga'
 }
 
 function canSave(draft: Draft): boolean {
@@ -717,7 +726,6 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
   })
 
   const editing = view.mode === 'edit' ? companies.find(c => c.id === view.id) : undefined
-  const profile = useProfile()
 
   // Editar una compañía no tiene botón Guardar: al volver o cerrar se guarda lo cambiado
   const editExit = useSaveOnExit<CompanyPatch, string>({
@@ -764,7 +772,7 @@ export function PayCompanyManager({ companies, startCreating = false, editId, on
   let subtitle = 'Quién te paga y cuánto'
   if (view.mode === 'create') {
     title = 'Nueva compañía'
-    subtitle = !profile || offersDrivingTools(profile.workType) ? 'Por día, por trabajo, variable o % del viaje' : 'Por día, por trabajo o variable'
+    subtitle = 'Quién te paga y cómo'
   } else if (editing) {
     title = editing.name
     subtitle = describePay(editing)

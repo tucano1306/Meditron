@@ -3,7 +3,7 @@
 
 import { addDaysToKey } from './companies'
 import { scheduledPeriod } from './pay-schedule'
-import { jobOwed, jobPay, type PaymentJob } from './payment-jobs'
+import { companyTip, jobOwed, jobPay, type PaymentJob } from './payment-jobs'
 
 export interface OwedSummary {
   /** Lo que te deben, gastos incluidos */
@@ -42,7 +42,8 @@ export function summarizeOwed(jobs: readonly PaymentJob[], today: string): OwedS
   for (const job of jobs) {
     const owed = jobOwed(job)
     total += owed
-    extras += owed - jobPay(job)
+    // Lo que te devuelven (la propina que paga la compañía no es un gasto)
+    extras += owed - jobPay(job) - companyTip(job)
     if (isInOpenPeriod(job, today)) upcoming += owed
     if (!oldest || job.date < oldest) oldest = job.date
   }

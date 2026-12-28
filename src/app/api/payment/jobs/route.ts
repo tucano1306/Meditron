@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { validateSession } from '@/lib/auth-utils'
 import { jobInclude, parseJobExtras, parseJobInput, serializeJob, withDerivedFields } from '@/lib/payment-store'
-import { rebalanceDayPay, resolveJobCompany } from '@/lib/pay-company-store'
+import { dayTotalExistsError, dayTotalTaken, lockDayTotal, rebalanceDayPay, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf } from '@/lib/fare-store'
 import { setFareExtras } from '@/lib/fare-jobs'
 import { summarizeJobs } from '@/lib/payment-jobs'
@@ -61,7 +61,9 @@ export async function GET(request: NextRequest) {
 }
 
 // POST - Agregar un trabajo ya terminado (sin cronómetro). Con una compañía que
-// paga por día y `autoPay`, el pago lo pone la compañía (una vez por día)
+// paga por día y `autoPay`, el pago lo pone la compañía (una vez por día). En
+// una de total del día es el total de ese día: uno solo por día (si ya hay,
+// responde 409 con el que ya está) y nace cerrado
 export async function POST(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -81,7 +83,13 @@ export async function POST(request: NextRequest) {
     if (!extras.ok) return NextResponse.json({ success: false, error: extras.error }, { status: 400 })
 
     const data = withDerivedFields(parsed.value, null)
-    const row = await prisma.$transaction(async tx => {
+    const dayTotal = choice.value.company?.payType === 'daily_total' ? choice.value.company : null
+    const result = await prisma.$transaction(async tx => {
+      if (dayTotal) {
+        await lockDayTotal(tx, dayTotal.id, data.date as Date)
+        const taken = await dayTotalTaken(tx, userId, dayTotal, data.date as Date)
+        if (taken) return { taken }
+      }
       const created = await tx.paymentEntry.create({
         data: {
           ...(data as Prisma.PaymentEntryUncheckedCreateInput),
@@ -89,13 +97,18 @@ export async function POST(request: NextRequest) {
           amountAuto: choice.value.amountAuto,
           userId,
           completed: true,
+          // El total del día ya está completo: queda cerrado (por cobrar)
+          ...(dayTotal ? { closedAt: new Date(), endPending: false } : {}),
         },
       })
       if (fare) await setFareExtras(tx, userId, created, fare, extras.value)
       await rebalanceDayPay(tx, userId, created.companyId, created.date)
-      return tx.paymentEntry.findUniqueOrThrow({ where: { id: created.id }, include: jobInclude })
+      return { row: await tx.paymentEntry.findUniqueOrThrow({ where: { id: created.id }, include: jobInclude }) }
     }, { maxWait: 10_000, timeout: 30_000 })
-    return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(row)]))[0] })
+    if ('taken' in result) {
+      return NextResponse.json({ success: false, error: dayTotalExistsError(dayTotal?.name ?? 'esa compañía'), data: { existingId: result.taken } }, { status: 409 })
+    }
+    return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(result.row)]))[0] })
   } catch (error) {
     console.error('Error creating payment job:', error)
     return NextResponse.json({ success: false, error: 'Error al guardar el trabajo' }, { status: 500 })

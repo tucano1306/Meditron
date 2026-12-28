@@ -4,7 +4,7 @@ import { validateSession } from '@/lib/auth-utils'
 import {
   jobInclude, keepPendingEnd, parseFinishAt, parseJobExtras, parseJobInput, serializeJob, withDerivedFields,
 } from '@/lib/payment-store'
-import { rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
+import { dayTotalExistsError, dayTotalTaken, lockDayTotal, rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { fareSettingsOf, parseFareJobDetails, type FareJobDetails } from '@/lib/fare-store'
 import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '@/lib/fare-jobs'
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
@@ -125,8 +125,15 @@ export async function PATCH(request: NextRequest, context: Context) {
     // la compañía (no se arrastra un monto escrito a mano ni el de otro día)
     const date = parsed.value.date instanceof Date ? parsed.value.date : current.date
     const resetAuto = amountAuto && (!current.amountAuto || companyId !== current.companyId || date.getTime() !== current.date.getTime())
+    // Total del día: si pasa a otro día (o a esa compañía), ese día no puede tener ya su total
+    const dayTotal = choice.value.company?.payType === 'daily_total' ? choice.value.company : null
+    const checkDay = dayTotal !== null && (companyId !== current.companyId || date.getTime() !== current.date.getTime())
 
     const row = await prisma.$transaction(async tx => {
+      if (dayTotal && checkDay) {
+        await lockDayTotal(tx, dayTotal.id, date)
+        if (await dayTotalTaken(tx, userId, dayTotal, date, id)) return null
+      }
       const updated = await tx.paymentEntry.update({
         where: { id },
         data: {
@@ -137,6 +144,8 @@ export async function PATCH(request: NextRequest, context: Context) {
           ...(companyId !== current.companyId ? { jobPaymentId: null } : {}),
           ...(resetAuto ? { amount: 0, hourlyRate: 0 } : {}),
           ...closedAt,
+          // El total del día siempre está completo: queda cerrado, nunca «en curso»
+          ...(dayTotal ? { closedAt: current.closedAt ?? new Date(), endPending: false } : {}),
         },
       })
       // Volvió a por cobrar: lo que anotaste que te pagaron se borra (antes de recalcular la
@@ -154,6 +163,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       ])
       return tx.paymentEntry.findUniqueOrThrow({ where: { id }, include: jobInclude })
     }, { maxWait: 10_000, timeout: 30_000 })
+    if (!row) return NextResponse.json({ success: false, error: dayTotalExistsError(dayTotal?.name ?? 'esa compañía') }, { status: 409 })
     return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(row)]))[0] })
   } catch (error) {
     console.error('Error updating payment job:', error)

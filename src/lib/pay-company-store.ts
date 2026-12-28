@@ -9,7 +9,7 @@ import { COMPANY_COLORS } from './companies'
 import { invalid } from './input'
 import { isPaymentMethod } from './payment-jobs'
 import { COUNTED_JOBS } from './payment-store'
-import { isPayCompanyType, type PayCompany } from './pay-companies'
+import { hasRate, isPayCompanyType, type PayCompany } from './pay-companies'
 import { fareColumns, fareSettingsOf, parseFareSettings } from './fare-store'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -40,14 +40,15 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
     name: row.name,
     color: row.color,
     payType,
-    rate: payType === 'variable' || payType === 'fare_share' ? null : row.rate,
+    rate: hasRate(payType) ? row.rate : null,
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
     paysLater: row.paysLater,
     paySchedules: readSchedules(row.paySchedules),
-    trackTrip: row.trackTrip,
+    // Total del día: sin ruta ni cronómetro por viaje (se anota el día entero)
+    trackTrip: payType === 'daily_total' ? false : row.trackTrip,
     tripMeter: row.tripMeter,
-    parkingAllowance: row.parkingAllowance,
-    timerEnabled: row.timerEnabled,
+    parkingAllowance: payType === 'daily_total' ? null : row.parkingAllowance,
+    timerEnabled: payType === 'daily_total' ? false : row.timerEnabled,
     fare: fareSettingsOf(row),
     archived: row.archived,
     pending: Math.round((stats?.pending ?? 0) * 100) / 100,
@@ -65,7 +66,7 @@ export function serializePayCompany(row: PayCompanyRow, stats?: CompanyStats): P
  * frecuencia de pago, lo del periodo en curso no se debe todavía (`upcoming`).
  */
 export async function companyStats(userId: string): Promise<Map<string, CompanyStats>> {
-  const [all, pending, schedules] = await Promise.all([
+  const [all, pending, companies] = await Promise.all([
     prisma.paymentEntry.groupBy({
       by: ['companyId'],
       where: { userId, completed: true, companyId: { not: null } },
@@ -77,11 +78,13 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
       // Solo los cerrados: uno en curso no se debe todavía
       where: { userId, ...COUNTED_JOBS, companyId: { not: null }, paymentStatus: 'pending' },
       _count: { _all: true },
-      _sum: { amount: true, tolls: true, parking: true, misc: true },
+      _sum: { amount: true, tip: true, tolls: true, parking: true, misc: true },
     }),
-    prisma.payCompany.findMany({ where: { userId, paySchedules: { not: Prisma.DbNull } }, select: { id: true, paySchedules: true } }),
+    prisma.payCompany.findMany({ where: { userId }, select: { id: true, payType: true, paySchedules: true } }),
   ])
-  const versionsOf = new Map(schedules.map(c => [c.id, readSchedules(c.paySchedules)]))
+  const versionsOf = new Map(companies.map(c => [c.id, readSchedules(c.paySchedules)]))
+  // Las de total del día te pagan la propina con lo demás (no es cash del cliente)
+  const tipOwed = new Set(companies.filter(c => c.payType === 'daily_total').map(c => c.id))
   const today = getFloridaDateString()
   const stats = new Map<string, CompanyStats>()
   for (const group of all) {
@@ -95,8 +98,10 @@ export async function companyStats(userId: string): Promise<Map<string, CompanyS
     const entry = group.companyId ? stats.get(group.companyId) : undefined
     if (!entry) continue
     const sum = group._sum
-    // Lo que te debe: pago + lo que te devuelven (la propina cash ya la tienes)
-    const amount = (sum.amount ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0)
+    // Lo que te debe: pago + lo que te devuelven (la propina cash ya la tienes;
+    // la de las de total del día te la paga la compañía)
+    const tip = tipOwed.has(group.companyId ?? '') ? sum.tip ?? 0 : 0
+    const amount = (sum.amount ?? 0) + (sum.tolls ?? 0) + (sum.parking ?? 0) + (sum.misc ?? 0) + tip
     // Periodo que todavía no termina: aún no toca cobrarlo
     const period = scheduledPeriod(versionsOf.get(group.companyId ?? '') ?? [], group.date.toISOString().slice(0, 10))
     if (period && period.end >= today) {
@@ -150,7 +155,7 @@ export function parsePayCompanyInput(
     data.payType = payType
   }
   if (body.rate !== undefined || body.payType !== undefined || !partial) {
-    if (payType === 'variable' || payType === 'fare_share') {
+    if (!hasRate(payType as string | undefined)) {
       data.rate = null
     } else {
       const raw = body.rate === undefined ? current?.rate : body.rate
@@ -174,10 +179,16 @@ export function parsePayCompanyInput(
     if (typeof body[key] !== 'boolean') return { ok: false, error: 'Datos inválidos' }
     data[key] = body[key]
   }
+  // Total del día: cada día se anota entero, sin cronómetro ni ruta por viaje
+  if (payType === 'daily_total') {
+    data.timerEnabled = false
+    data.trackTrip = false
+  }
 
-  // Parking fijo por trabajo (null o vacío: te devuelve lo que gastaste)
+  // Parking fijo por trabajo (null o vacío: te devuelve lo que gastaste). No va
+  // en las de total del día (no hay trabajos sueltos)
   if (body.parkingAllowance !== undefined) {
-    if (body.parkingAllowance === null || body.parkingAllowance === '') {
+    if (body.parkingAllowance === null || body.parkingAllowance === '' || payType === 'daily_total') {
       data.parkingAllowance = null
     } else {
       const n = typeof body.parkingAllowance === 'string' ? Number(body.parkingAllowance) : body.parkingAllowance
@@ -285,6 +296,36 @@ export async function rebalanceDayPay(db: Db, userId: string, companyId: string 
     changed = true
   }
   return changed
+}
+
+// ── Total del día ─────────────────────────────────────────────────────────────
+
+/**
+ * El registro que ya tiene ese día una compañía de total del día (uno por día
+ * y compañía), sin contar `exceptId`. null: el día está libre o la compañía no
+ * es de total del día.
+ */
+export async function dayTotalTaken(db: Db, userId: string, company: Pick<PayCompanyRow, 'id' | 'payType'> | null, date: Date, exceptId?: string): Promise<string | null> {
+  if (company?.payType !== 'daily_total') return null
+  const row = await db.paymentEntry.findFirst({
+    where: { userId, companyId: company.id, date, completed: true, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    orderBy: { startTime: 'asc' },
+    select: { id: true },
+  })
+  return row?.id ?? null
+}
+
+/**
+ * Dentro de una transacción: espera a que nadie más esté anotando el total de
+ * ese día en esa compañía (dos toques a la vez no dejan dos totales)
+ */
+export async function lockDayTotal(tx: Prisma.TransactionClient, companyId: string, date: Date): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`day-total:${companyId}:${date.toISOString().slice(0, 10)}`}))`
+}
+
+/** Ese día ya tiene su total en esa compañía: se cambia ese, no se agrega otro */
+export function dayTotalExistsError(companyName: string): string {
+  return `Ese día ya tiene su total en ${companyName}: cámbialo ahí en vez de anotar otro`
 }
 
 /** Reparte el pago de los días tocados (sin repetir el mismo día) */

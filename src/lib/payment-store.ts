@@ -85,6 +85,8 @@ export function jobSumOf(row: Prisma.PaymentEntryGetPayload<{ select: typeof job
     paymentStatus: statusOf(row.paymentStatus),
     closedAt: row.closedAt?.toISOString() ?? null,
     fare: row.fare ? { refunds: fareRefundsOf(row.fare, row.company, row.amount) } : null,
+    // Solo cómo paga: en las de total del día la propina se cobra a la compañía
+    company: row.company ? { payType: row.company.payType } : null,
   }
 }
 

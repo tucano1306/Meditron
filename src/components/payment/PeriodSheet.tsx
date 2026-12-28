@@ -13,6 +13,7 @@ import { useTipsSwitch } from '../TipsToggle'
 import { scopeParam, useFetchData, type JobsResult, type PaymentSummary } from './data'
 import { relativeDayLabel } from './shared'
 import { JobCard } from './PaymentJobsPanel'
+import { countLabel } from '@/lib/pay-companies'
 
 // Lo que hay detrás de las tarjetas Hoy, Semana y Mes: de dónde sale la cifra
 // (pagos, propinas y, aparte, los gastos del viaje que no son ganancia) y los
@@ -74,9 +75,11 @@ interface PeriodSheetProps {
   readonly refreshKey: number
   readonly onOpen: (job: PaymentJob) => void
   readonly onClose: () => void
+  /** La compañía anota un total por día (como Lyft): se cuentan días, no trabajos */
+  readonly perDay?: boolean
 }
 
-export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose }: PeriodSheetProps) {
+export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose, perDay = false }: PeriodSheetProps) {
   const { withTips } = useTipsSwitch()
   const period = periodOf(kind, summary)
   const { data } = useFetchData<JobsResult>(`/api/payment/jobs?from=${period.start}&to=${period.end}${scopeParam(scope)}&r=${refreshKey}`)
@@ -110,7 +113,7 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
             <div className="text-[12px] text-ink-2">{withTips ? 'Ganado con propinas · sin gastos' : 'Pagos sin gastos'}</div>
             <div className="text-[30px] font-bold leading-tight tabular-nums text-ink">{formatCurrency(shown)}</div>
             <div className="text-[12px] text-ink-2 tabular-nums">
-              {totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(totals.seconds)}
+              {countLabel(totals.count, perDay)} · {formatHM(totals.seconds)}
               {totals.count > 0 && ` · ${formatCurrency(rate)}/h`}
             </div>
 
@@ -123,7 +126,7 @@ export function PeriodSheet({ kind, summary, scope, refreshKey, onOpen, onClose 
                 </Row>
               )}
               {totals.pendingCount > 0 && (
-                <Row label="Falta por cobrar" hint={`${totals.pendingCount} ${totals.pendingCount === 1 ? 'trabajo' : 'trabajos'} · con gastos`}>
+                <Row label="Falta por cobrar" hint={`${countLabel(totals.pendingCount, perDay)} · con gastos`}>
                   <span className="text-amber-700">{formatCurrency(totals.pending)}</span>
                 </Row>
               )}

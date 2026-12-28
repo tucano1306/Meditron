@@ -10,10 +10,17 @@ import { COUNTED_JOBS, jobInclude, serializeJob } from './payment-store'
 import type { PaymentJob } from './payment-jobs'
 import { sumTips, type TipSummary, type TipTotals } from './cash-tips'
 
-/** Trabajos cerrados entre dos días (inclusive) con propina, del más nuevo al más viejo */
+/**
+ * Trabajos cerrados entre dos días (inclusive) con propina, del más nuevo al más
+ * viejo. Sin los de las compañías de total del día: esa propina te la paga la
+ * compañía con lo demás (no es cash)
+ */
 async function jobsWithTips(userId: string, start: string, end: string): Promise<PaymentJob[]> {
   const rows = await prisma.paymentEntry.findMany({
-    where: { userId, ...COUNTED_JOBS, date: { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) }, tip: { gt: 0 } },
+    where: {
+      userId, ...COUNTED_JOBS, date: { gte: dateKeyToUTC(start), lte: dateKeyToUTC(end) }, tip: { gt: 0 },
+      OR: [{ companyId: null }, { company: { payType: { not: 'daily_total' } } }],
+    },
     include: jobInclude,
     orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
   })

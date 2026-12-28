@@ -16,6 +16,7 @@ import { TripBadge } from '../TripSection'
 import { JobStatusPill } from './JobStatus'
 import { LiveJobCard } from './LiveJobCard'
 import { HeroChip, HeroFigure, PreviousWeekButton, useShownWeek, WeekHero, WeekNav } from './WeekNav'
+import { countLabel } from '@/lib/pay-companies'
 
 type StatusFilter = 'all' | 'paid' | 'pending'
 
@@ -129,6 +130,8 @@ interface PaymentJobsPanelProps {
   readonly focus?: { readonly id: string; readonly nonce: number } | null
   /** Ya se centró: la página deja de pedirlo */
   readonly onFocused?: () => void
+  /** La compañía anota un total por día (como Lyft): se cuentan días, no trabajos */
+  readonly perDay?: boolean
 }
 
 /** Lo que tarda en bajar suave hasta la tarjeta */
@@ -148,7 +151,7 @@ function centerOnScreen(el: HTMLElement, still: boolean) {
   )
 }
 
-export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch, focus = null, onFocused }: PaymentJobsPanelProps) {
+export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd, onAdvancedSearch, focus = null, onFocused, perDay = false }: PaymentJobsPanelProps) {
   const today = getFloridaDateString()
   // Solo la semana que corre (lunes a domingo); las otras, con las flechas
   const { week, isThisWeek, show } = useShownWeek(today)
@@ -218,7 +221,7 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
     headerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const countChip = <HeroChip icon={Briefcase}>{totals.count} {totals.count === 1 ? 'trabajo' : 'trabajos'}</HeroChip>
+  const countChip = <HeroChip icon={Briefcase}>{countLabel(totals.count, perDay)}</HeroChip>
 
   return (
     <div className="space-y-4">
@@ -297,11 +300,11 @@ export function PaymentJobsPanel({ scope, refreshKey, averageRate, onOpen, onAdd
         <div className="rounded-xl border border-dashed border-ink/[0.18] bg-white px-6 py-10 text-center">
           <Briefcase className="mx-auto h-9 w-9 text-ink/[0.25]" />
           <p className="mt-3 text-[15px] font-semibold text-ink">
-            {searching ? 'No encontramos trabajos con esa búsqueda' : `No hay trabajos ${filterWord}${isThisWeek ? 'esta semana' : 'en esa semana'}`}
+            {searching ? 'No encontramos trabajos con esa búsqueda' : perDay && !filterWord ? `No hay días anotados ${isThisWeek ? 'esta semana' : 'en esa semana'}` : `No hay trabajos ${filterWord}${isThisWeek ? 'esta semana' : 'en esa semana'}`}
           </p>
-          <p className="mt-1 text-[13px] text-ink-2">Usa el cronómetro o agrega un trabajo que ya hiciste.</p>
+          <p className="mt-1 text-[13px] text-ink-2">{perDay ? 'Al terminar el día, anota lo que hiciste.' : 'Usa el cronómetro o agrega un trabajo que ya hiciste.'}</p>
           <button type="button" onClick={onAdd} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-brand-dark">
-            <Plus className="h-4 w-4" /> Agregar trabajo
+            <Plus className="h-4 w-4" /> {perDay ? 'Anotar el total de un día' : 'Agregar trabajo'}
           </button>
           {!searching && <div className="mt-3"><PreviousWeekButton start={week.start} onShow={showPrevious} /></div>}
         </div>

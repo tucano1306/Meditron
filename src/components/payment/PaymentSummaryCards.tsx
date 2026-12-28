@@ -10,6 +10,7 @@ import { useTipsSwitch } from '../TipsToggle'
 import type { PaymentSummary } from './data'
 import type { PeriodKind } from './PeriodSheet'
 import { relativeDayLabel } from './shared'
+import { countLabel } from '@/lib/pay-companies'
 
 // Arriba de Por Pago: el mes en grande sobre el degradado de marca, la semana
 // con sus barras por día, y Hoy y Por cobrar en tarjetas. Cada una abre su detalle.
@@ -95,9 +96,11 @@ interface PaymentSummaryCardsProps {
   readonly onPeriodClick: (kind: PeriodKind) => void
   /** Las tarjetas Hoy y Por cobrar (solo en Trabajos) */
   readonly showStats?: boolean
+  /** La compañía anota un total por día (como Lyft): se cuentan días, no trabajos */
+  readonly perDay?: boolean
 }
 
-export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, showStats = true }: PaymentSummaryCardsProps) {
+export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, showStats = true, perDay = false }: PaymentSummaryCardsProps) {
   const { today, week, month, pending, weekDays } = summary
   // Con o sin propinas lo elige el interruptor de cada trabajo
   const { withTips } = useTipsSwitch()
@@ -127,8 +130,8 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, sh
             <ChevronRight className="ml-auto h-4 w-4 flex-shrink-0 text-white/70 transition-transform group-hover:translate-x-0.5" />
           </div>
           <div className="mt-3 text-[40px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[46px]">{formatCurrency(shown(month))}</div>
-          <Sub light>{month.count} trabajos · {formatHM(month.seconds)}</Sub>
-          <Sub light>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : 'Sin trabajos aún'}</Sub>
+          <Sub light>{countLabel(month.count, perDay)} · {formatHM(month.seconds)}</Sub>
+          <Sub light>{month.tips > 0 ? tipsLine(month) : month.count > 0 ? `${formatCurrency(rateOf(month))}/h` : perDay ? 'Sin días anotados aún' : 'Sin trabajos aún'}</Sub>
         </button>
 
         <div className="mt-4 rounded-2xl bg-white/[0.12] p-3 ring-1 ring-white/20">
@@ -150,13 +153,13 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, sh
             <div className="min-w-0 text-[22px] font-bold leading-tight tabular-nums">{formatCurrency(selected ? dayValue(selected) : shown(week))}</div>
             {selected ? (
               <div className="flex-shrink-0 text-right">
-                <Sub light>{selected.count} {selected.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(selected.seconds)}</Sub>
+                <Sub light>{perDay ? (selected.count > 0 ? formatHM(selected.seconds) : 'Sin anotar') : `${countLabel(selected.count, false)} · ${formatHM(selected.seconds)}`}</Sub>
                 {selected.tips > 0 && <Sub light>{withTips ? `Propinas ${formatCurrency(selected.tips)}` : `Con propinas ${formatCurrency(selected.earned)}`}</Sub>}
                 {selected.tips === 0 && selected.count > 0 && <Sub light>{formatCurrency(ratePerHour(dayValue(selected), selected.seconds))}/h</Sub>}
               </div>
             ) : (
               <div className="flex-shrink-0 text-right">
-                <Sub light>{week.count} trabajos · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
+                <Sub light>{countLabel(week.count, perDay)} · {week.count > 0 ? `${formatCurrency(rateOf(week))}/h` : '—'}</Sub>
                 {week.tips > 0 && <Sub light>{tipsLine(week)}</Sub>}
               </div>
             )}
@@ -175,7 +178,7 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, sh
       <div className="grid grid-cols-2 gap-3">
         <StatCard icon={<Clock className="h-4 w-4 text-sky-600" />} tint="bg-sky-100" label="Hoy" note={NOTE} onClick={() => onPeriodClick('today')}>
           <div className="text-[24px] font-extrabold leading-tight tracking-tight tabular-nums text-ink">{formatCurrency(shown(today))}</div>
-          <Sub>{today.count} {today.count === 1 ? 'trabajo' : 'trabajos'} · {formatHM(today.seconds)}</Sub>
+          <Sub>{perDay ? (today.count > 0 ? formatHM(today.seconds) : 'Sin anotar') : `${countLabel(today.count, false)} · ${formatHM(today.seconds)}`}</Sub>
           {today.count > 0 && <Sub>{formatCurrency(rateOf(today))}/h</Sub>}
           {today.tips > 0 && <Sub>{tipsLine(today)}</Sub>}
         </StatCard>
@@ -190,7 +193,7 @@ export function PaymentSummaryCards({ summary, onPendingClick, onPeriodClick, sh
           <div className={`text-[24px] font-extrabold leading-tight tracking-tight tabular-nums ${pending.count > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
             {formatCurrency(pending.pending)}
           </div>
-          <Sub>{pending.count > 0 ? `${pending.count} ${pending.count === 1 ? 'trabajo' : 'trabajos'}` : 'Todo cobrado'}</Sub>
+          <Sub>{pending.count > 0 ? countLabel(pending.count, perDay) : 'Todo cobrado'}</Sub>
           {pending.oldestDate && <Sub>Desde {formatKeyShort(pending.oldestDate)}</Sub>}
         </StatCard>
       </div>

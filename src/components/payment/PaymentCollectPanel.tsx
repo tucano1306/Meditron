@@ -7,10 +7,10 @@ import { formatKeyShort, formatTime12 } from '@/lib/report-format'
 import type { DateRange } from '@/lib/date-keys'
 import { formatRange, shownColor } from '@/lib/display'
 import { scheduledPeriod } from '@/lib/pay-schedule'
-import { isJobCounted, jobOwed, jobPay, jobTitle, methodLabel, newestJobFirst, type PaymentJob } from '@/lib/payment-jobs'
+import { companyTip, isJobCounted, jobOwed, jobPay, jobTitle, methodLabel, newestJobFirst, type PaymentJob } from '@/lib/payment-jobs'
 import { METHOD_ICONS } from './shared'
 import { JobStatusPill } from './JobStatus'
-import { countLabel } from '@/lib/pay-companies'
+import { countLabel, countsDays } from '@/lib/pay-companies'
 import { isInOpenPeriod } from '@/lib/collect-summary'
 import { coveredJobOf, type JobPayment } from '@/lib/job-payments'
 import { floridaDateKey, scopeParam, useFetchData, type JobsResult } from './data'
@@ -58,7 +58,7 @@ function groupJobs(pending: readonly PaymentJob[], collected: readonly PaymentJo
       companyId: job.companyId,
       label: job.company?.name ?? job.client ?? 'Sin cliente',
       color: job.company?.color ?? null,
-      perDay: job.company?.payType === 'per_day',
+      perDay: countsDays(job.company?.payType),
       jobs: [],
       collected: [],
     }
@@ -120,7 +120,9 @@ function CollectJobCard({ job, onOpen, how }: {
 }) {
   const owed = jobOwed(job)
   const pay = jobPay(job)
-  const extras = owed - pay
+  // La propina que paga la compañía (total del día) no es un gasto
+  const tip = companyTip(job)
+  const extras = owed - pay - tip
   const title = jobTitle(job)
   const collected = how !== undefined
   return (
@@ -158,10 +160,11 @@ function CollectJobCard({ job, onOpen, how }: {
         <div className="flex flex-shrink-0 flex-col items-end gap-0.5">
           <span className={`text-[18px] font-bold tabular-nums ${collected ? 'text-emerald-700' : 'text-amber-700'}`}>{formatCurrency(owed)}</span>
           {/* El pago (lo mismo que en Trabajos) y los gastos que te devuelven */}
-          {extras > 0.004 && (
+          {(extras > 0.004 || tip > 0.004) && (
             <span data-pay-split className="flex flex-col items-end text-[11px] leading-snug tabular-nums text-ink-2">
               <span>Pago {formatCurrency(pay)}</span>
-              <span>Gastos {formatCurrency(extras)}</span>
+              {tip > 0.004 && <span>Propinas {formatCurrency(tip)}</span>}
+              {extras > 0.004 && <span>Gastos {formatCurrency(extras)}</span>}
             </span>
           )}
         </div>
@@ -223,12 +226,12 @@ function OpenJobsNotice({ jobs, onOpen }: { readonly jobs: readonly PaymentJob[]
   )
 }
 
-/** Todos de compañías que pagan por día: se cuentan días */
+/** Todos de compañías que pagan por día o anotan el total del día: se cuentan días */
 function allPerDay(jobs: readonly PaymentJob[]): boolean {
-  return jobs.length > 0 && jobs.every(job => job.company?.payType === 'per_day')
+  return jobs.length > 0 && jobs.every(job => countsDays(job.company?.payType))
 }
 
-/** Cuántos: trabajos o, si todos son de compañías que pagan por día, días */
+/** Cuántos: trabajos o, si todos son de compañías que se cuentan por día, días */
 function unitsOf(jobs: readonly PaymentJob[]): number {
   return allPerDay(jobs) ? new Set(jobs.map(job => `${job.companyId}:${job.date}`)).size : jobs.length
 }

@@ -6,6 +6,7 @@ import { COUNTED_JOBS, jobInclude, serializeJob } from '@/lib/payment-store'
 import { addDaysToKey, getPayPeriod } from '@/lib/companies'
 import { jobEarned, jobOwed, NO_PAYMENT_METHOD, ratePerHour, summarizeJobs, type PaymentJob } from '@/lib/payment-jobs'
 import { getFloridaDateString } from '@/lib/utils'
+import { countsDays } from '@/lib/pay-companies'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -48,7 +49,7 @@ function companyGroups(jobs: PaymentJob[]) {
   for (const job of jobs) {
     if (!job.companyId || !job.company) continue
     const group = groups.get(job.companyId) ?? {
-      id: job.companyId, name: job.company.name, color: job.company.color, perDay: job.company.payType === 'per_day',
+      id: job.companyId, name: job.company.name, color: job.company.color, perDay: countsDays(job.company.payType),
       earned: 0, tips: 0, count: 0, seconds: 0, pending: 0, dates: new Set<string>(),
     }
     group.earned += jobEarned(job)

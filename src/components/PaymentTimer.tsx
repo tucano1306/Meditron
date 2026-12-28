@@ -11,6 +11,7 @@ import { StartTimePicker } from './StartTimePicker'
 import { CollectWithPhoto, METHOD_ICONS, PAY_ACCENT } from './payment/shared'
 import { PayCompanyBar } from './payment/PayCompanyBar'
 import { AddJobButton } from './payment/AddJobButton'
+import { DayTotalPanel } from './payment/DayTotalPanel'
 import { JobStatusPill } from './payment/JobStatus'
 import { PayAmountField, plannedAmount, useDayCovered } from './payment/PayAmountField'
 import { paysFareShare, paysPerDay, suggestedAmount, type PayCompany } from '@/lib/pay-companies'
@@ -43,6 +44,13 @@ interface PaymentTimerProps {
    * compañía elegida no lo usa (sin esto, solo se avisa)
    */
   readonly onAddJob?: () => void
+  /**
+   * Compañía de «Total del día» (como Lyft): en lugar del cronómetro se ve lo
+   * de hoy y de la semana; tocar un día lo abre para anotar o cambiar su total
+   */
+  readonly onDayTotal?: (date: string, job: PaymentJob | null) => void
+  /** Cambia cuando se guardó algo (para volver a pedir los días) */
+  readonly refreshKey?: number
 }
 
 interface FinishDraft {
@@ -321,7 +329,7 @@ function FinishSheet({ elapsed, company, initialClient, initialNotes, busy, erro
   )
 }
 
-export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany, onCompanyMenu, onAddJob }: Readonly<PaymentTimerProps>) {
+export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange, onManageCompanies, onEditCompany, onCompanyMenu, onAddJob, onDayTotal, refreshKey = 0 }: Readonly<PaymentTimerProps>) {
   const [isRunning, setIsRunning] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [startTime, setStartTime] = useState<Date | null>(null)
@@ -564,8 +572,10 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
   }
 
   const company = companies?.find(c => c.id === companyId) ?? null
+  // Compañía de «Total del día»: se anota lo de cada día, sin cronómetro
+  const dayTotal = !isRunning && company !== null && company.payType === 'daily_total' && onDayTotal !== undefined
   // La compañía elegida no usa cronómetro: sus trabajos se anotan a mano
-  const timerOff = !isRunning && company !== null && !company.timerEnabled
+  const timerOff = !isRunning && company !== null && !company.timerEnabled && !dayTotal
 
   const handleSelectVehicle = (value: string) => {
     const next = vehicleType === value ? '' : value
@@ -600,7 +610,7 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         )}
 
         {/* Tiempo */}
-        {!timerOff && (
+        {!timerOff && !dayTotal && (
         <div className="py-3 text-center">
           {isRunning && <div className="mb-1.5 flex justify-center"><JobStatusPill closed={false} /></div>}
           {(!isRunning || client || company?.name) && (
@@ -707,7 +717,9 @@ export function PaymentTimer({ onComplete, companies, companyId, onCompanyChange
         {error && <div className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#dc2626]">{error}</div>}
 
         {/* Botones */}
-        {timerOff ? (
+        {dayTotal && company && onDayTotal ? (
+          <DayTotalPanel company={company} refreshKey={refreshKey} onOpen={onDayTotal} />
+        ) : timerOff ? (
           <div className="space-y-2.5 pt-1">
             {onAddJob && <AddJobButton capture={false} detail={`A mano · ${company.name}`} onClick={onAddJob} />}
             <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-center text-[12px] text-ink-2">

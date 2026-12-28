@@ -43,6 +43,8 @@ export const JOB_EXTRAS: readonly { key: JobExtraKey; label: string }[] = [
 /** Lo que hace falta de un trabajo para saber cuánto dejó */
 export type JobMoney = Pick<PaymentJob, 'amount' | 'tip'> & Partial<Pick<PaymentJob, JobExtraKey>> & {
   fare?: Pick<JobFareInfo, 'refunds'> | null
+  /** Su compañía: dice si la propina la paga ella (total del día) o es cash del cliente */
+  company?: { payType?: string } | null
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100
@@ -216,9 +218,25 @@ export function jobTotal(job: JobMoney): number {
   return cents(job.amount + job.tip + sumExtras(job))
 }
 
-/** Lo que te debe la compañía por el trabajo: el pago + lo que te devuelven. La propina cash no: ya la tienes */
+/**
+ * La propina la paga la compañía junto con el pago (como Lyft: va dentro del
+ * total del día que te deposita). En las demás es la propina cash del cliente
+ */
+export function tipPaidByCompany(job: Pick<JobMoney, 'company'>): boolean {
+  return job.company?.payType === 'daily_total'
+}
+
+/** La propina que te debe la compañía (total del día); 0 si es cash del cliente */
+export function companyTip(job: Pick<JobMoney, 'tip' | 'company'>): number {
+  return tipPaidByCompany(job) ? job.tip : 0
+}
+
+/**
+ * Lo que te debe la compañía por el trabajo: el pago + lo que te devuelven (+ la
+ * propina si la paga ella). La propina cash no: ya la tienes
+ */
 export function jobOwed(job: JobMoney): number {
-  return cents(job.amount + sumExtras(job))
+  return cents(job.amount + sumExtras(job) + companyTip(job))
 }
 
 /** Lo ganado por hora (pago + propina) */
@@ -226,23 +244,29 @@ export function ratePerHour(earned: number, seconds: number): number {
   return seconds > 0 ? earned / (seconds / 3600) : 0
 }
 
-/** Lo ganado en un trabajo como se ve en la app: con la propina cash o solo el pago (vista "Con / Sin propina") */
+/**
+ * Lo ganado en un trabajo como se ve en la app: con la propina cash o solo el
+ * pago (vista "Con / Sin propina"). La propina que paga la compañía (total del
+ * día) no es cash: va siempre
+ */
 export function viewEarned(job: JobMoney, withTips: boolean): number {
-  return withTips ? jobEarned(job) : jobPay(job)
+  return withTips ? jobEarned(job) : cents(jobPay(job) + companyTip(job))
 }
 
 /** Lo ganado de unos totales y lo ganado por hora, como se ve en la app (vista "Con / Sin propina") */
-export function viewTotals(totals: Pick<JobTotals, 'earned' | 'amount' | 'rate' | 'seconds'>, withTips: boolean): { earned: number; rate: number } {
-  return withTips
-    ? { earned: totals.earned, rate: totals.rate }
-    : { earned: totals.amount, rate: ratePerHour(totals.amount, totals.seconds) }
+export function viewTotals(totals: Pick<JobTotals, 'earned' | 'amount' | 'rate' | 'seconds' | 'companyTips'>, withTips: boolean): { earned: number; rate: number } {
+  if (withTips) return { earned: totals.earned, rate: totals.rate }
+  const earned = cents(totals.amount + (totals.companyTips ?? 0))
+  return { earned, rate: ratePerHour(earned, totals.seconds) }
 }
 
 /** Nombre del trabajo para mostrar: cliente, pasajero, compañía, número o "Trabajo" */
 export function jobTitle(job: Pick<PaymentJob, 'client' | 'jobNumber'> & {
-  company?: Pick<JobCompany, 'name'> | null
+  company?: (Pick<JobCompany, 'name'> & { payType?: string }) | null
   fare?: Pick<JobFareInfo, 'passenger'> | null
 }): string {
+  // Compañía de «Total del día» (como Lyft): el registro es lo de todo un día
+  if (job.company?.payType === 'daily_total' && !job.client) return 'Total del día'
   return job.client || job.fare?.passenger || job.company?.name || (job.jobNumber ? `Trabajo #${job.jobNumber}` : 'Trabajo')
 }
 
@@ -257,6 +281,8 @@ export interface JobTotals {
   /** Pagos sin lo que te devuelven */
   amount: number
   tips: number
+  /** De esas propinas, las que paga la compañía con el pago (total del día): no son cash */
+  companyTips?: number
   /** Tolls, parking y misceláneos que te devuelven (no son ganancia) */
   extras: number
   /** Pagos + propinas */
@@ -281,6 +307,7 @@ export function summarizeJobs(jobs: readonly CountableJob[]): JobTotals {
       acc.seconds += job.duration
       acc.amount += jobPay(job)
       acc.tips += job.tip
+      acc.companyTips += companyTip(job)
       acc.extras += jobExtras(job)
       if (job.paymentStatus === 'pending') {
         acc.pending += jobOwed(job)
@@ -288,10 +315,11 @@ export function summarizeJobs(jobs: readonly CountableJob[]): JobTotals {
       }
       return acc
     },
-    { count: 0, seconds: 0, amount: 0, tips: 0, extras: 0, earned: 0, total: 0, rate: 0, pending: 0, pendingCount: 0 }
+    { count: 0, seconds: 0, amount: 0, tips: 0, companyTips: 0, extras: 0, earned: 0, total: 0, rate: 0, pending: 0, pendingCount: 0 }
   )
   totals.amount = cents(totals.amount)
   totals.tips = cents(totals.tips)
+  totals.companyTips = cents(totals.companyTips)
   totals.extras = cents(totals.extras)
   totals.pending = cents(totals.pending)
   totals.earned = cents(totals.amount + totals.tips)

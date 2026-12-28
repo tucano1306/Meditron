@@ -10,6 +10,7 @@ import { dateKeyToUTC, toDateKey } from './date-keys'
 import { floridaWallTimeToUTC, getFloridaDateString } from './utils'
 import { invalid, isDateKey, optionalMoney, optionalText, type Result } from './input'
 import { isPaymentMethod } from './payment-jobs'
+import { countsDays } from './pay-companies'
 import { companyWhere } from './payment-search'
 import { COUNTED_JOBS } from './payment-store'
 import { coveredJobOf, JOB_PAYMENT_LIMITS, type JobPayment } from './job-payments'
@@ -40,7 +41,7 @@ function serializePayment(row: Prisma.JobPaymentGetPayload<{ include: typeof pay
   return {
     id: row.id,
     companyId: row.companyId,
-    company: row.company ? { name: row.company.name, color: row.company.color, perDay: row.company.payType === 'per_day' } : null,
+    company: row.company ? { name: row.company.name, color: row.company.color, perDay: countsDays(row.company.payType) } : null,
     paidOn: toDateKey(row.paidOn),
     amount: row.amount,
     netAmount: row.netAmount,
