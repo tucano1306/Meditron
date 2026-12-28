@@ -878,6 +878,9 @@ model DispatchInbox {
   busCompany      Company?    @relation(fields: [busCompanyId], references: [id], onDelete: SetNull)
   /// Cuándo llegó el último correo de un trabajo
   lastMailAt      DateTime?
+  /// «Comenzar solos a su hora»: desde cuándo los próximos empiezan solos a la
+  /// hora de la recogida (null: el chofer toca Comenzar)
+  autoStartSince  DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 

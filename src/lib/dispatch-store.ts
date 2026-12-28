@@ -165,11 +165,19 @@ export async function companyChoices(userId: string): Promise<{ payCompanies: Co
   return { payCompanies, companies }
 }
 
-/** Cambia a qué compañía van los carros y los buses (solo compañías del usuario) */
-export async function setInboxCompanies(userId: string, body: Record<string, unknown>): Promise<Result<DispatchInbox>> {
+/**
+ * Cambia a qué compañía van los carros y los buses (solo compañías del
+ * usuario) y si los próximos empiezan solos a su hora (`autoStart`)
+ */
+export async function setInboxSettings(userId: string, body: Record<string, unknown>): Promise<Result<DispatchInbox>> {
   const inbox = await inboxOf(userId)
   const choices = await companyChoices(userId)
   const data: Prisma.DispatchInboxUncheckedUpdateInput = {}
+  if (body.autoStart !== undefined) {
+    if (typeof body.autoStart !== 'boolean') return { ok: false, error: 'Datos inválidos' }
+    // Encendido: desde ahora (si ya estaba encendido, desde cuando lo estaba)
+    data.autoStartSince = body.autoStart ? inbox.autoStartSince ?? new Date() : null
+  }
   if (body.carPayCompanyId !== undefined) {
     const id = body.carPayCompanyId
     if (id !== null && !choices.payCompanies.some(c => c.id === id)) return { ok: false, error: 'Elige una compañía de Por Pago que pague un % del viaje' }
@@ -181,6 +189,7 @@ export async function setInboxCompanies(userId: string, body: Record<string, unk
     data.busCompanyId = id as string | null
   }
   const updated = await prisma.dispatchInbox.update({ where: { id: inbox.id }, data })
+  if (body.carPayCompanyId === undefined && body.busCompanyId === undefined) return { ok: true, value: updated }
   // Los próximos sin compañía (y los que no eligió el chofer) siguen la nueva elección
   const pending = await prisma.upcomingJob.findMany({ where: { userId, status: 'upcoming', companyPicked: false } })
   for (const job of pending) {
@@ -475,11 +484,20 @@ export type DispatchMode = 'payment' | 'hourly'
  * Si el chofer ya pidió su dirección de Meditron y, si no, si esta compañía es
  * la que recibiría sus trabajos (para invitarlo a configurarla solo ahí).
  */
-export async function dispatchStateFor(userId: string, mode: DispatchMode, companyId: string): Promise<{ enabled: boolean; suggested: boolean }> {
-  const inbox = await prisma.dispatchInbox.findUnique({ where: { userId }, select: { id: true } })
-  if (inbox) return { enabled: true, suggested: false }
+/**
+ * `autoStartSince`: desde cuándo sus próximos empiezan solos a su hora (null:
+ * los comienza él; ver dispatch-autostart)
+ */
+export async function dispatchStateFor(userId: string, mode: DispatchMode, companyId: string): Promise<{ enabled: boolean; suggested: boolean; autoStartSince: string | null }> {
+  const inbox = await prisma.dispatchInbox.findUnique({ where: { userId }, select: { id: true, autoStartSince: true } })
+  if (inbox) return { enabled: true, suggested: false, autoStartSince: inbox.autoStartSince?.toISOString() ?? null }
   const suggested = await suggestedCompanies(userId)
-  return { enabled: false, suggested: (mode === 'payment' ? suggested.carPayCompanyId : suggested.busCompanyId) === companyId }
+  return { enabled: false, suggested: (mode === 'payment' ? suggested.carPayCompanyId : suggested.busCompanyId) === companyId, autoStartSince: null }
+}
+
+/** Tiene un turno de Por Hora en curso (no se puede comenzar otro hasta terminarlo) */
+export async function hasRunningShift(userId: string): Promise<boolean> {
+  return (await prisma.timeEntry.findFirst({ where: { userId, endTime: null }, select: { id: true } })) !== null
 }
 
 /**
@@ -646,8 +664,7 @@ async function startHourly(userId: string, row: UpcomingJob, now: Date): Promise
   const existing = await prisma.timeEntry.findFirst({ where: { userId, companyId: company.id, jobNumber: row.jobNumber }, select: { id: true, startTime: true } })
   if (existing) return { ok: true, value: { mode: 'hourly', companyId: company.id, entryId: existing.id, startTime: existing.startTime.toISOString(), existing: true } }
   if (!company.timerEnabled) return { ok: false, error: timerOffError(company) }
-  const running = await prisma.timeEntry.findFirst({ where: { userId, endTime: null }, select: { id: true } })
-  if (running) return { ok: false, error: 'Ya tienes un turno en curso. Termínalo antes de comenzar este.', status: 409 }
+  if (await hasRunningShift(userId)) return { ok: false, error: 'Ya tienes un turno en curso. Termínalo antes de comenzar este.', status: 409 }
   const week = await getOrCreateWeek(now, userId)
   const f = getFloridaDateComponents(now)
   const entry = await prisma.timeEntry.create({

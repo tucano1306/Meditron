@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { AlertTriangle, Ban, Bus, Car, Clock, MapPin, MessageSquare, Plane, Play, StickyNote, Users, Wallet, X } from 'lucide-react'
+import { AlarmClock, AlertTriangle, Ban, Bus, Car, Clock, MapPin, MessageSquare, Plane, Play, StickyNote, Users, Wallet, X } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { UpcomingJobView } from '@/lib/dispatch-store'
 import { formatCurrency } from '@/lib/utils'
@@ -15,6 +15,8 @@ interface UpcomingJobSheetProps {
   readonly error: string | null
   /** false: llegó sin compañía; primero se dice de cuál es */
   readonly canStart: boolean
+  /** «Comenzar solos a su hora»: "Empieza solo a las 2:21 PM" (null: apagado o no empieza solo) */
+  readonly autoLine?: string | null
   readonly onStart: () => void
   readonly onDismiss: () => void
   readonly onClose: () => void
@@ -33,7 +35,7 @@ function Row({ icon, label, children }: { readonly icon: ReactNode; readonly lab
 }
 
 // Todo lo que trae el correo del trabajo, para leerlo antes de comenzar
-export function UpcomingJobSheet({ job, now, busy, error, canStart, onStart, onDismiss, onClose }: UpcomingJobSheetProps) {
+export function UpcomingJobSheet({ job, now, busy, error, canStart, autoLine = null, onStart, onDismiss, onClose }: UpcomingJobSheetProps) {
   const cancelled = job.cancelledAt !== null
   const when = [dayLabel(job.date, now), time12(job.time)].filter(Boolean).join(' · ')
   const until = untilLabel(job.pickupAt, now)
@@ -122,9 +124,18 @@ export function UpcomingJobSheet({ job, now, busy, error, canStart, onStart, onD
             </Row>
           )}
         </div>
-        <p className="text-center text-[12px] text-ink-3">
-          {canStart ? 'Al tocar Comenzar empieza el trabajo en la app con la hora de ahora.' : 'Primero di de qué compañía es (en la tarjeta).'}
-        </p>
+        {canStart && autoLine ? (
+          <div data-auto-start="sheet" className="space-y-0.5 text-center text-[12px]">
+            <p className="flex items-center justify-center gap-1.5 font-semibold text-emerald-700">
+              <AlarmClock className="h-3.5 w-3.5 flex-shrink-0" /> {autoLine}
+            </p>
+            <p className="text-ink-3">Si tocas Comenzar antes, empieza con la hora de ahora.</p>
+          </div>
+        ) : (
+          <p className="text-center text-[12px] text-ink-3">
+            {canStart ? 'Al tocar Comenzar empieza el trabajo en la app con la hora de ahora.' : 'Primero di de qué compañía es (en la tarjeta).'}
+          </p>
+        )}
       </div>
     </BottomSheet>
   )

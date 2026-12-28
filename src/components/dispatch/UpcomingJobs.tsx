@@ -2,23 +2,27 @@
 
 import { useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { AlertTriangle, Bus, Car, ChevronDown, ChevronRight, Mail, Play, Undo2, X } from 'lucide-react'
+import { AlarmClock, AlertTriangle, Bus, Car, ChevronDown, ChevronRight, Loader2, Mail, Play, Undo2, X } from 'lucide-react'
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useNow } from '@/hooks/useNow'
 import { formatCurrency } from '@/lib/utils'
 import type { JobFocus } from '@/lib/job-focus'
-import { ASK_BEFORE_MS, dayLabel, shortName, time12, untilLabel } from './format'
+import { ASK_BEFORE_MS, autoStartLine, dayLabel, shortName, time12, untilLabel } from './format'
 import { RepeatBadge } from '@/components/ui/RepeatBadge'
 import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
+import { autoStartOf } from '@/lib/auto-start'
 
 // Los trabajos que llegaron por correo (LPC y Dignitary) y no han empezado, de
 // la compañía elegida y de nadie más. «Comenzar» crea el trabajo en la app con
-// la hora de ahora. Mientras la pantalla está abierta se lee el buzón cada
-// pocos minutos, así los nuevos aparecen solos; y si llega el aviso de uno al
-// teléfono (JobAlerts), la lista se pide otra vez. «Ver trabajo» en el
-// pantallazo de un aviso abre ese trabajo (con su tarjeta en el medio de la
-// pantalla, debajo de la hoja).
+// la hora de ahora. Con «Comenzar solos a su hora» encendido, cada uno empieza
+// solo a la hora de la recogida (src/lib/dispatch-autostart.ts): con la app a
+// la vista, en ese momento se le pide al servidor y se muestra en curso; con la
+// app cerrada lo hace la revisión de cada 5 minutos y llega un aviso. Mientras
+// la pantalla está abierta se lee el buzón cada pocos minutos, así los nuevos
+// aparecen solos; y si llega el aviso de uno al teléfono (JobAlerts), la lista
+// se pide otra vez. «Ver trabajo» en el pantallazo de un aviso abre ese trabajo
+// (con su tarjeta en el medio de la pantalla, debajo de la hoja).
 
 const UpcomingJobSheet = dynamic(() => import('./UpcomingJobSheet').then(m => m.UpcomingJobSheet), { ssr: false })
 const DispatchSetupSheet = dynamic(() => import('./DispatchSetupSheet').then(m => m.DispatchSetupSheet), { ssr: false })
@@ -28,9 +32,22 @@ type Mode = 'payment' | 'hourly'
 interface UpcomingData {
   enabled: boolean
   suggested: boolean
+  /** «Comenzar solos a su hora»: desde cuándo está encendido (null: apagado) */
+  autoStartSince: string | null
+  /** Por Hora: hay un turno en curso (el próximo no empieza solo hasta terminarlo) */
+  shiftRunning?: boolean
   jobs: UpcomingJobView[]
   unassigned: UpcomingJobView[]
 }
+
+/** Lo que responde /api/dispatch/sync de los que empezaron solos (o no pudieron) */
+interface SyncData {
+  started?: { upcomingId: string; jobNumber: string; started: StartedJob }[]
+  failed?: { upcomingId: string; error: string }[]
+}
+
+/** Lo que dice una tarjeta de «Comenzar solos a su hora» */
+type AutoNote = { kind: 'later'; text: string } | { kind: 'due'; late: boolean } | { kind: 'blocked' }
 
 interface UpcomingJobsProps {
   readonly mode: Mode
@@ -38,12 +55,21 @@ interface UpcomingJobsProps {
   readonly companyName: string | null
   /** Cambia cuando la página vuelve a cargar lo suyo */
   readonly refreshKey?: number
-  readonly onStarted: (started: StartedJob, job: UpcomingJobView) => void
+  /** Empezó un próximo: al tocar Comenzar o solo, a su hora (`auto`) */
+  readonly onStarted: (started: StartedJob, job: Pick<UpcomingJobView, 'jobNumber'>, auto: boolean) => void
   /** «Ver trabajo» en el pantallazo de un aviso: ese trabajo se abre (src/lib/job-focus.ts) */
   readonly focus?: JobFocus | null
 }
 
 const SYNC_EVERY_MS = 3 * 60 * 1000
+/** Con la app a la vista: cada cuánto se mira si a uno ya le llegó su hora para pedirle al servidor que lo comience */
+const AUTO_CHECK_EVERY_MS = 15_000
+/**
+ * Pasada su hora, cuánto se sigue pidiendo así y la tarjeta dice «Empezando
+ * solo…»; si después de esto sigue aquí (sin conexión, o no pudo), dice que no
+ * empezó y que se toque Comenzar
+ */
+const AUTO_DUE_MS = 10 * 60 * 1000
 /** Los más cercanos que se ven sin abrir la lista (lo demás de la pantalla no queda tan abajo) */
 const SHOWN_FIRST = 2
 /** Entre el primer toque de "Es de …" y el que lo confirma */
@@ -88,13 +114,15 @@ interface CardProps {
   readonly busy: boolean
   readonly asking: boolean
   readonly error: string | null
+  /** «Comenzar solos a su hora» (null: apagado o no empieza solo) */
+  readonly auto: AutoNote | null
   readonly onOpen: () => void
   readonly onStart: () => void
   readonly onCancelAsk: () => void
   readonly onDismiss: () => void
 }
 
-function UpcomingCard({ job, glow, now, busy, asking, error, onOpen, onStart, onCancelAsk, onDismiss }: CardProps) {
+function UpcomingCard({ job, glow, now, busy, asking, error, auto, onOpen, onStart, onCancelAsk, onDismiss }: CardProps) {
   const cancelled = job.cancelledAt !== null
   const tone = cancelled ? 'card-tone-rose' : job.modifiedAt ? 'card-tone-amber' : 'card-tone-sky'
   const VehicleIcon = job.vehicleClass === 'bus' ? Bus : Car
@@ -179,6 +207,29 @@ function UpcomingCard({ job, glow, now, busy, asking, error, onOpen, onStart, on
         )}
       </div>
 
+      {auto?.kind === 'later' && (
+        <p data-auto-start="later" className="mt-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700">
+          <AlarmClock className="h-3.5 w-3.5 flex-shrink-0" />
+          <span className="min-w-0 truncate">{auto.text}</span>
+        </p>
+      )}
+      {auto?.kind === 'due' && (
+        error || auto.late ? (
+          <p data-auto-start="failed" className="mt-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-rose-700">
+            <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" /> {error ? 'No empezó solo.' : 'No empezó solo. Toca Comenzar.'}
+          </p>
+        ) : (
+          <p data-auto-start="due" className="mt-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700">
+            <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin" /> Empezando solo…
+          </p>
+        )
+      )}
+      {auto?.kind === 'blocked' && (
+        <div data-auto-start="blocked" className="mt-2.5 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+          <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" />
+          <span className="min-w-0 flex-1">No empezó solo: tienes otro turno en curso. Termínalo y toca Comenzar.</span>
+        </div>
+      )}
       {asking && (
         <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
@@ -210,6 +261,14 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
   // Sube para volver a pedir la lista (tras leer el buzón o una acción)
   const [reloadKey, setReloadKey] = useState(0)
   const reload = () => setReloadKey(k => k + 1)
+  const [autoBusy, setAutoBusy] = useState(false)
+  const [autoError, setAutoError] = useState<string | null>(null)
+  // Lo último que se vio, para lo que corre fuera del render (la lectura del buzón y los avisos)
+  const latest = useRef({ mode, companyId, onStarted, data: null as UpcomingData | null, errors: {} as Record<string, string> })
+  /** Los trabajos de la app que ya se mostraron en curso (llegan por la lectura y por el aviso) */
+  const announced = useRef(new Set<string>())
+  /** Pide leer el buzón ahora (y comenzar los que ya les tocó) */
+  const syncNow = useRef<(() => void) | null>(null)
 
   // «Ver trabajo» en el pantallazo: solo en la pantalla de su compañía (o si
   // llegó sin compañía), nunca en otra. La lista se ve entera y se pide otra
@@ -242,6 +301,10 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
 
   const current = data && data.key === key ? data.value : null
   const enabled = current?.enabled === true
+  const autoSince = current?.autoStartSince ? new Date(current.autoStartSince).getTime() : null
+  useEffect(() => {
+    latest.current = { mode, companyId, onStarted, data: current, errors }
+  })
 
   // Cuando la lista trae el trabajo del aviso: su hoja abierta y su tarjeta en
   // el medio de la pantalla (debajo); el aviso de varios, la lista a la vista
@@ -274,12 +337,22 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
   useEffect(() => {
     if (!enabled) return
     let stopped = false
+    let busy = false
     const tick = () => {
-      if (document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible' || busy) return
+      busy = true
       fetch('/api/dispatch/sync', { method: 'POST' })
+        .then(res => res.json())
+        .then((json: { success?: boolean; data?: SyncData }) => {
+          if (!stopped && json.success && json.data) showAutoStarted(json.data)
+        })
         .catch(() => { /* sin conexión: la lista que ya se ve sigue */ })
-        .finally(() => { if (!stopped) setReloadKey(k => k + 1) })
+        .finally(() => {
+          busy = false
+          if (!stopped) setReloadKey(k => k + 1)
+        })
     }
+    syncNow.current = tick
     const first = setTimeout(tick, 0)
     const id = setInterval(tick, SYNC_EVERY_MS)
     const onVisible = () => {
@@ -288,17 +361,46 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopped = true
+      syncNow.current = null
       clearTimeout(first)
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
     }
+    // showAutoStarted lee todo de `latest`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled])
 
-  // Llegó el aviso de un trabajo (public/sw.js): la lista se pide otra vez
+  // «Comenzar solos a su hora» con la app a la vista: cuando a uno le llega su
+  // hora se le pide al servidor enseguida (no hay que esperar la revisión de
+  // cada pocos minutos) y se repite mientras siga aquí, unos minutos
+  useEffect(() => {
+    if (!enabled || autoSince === null) return
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const { data: shown, mode: shownMode, errors: failed } = latest.current
+      if (!shown || (shownMode === 'hourly' && shown.shiftRunning)) return
+      const at = Date.now()
+      // Uno que no pudo (dice por qué) no se pide a cada rato: lo reintenta la lectura de cada pocos minutos
+      const due = shown.jobs.some(job => {
+        const pickupAt = job.pickupAt ? new Date(job.pickupAt).getTime() : null
+        return pickupAt !== null && at - pickupAt < AUTO_DUE_MS && !failed[job.id]
+          && autoStartOf({ pickupAt, cancelled: job.cancelledAt !== null, hasCompany: true }, autoSince, at) === 'due'
+      })
+      if (due) syncNow.current?.()
+    }, AUTO_CHECK_EVERY_MS)
+    return () => clearInterval(id)
+  }, [enabled, autoSince])
+
+  // Llegó el aviso de un trabajo (public/sw.js): la lista se pide otra vez. Si
+  // es uno que empezó solo, de esta compañía, se muestra en curso
   useEffect(() => {
     if (!enabled || !('serviceWorker' in navigator)) return
     const onMessage = (event: MessageEvent) => {
-      if ((event.data as { type?: string } | null)?.type === 'JOB_ALERT') setReloadKey(k => k + 1)
+      const message = event.data as { type?: string; kind?: string; alert?: { card?: { number?: string | null; started?: StartedJob } } } | null
+      if (message?.type !== 'JOB_ALERT') return
+      setReloadKey(k => k + 1)
+      const card = message.alert?.card
+      if (message.kind === 'started' && card?.started && card.number) announce(card.started, card.number)
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)
@@ -323,6 +425,63 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
     setData(prev => prev && { ...prev, value: { ...prev.value, jobs: prev.value.jobs.filter(j => j.id !== id), unassigned: prev.value.unassigned.filter(j => j.id !== id) } })
   }
 
+  /** Uno que empezó solo: si es de esta pantalla (su compañía), se muestra en curso, una sola vez */
+  function announce(started: StartedJob, jobNumber: string) {
+    const here = latest.current
+    if (started.mode !== here.mode || started.companyId !== here.companyId || started.existing) return
+    if (announced.current.has(started.entryId)) return
+    announced.current.add(started.entryId)
+    here.onStarted(started, { jobNumber }, true)
+  }
+
+  /** Lo que dijo la lectura del buzón de los que empezaron solos y de los que no pudieron */
+  function showAutoStarted(result: SyncData) {
+    for (const item of result.started ?? []) announce(item.started, item.jobNumber)
+    const shown = latest.current.data
+    for (const item of result.failed ?? []) {
+      if (shown?.jobs.some(job => job.id === item.upcomingId)) setError(item.upcomingId, item.error)
+    }
+  }
+
+  const toggleAuto = async () => {
+    if (!current || autoBusy) return
+    const before = current.autoStartSince
+    const on = before === null
+    setAutoBusy(true)
+    setAutoError(null)
+    // Se ve enseguida; la hora exacta la dice el servidor al pedir la lista otra vez
+    const setSince = (since: string | null) => setData(prev => prev && { ...prev, value: { ...prev.value, autoStartSince: since } })
+    setSince(on ? new Date().toISOString() : null)
+    try {
+      const res = await fetch('/api/dispatch', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoStart: on }),
+      })
+      const json = await res.json() as { success?: boolean }
+      if (!json.success) throw new Error('not saved')
+    } catch {
+      setSince(before)
+      setAutoError('No se pudo guardar. Inténtalo otra vez.')
+    } finally {
+      setAutoBusy(false)
+      reload()
+    }
+  }
+
+  /** «Comenzar solos a su hora» en una tarjeta de esta compañía */
+  const autoOf = (job: UpcomingJobView): AutoNote | null => {
+    const pickupAt = job.pickupAt ? new Date(job.pickupAt).getTime() : null
+    const state = autoStartOf({ pickupAt, cancelled: job.cancelledAt !== null, hasCompany: true }, autoSince, now)
+    if (state === 'later') {
+      const text = autoStartLine(job.date, job.time, now)
+      return text ? { kind: 'later', text } : null
+    }
+    if (state !== 'due') return null
+    if (mode === 'hourly' && current?.shiftRunning) return { kind: 'blocked' }
+    return { kind: 'due', late: pickupAt !== null && now - pickupAt >= AUTO_DUE_MS }
+  }
+
   const start = async (job: UpcomingJobView) => {
     setBusyId(job.id)
     setError(job.id, null)
@@ -335,7 +494,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
       setAskingId(null)
       setOpenId(null)
       withoutJob(job.id)
-      onStarted(json.data as StartedJob, job)
+      onStarted(json.data as StartedJob, job, false)
     } catch {
       setError(job.id, 'Sin conexión: inténtalo otra vez')
     } finally {
@@ -475,6 +634,31 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
         </button>
       </div>
 
+      {/* «Comenzar solos a su hora»: uno para todas las compañías (cada trabajo en la suya) */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={autoSince !== null}
+        onClick={() => { void toggleAuto() }}
+        disabled={autoBusy}
+        data-auto-start-switch
+        className={`flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-colors duration-300 disabled:opacity-70 touch-manipulation ${autoSince !== null ? 'border-emerald-200 bg-emerald-50' : 'border-ink/[0.08] bg-white'}`}
+      >
+        <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${autoSince !== null ? 'bg-emerald-500 text-white' : 'bg-ink/[0.07] text-ink-2'}`}>
+          <AlarmClock className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-bold text-ink">Comenzar solos a su hora</span>
+          <span className="block text-[11px] leading-snug text-ink-2">
+            {autoSince !== null ? 'Empiezan a la hora de la recogida, aunque la app esté cerrada' : 'Apagado: tú tocas Comenzar'}
+          </span>
+        </span>
+        <span aria-hidden className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors duration-300 ${autoSince !== null ? 'bg-emerald-500' : 'bg-ink/[0.2]'}`}>
+          <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] ${autoSince !== null ? 'translate-x-4' : ''}`} />
+        </span>
+      </button>
+      {autoError && <p role="alert" className="px-1 text-[12px] text-rose-700">{autoError}</p>}
+
       <JobAlertsPrompt />
 
       {(expanded ? jobs : jobs.slice(0, SHOWN_FIRST)).map(job => (
@@ -486,6 +670,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           busy={busyId === job.id}
           asking={askingId === job.id}
           error={errors[job.id] ?? null}
+          auto={autoOf(job)}
           onOpen={() => setOpenId(job.id)}
           onStart={() => tapStart(job)}
           onCancelAsk={() => setAskingId(null)}
@@ -519,6 +704,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           <p className="flex items-center gap-1.5 text-[13px] font-bold text-amber-900">
             <AlertTriangle className="h-4 w-4" /> ¿De qué compañía es?
           </p>
+          {autoSince !== null && <p className="text-[12px] text-amber-900">Para que empiece solo a su hora, di de qué compañía es.</p>}
           {unassigned.map(job => (
             <div key={job.id} data-upcoming-id={job.id} className={`rounded-xl bg-white px-3 py-2.5 ring-1 ring-amber-200 ${glowId === job.id ? 'upcoming-glow' : ''}`}>
               <button type="button" onClick={() => setOpenId(job.id)} className="block w-full text-left touch-manipulation">
@@ -582,6 +768,10 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           busy={busyId === openJob.id}
           error={errors[openJob.id] ?? null}
           canStart={jobs.some(j => j.id === openJob.id)}
+          autoLine={(() => {
+            const note = jobs.some(j => j.id === openJob.id) ? autoOf(openJob) : null
+            return note?.kind === 'later' ? note.text : null
+          })()}
           onStart={() => { void start(openJob) }}
           onDismiss={() => { void dismiss(openJob) }}
           onClose={() => {

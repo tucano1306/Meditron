@@ -212,6 +212,25 @@ export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previou
   return { kind, tag, url, card: shown, title: newJobTitle(shown), body: lines.join('\n') || 'Ábrelo en Próximos' }
 }
 
+/**
+ * El aviso de un próximo que empezó solo a la hora de la recogida («Comenzar
+ * solos a su hora», src/lib/dispatch-autostart.ts): "▶️ Comenzó solo tu trabajo
+ * #272151", cuándo, la compañía y de dónde a dónde. Con la misma etiqueta que
+ * el aviso del trabajo: si ese sigue en el teléfono, este lo reemplaza.
+ */
+export function startedAlert(job: AlertJob, started: NonNullable<AlertCard['started']>, now: number, company: string | null): PushAlert {
+  const card: AlertCard = { ...cardOf(job, now, { company, estimate: null }), started }
+  const lines = [[card.when, company].filter(Boolean).join(' · '), routeOf(card)].filter(Boolean)
+  return {
+    kind: 'started',
+    tag: `job-${job.jobNumber}`,
+    url: urlOf(job),
+    card,
+    title: `▶️ Comenzó solo tu trabajo #${job.jobNumber}`,
+    body: lines.join('\n') || 'Ya está en curso en Meditron',
+  }
+}
+
 /** El aviso de prueba: un trabajo de ejemplo, para ver y oír cómo llega uno */
 export function testAlert(mode: 'payment' | 'hourly', now: number): PushAlert {
   // En unas dos horas, redondeado al cuarto de hora

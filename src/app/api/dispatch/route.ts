@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
-import { companyChoices, dispatchAddressOf, inboxOf, isMissingTable, setInboxCompanies } from '@/lib/dispatch-store'
+import { companyChoices, dispatchAddressOf, inboxOf, isMissingTable, setInboxSettings } from '@/lib/dispatch-store'
 import { withDispatchTables } from '@/lib/dispatch-schema'
 import { mailboxStatus } from '@/lib/dispatch-sync'
 import type { DispatchInbox } from '@prisma/client'
@@ -16,6 +16,8 @@ async function viewOf(userId: string, inbox: DispatchInbox) {
     address: dispatchAddressOf(inbox.token),
     carPayCompanyId: inbox.carPayCompanyId,
     busCompanyId: inbox.busCompanyId,
+    /** «Comenzar solos a su hora» */
+    autoStart: inbox.autoStartSince !== null,
     lastMailAt: inbox.lastMailAt?.toISOString() ?? null,
     ...choices,
     mailbox,
@@ -39,7 +41,8 @@ export async function GET() {
   }
 }
 
-// PATCH - A qué compañía van los trabajos en carro y los de bus
+// PATCH - A qué compañía van los trabajos en carro y los de bus, y si los
+// próximos empiezan solos a su hora ({ autoStart: true | false })
 export async function PATCH(request: NextRequest) {
   try {
     const authResult = await validateSession()
@@ -47,7 +50,7 @@ export async function PATCH(request: NextRequest) {
     const userId = authResult.user.id
     const body = await request.json().catch(() => null) as Record<string, unknown> | null
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ success: false, error: 'Datos inválidos' }, { status: 400 })
-    const saved = await withDispatchTables(() => setInboxCompanies(userId, body))
+    const saved = await withDispatchTables(() => setInboxSettings(userId, body))
     if (!saved.ok) return NextResponse.json({ success: false, error: saved.error }, { status: 400 })
     return NextResponse.json({ success: true, data: await viewOf(userId, saved.value) })
   } catch (error) {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { Timer } from '@/components/Timer'
 import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import { startedText } from '@/components/dispatch/format'
 import { useJobFocus } from '@/lib/job-focus'
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useServiceWorker } from '@/hooks/useServiceWorker'
@@ -299,12 +300,13 @@ export default function HourlyDashboardPage() {
     setRefreshKey(prev => prev + 1) // Forzar refresh del resumen semanal
   }
 
-  // «Comenzar» en un trabajo que llegó por correo: el cronómetro ya corre con su número y vehículo
-  const handleUpcomingStarted = (started: StartedJob, upcoming: UpcomingJobView) => {
+  // Empezó un trabajo que llegó por correo (al tocar Comenzar, o solo a su hora
+  // con «Comenzar solos a su hora»): el cronómetro ya corre con su número y vehículo
+  const handleUpcomingStarted = (started: StartedJob, upcoming: Pick<UpcomingJobView, 'jobNumber'>, auto: boolean) => {
     if (!started.existing) startBackgroundTimer(started.startTime)
     setTimerKey(k => k + 1)
     handleEntryUpdate()
-    notify(started.existing ? `El trabajo #${upcoming.jobNumber} ya estaba en la app` : `Comenzaste el trabajo #${upcoming.jobNumber}`)
+    notify(startedText(upcoming.jobNumber, started, auto))
     globalThis.scrollTo({ top: 0, behavior: 'smooth' })
   }
 

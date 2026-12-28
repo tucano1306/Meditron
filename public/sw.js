@@ -127,6 +127,7 @@ const ALERT_ACTIONS = {
   cancel: 'Ver próximos',
   summary: 'Ver trabajos',
   test: 'Abrir Meditron',
+  started: 'Ver trabajo',
 };
 const ALERT_ACTIONS_EN = {
   job: 'See job',
@@ -134,6 +135,7 @@ const ALERT_ACTIONS_EN = {
   cancel: 'See upcoming',
   summary: 'See jobs',
   test: 'Open Meditron',
+  started: 'See job',
 };
 
 // Los avisos salen del servidor en español (src/lib/job-alerts.ts); con la app
@@ -142,6 +144,8 @@ const DAYS_EN = { dom: 'Sun', lun: 'Mon', mar: 'Tue', 'mié': 'Wed', jue: 'Thu',
 const MONTHS_EN = { ene: 'Jan', feb: 'Feb', mar: 'Mar', abr: 'Apr', may: 'May', jun: 'Jun', jul: 'Jul', ago: 'Aug', sep: 'Sep', oct: 'Oct', nov: 'Nov', dic: 'Dec' };
 const ALERT_EN = [
   [/^❌ Cancelaron el trabajo #(\S+)$/u, '❌ Job #$1 was canceled'],
+  [/^▶️ Comenzó solo tu trabajo #(\S+)$/u, '▶️ Your job #$1 started automatically'],
+  [/^Ya está en curso en Meditron$/u, "It's in progress in Meditron"],
   [/^🕒 Cambió la hora del trabajo #(\S+)$/u, "🕒 Job #$1's time changed"],
   [/^🔔 Así te avisa Meditron$/u, '🔔 This is how Meditron alerts you'],
   [/^🔔 Nuevo trabajo/u, '🔔 New job'],
@@ -236,7 +240,8 @@ async function showJobAlert(message) {
     tag: alert.tag || undefined,
     // Uno nuevo del mismo trabajo vuelve a sonar
     renotify: Boolean(alert.tag),
-    requireInteraction: true,
+    // El de un trabajo que empezó solo no hace falta tocarlo: se puede ir solo
+    requireInteraction: alert.kind !== 'started',
     vibrate: ALERT_VIBRATION,
     timestamp: alert.timestamp || Date.now(),
     actions: [{ action: 'open', title: (english ? ALERT_ACTIONS_EN : ALERT_ACTIONS)[alert.kind] || (english ? 'Open Meditron' : 'Abrir Meditron') }],

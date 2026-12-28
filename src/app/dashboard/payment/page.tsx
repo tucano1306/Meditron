@@ -19,6 +19,7 @@ import type { SheetMode } from '@/components/payment/PaymentJobSheet'
 import { FareActions } from '@/components/fare/FareActions'
 import { SharedJobSheet } from '@/components/fare/SharedJobSheet'
 import { UpcomingJobs } from '@/components/dispatch/UpcomingJobs'
+import { startedText } from '@/components/dispatch/format'
 import { useJobFocus } from '@/lib/job-focus'
 import type { StartedJob, UpcomingJobView } from '@/lib/dispatch-store'
 import { useSharedCaptures } from '@/hooks/useSharedCaptures'
@@ -221,13 +222,14 @@ export default function PaymentDashboardPage() {
     setToast({ text: `Trabajo guardado · ${formatCurrency(earned)} · ${formatCurrency(ratePerHour(earned, job.duration))}/h`, job })
   }, [refresh])
 
-  // «Comenzar» en un trabajo que llegó por correo: ya está en curso en Trabajos,
-  // y la app lleva hasta su tarjeta (en grande, en el medio de la pantalla)
-  const handleUpcomingStarted = async (started: StartedJob, upcoming: UpcomingJobView) => {
+  // Empezó un trabajo que llegó por correo (al tocar Comenzar, o solo a su hora
+  // con «Comenzar solos a su hora»): ya está en curso en Trabajos, y la app
+  // lleva hasta su tarjeta (en grande, en el medio de la pantalla)
+  const handleUpcomingStarted = async (started: StartedJob, upcoming: Pick<UpcomingJobView, 'jobNumber'>, auto: boolean) => {
     refresh()
     setTab('jobs')
     setFocusJob(prev => ({ id: started.entryId, nonce: (prev?.nonce ?? 0) + 1 }))
-    const text = started.existing ? `El trabajo #${upcoming.jobNumber} ya estaba en la app` : `Comenzaste el trabajo #${upcoming.jobNumber}`
+    const text = startedText(upcoming.jobNumber, started, auto)
     try {
       const res = await fetch(`/api/payment/jobs/${encodeURIComponent(started.entryId)}`)
       const json = await res.json()
@@ -301,7 +303,7 @@ export default function PaymentDashboardPage() {
           companyId={companyId}
           companyName={companies?.find(c => c.id === companyId)?.name ?? null}
           refreshKey={refreshKey}
-          onStarted={(started, upcoming) => { void handleUpcomingStarted(started, upcoming) }}
+          onStarted={(started, upcoming, auto) => { void handleUpcomingStarted(started, upcoming, auto) }}
           focus={jobFocus}
         />
 

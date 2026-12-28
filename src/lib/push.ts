@@ -42,6 +42,18 @@ export interface AlertCard {
   upcomingId?: string
   /** En el resumen de varios: los números de los que son de un cliente que ya llevaste */
   repeatNumbers?: string[]
+  /**
+   * Un próximo que empezó solo a su hora (src/lib/dispatch-autostart.ts): el
+   * trabajo de la app que nació, para que la pantalla abierta de su compañía lo
+   * muestre en curso
+   */
+  started?: {
+    mode: 'payment' | 'hourly'
+    companyId: string
+    entryId: string
+    startTime: string
+    existing: boolean
+  }
 }
 
 /** Lo que el service worker (public/sw.js) muestra */
@@ -52,7 +64,7 @@ export interface PushAlert {
   tag: string
   /** Lo que se abre al tocarlo */
   url: string
-  kind: 'job' | 'cancel' | 'time' | 'summary' | 'test'
+  kind: 'job' | 'cancel' | 'time' | 'summary' | 'test' | 'started'
   card?: AlertCard
   /**
    * Cuándo llegó el correo al buzón de Meditron (ms). Con la hora de envío y

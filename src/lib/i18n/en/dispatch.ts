@@ -221,6 +221,17 @@ export const exact: Record<string, string> = {
   "Mostrar como ventana emergente": "Show as pop-up",
   "Una app web no se puede abrir sola: con la app cerrada sale el aviso del teléfono. Al tocarlo, o al abrir Meditron, sale el pantallazo con el trabajo.": "A web app can't open by itself: with the app closed, the phone shows the alert. When you tap it, or open Meditron, the full-screen alert shows the job.",
   "Uno es de un cliente que ya llevaste": "One is from a client you've driven before",
+  "Apagado: tú tocas Comenzar": "Off: you tap Start",
+  "Comenzar solos a su hora": "Start automatically on time",
+  "Empiezan a la hora de la recogida, aunque la app esté cerrada": "They start at the pickup time, even with the app closed",
+  "No empezó solo: tienes otro turno en curso. Termínalo y toca Comenzar.": "It didn't start automatically: you have another shift running. End it and tap Start.",
+  "No empezó solo.": "It didn't start automatically.",
+  "Empezando solo…": "Starting automatically…",
+  "Para que empiece solo a su hora, di de qué compañía es.": "To have it start automatically on time, say which company it's from.",
+  "Si tocas Comenzar antes, empieza con la hora de ahora.": "If you tap Start before then, it starts with the current time.",
+  "Ya está en curso en Meditron": "It's in progress in Meditron",
+  "No se pudo guardar. Inténtalo otra vez.": "Couldn't save. Try again.",
+  "No empezó solo. Toca Comenzar.": "It didn't start automatically. Tap Start.",
 }
 
 export const patterns: Record<string, string> = {
@@ -278,4 +289,10 @@ export const patterns: Record<string, string> = {
   "Llegó: {0}": "Arrived: {0}",
   "Meditron tardó {0} en ver el correo (lo normal es hasta unos 10 min). Esa parte no es de tu teléfono.": "Meditron took {0} to see the email (it normally takes up to about 10 min). That part isn't your phone.",
   "{0} son de clientes que ya llevaste": "{0} are from clients you've driven before",
+  "▶️ Comenzó solo tu trabajo #{0}": "▶️ Your job #{0} started automatically",
+  "Empieza solo a las {0}": "Starts automatically at {0}",
+  "Empieza solo mañana a las {0}": "Starts automatically tomorrow at {0}",
+  "Empieza solo el {0} a las {1}": "Starts automatically on {0} at {1}",
+  "El trabajo #{0} empezó solo a las {1}": "Job #{0} started automatically at {1}",
+  "El trabajo #{0} empezó solo": "Job #{0} started automatically",
 }

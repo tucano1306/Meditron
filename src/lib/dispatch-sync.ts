@@ -254,7 +254,12 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
   const now = new Date()
   let claim: { since: Date } | null
   try {
-    claim = await withDispatchTables(() => claimRun(now, options.force === true))
+    claim = await withDispatchTables(async () => {
+      // La columna más nueva primero: si a la base le falta algo, se pone al día
+      // antes de leer (si no, el correo de un trabajo fallaría al guardarse)
+      await prisma.dispatchInbox.findFirst({ select: { autoStartSince: true } })
+      return claimRun(now, options.force === true)
+    })
   } catch (error) {
     if (isMissingTable(error)) return { ran: false, reason: 'no_tables' }
     throw error
