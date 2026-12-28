@@ -1,12 +1,12 @@
 // Servidor de los clientes que repites (ver repeat-clients): trae los trabajos
-// de antes de la misma compañía que tienen nombre o dirección (por cualquiera de
-// los dos se reconoce al cliente), y cuenta.
+// de la misma compañía que tienen nombre o dirección (por cualquiera de los dos
+// se reconoce al cliente), y cuenta sus viajes contando el de la tarjeta.
 //   - Por Pago: los trabajos anotados (PaymentEntry), con el pasajero de la
 //     tarifa o el cliente y la ruta del viaje.
 //   - Por Hora: las horas no guardan el cliente, así que cuentan los trabajos
 //     que se comenzaron desde Próximos (su correo trae el pasajero) mientras la
 //     hora siga en esa compañía. Los próximos se borran a los 45 días.
-//   - Próximos: además, los próximos de antes que no se cancelaron.
+//   - Próximos: además, él mismo y los próximos de antes que no se cancelaron.
 // Cada viaje trae la propina que anotaste en él (Por Pago: la del trabajo; Por
 // Hora: la cash, no la que paga la compañía en su reporte).
 // Solo lee: no guarda nada.
@@ -101,13 +101,15 @@ const visitOfJob = (job: PaymentJob): ClientVisit => ({
   name: job.fare?.passenger || job.client,
   otherName: job.fare?.passenger ? job.client : null,
   places: [job.tripFrom, job.tripTo],
+  tip: job.tip,
+  source: 'payment',
 })
 
 /**
- * Los trabajos con `repeats`: cuántas veces llevaste antes a ese cliente en su
- * compañía (solo si ya lo llevaste), y si te dio propina, en cuántas y cuánto
- * (`repeatTips`, `repeatTipTotal`). Si algo falla salen sin estrellas: la
- * lista de trabajos nunca se queda sin cargar por ellas
+ * Los trabajos con `clientTrips`: los viajes con ese cliente en su compañía
+ * contando el suyo (solo si son 2 o más), y si te dio propina, en cuántos y
+ * cuánto en total (`clientTips`, `clientTipTotal`). Si algo falla salen sin
+ * estrellas: la lista de trabajos nunca se queda sin cargar por ellas
  */
 export async function withRepeats(userId: string, jobs: readonly PaymentJob[]): Promise<PaymentJob[]> {
   try {
@@ -119,8 +121,8 @@ export async function withRepeats(userId: string, jobs: readonly PaymentJob[]): 
       const summary = summaries.get(job.id)
       if (!summary) return job
       return summary.tips > 0
-        ? { ...job, repeats: summary.repeats, repeatTips: summary.tips, repeatTipTotal: summary.tipTotal }
-        : { ...job, repeats: summary.repeats }
+        ? { ...job, clientTrips: summary.trips, clientTips: summary.tips, clientTipTotal: summary.tipTotal }
+        : { ...job, clientTrips: summary.trips }
     })
   } catch (error) {
     console.error('Error counting repeat clients:', error)
@@ -139,7 +141,7 @@ export const visitOfUpcoming = (row: Pick<UpcomingJob, 'id' | 'jobNumber' | 'pic
   source: 'upcoming',
 })
 
-/** Los viajes de antes de los próximos de una compañía: los hechos y los próximos de antes que no se cancelaron */
+/** Los viajes con que se comparan los próximos de una compañía: los hechos y los próximos que no se cancelaron */
 export async function upcomingHistory(userId: string, mode: 'payment' | 'hourly', companyId: string, rows: readonly UpcomingJob[]): Promise<ClientVisit[]> {
   const done = mode === 'payment' ? await paymentHistory(userId, [companyId]) : await hourlyHistory(userId, companyId)
   const upcoming = rows.filter(row => !row.cancelledAt).map(row => visitOfUpcoming(row, companyId))
@@ -147,9 +149,10 @@ export async function upcomingHistory(userId: string, mode: 'payment' | 'hourly'
 }
 
 /**
- * Los próximos de una compañía (todos de ella): cuántas veces llevaste antes a
- * su cliente en esa compañía y sus propinas, por id (solo los que ya lo
- * llevaste). Si algo falla, ninguno lleva estrellas y Próximos carga igual
+ * Los próximos de una compañía (todos de ella): los viajes con su cliente en
+ * esa compañía contando el próximo (los hechos y los próximos de antes) y sus
+ * propinas, por id (solo los de un cliente que repites). Si algo falla, ninguno
+ * lleva estrellas y Próximos carga igual
  */
 export async function upcomingRepeats(userId: string, mode: 'payment' | 'hourly', companyId: string, rows: readonly UpcomingJob[]): Promise<Map<string, RepeatSummary>> {
   try {

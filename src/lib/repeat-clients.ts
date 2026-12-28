@@ -1,6 +1,6 @@
-// Clientes que repites. Un trabajo es de un cliente que ya llevaste cuando un
-// trabajo de ANTES de la MISMA compañía es de ese cliente, por su nombre o por
-// su dirección (una u otra). Lo que más cuenta es el nombre del pasajero:
+// Clientes que repites. Un trabajo es de un cliente repetido cuando OTRO
+// trabajo de la MISMA compañía es de ese cliente, por su nombre o por su
+// dirección (una u otra). Lo que más cuenta es el nombre del pasajero:
 //   - el mismo nombre y apellido (el del pasajero o la descripción del
 //     trabajo), con la misma dirección, con otra o sin ninguna; o
 //   - un nombre que se le parece (con una inicial, "Ana P.", o uno solo, "Ana")
@@ -10,8 +10,11 @@
 //     el nombre sea otro o no lo diga. No vale en un sitio de todos (un
 //     aeropuerto, un hotel, el puerto, una terminal...) ni en una dirección
 //     donde ya llevaste a 3 personas distintas o más: ahí solo cuenta el nombre.
-// La tarjeta lleva cuántas veces lo llevaste antes: de 1 a 5 estrellas y, con
-// más, una estrella y el número (RepeatStars).
+// La tarjeta lleva cuántos viajes hiciste con ese cliente, contando el suyo:
+// dos viajes son dos estrellas, hasta 5; con más, una estrella y el número
+// (RepeatStars). Todas sus tarjetas dicen lo mismo, la del primer viaje también.
+// Cuentan los viajes hechos (antes o después) y, para un próximo, él mismo y
+// los próximos de antes (la ida cuenta para la vuelta, no al revés).
 //
 // Solo compara lo que la app ya guarda: no guarda nada nuevo. Nunca cuenta los
 // trabajos de otra compañía (los que no tienen compañía cuentan entre ellos), y
@@ -29,9 +32,11 @@
 // Inventada, Miami Beach" → "100 calle inventada"); si las dos dicen el
 // apartamento ("Apt 5"), también tiene que ser el mismo.
 //
-// Propinas: cada viaje de antes trae la propina que anotaste en él (la que te
-// dio el cliente, no la fija de la compañía). La tarjeta dice en cuántos te dio
-// propina y cuánto en total, y el historial muestra esos viajes.
+// Propinas: cada viaje trae la propina que anotaste en él (la que te dio el
+// cliente, no la fija de la compañía). El detalle y el historial dicen en
+// cuántos de sus viajes te dio propina y cuánto en total; la marca verde de la
+// tarjeta de un trabajo es la propina de ESE viaje, y la de un próximo (que
+// todavía no tiene) la que te dio en los de antes.
 // No usa la base de datos: se prueba con node directamente.
 
 /** Un trabajo hecho o por hacer, con lo que dice quién es el cliente */
@@ -56,11 +61,11 @@ export interface ClientVisit {
 
 /** Lo que dice la tarjeta de un cliente que repites */
 export interface RepeatSummary {
-  /** Las veces que lo llevaste antes */
-  readonly repeats: number
-  /** En cuántas de ellas te dio propina */
+  /** Los viajes con ese cliente en su compañía, contando el de la tarjeta (2 o más) */
+  readonly trips: number
+  /** En cuántos de esos viajes te dio propina (contando el de la tarjeta) */
   readonly tips: number
-  /** Cuánto te dio de propina en total */
+  /** Cuánto te dio de propina en total en esos viajes */
   readonly tipTotal: number
 }
 
@@ -235,6 +240,12 @@ function personOf(names: readonly (readonly string[])[]): string | null {
   return isFullName(name) ? [name[0], name[name.length - 1]].sort().join(' ') : name.join(' ')
 }
 
+/** Quién es por su nombre, para juntar sus viajes: el nombre y el apellido en cualquier orden (null sin nombre) */
+export function nameKey(name: string | null | undefined): string | null {
+  const words = nameWords(name)
+  return words.length > 0 ? personOf([words]) : null
+}
+
 function keyOf(visit: ClientVisit): VisitKey | null {
   const names: string[][] = []
   for (const text of [visit.name, visit.otherName]) {
@@ -305,15 +316,22 @@ const rankOf = (visit: ClientVisit) => (visit.source === 'upcoming' ? 1 : 0)
 const keeps = (a: ClientVisit, b: ClientVisit) => rankOf(a) < rankOf(b) || (rankOf(a) === rankOf(b) && tipOf(a) > tipOf(b))
 
 /** El más reciente primero (a la misma hora, el orden de siempre al revés) */
-const newestFirst = (a: ClientVisit, b: ClientVisit) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+export const newestFirst = (a: ClientVisit, b: ClientVisit) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
 /**
- * Por cada trabajo, los viajes de antes con ese mismo cliente en su misma
- * compañía, el más reciente primero (solo los que ya lo llevaste). `history`
- * puede traer los mismos trabajos de `targets`: uno no se cuenta a sí mismo, y
- * el mismo número de trabajo es un solo viaje.
+ * Cuenta para `target`: un viaje hecho, siempre (de antes o de después); un
+ * próximo, solo si es de antes que él (la ida cuenta para la vuelta, no al revés)
  */
-export function earlierMatches(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, ClientVisit[]> {
+const countsFor = (visit: ClientVisit, target: ClientVisit) => visit.source !== 'upcoming' || before(visit, target)
+
+/**
+ * Por cada trabajo, los OTROS viajes con ese mismo cliente en su misma
+ * compañía, el más reciente primero (solo los que tienen alguno): los hechos,
+ * de antes o de después, y para un próximo también los próximos de antes.
+ * `history` puede traer los mismos trabajos de `targets`: uno no se cuenta a sí
+ * mismo, y el mismo número de trabajo es un solo viaje.
+ */
+export function clientMatches(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, ClientVisit[]> {
   // Por compañía y por la primera o la última palabra del nombre (el mismo
   // nombre comparte una de ellas), y por compañía y casa
   const buckets = new Map<string, VisitKey[]>()
@@ -354,7 +372,7 @@ export function earlierMatches(targets: readonly ClientVisit[], history: readonl
         const { visit } = other
         if (seen.has(visit.id)) continue
         seen.add(visit.id)
-        if (visit.id === target.id || !before(visit, target)) continue
+        if (visit.id === target.id || !countsFor(visit, target)) continue
         // El mismo número que este trabajo es este mismo viaje
         if (other.number && other.number === key.number) continue
         if (!sameClient(key, other, sharedHome)) continue
@@ -372,32 +390,30 @@ export function earlierMatches(targets: readonly ClientVisit[], history: readonl
   return matches
 }
 
-/** Cuántas veces lo llevaste antes, en cuántas te dio propina y cuánto */
-export function summarizeVisits(visits: readonly ClientVisit[]): RepeatSummary {
+/**
+ * Lo que dice la tarjeta de `target`: sus viajes con ese cliente contando el
+ * suyo (`others` son los demás, de clientMatches), en cuántos te dio propina y
+ * cuánto en total
+ */
+export function summarizeTrips(target: ClientVisit, others: readonly ClientVisit[]): RepeatSummary {
   let tips = 0
   let tipTotal = 0
-  for (const visit of visits) {
+  for (const visit of [target, ...others]) {
     const tip = tipOf(visit)
     if (tip <= 0) continue
     tips++
     tipTotal += tip
   }
-  return { repeats: visits.length, tips, tipTotal: cents(tipTotal) }
+  return { trips: others.length + 1, tips, tipTotal: cents(tipTotal) }
 }
 
-/** Por cada trabajo, lo que dice su tarjeta (solo los que ya lo llevaste) */
+/** Por cada trabajo, lo que dice su tarjeta (solo los de un cliente que repites: 2 viajes o más) */
 export function repeatSummaries(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, RepeatSummary> {
+  const byId = new Map(targets.map(target => [target.id, target]))
   const summaries = new Map<string, RepeatSummary>()
-  for (const [id, visits] of earlierMatches(targets, history)) summaries.set(id, summarizeVisits(visits))
+  for (const [id, others] of clientMatches(targets, history)) {
+    const target = byId.get(id)
+    if (target) summaries.set(id, summarizeTrips(target, others))
+  }
   return summaries
-}
-
-/**
- * Por cada trabajo, cuántas veces llevaste antes a ese cliente en su misma
- * compañía (solo los que ya lo llevaste).
- */
-export function earlierVisits(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const [id, visits] of earlierMatches(targets, history)) counts.set(id, visits.length)
-  return counts
 }

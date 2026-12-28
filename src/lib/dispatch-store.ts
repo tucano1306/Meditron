@@ -391,14 +391,14 @@ export interface UpcomingJobView {
   receivedAt: string
   status: string
   /**
-   * Cuántas veces llevaste antes a este cliente (por el nombre del pasajero o
-   * por la misma casa) en la compañía del próximo: las estrellas de la
-   * tarjeta. 0 si nunca, o si todavía no tiene compañía (ver repeat-clients)
+   * Los viajes con este cliente (por el nombre del pasajero o por la misma
+   * casa) en la compañía del próximo, contando este: las estrellas de la
+   * tarjeta. 0 si es el primero, o si todavía no tiene compañía (ver repeat-clients)
    */
-  repeats: number
-  /** En cuántas de esas veces te dio propina y cuánto en total (0 si nunca) */
-  repeatTips: number
-  repeatTipTotal: number
+  clientTrips: number
+  /** En cuántos de los de antes te dio propina y cuánto en total (0 si nunca): la marca verde */
+  clientTips: number
+  clientTipTotal: number
 }
 
 function stopsOf(value: Prisma.JsonValue | null): string[] {
@@ -457,9 +457,9 @@ function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: Re
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     receivedAt: row.receivedAt.toISOString(),
     status: row.status,
-    repeats: repeat?.repeats ?? 0,
-    repeatTips: repeat?.tips ?? 0,
-    repeatTipTotal: repeat?.tipTotal ?? 0,
+    clientTrips: repeat?.trips ?? 0,
+    clientTips: repeat?.tips ?? 0,
+    clientTipTotal: repeat?.tipTotal ?? 0,
   }
 }
 
@@ -547,8 +547,8 @@ async function estimator(userId: string, mode: DispatchMode, companyId: string):
 
 /**
  * Si el próximo es de un cliente que ya llevaste en su compañía (solo la suya):
- * las mismas estrellas y propinas que su tarjeta en Próximos. null si no, o si
- * algo falla (el aviso sale igual)
+ * las mismas estrellas (sus viajes contando este) y propinas que su tarjeta en
+ * Próximos. null si no, o si algo falla (el aviso sale igual)
  */
 async function alertRepeatOf(userId: string, mode: DispatchMode, companyId: string, row: UpcomingJob): Promise<RepeatSummary | null> {
   try {

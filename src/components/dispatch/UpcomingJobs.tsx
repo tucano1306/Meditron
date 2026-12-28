@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/utils'
 import type { JobFocus } from '@/lib/job-focus'
 import { ASK_BEFORE_MS, dayLabel, shortName, time12, untilLabel } from './format'
 import { RepeatBadge } from '@/components/ui/RepeatBadge'
+import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
 
 // Los trabajos que llegaron por correo (LPC y Dignitary) y no han empezado, de
@@ -112,7 +113,7 @@ function UpcomingCard({ job, glow, now, busy, asking, error, onOpen, onStart, on
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[12px] font-bold text-ink-2">#{job.jobNumber}</span>
-              <RepeatBadge target={{ kind: 'upcoming', id: job.id }} count={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} />
+              <RepeatBadge target={{ kind: 'upcoming', id: job.id }} trips={job.clientTrips} tip={job.clientTipTotal} tipLabel={tipTimesLabel(job.clientTips)} />
               {until && !cancelled && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">{until}</span>}
               {cancelled && <Badge tone="rose">Cancelado</Badge>}
               {!cancelled && job.modifiedAt && <Badge tone="amber">Cambió</Badge>}

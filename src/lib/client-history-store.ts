@@ -1,15 +1,15 @@
 // Servidor del historial de un cliente que repites (ver client-history): los
-// viajes de antes del cliente de un trabajo o de un próximo, en su misma
-// compañía y con la misma cuenta que las estrellas de su tarjeta, y lo de cada
-// viaje (cuándo, la ruta, lo que te tocó y la propina). Solo lee, y solo del
-// usuario: nunca de otra compañía.
+// viajes del cliente de un trabajo o de un próximo, en su misma compañía y con
+// la misma cuenta que las estrellas de su tarjeta (ese viaje también), y lo de
+// cada viaje (cuándo, la ruta, lo que te tocó y la propina). Solo lee, y solo
+// del usuario: nunca de otra compañía.
 
 import { prisma } from './prisma'
 import type { ClientHistory, ClientHistoryVisit, HistoryTarget } from './client-history'
 import { companyUpcoming, type DispatchMode } from './dispatch-store'
 import { jobPay } from './payment-jobs'
 import { jobInclude, serializeJob } from './payment-store'
-import { canRepeat, earlierMatches, sameClientName, summarizeVisits, tipOf, type ClientVisit } from './repeat-clients'
+import { canRepeat, clientMatches, newestFirst, sameClientName, summarizeTrips, tipOf, type ClientVisit } from './repeat-clients'
 import { paymentHistory, upcomingHistory, visitOfRow, visitOfUpcoming } from './repeat-clients-store'
 
 /** El trabajo tocado: quién es el cliente y contra qué viajes se compara */
@@ -32,6 +32,7 @@ async function jobBase(userId: string, id: string): Promise<Base | null> {
       client: true,
       tripFrom: true,
       tripTo: true,
+      tip: true,
       fare: { select: { passenger: true } },
       company: { select: { name: true } },
     },
@@ -139,18 +140,22 @@ async function detailsOf(userId: string, visits: readonly ClientVisit[]): Promis
 }
 
 /**
- * Los viajes de antes del cliente de ese trabajo o próximo, en su compañía,
- * con sus propinas. null si el trabajo no es del usuario o ya no está.
+ * Los viajes del cliente de ese trabajo o próximo en su compañía, ese también
+ * (`current`), con sus propinas. null si el trabajo no es del usuario o ya no está.
  */
 export async function clientHistory(userId: string, target: HistoryTarget): Promise<ClientHistory | null> {
   const base = target.kind === 'job' ? await jobBase(userId, target.id) : await upcomingBase(userId, target.id)
   if (!base) return null
   const { visit } = base
-  const matched = visit && canRepeat(visit) ? (earlierMatches([visit], await base.history()).get(visit.id) ?? []) : []
-  const summary = summarizeVisits(matched)
+  // Sin compañía no se compara con nada
+  if (!visit) return { name: base.name, companyName: base.companyName, trips: 0, tips: 0, tipTotal: 0, visits: [] }
+  const others = canRepeat(visit) ? (clientMatches([visit], await base.history()).get(visit.id) ?? []) : []
+  const summary = summarizeTrips(visit, others)
   // Los que se reconocieron por la misma dirección, con el nombre que decían
-  const byAddress = new Map(matched.filter(other => visit && !sameClientName(visit, other)).map(other => [other.id, other.name?.trim() || null]))
-  const visits = (await detailsOf(userId, matched)).map(detail =>
-    byAddress.has(detail.id) ? { ...detail, byAddress: { name: byAddress.get(detail.id) ?? null } } : detail)
+  const byAddress = new Map(others.filter(other => !sameClientName(visit, other)).map(other => [other.id, other.name?.trim() || null]))
+  const visits = (await detailsOf(userId, [visit, ...others].sort(newestFirst))).map(detail => {
+    if (detail.id === visit.id) return { ...detail, current: true }
+    return byAddress.has(detail.id) ? { ...detail, byAddress: { name: byAddress.get(detail.id) ?? null } } : detail
+  })
   return { name: base.name, companyName: base.companyName, ...summary, visits }
 }

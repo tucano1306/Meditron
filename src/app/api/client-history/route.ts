@@ -8,8 +8,8 @@ export const dynamic = 'force-dynamic'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 
-// GET ?job=<id> o ?upcoming=<id> - Los viajes de antes del cliente de ese
-// trabajo o próximo en su misma compañía, con la propina de cada uno (las
+// GET ?job=<id> o ?upcoming=<id> - Los viajes del cliente de ese trabajo o
+// próximo en su misma compañía, ese también, con la propina de cada uno (las
 // estrellas de su tarjeta, ver client-history-store)
 export async function GET(request: NextRequest) {
   try {

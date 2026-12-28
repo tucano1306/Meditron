@@ -93,7 +93,7 @@ export function UpcomingJobSheet({ job, now, busy, error, canStart, onStart, onD
           {(job.pax || job.passenger) && (
             <Row icon={<Users />} label="Pasajeros">
               {[job.pax ? `${job.pax} pax` : null, job.passenger].filter(Boolean).join(' · ')}
-              <RepeatClientLine target={{ kind: 'upcoming', id: job.id }} repeats={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} className="mt-1.5" />
+              <RepeatClientLine target={{ kind: 'upcoming', id: job.id }} trips={job.clientTrips} tips={job.clientTips} tipTotal={job.clientTipTotal} className="mt-1.5" />
             </Row>
           )}
           {(job.pickup || job.dropoff || job.stops.length > 0) && (

@@ -376,10 +376,10 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
 
-      {/* Cliente que repites: sus propinas y sus viajes de antes en esta compañía */}
-      {(job.repeats ?? 0) > 0 && (
+      {/* Cliente que repites: sus viajes en esta compañía (este también) y sus propinas */}
+      {(job.clientTrips ?? 0) >= 2 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <RepeatClientLine target={{ kind: 'job', id: job.id }} repeats={job.repeats} tips={job.repeatTips} tipTotal={job.repeatTipTotal} />
+          <RepeatClientLine target={{ kind: 'job', id: job.id }} trips={job.clientTrips} tips={job.clientTips} tipTotal={job.clientTipTotal} />
         </div>
       )}
 

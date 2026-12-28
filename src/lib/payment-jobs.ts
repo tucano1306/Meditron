@@ -154,17 +154,18 @@ export interface PaymentJob {
   /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
   fare: JobFareInfo | null
   /**
-   * Cuántas veces llevaste antes a este cliente (por el nombre del pasajero o
-   * por la misma casa) en su compañía: las estrellas de la tarjeta. Solo viene
-   * en la lista de Trabajos y solo si ya lo llevaste (ver repeat-clients)
+   * Los viajes con este cliente (por el nombre del pasajero o por la misma
+   * casa) en su compañía, contando este: las estrellas de la tarjeta. Solo
+   * viene en las listas y solo si son 2 o más (ver repeat-clients)
    */
-  repeats?: number
+  clientTrips?: number
   /**
-   * En cuántas de esas veces te dio propina y cuánto en total (solo si te dio):
-   * la marca de propina de la tarjeta y su festejo
+   * En cuántos de esos viajes te dio propina y cuánto en total, contando este
+   * (solo si te dio): lo dicen el detalle y el historial. La marca verde de la
+   * tarjeta es la propina de este viaje (`tip`)
    */
-  repeatTips?: number
-  repeatTipTotal?: number
+  clientTips?: number
+  clientTipTotal?: number
 }
 
 /** El trabajo sigue: la salida que tiene es la que propuso la app */

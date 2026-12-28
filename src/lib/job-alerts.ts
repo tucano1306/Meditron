@@ -3,8 +3,9 @@
 // vehículo, de dónde a dónde y la compañía; nunca el pasajero ni la calle y el
 // número (el aviso se puede ver con el teléfono bloqueado). Si el trabajo nuevo
 // es de un cliente que ya llevaste en su compañía, el aviso lo dice con sus
-// estrellas y la propina que te dio. Llevan también la tarjeta del pantallazo
-// que sale con la app abierta. Sin Prisma: se puede probar solo.
+// estrellas (una por viaje, contando este) y la propina que te dio. Llevan
+// también la tarjeta del pantallazo que sale con la app abierta. Sin Prisma: se
+// puede probar solo.
 
 import type { UpcomingJob } from '@prisma/client'
 import { dayLabel, time12 } from '@/components/dispatch/format'
@@ -136,30 +137,31 @@ function cardOf(job: AlertJob, now: number, details: AlertDetails): AlertCard {
   }
 }
 
-/** Las estrellas en el aviso: de 1 a 5; con más, una estrella y el número ("⭐ 7"), como en la tarjeta */
-export function starsText(repeats: number): string {
-  return repeats <= 5 ? '⭐'.repeat(Math.max(0, repeats)) : `⭐ ${repeats}`
+/** Las estrellas en el aviso, una por viaje: hasta 5; con más, una estrella y el número ("⭐ 7"), como en la tarjeta */
+export function starsText(trips: number): string {
+  return trips <= 5 ? '⭐'.repeat(Math.max(0, trips)) : `⭐ ${trips}`
 }
 
-/** Lo del cliente que repites que va en la tarjeta (solo si ya lo llevaste) */
-function repeatOf(repeat: RepeatSummary | null | undefined): Pick<AlertCard, 'repeats' | 'repeatTips' | 'repeatTipTotal'> {
-  if (!repeat || repeat.repeats < 1) return {}
+/** Lo del cliente que repites que va en la tarjeta (solo si es su segundo viaje o más) */
+function repeatOf(repeat: RepeatSummary | null | undefined): Pick<AlertCard, 'clientTrips' | 'clientTips' | 'clientTipTotal'> {
+  if (!repeat || repeat.trips < 2) return {}
   return repeat.tips > 0 && repeat.tipTotal > 0
-    ? { repeats: repeat.repeats, repeatTips: repeat.tips, repeatTipTotal: repeat.tipTotal }
-    : { repeats: repeat.repeats }
+    ? { clientTrips: repeat.trips, clientTips: repeat.tips, clientTipTotal: repeat.tipTotal }
+    : { clientTrips: repeat.trips }
 }
 
 /**
- * "⭐⭐ Cliente repetido: 2 veces antes" (con más de 5, una estrella: el número
- * ya va escrito) y, si te dio propina, "💵 Te dio propina 1 vez: $20.00"
+ * "⭐⭐ Cliente repetido: su viaje número 2 contigo" (con más de 5, una
+ * estrella: el número ya va escrito) y, si te dio propina, "💵 Te dio propina
+ * 1 vez: $20.00"
  */
-export function repeatLines(card: Pick<AlertCard, 'repeats' | 'repeatTips' | 'repeatTipTotal'>): string[] {
-  const repeats = card.repeats ?? 0
-  if (repeats < 1) return []
-  const stars = repeats <= 5 ? starsText(repeats) : '⭐'
-  const lines = [`${stars} Cliente repetido: ${repeats === 1 ? '1 vez antes' : `${repeats} veces antes`}`]
-  const tips = card.repeatTips ?? 0
-  if (tips > 0) lines.push(`💵 Te dio propina ${tips === 1 ? '1 vez' : `${tips} veces`}: ${formatCurrency(card.repeatTipTotal ?? 0)}`)
+export function repeatLines(card: Pick<AlertCard, 'clientTrips' | 'clientTips' | 'clientTipTotal'>): string[] {
+  const trips = card.clientTrips ?? 0
+  if (trips < 2) return []
+  const stars = trips <= 5 ? starsText(trips) : '⭐'
+  const lines = [`${stars} Cliente repetido: su viaje número ${trips} contigo`]
+  const tips = card.clientTips ?? 0
+  if (tips > 0) lines.push(`💵 Te dio propina ${tips === 1 ? '1 vez' : `${tips} veces`}: ${formatCurrency(card.clientTipTotal ?? 0)}`)
   return lines
 }
 
@@ -174,7 +176,7 @@ function routeOf({ from, to }: Pick<AlertCard, 'from' | 'to'>): string | null {
  * el número). De un cliente que ya llevaste, con sus estrellas: "🔔 Nuevo trabajo ⭐⭐ · …"
  */
 function newJobTitle(card: AlertCard): string {
-  const head = card.repeats ? `🔔 Nuevo trabajo ${starsText(card.repeats)}` : '🔔 Nuevo trabajo'
+  const head = (card.clientTrips ?? 0) >= 2 ? `🔔 Nuevo trabajo ${starsText(card.clientTrips ?? 0)}` : '🔔 Nuevo trabajo'
   if (!card.amount) return `${head} #${card.number}`
   return card.amountLabel === 'Por hora' ? `${head} · ${card.amount}` : `${head} · ${card.amountLabel} ${card.amount}`
 }
@@ -199,7 +201,7 @@ export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previou
   }
   // Un cliente que ya llevaste: sus estrellas y su propina van primero (se ven con el aviso cerrado)
   const repeat = repeatOf(details.repeat)
-  const shown: AlertCard = repeat.repeats ? { ...card, ...repeat, upcomingId: job.id } : card
+  const shown: AlertCard = repeat.clientTrips ? { ...card, ...repeat, upcomingId: job.id } : card
   const lines = [
     ...repeatLines(shown),
     [card.when, card.vehicle].filter(Boolean).join(' · '),
@@ -234,10 +236,10 @@ export function testAlert(mode: 'payment' | 'hourly', now: number): PushAlert {
       vehicle: hourly ? 'Sprinter' : 'Suburban',
       from: 'MIA',
       to: 'Miami Beach',
-      // Así sale un cliente que ya llevaste (sin historial: es un ejemplo)
-      repeats: 2,
-      repeatTips: 1,
-      repeatTipTotal: 20,
+      // Así sale un cliente que ya llevaste una vez (sin historial: es un ejemplo)
+      clientTrips: 2,
+      clientTips: 1,
+      clientTipTotal: 20,
     },
   }
 }
@@ -263,7 +265,7 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
   const numbers = alerts.map(alert => alert.card?.number ?? /#(\S+)/.exec(alert.title)?.[1]).filter((n): n is string => Boolean(n))
   // Los nuevos que son de un cliente que ya llevaste
   const repeatNumbers = alerts
-    .filter(alert => alert.kind === 'job' && (alert.card?.repeats ?? 0) > 0)
+    .filter(alert => alert.kind === 'job' && (alert.card?.clientTrips ?? 0) >= 2)
     .map(alert => alert.card?.number)
     .filter((n): n is string => Boolean(n))
   const repeatLine = repeatNumbers.length > 0

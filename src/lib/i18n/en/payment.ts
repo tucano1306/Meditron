@@ -69,7 +69,6 @@ export const exact: Record<string, string> = {
   "cerrado": "closed",
   "Cerrado el": "Closed on",
   "Cerrar trabajo": "Close job",
-  "Cliente, compañía, # de trabajo, vehículo o nota": "Client, company, job #, vehicle or note",
   "Cobrado": "Collected",
   "Cobrados": "Paid",
   "Coincide con la app": "Matches the app",
@@ -506,6 +505,7 @@ export const exact: Record<string, string> = {
   "Lo ganado menos lo que gastaste y no te pagan, sin contar la gasolina": "What you earned minus what you spent and aren't paid back, not counting gas",
   "Pagos y gastos del viaje del mes, sin propinas": "This month's pay and trip expenses, without tips",
   "· cobrado": "· collected",
+  "Pasajero, dirección, compañía, # de trabajo o nota": "Passenger, address, company, job # or note",
 }
 
 export const patterns: Record<string, string> = {

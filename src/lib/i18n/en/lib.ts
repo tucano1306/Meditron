@@ -401,4 +401,5 @@ export const patterns: Record<string, string> = {
   "🔔 Nuevo trabajo {0}": "🔔 New job {0}",
   "⭐ Cliente repetido: {0}": "⭐ Repeat client: {0}",
   "⭐ Clientes repetidos: {0}": "⭐ Repeat clients: {0}",
+  "{0} Cliente repetido: su viaje número {1} contigo": "{0} Repeat client: their trip number {1} with you",
 }

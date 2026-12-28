@@ -155,17 +155,42 @@ export function jobSearchWhere(userId: string, search: JobSearch): Prisma.Paymen
   if (search.q) {
     // "#123" busca el número de trabajo 123
     const text = search.q.replace(/^#/, '')
-    and.push(search.qNumber ? { jobNumber: { contains: text, mode: 'insensitive' } } : {
-      OR: [
-        { client: { contains: text, mode: 'insensitive' } },
-        { jobNumber: { contains: text, mode: 'insensitive' } },
-        { vehicle: { contains: text, mode: 'insensitive' } },
-        { notes: { contains: text, mode: 'insensitive' } },
-        { company: { name: { contains: text, mode: 'insensitive' } } },
-      ],
-    })
+    if (search.qNumber) and.push({ jobNumber: { contains: text, mode: 'insensitive' } })
+    else for (const word of searchWords(text)) and.push({ OR: textFields(word) })
   }
   return { userId, completed: true, AND: and }
+}
+
+/** Palabras que se buscan como máximo (las primeras) */
+const MAX_WORDS = 6
+
+/**
+ * Las palabras del texto buscado: cada una tiene que estar en el trabajo, en
+ * cualquier orden ("Ana Prueba" encuentra "PRUEBA, ANA"). "#123" es el número 123
+ */
+export function searchWords(text: string): string[] {
+  const words = text.trim().split(/[\s,;]+/).map(word => word.replace(/^#/, '')).filter(Boolean)
+  // La misma palabra una sola vez, con mayúsculas o sin ellas
+  return [...new Map(words.map(word => [word.toLowerCase(), word])).values()].slice(0, MAX_WORDS)
+}
+
+/**
+ * Dónde se busca una palabra: el cliente (la descripción), el pasajero de la
+ * tarifa, el número, el vehículo, las notas, la recogida y el destino, y el
+ * nombre de la compañía
+ */
+function textFields(word: string): Prisma.PaymentEntryWhereInput[] {
+  const has = { contains: word, mode: 'insensitive' } as const
+  return [
+    { client: has },
+    { fare: { is: { passenger: has } } },
+    { jobNumber: has },
+    { vehicle: has },
+    { notes: has },
+    { tripFrom: has },
+    { tripTo: has },
+    { company: { name: has } },
+  ]
 }
 
 /** Orden en la base de datos (el de $/h se hace después). El id desempata: el orden nunca cambia entre páginas */

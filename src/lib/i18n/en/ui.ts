@@ -2,13 +2,11 @@
 // Español tal como sale en la app → inglés. Con huecos: {0}, {1}… en el orden del español.
 
 export const exact: Record<string, string> = {
-  "1 viaje antes": "1 trip before",
   "Aviso enviado: debe sonar en unos segundos": "Alert sent: it should ring in a few seconds",
   "Borrando...": "Deleting...",
   "Cargando el historial": "Loading the history",
   "Cargando más": "Loading more",
   "Cliente repetido": "Repeat client",
-  "Cliente repetido: 1 vez antes": "Repeat client: 1 time before",
   "Descargar": "Download",
   "Error al cargar las compañías": "Couldn't load the companies",
   "Error al cargar tu perfil": "Couldn't load your profile",
@@ -38,19 +36,21 @@ export const exact: Record<string, string> = {
   "Te dio propina 1 vez": "Tipped you once",
   "Toca para ver sus viajes": "Tap to see their trips",
   "Toca «Permitir» cuando el teléfono pregunte": "Tap «Allow» when the phone asks",
-  "Todavía no hay viajes de antes con este cliente.": "No earlier trips with this client yet.",
   "Tu tiempo y tus pagos, claros": "Your time and your pay, made clear",
   "Ver más": "See more",
   "Ver sus viajes": "See their trips",
-  "de propina en su viaje de antes": "in tips on the earlier trip",
   "en propinas": "in tips",
   "¡Este cliente da propina!": "This client tips!",
+  "1 viaje contigo": "1 trip with you",
+  "Todavía no hay viajes con este cliente.": "No trips with this client yet.",
+  "de propina en su viaje": "in tips on their trip",
+  "Este viaje": "This trip",
+  "Propina de este viaje": "This trip's tip",
 }
 
 export const patterns: Record<string, string> = {
   "Ahora sal de la app o bloquea el teléfono: en {0} segundos te llega el aviso": "Now leave the app or lock the phone: the alert arrives in {0} seconds",
   "Cerrar {0}": "Close {0}",
-  "Cliente repetido: {0} veces antes": "Repeat client: {0} times before",
   "Con propina ({0})": "With tip ({0})",
   "No se guardó: {0}": "Not saved: {0}",
   "Se guarda al salir: {0}": "It saves when you leave: {0}",
@@ -59,5 +59,9 @@ export const patterns: Record<string, string> = {
   "Te dio propina {0} veces: {1}": "Tipped you {0} times: {1}",
   "Todos ({0})": "All ({0})",
   "{0} de {1} viajes": "{0} of {1} trips",
-  "{0} viajes antes": "{0} trips before",
+  "Cliente repetido: {0} viajes contigo": "Repeat client: {0} trips with you",
+  "Cliente repetido: su viaje número {0} contigo": "Repeat client: their trip number {0} with you",
+  "{0} viajes contigo": "{0} trips with you",
+  "Su viaje número {0} contigo": "Their trip number {0} with you",
+  "Propina de este viaje: {0}": "This trip's tip: {0}",
 }

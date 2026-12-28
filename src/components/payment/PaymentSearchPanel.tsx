@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowRightLeft, ChevronDown, ChevronRight, Download, Loader2, Lock, Pencil, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowRightLeft, Banknote, ChevronDown, ChevronRight, Download, Loader2, Lock, Pencil, Search, SearchX, SlidersHorizontal, User, X } from 'lucide-react'
 import { formatCurrency, getFloridaDateString } from '@/lib/utils'
 import { formatHM, shownColor, withAlpha } from '@/lib/display'
 import { formatKeyLong, formatKeyShort } from '@/lib/report-format'
@@ -12,7 +12,7 @@ import {
 } from '@/lib/payment-jobs'
 import { useTipsView } from '@/hooks/useTipsView'
 import {
-  activeFilterCount, EMPTY_SEARCH, JOB_SORTS, jobSearchParams, NO_COMPANY, parseJobSearch,
+  activeFilterCount, EMPTY_SEARCH, JOB_SORTS, jobSearchParams, NO_COMPANY, parseJobSearch, searchWords,
   type JobSearch, type JobSort,
 } from '@/lib/payment-search'
 import type { PayCompany } from '@/lib/pay-companies'
@@ -23,10 +23,19 @@ import { floridaDateKey } from './data'
 import { jobHoursLabel, METHOD_ICONS, PendingPill, RateBadge } from './shared'
 import { JobStatusPill } from './JobStatus'
 import { TripBadge } from '../TripSection'
+import { RepeatBadge } from '@/components/ui/RepeatBadge'
+import { RepeatStars } from '@/components/ui/RepeatStars'
+import { openClientHistory } from '@/components/history/open-history'
+import { tipTimesLabel, tripsLabel } from '@/lib/client-history'
+import { nameKey } from '@/lib/repeat-clients'
 
-// Pestaña "Buscar" del modo por pago: encuentra trabajos por texto, fechas,
-// compañía, cobro, método, vehículo, propina y monto, y muestra cada uno con
-// todos sus detalles. Lo encontrado se puede exportar tal cual a CSV.
+// Pestaña "Buscar" del modo por pago: encuentra trabajos por texto (el
+// pasajero, la descripción, la dirección, el número…; cada palabra en cualquier
+// orden), fechas, compañía, cobro, método, vehículo, propina y monto, y muestra
+// cada uno con todos sus detalles. Si lo buscado es el nombre de un cliente que
+// repites, arriba va su tarjeta con sus viajes y propinas (abre su historial), y
+// cada viaje lleva sus estrellas y la propina de ese viaje, que explota. Lo
+// encontrado se puede exportar tal cual a CSV.
 
 type Period = 'all' | 'month' | 'last_month' | '30d' | 'year' | 'custom'
 
@@ -106,21 +115,114 @@ function parseMoney(value: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
-/** Marca lo buscado dentro del texto */
+/** Marca lo buscado dentro del texto: cada palabra, donde esté */
 function highlight(text: string, query: string): ReactNode {
-  const needle = query.replace(/^#/, '').trim().toLowerCase()
-  if (!needle) return text
+  const words = searchWords(query).map(word => word.toLowerCase())
+  if (words.length === 0) return text
   const lower = text.toLowerCase()
+  const marks: [number, number][] = []
+  for (const word of words) {
+    for (let at = lower.indexOf(word); at >= 0; at = lower.indexOf(word, at + word.length)) marks.push([at, at + word.length])
+  }
+  if (marks.length === 0) return text
+  // Por orden y sin encimarse
+  marks.sort((a, b) => a[0] - b[0])
+  const merged: [number, number][] = []
+  for (const [start, end] of marks) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
   const parts: ReactNode[] = []
   let from = 0
-  for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, from)) {
-    if (at > from) parts.push(text.slice(from, at))
-    parts.push(<mark key={at} className="rounded-sm bg-yellow-200/80 px-0.5 text-inherit">{text.slice(at, at + needle.length)}</mark>)
-    from = at + needle.length
+  for (const [start, end] of merged) {
+    if (start > from) parts.push(text.slice(from, start))
+    parts.push(<mark key={start} className="rounded-sm bg-yellow-200/80 px-0.5 text-inherit">{text.slice(start, end)}</mark>)
+    from = end
   }
-  if (parts.length === 0) return text
   parts.push(text.slice(from))
   return parts
+}
+
+/** Sin tildes y en minúsculas, para comparar nombres */
+const plainText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Tarjetas de cliente arriba de los resultados, como máximo */
+const MAX_CLIENTS = 3
+
+/** Un cliente que repites encontrado por su nombre: el más reciente de sus trabajos encontrados */
+interface FoundClient {
+  readonly key: string
+  readonly name: string
+  readonly job: PaymentJob
+}
+
+/**
+ * Los clientes que repites (2 viajes o más) cuyo nombre trae todas las
+ * palabras buscadas, uno por persona y compañía (nunca se juntan compañías)
+ */
+function foundClients(jobs: readonly PaymentJob[], query: string): FoundClient[] {
+  const words = searchWords(query).map(plainText)
+  if (words.length === 0) return []
+  const found: FoundClient[] = []
+  const seen = new Set<string>()
+  for (const job of jobs) {
+    if ((job.clientTrips ?? 0) < 2) continue
+    const name = [job.fare?.passenger, job.client].find(text => text && words.every(word => plainText(text).includes(word)))?.trim()
+    const person = name ? nameKey(name) : null
+    if (!name || !person) continue
+    const key = `${job.companyId ?? ''}|${person}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    found.push({ key, name, job })
+    if (found.length >= MAX_CLIENTS) break
+  }
+  return found
+}
+
+/** El cliente buscado: sus estrellas, sus viajes y sus propinas en esa compañía; tocarla abre su historial */
+function ClientCard({ client }: { readonly client: FoundClient }) {
+  const { job } = client
+  const trips = job.clientTrips ?? 0
+  const tips = job.clientTips ?? 0
+  const tipTotal = job.clientTipTotal ?? 0
+  return (
+    <button
+      type="button"
+      onClick={() => openClientHistory({ kind: 'job', id: job.id })}
+      data-search-client={trips}
+      aria-haspopup="dialog"
+      className="block w-full rounded-2xl bg-amber-50 p-3.5 text-left shadow-sm ring-1 ring-amber-300 transition-transform touch-manipulation active:scale-[0.99]"
+    >
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <RepeatStars count={trips} size="md" labelled={false} />
+        <span className="text-[12px] font-extrabold uppercase tracking-wide text-amber-800">Cliente repetido</span>
+      </span>
+      <span className="mt-1 block break-words text-[17px] font-bold leading-snug text-ink notranslate" translate="no">{client.name}</span>
+      <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold text-ink-2">
+        <span>{tripsLabel(trips)}</span>
+        {job.company && (
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden>·</span>
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />
+            {job.company.name}
+          </span>
+        )}
+      </span>
+      {tips > 0 && (
+        <span className="mt-2 flex flex-wrap items-center gap-2">
+          <span data-search-client-tips={tipTotal} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/[0.14] px-2.5 py-0.5 text-[14px] font-extrabold tabular-nums text-emerald-700 ring-1 ring-emerald-500/40">
+            <Banknote className="h-4 w-4" aria-hidden />
+            {formatCurrency(tipTotal)}
+          </span>
+          <span className="text-[13px] font-bold text-emerald-800">{tipTimesLabel(tips)}</span>
+        </span>
+      )}
+      <span className="mt-2 inline-flex items-center gap-0.5 text-[14px] font-bold text-brand">
+        Ver sus viajes <ChevronRight className="h-4 w-4" aria-hidden />
+      </span>
+    </button>
+  )
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -192,11 +294,13 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
   const rate = ratePerHour(earned, job.duration)
   const covered = isCoveredByDayPay(job)
   const title = jobTitle(job)
+  // El pasajero, si la tarjeta muestra otro nombre (la descripción): por él también se encuentra
+  const passenger = job.fare?.passenger?.trim() || null
   const date = dateKeyToUTC(job.date)
   const pending = job.paymentStatus === 'pending'
 
   return (
-    <article className={`overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow ${open ? 'border-ink/[0.18] shadow-md' : 'border-ink/[0.09]'}`}>
+    <article data-search-job={job.id} className={`overflow-hidden rounded-xl border bg-white shadow-sm transition-shadow ${open ? 'border-ink/[0.18] shadow-md' : 'border-ink/[0.09]'}`}>
       <button type="button" onClick={() => onOpen(job)} aria-haspopup="dialog" className="flex w-full items-stretch gap-3 p-3 text-left hover:bg-ink/[0.02] touch-manipulation">
         {/* Fecha */}
         <div className="flex w-[46px] flex-shrink-0 flex-col items-center justify-center rounded-lg bg-ink/[0.05] py-1 leading-none">
@@ -206,11 +310,21 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            {job.company && <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
-            <span className="truncate text-[14px] font-semibold text-ink">{highlight(title, query)}</span>
-            {pending && <PendingPill small />}
+          <div className="flex items-start gap-1.5">
+            {job.company && <span className="mt-[5px] h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: shownColor(job.company.color) }} aria-hidden />}
+            {/* Las estrellas y la propina de este viaje al lado del nombre (explotan al verse) */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="line-clamp-2 min-w-0 break-words text-[14px] font-semibold text-ink">{highlight(title, query)}</span>
+              <RepeatBadge target={{ kind: 'job', id: job.id }} trips={job.clientTrips} tip={job.tip} tipLabel="Propina de este viaje" boomKey={`search:${query.trim().toLowerCase()}:${job.id}`} />
+              {pending && <PendingPill small />}
+            </div>
           </div>
+          {passenger && passenger !== title && (
+            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] text-ink-2">
+              <User className="h-3 w-3 flex-shrink-0" aria-hidden />
+              <span className="truncate">{highlight(passenger, query)}</span>
+            </div>
+          )}
           <div className="mt-0.5 text-[12px] tabular-nums text-ink-2">
             <span className="mr-1.5 inline-flex align-[1px]"><JobStatusPill closed={job.closedAt !== null} small /></span>
             {jobHoursLabel(job)}{isEndPending(job) ? '' : ` · ${formatHM(job.duration)}`}
@@ -262,6 +376,7 @@ function ResultCard({ job, query, open, averageRate, onOpen }: ResultCardProps) 
               ) : 'Sin compañía'}
             </Detail>
             <Detail label={job.company ? 'Descripción' : 'Cliente'}>{job.client ? highlight(job.client, query) : empty}</Detail>
+            {passenger && passenger !== job.client && <Detail label="Pasajero">{highlight(passenger, query)}</Detail>}
             <Detail label="Trabajo #">{job.jobNumber ? <span className="font-mono font-semibold">{highlight(job.jobNumber, query)}</span> : empty}</Detail>
             <Detail label="Vehículo">{job.vehicle ? highlight(vehicleLabel(job.vehicle) ?? job.vehicle, query) : empty}</Detail>
             <Detail label="Pago"><span className="tabular-nums">{covered ? 'Día ya pagado' : formatCurrency(jobPay(job))}</span></Detail>
@@ -375,6 +490,8 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
   const withTips = useTipsView() === 'with'
   const earnedView = totals ? viewTotals(totals, withTips) : null
   const moveCount = Math.min(found, MAX_MOVE)
+  // Lo buscado es el nombre de un cliente que repites: su tarjeta va arriba
+  const clients = search.qNumber ? [] : foundClients(jobs, search.q)
   const moving = moveLoad?.key === query ? moveLoad.status : 'idle'
 
   // Pasar a Por Hora todo lo encontrado: primero se carga lo que falta de la lista
@@ -468,7 +585,7 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
             type="search"
             value={draft.q}
             onChange={e => { const q = e.target.value; setDraft(prev => ({ ...prev, q })) }}
-            placeholder="Cliente, compañía, # de trabajo, vehículo o nota"
+            placeholder="Pasajero, dirección, compañía, # de trabajo o nota"
             aria-label="Buscar trabajos"
             enterKeyHint="search"
             className="w-full rounded-lg border border-ink/[0.16] bg-white py-2.5 pl-9 pr-9 text-ink placeholder:text-ink-4 focus:border-brand focus:outline-none"
@@ -648,6 +765,13 @@ export function PaymentSearchPanel({ scope, refreshKey, companies, averageRate, 
         </div>
       ) : (
         <>
+          {/* El cliente buscado por su nombre: sus viajes y propinas, y su historial */}
+          {clients.length > 0 && (
+            <div className="space-y-2" data-search-clients="">
+              {clients.map(client => <ClientCard key={client.key} client={client} />)}
+            </div>
+          )}
+
           {totals && (
             <section className="rounded-xl border border-ink/[0.09] bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">

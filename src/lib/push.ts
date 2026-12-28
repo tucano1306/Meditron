@@ -31,13 +31,13 @@ export interface AlertCard {
   from: string | null
   to: string | null
   /**
-   * Un trabajo nuevo de un cliente que ya llevaste en su compañía: las veces
-   * que lo llevaste antes, en cuántas te dio propina y cuánto. Sin su nombre ni
-   * su dirección.
+   * Un trabajo nuevo de un cliente que ya llevaste en su compañía: sus viajes
+   * contigo contando este (2 o más), en cuántos te dio propina y cuánto. Sin su
+   * nombre ni su dirección.
    */
-  repeats?: number
-  repeatTips?: number
-  repeatTipTotal?: number
+  clientTrips?: number
+  clientTips?: number
+  clientTipTotal?: number
   /** El próximo, para abrir el historial del cliente desde el pantallazo */
   upcomingId?: string
   /** En el resumen de varios: los números de los que son de un cliente que ya llevaste */

@@ -1620,10 +1620,11 @@ html[lang="en"] [data-lang="en"] { display: revert; }
 /* Las perillas de los interruptores siguen blancas */
 .dark .relative.rounded-full > .absolute.rounded-full.bg-white { background-color: #fff; }
 
-/* Cliente que ya te dio propina: explosión de billetes, monedas, signos de $,
-   estrellas y papelitos desde su marca, con un destello, dos ondas y el total
-   que sube flotando (ver components/ui/tip-explosion.ts). Va en una capa fija
-   encima de todo, para que no la recorte la tarjeta, y se borra sola. */
+/* Cliente que te dio propina: explosión de billetes, monedas, signos de $,
+   estrellas y papelitos desde su marca, en dos tandas y una lluvia lenta, con
+   un destello, tres ondas y el monto que sube flotando y se queda un rato (unos
+   4 s, ver components/ui/tip-explosion.ts). Va en una capa fija encima de todo,
+   para que no la recorte la tarjeta, y se borra sola. */
 .tip-boom {
   position: fixed;
   width: 0;
@@ -1645,7 +1646,7 @@ html[lang="en"] [data-lang="en"] { display: revert; }
   margin: -80px 0 0 -80px;
   border-radius: 9999px;
   background: radial-gradient(circle, rgb(255 255 255 / 0.95) 0%, rgb(253 224 71 / 0.75) 28%, rgb(16 185 129 / 0.35) 52%, rgb(16 185 129 / 0) 70%);
-  animation: tip-boom-flash 0.55s ease-out both;
+  animation: tip-boom-flash 0.9s ease-out both;
 }
 
 .tip-boom-ring {
@@ -1654,13 +1655,19 @@ html[lang="en"] [data-lang="en"] { display: revert; }
   margin: -22px 0 0 -22px;
   border: 4px solid #f59e0b;
   border-radius: 9999px;
-  animation: tip-boom-ring 0.75s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+  animation: tip-boom-ring 1.25s cubic-bezier(0.1, 0.7, 0.3, 1) both;
 }
 
 .tip-boom-ring-2 {
   border-width: 3px;
   border-color: #10b981;
-  animation-delay: 0.14s;
+  animation-delay: 0.25s;
+}
+
+.tip-boom-ring-3 {
+  border-width: 2px;
+  border-color: #fbbf24;
+  animation-delay: 0.6s;
 }
 
 .tip-boom-piece {
@@ -1714,7 +1721,7 @@ html[lang="en"] [data-lang="en"] { display: revert; }
   font: 800 17px / 1.2 system-ui, sans-serif;
   white-space: nowrap;
   box-shadow: 0 6px 18px rgb(5 150 105 / 0.45), 0 0 0 2px #fff;
-  animation: tip-boom-rise 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+  animation: tip-boom-rise 3.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
 }
 
 @keyframes tip-boom-fly {
@@ -1765,16 +1772,22 @@ html[lang="en"] [data-lang="en"] { display: revert; }
     opacity: 0;
     transform: translate(-50%, -20%) scale(0.4);
   }
-  18% {
+  9% {
     opacity: 1;
-    transform: translate(-50%, -150%) scale(1.25);
+    transform: translate(-50%, -150%) scale(1.3);
   }
-  32% {
+  16% {
     transform: translate(-50%, -165%) scale(1);
   }
-  75% {
+  30% {
+    transform: translate(-50%, -175%) scale(1.08);
+  }
+  42% {
+    transform: translate(-50%, -182%) scale(1);
+  }
+  86% {
     opacity: 1;
-    transform: translate(-50%, -205%) scale(1);
+    transform: translate(-50%, -215%) scale(1);
   }
   100% {
     opacity: 0;
@@ -1782,7 +1795,7 @@ html[lang="en"] [data-lang="en"] { display: revert; }
   }
 }
 
-/* La marca de propina rebota con la explosión */
+/* La marca de propina rebota con la explosión y después brilla unos segundos */
 @keyframes tip-badge-pop {
   0% {
     transform: none;
@@ -1801,8 +1814,20 @@ html[lang="en"] [data-lang="en"] { display: revert; }
   }
 }
 
+@keyframes tip-badge-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgb(16 185 129 / 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgb(16 185 129 / 0.95)) drop-shadow(0 0 3px rgb(253 224 71 / 0.9));
+  }
+}
+
 .tip-badge-pop {
-  animation: tip-badge-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation:
+    tip-badge-pop 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    tip-badge-glow 1.1s ease-in-out 0.6s 3;
 }
 
 @media (prefers-reduced-motion: reduce) {

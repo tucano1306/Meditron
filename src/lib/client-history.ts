@@ -1,6 +1,7 @@
-// Historial de un cliente que repites: sus viajes de antes en la misma compañía
-// (ver repeat-clients), con la propina que te dio en cada uno. Lo trae
-// GET /api/client-history (client-history-store) y lo muestra ClientHistorySheet.
+// Historial de un cliente que repites: todos sus viajes contigo en la misma
+// compañía (ver repeat-clients), contando el de la tarjeta que se tocó, con la
+// propina que te dio en cada uno. Lo trae GET /api/client-history
+// (client-history-store) y lo muestra ClientHistorySheet.
 
 /** De qué se pide el historial: un trabajo de Por Pago o un próximo */
 export interface HistoryTarget {
@@ -30,17 +31,19 @@ export interface ClientHistoryVisit {
    * decía ese viaje (null: no decía ninguno)
    */
   readonly byAddress?: { readonly name: string | null }
+  /** El viaje de la tarjeta que se tocó */
+  readonly current?: boolean
 }
 
 export interface ClientHistory {
   /** El cliente como lo dice el trabajo que se tocó */
   readonly name: string | null
   readonly companyName: string | null
-  /** Las veces que lo llevaste antes, en cuántas te dio propina y cuánto */
-  readonly repeats: number
+  /** Sus viajes contigo, contando el que se tocó; en cuántos te dio propina y cuánto en total */
+  readonly trips: number
   readonly tips: number
   readonly tipTotal: number
-  /** El más reciente primero */
+  /** El más reciente primero, con el que se tocó */
   readonly visits: readonly ClientHistoryVisit[]
 }
 
@@ -48,6 +51,12 @@ export function tipTimesLabel(tips: number): string {
   return tips === 1 ? 'Te dio propina 1 vez' : `Te dio propina ${tips} veces`
 }
 
+/** "2 viajes contigo": todos sus viajes, contando el de la tarjeta */
 export function tripsLabel(count: number): string {
-  return count === 1 ? '1 viaje antes' : `${count} viajes antes`
+  return count === 1 ? '1 viaje contigo' : `${count} viajes contigo`
+}
+
+/** Un próximo, que todavía no se hace: "Su viaje número 2 contigo" */
+export function tripNumberLabel(count: number): string {
+  return `Su viaje número ${count} contigo`
 }

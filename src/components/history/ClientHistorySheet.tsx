@@ -10,9 +10,10 @@ import { formatHM } from '@/lib/display'
 import { formatTime12 } from '@/lib/report-format'
 import { formatCurrency, formatDateInFlorida } from '@/lib/utils'
 
-// Los viajes de antes de un cliente que repites, en la misma compañía, con lo
-// que te dio de propina en cada uno (ver client-history). Si te ha dado
-// propina, arriba va el total con su explosión y se pueden ver solo esos viajes.
+// Todos los viajes de un cliente que repites en la misma compañía, contando el
+// de la tarjeta que se tocó («Este viaje»), con lo que te dio de propina en cada
+// uno (ver client-history). Si te ha dado propina, arriba va el total con su
+// explosión y se pueden ver solo esos viajes.
 
 type Load = { readonly state: 'loading' } | { readonly state: 'error' } | { readonly state: 'ready'; readonly history: ClientHistory }
 
@@ -77,7 +78,7 @@ function HistoryBody({ history, onlyTips, onFilter }: { readonly history: Client
         </div>
       )}
       {shown.length === 0 ? (
-        <p className="py-4 text-center text-[14px] text-ink-2">Todavía no hay viajes de antes con este cliente.</p>
+        <p className="py-4 text-center text-[14px] text-ink-2">Todavía no hay viajes con este cliente.</p>
       ) : (
         <ol className="space-y-2.5">
           {shown.map(visit => <VisitRow key={visit.id} visit={visit} />)}
@@ -103,7 +104,7 @@ function TipSummary({ history }: { readonly history: ClientHistory }) {
       <p className="text-[12px] font-bold uppercase tracking-wide text-emerald-100">¡Este cliente da propina!</p>
       <p ref={totalRef} className="mt-0.5 inline-block text-[34px] font-extrabold leading-tight tabular-nums">{formatCurrency(history.tipTotal)}</p>
       <p className="text-[13px] font-medium text-emerald-50">
-        {history.repeats === 1 ? 'de propina en su viaje de antes' : `en propinas · ${history.tips} de ${history.repeats} viajes`}
+        {history.trips === 1 ? 'de propina en su viaje' : `en propinas · ${history.tips} de ${history.trips} viajes`}
       </p>
     </div>
   )
@@ -112,9 +113,9 @@ function TipSummary({ history }: { readonly history: ClientHistory }) {
 function PlainSummary({ history }: { readonly history: ClientHistory }) {
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-ink/[0.04] p-4">
-      <RepeatStars count={history.repeats} size="md" labelled={false} />
+      <RepeatStars count={history.trips} size="md" labelled={false} />
       <div className="min-w-0">
-        <p className="text-[15px] font-bold text-ink">{tripsLabel(history.repeats)}</p>
+        <p className="text-[15px] font-bold text-ink">{tripsLabel(history.trips)}</p>
         <p className="text-[13px] text-ink-2">Sin propina todavía</p>
       </div>
     </div>
@@ -139,8 +140,9 @@ function VisitRow({ visit }: { readonly visit: ClientHistoryVisit }) {
   return (
     <li
       data-history-visit={visit.id}
+      data-history-current={visit.current ? '' : undefined}
       data-tip={tipped ? visit.tip : undefined}
-      className={`flex gap-3 rounded-2xl border p-3 ${tipped ? 'border-emerald-300 bg-emerald-50' : 'border-ink/[0.08] bg-white'}`}
+      className={`flex gap-3 rounded-2xl border p-3 ${tipped ? 'border-emerald-300 bg-emerald-50' : 'border-ink/[0.08] bg-white'} ${visit.current ? 'ring-2 ring-brand/50' : ''}`}
     >
       <div className="w-[74px] flex-shrink-0 text-[12px] leading-snug tabular-nums text-ink-2">
         {visit.at ? (
@@ -155,6 +157,7 @@ function VisitRow({ visit }: { readonly visit: ClientHistoryVisit }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
+          {visit.current && <span className="rounded-md bg-brand/[0.12] px-1.5 py-0.5 text-[11px] font-bold text-brand">Este viaje</span>}
           {visit.jobNumber && <span className="rounded-md bg-brand px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">#{visit.jobNumber}</span>}
           {visit.state === 'upcoming' && <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">Próximo</span>}
           {visit.state === 'open' && <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">En curso</span>}

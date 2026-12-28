@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     const page = parsePageRequest(params)
     if (page) {
       const found = await jobPage(userId, search, page)
-      // Con cuántas veces llevaste antes a cada cliente (las estrellas de la tarjeta)
+      // Con los viajes con cada cliente, contando el suyo (las estrellas de la tarjeta)
       return NextResponse.json({ success: true, data: { ...found, jobs: await withRepeats(userId, found.jobs) } })
     }
 

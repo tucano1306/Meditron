@@ -8,7 +8,7 @@ import { RepeatStars } from '@/components/ui/RepeatStars'
 import { explodeTip, popBadge } from '@/components/ui/tip-explosion'
 import type { AlertCard } from '@/lib/push'
 import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from '@/lib/alert-sound'
-import { tipTimesLabel, tripsLabel } from '@/lib/client-history'
+import { tipTimesLabel, tripNumberLabel } from '@/lib/client-history'
 import { openJobScreen } from '@/lib/job-focus'
 import { formatCurrency } from '@/lib/utils'
 
@@ -21,8 +21,9 @@ import { formatCurrency } from '@/lib/utils'
 // puede abrir sola). Al tocar ese aviso, o al abrir la app con avisos sin ver,
 // sale también el pantallazo, sin timbre: ya sonó el del teléfono. Si el
 // trabajo nuevo es de un cliente que ya llevaste en su compañía, lo dice arriba
-// con sus estrellas y, si te dio propina, su marca verde explota al salir; «Ver
-// sus viajes» abre su historial. Se monta una vez en el layout.
+// con sus estrellas (una por viaje, contando este) y, si te dio propina antes,
+// su marca verde explota al salir; «Ver sus viajes» abre su historial. Se monta
+// una vez en el layout.
 
 type AlertKind = 'job' | 'cancel' | 'time' | 'summary' | 'test'
 
@@ -215,24 +216,37 @@ function kindLabelOf(kind: AlertKind): string {
 
 /** Un cliente que ya llevaste, como lo trae el aviso de un trabajo nuevo */
 interface AlertRepeat {
-  readonly repeats: number
+  /** Sus viajes contigo contando este (2 o más) */
+  readonly trips: number
+  /** En cuántos de los de antes te dio propina y cuánto */
   readonly tips: number
   readonly tipTotal: number
   /** El próximo, para abrir su historial (la prueba no tiene) */
   readonly upcomingId: string | null
 }
 
+/**
+ * Sus viajes contando este. Un aviso que llegó antes de esta versión traía las
+ * veces de antes (`repeats`): con este, una más
+ */
+function tripsOf(card: AlertCard): number {
+  if (card.clientTrips !== undefined) return Number(card.clientTrips)
+  const legacy = (card as { repeats?: unknown }).repeats
+  return legacy === undefined ? Number.NaN : Number(legacy) + 1
+}
+
 /** Lo del cliente que repites, si el aviso es de un trabajo nuevo (o la prueba) y está bien */
 function repeatOf(alert: ShownAlert): AlertRepeat | null {
   const card = alert.card
   if (!card || (alert.kind !== 'job' && alert.kind !== 'test')) return null
-  const repeats = Number(card.repeats)
-  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 100_000) return null
-  const tips = Number(card.repeatTips)
-  const tipTotal = Number(card.repeatTipTotal)
-  const tipped = Number.isInteger(tips) && tips > 0 && tips <= repeats && Number.isFinite(tipTotal) && tipTotal > 0
+  const trips = tripsOf(card)
+  if (!Number.isInteger(trips) || trips < 2 || trips > 100_000) return null
+  const legacy = card as { repeatTips?: unknown; repeatTipTotal?: unknown }
+  const tips = Number(card.clientTips ?? legacy.repeatTips)
+  const tipTotal = Number(card.clientTipTotal ?? legacy.repeatTipTotal)
+  const tipped = Number.isInteger(tips) && tips > 0 && tips < trips && Number.isFinite(tipTotal) && tipTotal > 0
   const upcomingId = typeof card.upcomingId === 'string' && /^[\w-]{1,64}$/.test(card.upcomingId) ? card.upcomingId : null
-  return { repeats, tips: tipped ? tips : 0, tipTotal: tipped ? tipTotal : 0, upcomingId }
+  return { trips, tips: tipped ? tips : 0, tipTotal: tipped ? tipTotal : 0, upcomingId }
 }
 
 /** En el resumen de varios: los números que son de un cliente que ya llevaste */
@@ -255,7 +269,7 @@ function NumberChip({ number, repeat, compact }: { readonly number: string; read
 
 /** La primera marca explota cuando la tarjeta ya subió; si hay varias, una tras otra */
 const BOOM_AFTER_MS = 650
-const BOOM_STAGGER_MS = 450
+const BOOM_STAGGER_MS = 700
 
 interface RepeatBannerProps {
   readonly repeat: AlertRepeat
@@ -266,7 +280,7 @@ interface RepeatBannerProps {
   readonly onHistory: (() => void) | null
 }
 
-/** «¡Cliente repetido!»: sus estrellas, lo que te dio de propina (la marca explota) y sus viajes */
+/** «¡Cliente repetido!»: sus estrellas (sus viajes contando este), lo que te dio de propina antes (la marca explota) y sus viajes */
 function RepeatBanner({ repeat, compact, boomAfter, onHistory }: RepeatBannerProps) {
   const tipRef = useRef<HTMLSpanElement>(null)
   const tipped = repeat.tips > 0
@@ -294,20 +308,20 @@ function RepeatBanner({ repeat, compact, boomAfter, onHistory }: RepeatBannerPro
 
   if (compact) {
     return (
-      <div data-alert-repeat={repeat.repeats} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-amber-50 px-3 py-2 ring-1 ring-amber-300">
-        <RepeatStars count={repeat.repeats} size="sm" labelled={false} />
+      <div data-alert-repeat={repeat.trips} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-amber-50 px-3 py-2 ring-1 ring-amber-300">
+        <RepeatStars count={repeat.trips} size="sm" labelled={false} />
         <span className="text-[14px] font-extrabold text-amber-800">Cliente repetido</span>
         {mark}
       </div>
     )
   }
   return (
-    <div data-alert-repeat={repeat.repeats} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mb-4 rounded-2xl bg-amber-50 p-3.5 ring-1 ring-amber-300">
+    <div data-alert-repeat={repeat.trips} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mb-4 rounded-2xl bg-amber-50 p-3.5 ring-1 ring-amber-300">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <RepeatStars count={repeat.repeats} size="md" labelled={false} />
+        <RepeatStars count={repeat.trips} size="md" labelled={false} />
         <p className="text-[18px] font-black leading-tight text-amber-800">¡Cliente repetido!</p>
       </div>
-      <p className="mt-1 text-[14px] font-semibold text-ink-2">{tripsLabel(repeat.repeats)}</p>
+      <p className="mt-1 text-[14px] font-semibold text-ink-2">{tripNumberLabel(repeat.trips)}</p>
       {tipped && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {mark}
