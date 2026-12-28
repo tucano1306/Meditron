@@ -273,17 +273,18 @@ function CollectedJobs({ jobs, paidOn, asking, busy, onAsk, onCancel, onConfirm,
   const plain = jobs.filter(plainCollected)
   return (
     <div className="space-y-2" data-collected>
-      <div className="flex items-center justify-between gap-2 px-1 pt-1">
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+      {/* Si no cabe todo en una línea, el botón baja: el total siempre se lee entero */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 pt-1">
+        <span data-collected-head className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
           <CheckCircle2 className="h-3 w-3 flex-shrink-0" aria-hidden />
-          <span className="truncate">Cobrados · {owedCount(counted)} · {formatCurrency(total)}</span>
+          <span>Cobrados · {owedCount(counted)} · {formatCurrency(total)}</span>
         </span>
         {plain.length > 0 && !asking && (
           <button
             type="button"
             onClick={onAsk}
             disabled={busy}
-            className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.05] disabled:opacity-50 touch-manipulation"
+            className="ml-auto inline-flex flex-shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-ink-2 hover:bg-ink/[0.05] disabled:opacity-50 touch-manipulation"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Pasar a por cobrar
           </button>
