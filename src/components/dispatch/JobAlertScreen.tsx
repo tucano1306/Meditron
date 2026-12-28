@@ -1,11 +1,16 @@
 'use client'
 
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, BellRing, Bus, CalendarClock, Car, Clock, Volume2, X, XCircle } from 'lucide-react'
+import { ArrowRight, Banknote, BellRing, Bus, CalendarClock, Car, ChevronRight, Clock, Star, Volume2, X, XCircle } from 'lucide-react'
+import { openClientHistory } from '@/components/history/open-history'
+import { RepeatStars } from '@/components/ui/RepeatStars'
+import { explodeTip, popBadge } from '@/components/ui/tip-explosion'
 import type { AlertCard } from '@/lib/push'
 import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from '@/lib/alert-sound'
+import { tipTimesLabel, tripsLabel } from '@/lib/client-history'
 import { openJobScreen } from '@/lib/job-focus'
+import { formatCurrency } from '@/lib/utils'
 
 // El pantallazo de un trabajo que llega con la app abierta, como en las apps de
 // delivery: ocupa la pantalla con lo que te toca, la hora y de dónde a dónde, y
@@ -14,8 +19,10 @@ import { openJobScreen } from '@/lib/job-focus'
 // abre ese trabajo en la pantalla de su compañía. El aviso llega por
 // public/sw.js; con la app cerrada lo muestra el teléfono (una app web no se
 // puede abrir sola). Al tocar ese aviso, o al abrir la app con avisos sin ver,
-// sale también el pantallazo, sin timbre: ya sonó el del teléfono. Se monta una
-// vez en el layout.
+// sale también el pantallazo, sin timbre: ya sonó el del teléfono. Si el
+// trabajo nuevo es de un cliente que ya llevaste en su compañía, lo dice arriba
+// con sus estrellas y, si te dio propina, su marca verde explota al salir; «Ver
+// sus viajes» abre su historial. Se monta una vez en el layout.
 
 type AlertKind = 'job' | 'cancel' | 'time' | 'summary' | 'test'
 
@@ -206,6 +213,120 @@ function kindLabelOf(kind: AlertKind): string {
   }
 }
 
+/** Un cliente que ya llevaste, como lo trae el aviso de un trabajo nuevo */
+interface AlertRepeat {
+  readonly repeats: number
+  readonly tips: number
+  readonly tipTotal: number
+  /** El próximo, para abrir su historial (la prueba no tiene) */
+  readonly upcomingId: string | null
+}
+
+/** Lo del cliente que repites, si el aviso es de un trabajo nuevo (o la prueba) y está bien */
+function repeatOf(alert: ShownAlert): AlertRepeat | null {
+  const card = alert.card
+  if (!card || (alert.kind !== 'job' && alert.kind !== 'test')) return null
+  const repeats = Number(card.repeats)
+  if (!Number.isInteger(repeats) || repeats < 1 || repeats > 100_000) return null
+  const tips = Number(card.repeatTips)
+  const tipTotal = Number(card.repeatTipTotal)
+  const tipped = Number.isInteger(tips) && tips > 0 && tips <= repeats && Number.isFinite(tipTotal) && tipTotal > 0
+  const upcomingId = typeof card.upcomingId === 'string' && /^[\w-]{1,64}$/.test(card.upcomingId) ? card.upcomingId : null
+  return { repeats, tips: tipped ? tips : 0, tipTotal: tipped ? tipTotal : 0, upcomingId }
+}
+
+/** En el resumen de varios: los números que son de un cliente que ya llevaste */
+function repeatNumbersOf(card: AlertCard): ReadonlySet<string> {
+  const numbers = new Set(card.numbers ?? [])
+  const repeats = Array.isArray(card.repeatNumbers) ? card.repeatNumbers : []
+  return new Set(repeats.filter((n): n is string => typeof n === 'string' && numbers.has(n)))
+}
+
+/** Un número del resumen; si es de un cliente que ya llevaste, en dorado y con su estrella */
+function NumberChip({ number, repeat, compact }: { readonly number: string; readonly repeat: boolean; readonly compact: boolean }) {
+  const size = compact ? 'px-2 py-0.5 text-[13px]' : 'px-2.5 py-1 text-[14px]'
+  if (!repeat) return <span className={`rounded-lg bg-ink/[0.06] font-mono font-bold text-ink ${size}`}>#{number}</span>
+  return (
+    <span data-alert-repeat-number="" title="Cliente repetido" className={`inline-flex items-center gap-1 rounded-lg bg-amber-50 font-mono font-bold text-amber-800 ring-1 ring-amber-300 ${size}`}>
+      <Star className="h-3.5 w-3.5 fill-current text-amber-500" aria-hidden />#{number}
+    </span>
+  )
+}
+
+/** La primera marca explota cuando la tarjeta ya subió; si hay varias, una tras otra */
+const BOOM_AFTER_MS = 650
+const BOOM_STAGGER_MS = 450
+
+interface RepeatBannerProps {
+  readonly repeat: AlertRepeat
+  readonly compact: boolean
+  /** Cuándo explota su marca de propina */
+  readonly boomAfter: number
+  /** «Ver sus viajes» (null: sin historial) */
+  readonly onHistory: (() => void) | null
+}
+
+/** «¡Cliente repetido!»: sus estrellas, lo que te dio de propina (la marca explota) y sus viajes */
+function RepeatBanner({ repeat, compact, boomAfter, onHistory }: RepeatBannerProps) {
+  const tipRef = useRef<HTMLSpanElement>(null)
+  const tipped = repeat.tips > 0
+  useEffect(() => {
+    if (!tipped) return
+    const timer = window.setTimeout(() => {
+      const el = tipRef.current
+      if (!el) return
+      explodeTip(el, `+${formatCurrency(repeat.tipTotal)}`)
+      popBadge(el)
+    }, boomAfter)
+    return () => window.clearTimeout(timer)
+  }, [tipped, repeat.tipTotal, boomAfter])
+
+  const mark = tipped && (
+    <span
+      ref={tipRef}
+      data-tip-mark=""
+      className={`inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-emerald-500/[0.14] font-extrabold tabular-nums text-emerald-700 ring-1 ring-emerald-500/40 ${compact ? 'px-2 py-0.5 text-[13px]' : 'px-2.5 py-1 text-[16px]'}`}
+    >
+      <Banknote className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} aria-hidden />
+      {formatCurrency(repeat.tipTotal)}
+    </span>
+  )
+
+  if (compact) {
+    return (
+      <div data-alert-repeat={repeat.repeats} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-amber-50 px-3 py-2 ring-1 ring-amber-300">
+        <RepeatStars count={repeat.repeats} size="sm" labelled={false} />
+        <span className="text-[14px] font-extrabold text-amber-800">Cliente repetido</span>
+        {mark}
+      </div>
+    )
+  }
+  return (
+    <div data-alert-repeat={repeat.repeats} data-alert-repeat-tips={tipped ? repeat.tips : undefined} className="mb-4 rounded-2xl bg-amber-50 p-3.5 ring-1 ring-amber-300">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <RepeatStars count={repeat.repeats} size="md" labelled={false} />
+        <p className="text-[18px] font-black leading-tight text-amber-800">¡Cliente repetido!</p>
+      </div>
+      <p className="mt-1 text-[14px] font-semibold text-ink-2">{tripsLabel(repeat.repeats)}</p>
+      {tipped && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {mark}
+          <span className="text-[14px] font-bold text-emerald-800">{tipTimesLabel(repeat.tips)}</span>
+        </div>
+      )}
+      {onHistory && (
+        <button
+          type="button"
+          onClick={onHistory}
+          className="mt-2.5 inline-flex items-center gap-0.5 rounded-lg text-[15px] font-bold text-brand outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-manipulation"
+        >
+          Ver sus viajes <ChevronRight className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** El número del trabajo del aviso (de su tarjeta o de su etiqueta "job-…"), para abrirlo */
 function jobNumberOf(alert: ShownAlert): string | null {
   if (alert.kind !== 'job' && alert.kind !== 'time' && alert.kind !== 'cancel') return null
@@ -250,13 +371,18 @@ function Details({ alert, theme }: { readonly alert: ShownAlert; readonly theme:
   const VehicleIcon = /sprinter|bus|coach/i.test(card.vehicle ?? '') ? Bus : Car
 
   if (alert.kind === 'summary') {
+    const repeats = repeatNumbersOf(card)
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap gap-1.5">
-          {(card.numbers ?? []).map(number => (
-            <span key={number} className="rounded-lg bg-ink/[0.06] px-2.5 py-1 font-mono text-[14px] font-bold text-ink">#{number}</span>
-          ))}
+          {(card.numbers ?? []).map(number => <NumberChip key={number} number={number} repeat={repeats.has(number)} compact={false} />)}
         </div>
+        {repeats.size > 0 && (
+          <p className="flex items-center gap-1.5 text-[14px] font-bold text-amber-800">
+            <Star className="h-4 w-4 flex-shrink-0 fill-current text-amber-500" aria-hidden />
+            {repeats.size === 1 ? 'Uno es de un cliente que ya llevaste' : `${repeats.size} son de clientes que ya llevaste`}
+          </p>
+        )}
         <p className="text-[14px] text-ink-2">Están en Próximos, con todos sus datos.</p>
       </div>
     )
@@ -312,11 +438,10 @@ function CompactDetails({ alert, theme }: { readonly alert: ShownAlert; readonly
   const card = alert.card
   if (!card) return <p className="mt-2 text-[14px] font-semibold text-ink-2">Ábrelo en Próximos para verlo.</p>
   if (alert.kind === 'summary') {
+    const repeats = repeatNumbersOf(card)
     return (
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {(card.numbers ?? []).map(number => (
-          <span key={number} className="rounded-lg bg-ink/[0.06] px-2 py-0.5 font-mono text-[13px] font-bold text-ink">#{number}</span>
-        ))}
+        {(card.numbers ?? []).map(number => <NumberChip key={number} number={number} repeat={repeats.has(number)} compact />)}
       </div>
     )
   }
@@ -358,13 +483,26 @@ interface AlertBoxProps {
   /** Si son de varias compañías, la de cada uno */
   readonly showCompany: boolean
   readonly autoFocus: boolean
+  /** Cuándo explota la marca de propina de un cliente que repites */
+  readonly boomAfter: number
   readonly onOpen: () => void
+  /** El historial de un cliente que repites */
+  readonly onHistory: (upcomingId: string) => void
 }
 
 /** La tarjeta blanca de un aviso, con su «Ver trabajo» */
-function AlertBox({ alert, compact, showCompany, autoFocus, onOpen }: AlertBoxProps) {
+function AlertBox({ alert, compact, showCompany, autoFocus, boomAfter, onOpen, onHistory }: AlertBoxProps) {
   const theme = themeOf(alert.kind)
   const card = alert.card
+  const repeat = repeatOf(alert)
+  const repeatBanner = repeat && (
+    <RepeatBanner
+      repeat={repeat}
+      compact={compact}
+      boomAfter={boomAfter}
+      onHistory={repeat.upcomingId ? () => onHistory(repeat.upcomingId ?? '') : null}
+    />
+  )
   const button = `flex w-full items-center justify-center gap-2 rounded-2xl font-extrabold text-white shadow-lg outline-none transition-transform focus-visible:ring-4 active:scale-[0.98] touch-manipulation ${theme.button} ${theme.focus}`
   if (compact) {
     return (
@@ -377,6 +515,7 @@ function AlertBox({ alert, compact, showCompany, autoFocus, onOpen }: AlertBoxPr
           </div>
           <CompactHeadline alert={alert} theme={theme} />
         </div>
+        {repeatBanner}
         <CompactDetails alert={alert} theme={theme} />
         <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-3 py-3 text-[16px] ${button}`}>
           {primaryLabelOf(alert.kind)}
@@ -392,6 +531,7 @@ function AlertBox({ alert, compact, showCompany, autoFocus, onOpen }: AlertBoxPr
           {card?.number && <span className={`rounded-full px-2.5 py-1 font-mono text-[13px] font-bold ${theme.chip}`}>#{card.number}</span>}
         </div>
       )}
+      {repeatBanner}
       <Details alert={alert} theme={theme} />
       <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-5 py-4 text-[18px] ${button}`}>
         {primaryLabelOf(alert.kind)}
@@ -503,6 +643,16 @@ export function JobAlertScreen() {
     })
   }
 
+  /**
+   * «Ver sus viajes» de un cliente que repites: se cierra el pantallazo (y sus
+   * avisos del teléfono) y sale su historial (ClientHistoryHost, en el layout)
+   */
+  const showHistory = (upcomingId: string) => {
+    const seen = queue
+    setQueue([])
+    void Promise.all(seen.map(other => closeSystemAlert(other.tag))).then(() => openClientHistory({ kind: 'upcoming', id: upcomingId }))
+  }
+
   const unmute = () => {
     unlockAlertSound()
     setNeedsTap(false)
@@ -524,6 +674,7 @@ export function JobAlertScreen() {
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="job-alert-heading"
+      data-job-alert-screen=""
       className={`keep-light fixed inset-0 z-[10010] overflow-y-auto ${theme.screen} text-white`}
     >
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
@@ -553,7 +704,16 @@ export function JobAlertScreen() {
 
         <div className="space-y-3">
           {queue.map((alert, i) => (
-            <AlertBox key={alert.id} alert={alert} compact={many} showCompany={companies.length > 1} autoFocus={i === 0} onOpen={() => open(alert)} />
+            <AlertBox
+              key={alert.id}
+              alert={alert}
+              compact={many}
+              showCompany={companies.length > 1}
+              autoFocus={i === 0}
+              boomAfter={BOOM_AFTER_MS + i * BOOM_STAGGER_MS}
+              onOpen={() => open(alert)}
+              onHistory={showHistory}
+            />
           ))}
         </div>
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Banknote, RotateCw } from 'lucide-react'
+import { Banknote, Home, RotateCw } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { RepeatStars } from '@/components/ui/RepeatStars'
 import { explodeTip } from '@/components/ui/tip-explosion'
@@ -83,7 +83,7 @@ function HistoryBody({ history, onlyTips, onFilter }: { readonly history: Client
           {shown.map(visit => <VisitRow key={visit.id} visit={visit} />)}
         </ol>
       )}
-      <p className="text-center text-[12px] text-ink-3">Mismo nombre y apellido, solo en esta compañía.</p>
+      <p className="text-center text-[12px] text-ink-3">Mismo nombre y apellido, o la misma dirección, solo en esta compañía.</p>
     </div>
   )
 }
@@ -159,6 +159,15 @@ function VisitRow({ visit }: { readonly visit: ClientHistoryVisit }) {
           {visit.state === 'upcoming' && <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700">Próximo</span>}
           {visit.state === 'open' && <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">En curso</span>}
         </div>
+        {visit.byAddress && (
+          <p data-history-by-address="" className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-[12px] font-semibold text-amber-700">
+            <Home className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+            <span>Misma dirección</span>
+            {visit.byAddress.name && (
+              <span className="min-w-0 break-words font-medium text-ink-2 notranslate" translate="no">· {visit.byAddress.name}</span>
+            )}
+          </p>
+        )}
         {(visit.from || visit.to) && (
           <div className="mt-1 space-y-0.5 text-[12px] text-ink-2">
             {visit.from && (

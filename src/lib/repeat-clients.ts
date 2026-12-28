@@ -1,14 +1,17 @@
 // Clientes que repites. Un trabajo es de un cliente que ya llevaste cuando un
-// trabajo de ANTES de la MISMA compañía es de ese cliente:
+// trabajo de ANTES de la MISMA compañía es de ese cliente, por su nombre o por
+// su dirección (una u otra). Lo que más cuenta es el nombre del pasajero:
 //   - el mismo nombre y apellido (el del pasajero o la descripción del
-//     trabajo), aunque uno de los dos no tenga la dirección; o
+//     trabajo), con la misma dirección, con otra o sin ninguna; o
 //   - un nombre que se le parece (con una inicial, "Ana P.", o uno solo, "Ana")
 //     y la misma dirección (la recogida o el destino de uno es la recogida o el
-//     destino del otro).
-// Dos nombres distintos nunca son el mismo cliente aunque vayan al mismo sitio:
-// un hotel o el aeropuerto los comparten muchos. La tarjeta lleva cuántas veces
-// lo llevaste antes: de 1 a 5 estrellas y, con más, una estrella y el número
-// (RepeatStars).
+//     destino del otro); o
+//   - la misma casa: el número y la calle de la recogida o el destino, aunque
+//     el nombre sea otro o no lo diga. No vale en un sitio de todos (un
+//     aeropuerto, un hotel, el puerto, una terminal...) ni en una dirección
+//     donde ya llevaste a 3 personas distintas o más: ahí solo cuenta el nombre.
+// La tarjeta lleva cuántas veces lo llevaste antes: de 1 a 5 estrellas y, con
+// más, una estrella y el número (RepeatStars).
 //
 // Solo compara lo que la app ya guarda: no guarda nada nuevo. Nunca cuenta los
 // trabajos de otra compañía (los que no tienen compañía cuentan entre ellos), y
@@ -22,6 +25,9 @@
 // "Street" = "St" y demás; la más corta tiene que caber entera en la otra ("200
 // Ocean Dr" está en "Hotel Ejemplo, 200 Ocean Dr Miami Beach, FL 33139"). Los
 // aeropuertos van por su código ("MIA - Miami International Airport / UA").
+// La casa: el número y las dos palabras de la calle que lo siguen ("100 Calle
+// Inventada, Miami Beach" → "100 calle inventada"); si las dos dicen el
+// apartamento ("Apt 5"), también tiene que ser el mismo.
 //
 // Propinas: cada viaje de antes trae la propina que anotaste en él (la que te
 // dio el cliente, no la fija de la compañía). La tarjeta dice en cuántos te dio
@@ -64,11 +70,21 @@ interface PlaceKey {
   readonly words: ReadonlySet<string>
 }
 
+/** La casa de una dirección: el número y la calle, y el apartamento si lo dice */
+interface HomeKey {
+  readonly street: string
+  readonly unit: string | null
+}
+
 interface VisitKey {
   readonly visit: ClientVisit
   /** Sus nombres (el del pasajero y el de la descripción, si son distintos), en palabras */
   readonly names: readonly (readonly string[])[]
   readonly places: readonly PlaceKey[]
+  /** Las casas de su recogida y su destino (no los sitios de todos) */
+  readonly homes: readonly HomeKey[]
+  /** Quién es, para contar cuántas personas distintas van a una misma casa */
+  readonly person: string | null
   readonly number: string | null
 }
 
@@ -169,6 +185,56 @@ export function samePlace(a: PlaceKey, b: PlaceKey): boolean {
   return true
 }
 
+/** Sitios de todos: ahí llevas a muchos clientes distintos y la dirección sola no dice quién es */
+const PUBLIC_WORDS = new Set([
+  'airport', 'aeropuerto', 'fbo', 'aviation', 'flight', 'jet', 'jets', 'terminal', 'terminals', 'cruise', 'cruises', 'pier', 'seaport', 'portmiami',
+  'hotel', 'hotels', 'resort', 'resorts', 'inn', 'suites', 'motel', 'hostel', 'lodge', 'casino', 'tower', 'towers',
+  'marriott', 'hilton', 'hyatt', 'sheraton', 'westin', 'ritz', 'fontainebleau', 'loews', 'intercontinental', 'doubletree', 'radisson', 'wyndham', 'kimpton',
+  'station', 'hospital', 'clinic', 'stadium', 'arena', 'convention', 'center', 'centre', 'mall', 'university', 'college', 'school', 'church', 'museum',
+  'theater', 'theatre', 'restaurant',
+])
+/** El puerto: "PORT OF MIAMI", "Port Everglades" (Port St. Lucie es una ciudad) */
+const SEAPORT = /\bport (?:of|everglades|canaveral)\b/
+/** Lo que sigue es el apartamento o el piso, no la calle */
+const UNIT_WORDS = new Set(['apt', 'ste', 'unit', 'ph', 'bldg', 'building', 'floor', 'rm', 'room', 'lot'])
+/** El número de la casa: "100", "1015", "12b" (no "8th") */
+const HOUSE_NUMBER = /^\d{1,6}[a-z]?$/
+
+/**
+ * La casa de una dirección: el número y las dos palabras de la calle que lo
+ * siguen, y el apartamento si lo dice. null si no tiene número o es un sitio de
+ * todos (aeropuerto, hotel, puerto, terminal...)
+ */
+export function homeKey(place: string | null | undefined): HomeKey | null {
+  if (!place?.trim()) return null
+  const text = plain(place)
+  if (airportOf(place, text) || SEAPORT.test(text)) return null
+  const words = text
+    .replace(COUNTRY, '')
+    .replace(/['’`]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map(word => SHORT[word] ?? word)
+  if (words.some(word => PUBLIC_WORDS.has(word))) return null
+  const at = words.findIndex(word => HOUSE_NUMBER.test(word))
+  if (at < 0) return null
+  const rest = words.slice(at + 1)
+  const unitAt = rest.findIndex(word => UNIT_WORDS.has(word))
+  const street = (unitAt >= 0 ? rest.slice(0, unitAt) : rest).filter(word => !NOISE.has(word)).slice(0, 2)
+  if (street.length < 2 || !street.some(word => /^[a-z]{2,}$/.test(word))) return null
+  return { street: [words[at], ...street].join(' '), unit: unitAt >= 0 ? rest[unitAt + 1] ?? null : null }
+}
+
+/** La misma casa: el mismo número y calle, y el mismo apartamento si los dos lo dicen */
+const sameHome = (a: HomeKey, b: HomeKey) => a.street === b.street && (!a.unit || !b.unit || a.unit === b.unit)
+
+/** Quién es (para contar personas distintas): el nombre y el apellido en cualquier orden, o lo que diga */
+function personOf(names: readonly (readonly string[])[]): string | null {
+  const name = names[0]
+  if (!name) return null
+  return isFullName(name) ? [name[0], name[name.length - 1]].sort().join(' ') : name.join(' ')
+}
+
 function keyOf(visit: ClientVisit): VisitKey | null {
   const names: string[][] = []
   for (const text of [visit.name, visit.otherName]) {
@@ -176,31 +242,56 @@ function keyOf(visit: ClientVisit): VisitKey | null {
     if (nameAnchors(name).length === 0) continue
     if (!names.some(other => other.join(' ') === name.join(' '))) names.push(name)
   }
-  if (names.length === 0) return null
   const places = visit.places.map(placeKey).filter((key): key is PlaceKey => key !== null)
-  // Sin la dirección, solo con nombre y apellido se reconoce al cliente
-  if (places.length === 0 && !names.some(isFullName)) return null
-  return { visit, names, places, number: visit.jobNumber?.trim().toLowerCase() || null }
+  const homes: HomeKey[] = []
+  for (const home of visit.places.map(homeKey)) {
+    if (home && !homes.some(other => other.street === home.street && other.unit === home.unit)) homes.push(home)
+  }
+  // Con nombre y apellido, con un nombre y la dirección, o con la casa
+  const byName = names.some(isFullName) || (names.length > 0 && places.length > 0)
+  if (!byName && homes.length === 0) return null
+  return { visit, names, places, homes, person: personOf(names), number: visit.jobNumber?.trim().toLowerCase() || null }
 }
 
 /** Las palabras con que se busca a un cliente: las de todos sus nombres */
 const anchorsOf = (key: VisitKey) => [...new Set(key.names.flatMap(nameAnchors))]
 
-/** Tiene nombre y apellido, o un nombre y la dirección: puede ser de un cliente que repites */
+/** Tiene nombre y apellido, un nombre y la dirección, o la dirección de una casa: puede ser de un cliente que repites */
 export function canRepeat(visit: ClientVisit): boolean {
   return keyOf(visit) !== null
 }
 
-function sameClient(a: VisitKey, b: VisitKey): boolean {
+/** El mismo cliente por su nombre: nombre y apellido, o uno que se le parece con la misma dirección */
+function sameByName(a: VisitKey, b: VisitKey): boolean {
   if (a.names.some(x => b.names.some(y => sameFullName(x, y)))) return true
   // Un nombre que se le parece (una inicial, uno solo) necesita además la misma dirección
   return a.names.some(x => b.names.some(y => sameName(x, y))) && a.places.some(p => b.places.some(q => samePlace(p, q)))
+}
+
+/** Por su nombre o, si no, por la misma casa (que no sea de todos) */
+function sameClient(a: VisitKey, b: VisitKey, sharedHome: (street: string) => boolean): boolean {
+  if (sameByName(a, b)) return true
+  return a.homes.some(h => b.homes.some(k => sameHome(h, k) && !sharedHome(h.street)))
+}
+
+/**
+ * Si el viaje `other` se reconoció por el nombre de `visit` (y no solo por la
+ * casa): el historial dice cuáles son de otro nombre en la misma dirección
+ */
+export function sameClientName(visit: ClientVisit, other: ClientVisit): boolean {
+  const a = keyOf(visit)
+  const b = keyOf(other)
+  return a !== null && b !== null && sameByName(a, b)
 }
 
 /** Fue antes (a la misma hora, el orden de siempre) */
 const before = (a: ClientVisit, b: ClientVisit) => a.at < b.at || (a.at === b.at && a.id < b.id)
 
 const bucketOf = (companyId: string | null, word: string) => `${companyId ?? ''}\u0000${word}`
+/** La de una casa: aparte de las palabras del nombre */
+const homeBucketOf = (companyId: string | null, street: string) => `${companyId ?? ''}\u0001${street}`
+/** Una casa donde llevaste a tantas personas distintas es un sitio de todos */
+const SHARED_HOME_PEOPLE = 3
 
 const cents = (value: number) => Math.round(value * 100) / 100
 
@@ -223,34 +314,50 @@ const newestFirst = (a: ClientVisit, b: ClientVisit) => b.at - a.at || (a.id < b
  * el mismo número de trabajo es un solo viaje.
  */
 export function earlierMatches(targets: readonly ClientVisit[], history: readonly ClientVisit[]): Map<string, ClientVisit[]> {
-  // Por compañía y por la primera o la última palabra del nombre: el mismo nombre comparte una de ellas
+  // Por compañía y por la primera o la última palabra del nombre (el mismo
+  // nombre comparte una de ellas), y por compañía y casa
   const buckets = new Map<string, VisitKey[]>()
+  const add = (bucket: string, key: VisitKey) => {
+    const list = buckets.get(bucket)
+    if (list) list.push(key)
+    else buckets.set(bucket, [key])
+  }
+  // Las personas distintas que fueron a cada casa: con muchas, es un sitio de todos
+  const people = new Map<string, Set<string>>()
   for (const visit of history) {
     const key = keyOf(visit)
     if (!key) continue
-    for (const word of anchorsOf(key)) {
-      const bucket = bucketOf(visit.companyId, word)
-      const list = buckets.get(bucket)
-      if (list) list.push(key)
-      else buckets.set(bucket, [key])
+    for (const word of anchorsOf(key)) add(bucketOf(visit.companyId, word), key)
+    for (const home of key.homes) {
+      const bucket = homeBucketOf(visit.companyId, home.street)
+      if (!buckets.get(bucket)?.includes(key)) add(bucket, key)
+      if (!key.person) continue
+      const seen = people.get(bucket)
+      if (seen) seen.add(key.person)
+      else people.set(bucket, new Set([key.person]))
     }
   }
   const matches = new Map<string, ClientVisit[]>()
   for (const target of targets) {
     const key = keyOf(target)
     if (!key) continue
+    const sharedHome = (street: string) => (people.get(homeBucketOf(target.companyId, street))?.size ?? 0) >= SHARED_HOME_PEOPLE
+    const lookups = [
+      ...anchorsOf(key).map(word => bucketOf(target.companyId, word)),
+      ...key.homes.map(home => homeBucketOf(target.companyId, home.street)),
+    ]
     const seen = new Set<string>()
     const loose: ClientVisit[] = []
     const byNumber = new Map<string, ClientVisit>()
-    for (const word of anchorsOf(key)) {
-      for (const other of buckets.get(bucketOf(target.companyId, word)) ?? []) {
+    for (const bucket of lookups) {
+      for (const other of buckets.get(bucket) ?? []) {
         const { visit } = other
         if (seen.has(visit.id)) continue
         seen.add(visit.id)
         if (visit.id === target.id || !before(visit, target)) continue
         // El mismo número que este trabajo es este mismo viaje
         if (other.number && other.number === key.number) continue
-        if (!sameClient(key, other)) continue
+        if (!sameClient(key, other, sharedHome)) continue
         if (!other.number) {
           loose.push(visit)
           continue

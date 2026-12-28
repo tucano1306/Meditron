@@ -9,7 +9,7 @@ import type { ClientHistory, ClientHistoryVisit, HistoryTarget } from './client-
 import { companyUpcoming, type DispatchMode } from './dispatch-store'
 import { jobPay } from './payment-jobs'
 import { jobInclude, serializeJob } from './payment-store'
-import { canRepeat, earlierMatches, summarizeVisits, tipOf, type ClientVisit } from './repeat-clients'
+import { canRepeat, earlierMatches, sameClientName, summarizeVisits, tipOf, type ClientVisit } from './repeat-clients'
 import { paymentHistory, upcomingHistory, visitOfRow, visitOfUpcoming } from './repeat-clients-store'
 
 /** El trabajo tocado: quién es el cliente y contra qué viajes se compara */
@@ -145,7 +145,12 @@ async function detailsOf(userId: string, visits: readonly ClientVisit[]): Promis
 export async function clientHistory(userId: string, target: HistoryTarget): Promise<ClientHistory | null> {
   const base = target.kind === 'job' ? await jobBase(userId, target.id) : await upcomingBase(userId, target.id)
   if (!base) return null
-  const matched = base.visit && canRepeat(base.visit) ? (earlierMatches([base.visit], await base.history()).get(base.visit.id) ?? []) : []
+  const { visit } = base
+  const matched = visit && canRepeat(visit) ? (earlierMatches([visit], await base.history()).get(visit.id) ?? []) : []
   const summary = summarizeVisits(matched)
-  return { name: base.name, companyName: base.companyName, ...summary, visits: await detailsOf(userId, matched) }
+  // Los que se reconocieron por la misma dirección, con el nombre que decían
+  const byAddress = new Map(matched.filter(other => visit && !sameClientName(visit, other)).map(other => [other.id, other.name?.trim() || null]))
+  const visits = (await detailsOf(userId, matched)).map(detail =>
+    byAddress.has(detail.id) ? { ...detail, byAddress: { name: byAddress.get(detail.id) ?? null } } : detail)
+  return { name: base.name, companyName: base.companyName, ...summary, visits }
 }

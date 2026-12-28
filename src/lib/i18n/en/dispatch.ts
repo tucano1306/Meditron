@@ -220,6 +220,7 @@ export const exact: Record<string, string> = {
   "(en algunos teléfonos:": "(on some phones:",
   "Mostrar como ventana emergente": "Show as pop-up",
   "Una app web no se puede abrir sola: con la app cerrada sale el aviso del teléfono. Al tocarlo, o al abrir Meditron, sale el pantallazo con el trabajo.": "A web app can't open by itself: with the app closed, the phone shows the alert. When you tap it, or open Meditron, the full-screen alert shows the job.",
+  "Uno es de un cliente que ya llevaste": "One is from a client you've driven before",
 }
 
 export const patterns: Record<string, string> = {
@@ -276,4 +277,5 @@ export const patterns: Record<string, string> = {
   "El último aviso te llegó {0} tarde": "The last alert reached you {0} late",
   "Llegó: {0}": "Arrived: {0}",
   "Meditron tardó {0} en ver el correo (lo normal es hasta unos 10 min). Esa parte no es de tu teléfono.": "Meditron took {0} to see the email (it normally takes up to about 10 min). That part isn't your phone.",
+  "{0} son de clientes que ya llevaste": "{0} are from clients you've driven before",
 }

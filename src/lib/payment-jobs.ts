@@ -154,9 +154,9 @@ export interface PaymentJob {
   /** Tarifa del viaje y pago (compañías que pagan un % de cada viaje) */
   fare: JobFareInfo | null
   /**
-   * Cuántas veces llevaste antes a este cliente (el mismo nombre y la misma
-   * dirección) en su compañía: las estrellas de la tarjeta. Solo viene en la
-   * lista de Trabajos y solo si ya lo llevaste (ver repeat-clients)
+   * Cuántas veces llevaste antes a este cliente (por el nombre del pasajero o
+   * por la misma casa) en su compañía: las estrellas de la tarjeta. Solo viene
+   * en la lista de Trabajos y solo si ya lo llevaste (ver repeat-clients)
    */
   repeats?: number
   /**

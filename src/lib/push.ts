@@ -30,6 +30,18 @@ export interface AlertCard {
   vehicle: string | null
   from: string | null
   to: string | null
+  /**
+   * Un trabajo nuevo de un cliente que ya llevaste en su compañía: las veces
+   * que lo llevaste antes, en cuántas te dio propina y cuánto. Sin su nombre ni
+   * su dirección.
+   */
+  repeats?: number
+  repeatTips?: number
+  repeatTipTotal?: number
+  /** El próximo, para abrir el historial del cliente desde el pantallazo */
+  upcomingId?: string
+  /** En el resumen de varios: los números de los que son de un cliente que ya llevaste */
+  repeatNumbers?: string[]
 }
 
 /** Lo que el service worker (public/sw.js) muestra */

@@ -192,12 +192,16 @@ async function collectAlert(userId: string, jobNumber: string, before: JobSnapsh
     if (!kind || !after) return
     const now = Date.now()
     const list = alerts.get(userId) ?? []
-    // Su compañía y lo que te toca, para el aviso y el pantallazo
-    const details = await alertDetailsOf(userId, after)
-    const alert = { ...jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null, details), mailAt }
+    // Su compañía y lo que te toca, para el aviso y el pantallazo; si es nuevo,
+    // también si es un cliente que ya llevaste (sus estrellas y su propina)
+    const details = await alertDetailsOf(userId, after, kind === 'job')
+    let alert = { ...jobAlert(kind, after, now, kind === 'time' ? before?.pickupAt ?? null : null, details), mailAt }
     const index = list.findIndex(earlier => earlier.tag === alert.tag)
+    if (index >= 0 && list[index].kind === 'job' && kind === 'time') {
+      alert = { ...jobAlert('job', after, now, null, await alertDetailsOf(userId, after, true)), mailAt }
+    }
     if (index < 0) list.push(alert)
-    else list[index] = list[index].kind === 'job' && kind === 'time' ? { ...jobAlert('job', after, now, null, details), mailAt } : alert
+    else list[index] = alert
     alerts.set(userId, list)
   } catch (error) {
     console.error('Error preparing job alert:', error)

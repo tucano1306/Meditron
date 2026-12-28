@@ -25,6 +25,11 @@ export interface ClientHistoryVisit {
   readonly seconds: number | null
   /** done: terminado; open: sin cerrar; upcoming: todavía no se hace */
   readonly state: 'done' | 'open' | 'upcoming'
+  /**
+   * Se reconoció por la misma dirección y no por el nombre: el nombre que
+   * decía ese viaje (null: no decía ninguno)
+   */
+  readonly byAddress?: { readonly name: string | null }
 }
 
 export interface ClientHistory {

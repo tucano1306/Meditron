@@ -297,6 +297,8 @@ export const exact: Record<string, string> = {
   "Ya tienes un turno en curso. Termínalo antes de comenzar este.": "You already have a shift in progress. Finish it before starting this one.",
   "Ábrelo en Próximos": "Open it in Upcoming",
   "🔔 Así te avisa Meditron": "🔔 This is how Meditron alerts you",
+  "🔔 Nuevo trabajo": "🔔 New job",
+  "⭐⭐ Si es un cliente que ya llevaste, verás sus estrellas y su propina.": "⭐⭐ If it's a client you've driven before, you'll see their stars and tips.",
 }
 
 export const patterns: Record<string, string> = {
@@ -396,4 +398,7 @@ export const patterns: Record<string, string> = {
   "🔔 Nuevo trabajo · {0}": "🔔 New job · {0}",
   "🔔 Nuevo trabajo · {0} {1}": "🔔 New job · {0} {1}",
   "🕒 Cambió la hora del trabajo #{0}": "🕒 Job #{0}'s time changed",
+  "🔔 Nuevo trabajo {0}": "🔔 New job {0}",
+  "⭐ Cliente repetido: {0}": "⭐ Repeat client: {0}",
+  "⭐ Clientes repetidos: {0}": "⭐ Repeat clients: {0}",
 }

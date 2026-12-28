@@ -391,9 +391,9 @@ export interface UpcomingJobView {
   receivedAt: string
   status: string
   /**
-   * Cuántas veces llevaste antes a este cliente (el mismo nombre y apellido)
-   * en la compañía del próximo: las estrellas de la tarjeta. 0 si nunca, o si
-   * todavía no tiene compañía (ver repeat-clients)
+   * Cuántas veces llevaste antes a este cliente (por el nombre del pasajero o
+   * por la misma casa) en la compañía del próximo: las estrellas de la
+   * tarjeta. 0 si nunca, o si todavía no tiene compañía (ver repeat-clients)
    */
   repeats: number
   /** En cuántas de esas veces te dio propina y cuánto en total (0 si nunca) */
@@ -546,22 +546,42 @@ async function estimator(userId: string, mode: DispatchMode, companyId: string):
 }
 
 /**
- * Para el aviso de un próximo (src/lib/job-alerts.ts): el nombre de su compañía
- * (solo la suya) y lo que te tocaría, como en la tarjeta de Próximos. Solo lee:
- * se llama al leer el buzón, sin nadie mirando la app.
+ * Si el próximo es de un cliente que ya llevaste en su compañía (solo la suya):
+ * las mismas estrellas y propinas que su tarjeta en Próximos. null si no, o si
+ * algo falla (el aviso sale igual)
  */
-export async function alertDetailsOf(userId: string, row: UpcomingJob): Promise<{ company: string | null; estimate: UpcomingEstimate | null }> {
+async function alertRepeatOf(userId: string, mode: DispatchMode, companyId: string, row: UpcomingJob): Promise<RepeatSummary | null> {
+  try {
+    const rows = await companyUpcoming(userId, mode, companyId)
+    const all = rows.some(other => other.id === row.id) ? rows : [...rows, row]
+    return (await upcomingRepeats(userId, mode, companyId, all)).get(row.id) ?? null
+  } catch (error) {
+    console.error('Error counting repeat client for alert:', error)
+    return null
+  }
+}
+
+/**
+ * Para el aviso de un próximo (src/lib/job-alerts.ts): el nombre de su compañía
+ * (solo la suya), lo que te tocaría, como en la tarjeta de Próximos, y, con
+ * `withRepeat`, si es de un cliente que ya llevaste. Solo lee: se llama al leer
+ * el buzón, sin nadie mirando la app.
+ */
+export async function alertDetailsOf(userId: string, row: UpcomingJob, withRepeat = false): Promise<{ company: string | null; estimate: UpcomingEstimate | null; repeat: RepeatSummary | null }> {
   if (row.payCompanyId) {
     const company = await prisma.payCompany.findFirst({ where: { id: row.payCompanyId, userId } })
-    if (!company) return { company: null, estimate: null }
+    if (!company) return { company: null, estimate: null, repeat: null }
     const settings = fareSettingsOf(company)
-    return { company: company.name, estimate: settings ? fareEstimate(row, settings) : null }
+    const repeat = withRepeat ? await alertRepeatOf(userId, 'payment', company.id, row) : null
+    return { company: company.name, estimate: settings ? fareEstimate(row, settings) : null, repeat }
   }
   if (row.companyId) {
     const company = (await loadCompanies(userId)).find(c => c.id === row.companyId) ?? null
-    return { company: company?.name ?? null, estimate: company ? hourlyEstimate(row, company) : null }
+    const repeat = company && withRepeat ? await alertRepeatOf(userId, 'hourly', company.id, row) : null
+    return { company: company?.name ?? null, estimate: company ? hourlyEstimate(row, company) : null, repeat }
   }
-  return { company: null, estimate: null }
+  // Sin compañía todavía: no se compara con los viajes de ninguna
+  return { company: null, estimate: null, repeat: null }
 }
 
 // ── Comenzar, descartar y elegir la compañía ─────────────────────────────────

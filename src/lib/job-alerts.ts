@@ -1,22 +1,24 @@
 // Los avisos de los trabajos que llegan por correo: uno nuevo, uno que
 // cancelaron o uno al que le cambiaron la hora. Dicen lo que te toca, cuándo, el
 // vehículo, de dónde a dónde y la compañía; nunca el pasajero ni la calle y el
-// número (el aviso se puede ver con el teléfono bloqueado). Llevan también la
-// tarjeta del pantallazo que sale con la app abierta. Sin Prisma: se puede
-// probar solo.
+// número (el aviso se puede ver con el teléfono bloqueado). Si el trabajo nuevo
+// es de un cliente que ya llevaste en su compañía, el aviso lo dice con sus
+// estrellas y la propina que te dio. Llevan también la tarjeta del pantallazo
+// que sale con la app abierta. Sin Prisma: se puede probar solo.
 
 import type { UpcomingJob } from '@prisma/client'
 import { dayLabel, time12 } from '@/components/dispatch/format'
 import { vehicleTypeLabel } from './dispatch-mail'
 import type { SavedOutcome, UpcomingEstimate } from './dispatch-store'
 import type { AlertCard, PushAlert } from './push'
+import type { RepeatSummary } from './repeat-clients'
 import { formatCurrency, getFloridaDateComponents, getFloridaDateString } from './utils'
 
 /** Lo del próximo que decide si hay aviso */
 export type JobSnapshot = Pick<UpcomingJob, 'status' | 'pickupAt' | 'cancelledAt'>
 
 /** Lo del próximo que va en el aviso */
-export type AlertJob = Pick<UpcomingJob, 'jobNumber' | 'pickupAt' | 'vehicleType' | 'vehicleClass' | 'car' | 'baseRate' | 'pickup' | 'dropoff' | 'payCompanyId' | 'companyId'>
+export type AlertJob = Pick<UpcomingJob, 'id' | 'jobNumber' | 'pickupAt' | 'vehicleType' | 'vehicleClass' | 'car' | 'baseRate' | 'pickup' | 'dropoff' | 'payCompanyId' | 'companyId'>
 
 export type JobAlertKind = 'job' | 'cancel' | 'time'
 
@@ -108,6 +110,8 @@ export interface AlertDetails {
   company: string | null
   /** Lo que te tocaría, como en la tarjeta de Próximos */
   estimate: UpcomingEstimate | null
+  /** Si es de un cliente que ya llevaste en su compañía: como las estrellas de su tarjeta en Próximos */
+  repeat?: RepeatSummary | null
 }
 
 const NO_DETAILS: AlertDetails = { company: null, estimate: null }
@@ -132,16 +136,47 @@ function cardOf(job: AlertJob, now: number, details: AlertDetails): AlertCard {
   }
 }
 
+/** Las estrellas en el aviso: de 1 a 5; con más, una estrella y el número ("⭐ 7"), como en la tarjeta */
+export function starsText(repeats: number): string {
+  return repeats <= 5 ? '⭐'.repeat(Math.max(0, repeats)) : `⭐ ${repeats}`
+}
+
+/** Lo del cliente que repites que va en la tarjeta (solo si ya lo llevaste) */
+function repeatOf(repeat: RepeatSummary | null | undefined): Pick<AlertCard, 'repeats' | 'repeatTips' | 'repeatTipTotal'> {
+  if (!repeat || repeat.repeats < 1) return {}
+  return repeat.tips > 0 && repeat.tipTotal > 0
+    ? { repeats: repeat.repeats, repeatTips: repeat.tips, repeatTipTotal: repeat.tipTotal }
+    : { repeats: repeat.repeats }
+}
+
+/**
+ * "⭐⭐ Cliente repetido: 2 veces antes" (con más de 5, una estrella: el número
+ * ya va escrito) y, si te dio propina, "💵 Te dio propina 1 vez: $20.00"
+ */
+export function repeatLines(card: Pick<AlertCard, 'repeats' | 'repeatTips' | 'repeatTipTotal'>): string[] {
+  const repeats = card.repeats ?? 0
+  if (repeats < 1) return []
+  const stars = repeats <= 5 ? starsText(repeats) : '⭐'
+  const lines = [`${stars} Cliente repetido: ${repeats === 1 ? '1 vez antes' : `${repeats} veces antes`}`]
+  const tips = card.repeatTips ?? 0
+  if (tips > 0) lines.push(`💵 Te dio propina ${tips === 1 ? '1 vez' : `${tips} veces`}: ${formatCurrency(card.repeatTipTotal ?? 0)}`)
+  return lines
+}
+
 function routeOf({ from, to }: Pick<AlertCard, 'from' | 'to'>): string | null {
   if (from && to) return `${from} → ${to}`
   if (from) return `Desde ${from}`
   return to ? `A ${to}` : null
 }
 
-/** "🔔 Nuevo trabajo · Te toca $94.50" (o el Flat Rate, o la hora; si no se sabe, el número) */
+/**
+ * "🔔 Nuevo trabajo · Te toca $94.50" (o el Flat Rate, o la hora; si no se sabe,
+ * el número). De un cliente que ya llevaste, con sus estrellas: "🔔 Nuevo trabajo ⭐⭐ · …"
+ */
 function newJobTitle(card: AlertCard): string {
-  if (!card.amount) return `🔔 Nuevo trabajo #${card.number}`
-  return card.amountLabel === 'Por hora' ? `🔔 Nuevo trabajo · ${card.amount}` : `🔔 Nuevo trabajo · ${card.amountLabel} ${card.amount}`
+  const head = card.repeats ? `🔔 Nuevo trabajo ${starsText(card.repeats)}` : '🔔 Nuevo trabajo'
+  if (!card.amount) return `${head} #${card.number}`
+  return card.amountLabel === 'Por hora' ? `${head} · ${card.amount}` : `${head} · ${card.amountLabel} ${card.amount}`
 }
 
 /** El aviso de un trabajo; `previous`: la hora de antes, si cambió */
@@ -162,13 +197,17 @@ export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previou
       body: [`Ahora: ${card.when ?? 'sin hora'}`, before && `Antes: ${before}`, details.company].filter(Boolean).join('\n'),
     }
   }
+  // Un cliente que ya llevaste: sus estrellas y su propina van primero (se ven con el aviso cerrado)
+  const repeat = repeatOf(details.repeat)
+  const shown: AlertCard = repeat.repeats ? { ...card, ...repeat, upcomingId: job.id } : card
   const lines = [
+    ...repeatLines(shown),
     [card.when, card.vehicle].filter(Boolean).join(' · '),
     routeOf(card),
     // Sin monto, el número ya va en el título
     (card.amount ? [`#${job.jobNumber}`, details.company] : [details.company]).filter(Boolean).join(' · '),
   ].filter(Boolean)
-  return { kind, tag, url, card, title: newJobTitle(card), body: lines.join('\n') || 'Ábrelo en Próximos' }
+  return { kind, tag, url, card: shown, title: newJobTitle(shown), body: lines.join('\n') || 'Ábrelo en Próximos' }
 }
 
 /** El aviso de prueba: un trabajo de ejemplo, para ver y oír cómo llega uno */
@@ -181,7 +220,10 @@ export function testAlert(mode: 'payment' | 'hourly', now: number): PushAlert {
     tag: 'test',
     url: hourly ? '/dashboard/hourly' : '/dashboard/payment',
     title: '🔔 Así te avisa Meditron',
-    body: 'Cuando llegue un trabajo nuevo verás cuánto te toca, la hora y de dónde a dónde.',
+    body: [
+      'Cuando llegue un trabajo nuevo verás cuánto te toca, la hora y de dónde a dónde.',
+      '⭐⭐ Si es un cliente que ya llevaste, verás sus estrellas y su propina.',
+    ].join('\n'),
     card: {
       number: null,
       company: null,
@@ -192,6 +234,10 @@ export function testAlert(mode: 'payment' | 'hourly', now: number): PushAlert {
       vehicle: hourly ? 'Sprinter' : 'Suburban',
       from: 'MIA',
       to: 'Miami Beach',
+      // Así sale un cliente que ya llevaste (sin historial: es un ejemplo)
+      repeats: 2,
+      repeatTips: 1,
+      repeatTipTotal: 20,
     },
   }
 }
@@ -215,6 +261,14 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
   if (jobs > 0) icon = '🔔'
   else if (times > 0) icon = '🕒'
   const numbers = alerts.map(alert => alert.card?.number ?? /#(\S+)/.exec(alert.title)?.[1]).filter((n): n is string => Boolean(n))
+  // Los nuevos que son de un cliente que ya llevaste
+  const repeatNumbers = alerts
+    .filter(alert => alert.kind === 'job' && (alert.card?.repeats ?? 0) > 0)
+    .map(alert => alert.card?.number)
+    .filter((n): n is string => Boolean(n))
+  const repeatLine = repeatNumbers.length > 0
+    ? `${repeatNumbers.length === 1 ? '⭐ Cliente repetido' : '⭐ Clientes repetidos'}: ${repeatNumbers.map(n => `#${n}`).join(', ')}`
+    : null
   const url = alerts[0]?.url ?? '/dashboard/payment'
   // Todos son de la misma compañía (alertsToSend los junta por compañía)
   const company = alerts[0]?.card?.company ?? null
@@ -225,8 +279,11 @@ export function summaryAlert(alerts: readonly PushAlert[]): PushAlert {
     tag: `jobs-${url}`,
     url,
     title: `${icon} ${text.charAt(0).toUpperCase()}${text.slice(1)}`,
-    body: [numbers.map(n => `#${n}`).join(', '), company].filter(Boolean).join('\n'),
-    card: { number: null, numbers, company, amount: null, amountLabel: null, amountNote: null, when: null, vehicle: null, from: null, to: null },
+    body: [numbers.map(n => `#${n}`).join(', '), repeatLine, company].filter(Boolean).join('\n'),
+    card: {
+      number: null, numbers, company, amount: null, amountLabel: null, amountNote: null, when: null, vehicle: null, from: null, to: null,
+      ...(repeatNumbers.length > 0 ? { repeatNumbers } : {}),
+    },
     mailAt: mailTimes.length > 0 ? Math.max(...mailTimes) : null,
   }
 }
