@@ -1,6 +1,6 @@
-// «Comenzar solos a su hora»: si el chofer lo encendió en Próximos, los
-// próximos cuya hora de recogida ya llegó empiezan solos, con la hora de la
-// recogida (no la de cuando se revisa). Cada uno en su compañía, la que ya
+// «Comenzar solos a su hora»: viene encendido (el chofer lo apaga en
+// Próximos), y los próximos cuya hora de recogida ya llegó empiezan solos, con
+// la hora de la recogida (no la de cuando se revisa). Cada uno en su compañía, la que ya
 // tiene: aquí nunca se elige ni se cambia, y uno sin compañía no empieza solo
 // (lo comienza el chofer cuando dice de cuál es). Tampoco el cancelado ni el
 // descartado, ni uno que ya pasó hace más de 3 horas, ni uno cuya hora pasó
@@ -14,7 +14,7 @@
 import type { UpcomingJob } from '@prisma/client'
 import { prisma } from './prisma'
 import { withDispatchTables } from './dispatch-schema'
-import { hasRunningShift, startUpcoming, type StartedJob } from './dispatch-store'
+import { autoStartSinceOf, hasRunningShift, startUpcoming, type StartedJob } from './dispatch-store'
 import { autoStartFloor, autoStartOf } from './auto-start'
 import { startedAlert } from './job-alerts'
 import { sendPushToUser } from './push'
@@ -43,20 +43,21 @@ export function isDue(row: DueFields, since: Date | null, now: Date): boolean {
 }
 
 /**
- * Comienza los que ya les tocó, de un usuario o de todos los que lo
- * encendieron. Dice cuáles empezaron y cuáles no pudieron (con el motivo)
+ * Comienza los que ya les tocó, de un usuario o de todos los que no lo
+ * apagaron. Dice cuáles empezaron y cuáles no pudieron (con el motivo)
  */
 export async function autoStartDue(options: { userId?: string; now?: Date } = {}): Promise<{ started: AutoStarted[]; failed: AutoStartFailure[] }> {
   const now = options.now ?? new Date()
   const inboxes = await withDispatchTables(() => prisma.dispatchInbox.findMany({
-    where: { autoStartSince: { not: null }, ...(options.userId ? { userId: options.userId } : {}) },
-    select: { userId: true, autoStartSince: true },
+    where: { autoStartOffAt: null, ...(options.userId ? { userId: options.userId } : {}) },
+    select: { id: true, userId: true, autoStartSince: true, autoStartOffAt: true },
   }))
   const result = { started: [] as AutoStarted[], failed: [] as AutoStartFailure[] }
   for (const inbox of inboxes) {
-    if (!inbox.autoStartSince) continue
     try {
-      await startDueOf(inbox.userId, inbox.autoStartSince, now, result)
+      // Encendido desde… (la primera vez se anota «desde ahora»)
+      const since = await autoStartSinceOf(inbox)
+      if (since) await startDueOf(inbox.userId, since, now, result)
     } catch (error) {
       // Los de este usuario se intentan otra vez en la próxima vuelta; los demás siguen
       console.error('Error auto-starting upcoming jobs:', error)

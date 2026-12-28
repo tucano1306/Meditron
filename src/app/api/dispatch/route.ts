@@ -16,8 +16,8 @@ async function viewOf(userId: string, inbox: DispatchInbox) {
     address: dispatchAddressOf(inbox.token),
     carPayCompanyId: inbox.carPayCompanyId,
     busCompanyId: inbox.busCompanyId,
-    /** «Comenzar solos a su hora» */
-    autoStart: inbox.autoStartSince !== null,
+    /** «Comenzar solos a su hora» (viene encendido) */
+    autoStart: inbox.autoStartOffAt === null,
     lastMailAt: inbox.lastMailAt?.toISOString() ?? null,
     ...choices,
     mailbox,

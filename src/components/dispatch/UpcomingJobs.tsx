@@ -11,14 +11,16 @@ import { ASK_BEFORE_MS, autoStartLine, dayLabel, shortName, time12, untilLabel }
 import { RepeatBadge } from '@/components/ui/RepeatBadge'
 import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
-import { autoStartOf } from '@/lib/auto-start'
+import { AUTO_START_LATE_MS, autoStartOf } from '@/lib/auto-start'
 
 // Los trabajos que llegaron por correo (LPC y Dignitary) y no han empezado, de
 // la compañía elegida y de nadie más. «Comenzar» crea el trabajo en la app con
-// la hora de ahora. Con «Comenzar solos a su hora» encendido, cada uno empieza
-// solo a la hora de la recogida (src/lib/dispatch-autostart.ts): con la app a
-// la vista, en ese momento se le pide al servidor y se muestra en curso; con la
-// app cerrada lo hace la revisión de cada 5 minutos y llega un aviso. Mientras
+// la hora de ahora. Con «Comenzar solos a su hora» (viene encendido; el chofer
+// lo apaga aquí), cada uno empieza solo a la hora de la recogida
+// (src/lib/dispatch-autostart.ts): con la app a la vista, en ese momento se le
+// pide al servidor y se muestra en curso; con la app cerrada lo hace la
+// revisión de cada 5 minutos y llega un aviso. Si uno ya no va a empezar solo,
+// la tarjeta dice por qué. Mientras
 // la pantalla está abierta se lee el buzón cada pocos minutos, así los nuevos
 // aparecen solos; y si llega el aviso de uno al teléfono (JobAlerts), la lista
 // se pide otra vez. «Ver trabajo» en el pantallazo de un aviso abre ese trabajo
@@ -47,7 +49,12 @@ interface SyncData {
 }
 
 /** Lo que dice una tarjeta de «Comenzar solos a su hora» */
-type AutoNote = { kind: 'later'; text: string } | { kind: 'due'; late: boolean } | { kind: 'blocked' }
+type AutoNote =
+  | { kind: 'later'; text: string }
+  | { kind: 'due'; late: boolean }
+  | { kind: 'blocked' }
+  /** Ya no empieza solo: su hora pasó antes de encenderlo o hace más de 3 horas */
+  | { kind: 'missed'; tooLate: boolean }
 
 interface UpcomingJobsProps {
   readonly mode: Mode
@@ -228,6 +235,16 @@ function UpcomingCard({ job, glow, now, busy, asking, error, auto, onOpen, onSta
         <div data-auto-start="blocked" className="mt-2.5 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
           <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" />
           <span className="min-w-0 flex-1">No empezó solo: tienes otro turno en curso. Termínalo y toca Comenzar.</span>
+        </div>
+      )}
+      {auto?.kind === 'missed' && (
+        <div data-auto-start="missed" className="mt-2.5 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+          <AlertTriangle className="mt-px h-4 w-4 flex-shrink-0" />
+          <span className="min-w-0 flex-1">
+            {auto.tooLate
+              ? 'No empezó solo: su hora pasó hace más de 3 horas. Si lo hiciste, toca Comenzar.'
+              : 'No empezó solo: su hora pasó antes de encender «Comenzar solos a su hora». Si lo vas a hacer, toca Comenzar.'}
+          </span>
         </div>
       )}
       {asking && (
@@ -477,6 +494,7 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
       const text = autoStartLine(job.date, job.time, now)
       return text ? { kind: 'later', text } : null
     }
+    if (state === 'missed') return { kind: 'missed', tooLate: pickupAt !== null && now - pickupAt > AUTO_START_LATE_MS }
     if (state !== 'due') return null
     if (mode === 'hourly' && current?.shiftRunning) return { kind: 'blocked' }
     return { kind: 'due', late: pickupAt !== null && now - pickupAt >= AUTO_DUE_MS }

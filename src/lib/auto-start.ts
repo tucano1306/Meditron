@@ -23,12 +23,13 @@ export interface AutoStartJob {
 
 /**
  * Qué pasa con un próximo: 'later' empieza solo a su hora; 'due' ya le tocó
- * (empieza en un momento); 'none' no empieza solo: está apagado, no tiene hora
- * o compañía, lo cancelaron, o su hora pasó antes de encenderlo o hace más de 3
- * horas. `since`: desde cuándo está encendido (null: apagado).
+ * (empieza en un momento); 'missed' ya no empieza solo porque su hora pasó
+ * antes de encenderlo o hace más de 3 horas (lo comienza el chofer); 'none' no
+ * empieza solo: está apagado, no tiene hora o compañía, o lo cancelaron.
+ * `since`: desde cuándo está encendido (null: apagado).
  */
-export function autoStartOf(job: AutoStartJob, since: number | null, now: number): 'later' | 'due' | 'none' {
+export function autoStartOf(job: AutoStartJob, since: number | null, now: number): 'later' | 'due' | 'missed' | 'none' {
   if (since === null || job.pickupAt === null || job.cancelled || !job.hasCompany) return 'none'
   if (job.pickupAt > now) return 'later'
-  return job.pickupAt >= autoStartFloor(since, now) ? 'due' : 'none'
+  return job.pickupAt >= autoStartFloor(since, now) ? 'due' : 'missed'
 }

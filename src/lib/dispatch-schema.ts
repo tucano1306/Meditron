@@ -1,14 +1,14 @@
 // Las tablas de los trabajos por correo. El despliegue no corre las
 // migraciones, así que si la base todavía no las tiene, la app las crea la
 // primera vez que las necesita, con el mismo SQL de las migraciones
-// 20261225010000_dispatch_jobs y 20261228020000_dispatch_auto_start: solo crea
-// lo que falta (IF NOT EXISTS) y no toca las tablas que ya existen ni lo
-// guardado. Solo servidor.
+// 20261225010000_dispatch_jobs, 20261228020000_dispatch_auto_start y
+// 20261228030000_dispatch_auto_start_on: solo crea lo que falta (IF NOT EXISTS)
+// y no toca las tablas que ya existen ni lo guardado. Solo servidor.
 
 import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 
-/** Las sentencias de prisma/migrations/20261225010000_dispatch_jobs y 20261228020000_dispatch_auto_start, una por una */
+/** Las sentencias de esas migraciones (prisma/migrations), una por una */
 export const DISPATCH_TABLES_SQL: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS "DispatchInbox" (
     "id" TEXT NOT NULL,
@@ -83,6 +83,8 @@ export const DISPATCH_TABLES_SQL: readonly string[] = [
 )`,
   // «Comenzar solos a su hora» (también en una base que ya tenía las tablas)
   `ALTER TABLE "DispatchInbox" ADD COLUMN IF NOT EXISTS "autoStartSince" TIMESTAMP(3)`,
+  // …y desde que viene encendido: cuándo el chofer lo apagó
+  `ALTER TABLE "DispatchInbox" ADD COLUMN IF NOT EXISTS "autoStartOffAt" TIMESTAMP(3)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "DispatchInbox_token_key" ON "DispatchInbox"("token")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "DispatchInbox_userId_key" ON "DispatchInbox"("userId")`,
   `CREATE INDEX IF NOT EXISTS "UpcomingJob_userId_status_pickupAt_idx" ON "UpcomingJob"("userId", "status", "pickupAt")`,

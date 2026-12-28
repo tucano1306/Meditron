@@ -257,7 +257,7 @@ export async function syncDispatchMailbox(options: { force?: boolean } = {}): Pr
     claim = await withDispatchTables(async () => {
       // La columna más nueva primero: si a la base le falta algo, se pone al día
       // antes de leer (si no, el correo de un trabajo fallaría al guardarse)
-      await prisma.dispatchInbox.findFirst({ select: { autoStartSince: true } })
+      await prisma.dispatchInbox.findFirst({ select: { autoStartSince: true, autoStartOffAt: true } })
       return claimRun(now, options.force === true)
     })
   } catch (error) {

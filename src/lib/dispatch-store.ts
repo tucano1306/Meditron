@@ -140,7 +140,8 @@ export async function inboxOf(userId: string): Promise<DispatchInbox> {
   const suggested = await suggestedCompanies(userId)
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await prisma.dispatchInbox.create({ data: { userId, token: newToken(), ...suggested } })
+      // «Comenzar solos a su hora» viene encendido
+      return await prisma.dispatchInbox.create({ data: { userId, token: newToken(), ...suggested, autoStartSince: new Date() } })
     } catch (error) {
       if (!isUniqueError(error)) throw error
       // Otra pantalla la creó al mismo tiempo (o el token salió repetido)
@@ -175,8 +176,16 @@ export async function setInboxSettings(userId: string, body: Record<string, unkn
   const data: Prisma.DispatchInboxUncheckedUpdateInput = {}
   if (body.autoStart !== undefined) {
     if (typeof body.autoStart !== 'boolean') return { ok: false, error: 'Datos inválidos' }
-    // Encendido: desde ahora (si ya estaba encendido, desde cuando lo estaba)
-    data.autoStartSince = body.autoStart ? inbox.autoStartSince ?? new Date() : null
+    const wasOn = inbox.autoStartOffAt === null
+    if (body.autoStart) {
+      // Encendido: desde ahora (si ya estaba encendido, desde cuando lo estaba)
+      data.autoStartOffAt = null
+      data.autoStartSince = wasOn ? inbox.autoStartSince ?? new Date() : new Date()
+    } else {
+      // Apagado (si ya lo estaba, desde cuando lo estaba)
+      data.autoStartOffAt = inbox.autoStartOffAt ?? new Date()
+      data.autoStartSince = null
+    }
   }
   if (body.carPayCompanyId !== undefined) {
     const id = body.carPayCompanyId
@@ -485,14 +494,30 @@ export type DispatchMode = 'payment' | 'hourly'
  * la que recibiría sus trabajos (para invitarlo a configurarla solo ahí).
  */
 /**
- * `autoStartSince`: desde cuándo sus próximos empiezan solos a su hora (null:
- * los comienza él; ver dispatch-autostart)
+ * `autoStartSince`: desde cuándo sus próximos empiezan solos a su hora (viene
+ * encendido; null: lo apagó y los comienza él; ver dispatch-autostart)
  */
 export async function dispatchStateFor(userId: string, mode: DispatchMode, companyId: string): Promise<{ enabled: boolean; suggested: boolean; autoStartSince: string | null }> {
-  const inbox = await prisma.dispatchInbox.findUnique({ where: { userId }, select: { id: true, autoStartSince: true } })
-  if (inbox) return { enabled: true, suggested: false, autoStartSince: inbox.autoStartSince?.toISOString() ?? null }
+  const inbox = await prisma.dispatchInbox.findUnique({ where: { userId }, select: { id: true, autoStartSince: true, autoStartOffAt: true } })
+  if (inbox) return { enabled: true, suggested: false, autoStartSince: (await autoStartSinceOf(inbox))?.toISOString() ?? null }
   const suggested = await suggestedCompanies(userId)
   return { enabled: false, suggested: (mode === 'payment' ? suggested.carPayCompanyId : suggested.busCompanyId) === companyId, autoStartSince: null }
+}
+
+/**
+ * «Comenzar solos a su hora» viene encendido: desde cuándo lo está (null: el
+ * chofer lo apagó). Si todavía no se anotó, desde ahora: así los que ya
+ * pasaron no empiezan de golpe (solo los de los últimos 15 minutos)
+ */
+export async function autoStartSinceOf(inbox: Pick<DispatchInbox, 'id' | 'autoStartSince' | 'autoStartOffAt'>): Promise<Date | null> {
+  if (inbox.autoStartOffAt) return null
+  if (inbox.autoStartSince) return inbox.autoStartSince
+  const now = new Date()
+  const noted = await prisma.dispatchInbox.updateMany({ where: { id: inbox.id, autoStartSince: null, autoStartOffAt: null }, data: { autoStartSince: now } })
+  if (noted.count > 0) return now
+  // Otra pantalla (o la revisión) lo anotó al mismo tiempo, o justo lo apagaron
+  const again = await prisma.dispatchInbox.findUnique({ where: { id: inbox.id }, select: { autoStartSince: true, autoStartOffAt: true } })
+  return again && !again.autoStartOffAt ? again.autoStartSince : null
 }
 
 /** Tiene un turno de Por Hora en curso (no se puede comenzar otro hasta terminarlo) */

@@ -232,6 +232,8 @@ export const exact: Record<string, string> = {
   "Ya está en curso en Meditron": "It's in progress in Meditron",
   "No se pudo guardar. Inténtalo otra vez.": "Couldn't save. Try again.",
   "No empezó solo. Toca Comenzar.": "It didn't start automatically. Tap Start.",
+  "No empezó solo: su hora pasó hace más de 3 horas. Si lo hiciste, toca Comenzar.": "It didn't start automatically: its time was more than 3 hours ago. If you did it, tap Start.",
+  "No empezó solo: su hora pasó antes de encender «Comenzar solos a su hora». Si lo vas a hacer, toca Comenzar.": "It didn't start automatically: its time passed before «Start automatically on time» was turned on. If you're doing it, tap Start.",
 }
 
 export const patterns: Record<string, string> = {
