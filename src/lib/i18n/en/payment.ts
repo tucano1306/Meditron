@@ -444,6 +444,14 @@ export const exact: Record<string, string> = {
   "¿Una empresa te paga un monto fijo por día o por trabajo? Guárdala y la app anota el pago sola, te dice cuánto te sale por hora y cuánto te debe.": "Does a business pay you a fixed amount per day or per job? Save it and the app logs the pay on its own, tells you how much it comes to per hour and how much it owes you.",
   "¿Ya te pagaron?": "Have they paid you yet?",
   "Últimas 8 semanas": "Last 8 weeks",
+  "1 día cobrado": "1 day collected",
+  "Con el reporte de pago": "With the pay report",
+  "Con un pago anotado": "With a logged payment",
+  "Los cobrados con un pago anotado o con el reporte de pago se cambian uno por uno.": "Jobs collected with a logged payment or with the pay report are changed one at a time.",
+  "Si todavía no te lo pagan, vuelve a lo que te deben.": "If you haven't been paid for it yet, it goes back to what you're owed.",
+  "Si todavía no te los pagan, vuelven a lo que te deben.": "If you haven't been paid for them yet, they go back to what you're owed.",
+  "Trabajo pasado a por cobrar": "Job moved to unpaid",
+  "¿Pasar 1 trabajo a por cobrar?": "Move 1 job to unpaid?",
 }
 
 export const patterns: Record<string, string> = {
@@ -568,4 +576,11 @@ export const patterns: Record<string, string> = {
   "¿Quitar este pago de {0}? Sus trabajos vuelven a por cobrar.": "Remove this payment from {0}? Its jobs go back to unpaid.",
   "¿Qué {0} cubre?": "Which {0} does it cover?",
   "¿Te pagó {0}?": "Did {0} pay you?",
+  "Con el pago del {0}": "With the payment from {0}",
+  "Marcado cobrado el {0}": "Marked collected on {0}",
+  "{0} días cobrados": "{0} days collected",
+  "{0} trabajos pasados a por cobrar": "{0} jobs moved to unpaid",
+  "¿Pasar {0} trabajos a por cobrar?": "Move {0} jobs to unpaid?",
+  "Trabajo pasado a por cobrar · {0}": "Job moved to unpaid · {0}",
+  "{0} trabajos pasados a por cobrar · {1}": "{0} jobs moved to unpaid · {1}",
 }

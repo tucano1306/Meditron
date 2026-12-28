@@ -126,6 +126,8 @@ export interface PaymentJob {
   paymentMethod: PaymentMethod | null
   paymentStatus: PaymentStatus
   paidAt: string | null
+  /** Pago anotado con el que se cobró (null: se marcó cobrado sin anotar un pago) */
+  jobPaymentId: string | null
   companyId: string | null
   /** Compañía que paga el trabajo (ver pay-companies) */
   company: JobCompany | null

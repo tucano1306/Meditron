@@ -113,6 +113,7 @@ export function serializeJob(row: JobRow): PaymentJob {
     paymentMethod: isPaymentMethod(row.paymentMethod) ? row.paymentMethod : null,
     paymentStatus: statusOf(row.paymentStatus),
     paidAt: row.paidAt?.toISOString() ?? null,
+    jobPaymentId: row.jobPaymentId,
     companyId: row.companyId,
     company: row.company
       ? {
