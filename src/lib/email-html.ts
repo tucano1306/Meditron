@@ -31,11 +31,13 @@ export function attachment(photo: EmailPhoto, name: string, cid: string): EmailA
 /** Texto seguro respetando los saltos de línea */
 export const htmlLines = (text: string): string => escapeHtml(text).replaceAll('\n', '<br>')
 
-/** Enlace a Google Maps con la ruta (A → B, o A → B → A si es de ida y vuelta) */
-export function mapsUrl(from: string, to: string, roundTrip: boolean): string {
-  const params = new URLSearchParams(roundTrip
-    ? { api: '1', origin: from, destination: from, waypoints: to, travelmode: 'driving' }
-    : { api: '1', origin: from, destination: to, travelmode: 'driving' })
+/**
+ * Enlace a Google Maps con la ruta (A → paradas extra → B, o hasta volver a A
+ * si es de ida y vuelta)
+ */
+export function mapsUrl(from: string, to: string, roundTrip: boolean, stops: readonly string[] = []): string {
+  const waypoints = (roundTrip ? [...stops, to] : stops).join('|')
+  const params = new URLSearchParams({ api: '1', origin: from, destination: roundTrip ? from : to, ...(waypoints ? { waypoints } : {}), travelmode: 'driving' })
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 

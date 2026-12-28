@@ -9,6 +9,7 @@ import { getOrCreateWeekFromCalendarDate, updateMonthSummary, updateWeekTotals }
 import { addDaysToKey, dateKeyToUTC, toDateKey } from '@/lib/companies'
 import { jobTitle, type PaymentJob } from '@/lib/payment-jobs'
 import { syncTripPhotoCount } from '@/lib/trip-photos-server'
+import { moveUpcomingToHourly } from '@/lib/dispatch-store'
 import type { Prisma } from '@prisma/client'
 import {
   companyPaidFor, findHourlyDuplicate, hourlyAmountFor, isDuplicateMode, isMoveAmount, MAX_MOVE, observationFor,
@@ -129,6 +130,8 @@ export async function POST(request: NextRequest) {
     const result = await prisma.$transaction(async tx => {
       let moved = 0
       let removed = 0
+      // Trabajo de Por Pago → su registro de Por Hora (para que las paradas del correo lo sigan)
+      const links: { from: string; to: string }[] = []
       for (const job of [...toMove, ...toRemove]) {
         // Se bloquea el trabajo: si otra pestaña ya lo movió o lo borró, se salta (no se duplica)
         const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "PaymentEntry" WHERE id = ${job.id} AND "userId" = ${userId} AND completed = true FOR UPDATE`
@@ -137,7 +140,10 @@ export async function POST(request: NextRequest) {
         if (duplicateIds.has(job.id)) {
           // Ya estaba en Por Hora: la ruta y las capturas del GPS pasan a ese registro
           const duplicateId = found.find(d => d.jobId === job.id)?.entry.id
-          if (duplicateId) await carryTrip(tx, userId, job, duplicateId, true)
+          if (duplicateId) {
+            await carryTrip(tx, userId, job, duplicateId, true)
+            links.push({ from: job.id, to: duplicateId })
+          }
           await tx.paymentEntry.delete({ where: { id: job.id } })
           removed++
           continue
@@ -167,13 +173,20 @@ export async function POST(request: NextRequest) {
           },
         })
         await carryTrip(tx, userId, job, created.id, false)
+        links.push({ from: job.id, to: created.id })
         await tx.paymentEntry.delete({ where: { id: job.id } })
         moved++
       }
       // El pago por día de Por Pago se reacomoda en los días que quedaron
       await rebalanceDays(tx, userId, rows.map(r => ({ companyId: r.companyId, date: r.date })))
-      return { moved, removed }
+      return { moved, removed, links }
     }, { timeout: 30_000 })
+
+    // El próximo del correo (con sus paradas) pasa al registro de Por Hora. Va
+    // aparte: si falla, el trabajo ya se movió y solo no se ven las paradas
+    for (const link of result.links) {
+      await moveUpcomingToHourly(userId, link.from, link.to, company.id).catch(error => console.error('Error moving upcoming link:', error))
+    }
 
     // Totales de Por Hora y, si la compañía paga overtime, sus montos
     if (result.moved > 0) {

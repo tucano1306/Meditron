@@ -97,6 +97,8 @@ export const exact: Record<string, string> = {
   "Monto": "Amount",
   "Método": "Method",
   "No encontramos el destino (B). Revisa que el número, la calle y la ciudad estén bien escritos.": "We couldn't find the destination (B). Check that the number, street and city are spelled right.",
+  "No encontramos una de las paradas extra. Revisa la dirección en la hoja del viaje o escribe las millas a mano.": "We couldn't find one of the extra stops. Check the address on the trip sheet or type the miles by hand.",
+  "Las paradas del viaje no se entienden": "The trip's stops couldn't be read",
   "No encontramos esa dirección. Revísala o usa tu ubicación actual estando en la oficina.": "We couldn't find that address. Check it or use your current location while at the office.",
   "No encontramos la recogida (A). Revisa que el número, la calle y la ciudad estén bien escritos.": "We couldn't find the pickup (A). Check that the number, street and city are spelled right.",
   "No hay nada que cambiar": "Nothing to change",

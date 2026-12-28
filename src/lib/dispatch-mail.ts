@@ -8,6 +8,8 @@
 // guardan teléfonos, correos, la casa del pasajero ni números de tarjeta.
 // Sin dependencias: el HTML y el PDF llegan ya como texto, y se prueba suelto.
 
+import { MAX_ROUTE_STOPS, type RouteStop } from './route-stops'
+
 /** Quién despacha: la compañía que manda el correo */
 export type DispatchSource = 'lpc' | 'dignitary'
 
@@ -57,8 +59,12 @@ export interface DispatchJob {
   passenger: string | null
   pickup: string | null
   dropoff: string | null
-  /** Paradas y esperas entre la recogida y el destino */
-  stops: string[]
+  /**
+   * Las paradas extra (ST) y las esperas (WT) entre la recogida y el destino,
+   * en el orden de la hoja. [] si la hoja no trae ninguna; null si el correo
+   * no trae la hoja del viaje (no se sabe: no borra las que ya había)
+   */
+  stops: RouteStop[] | null
   /** Vuelo: "From/To: MIA …, Flt# 1234, ETA/ETD: 18:30:00" */
   flight: string | null
   /** Notas del trabajo (Job Notes / Trip Notes) */
@@ -95,7 +101,7 @@ export const DISPATCH_LIMITS = {
   vehicleType: 60,
   car: 60,
   payment: 60,
-  stops: 6,
+  stops: MAX_ROUTE_STOPS,
 } as const
 
 // ── Texto ─────────────────────────────────────────────────────────────────────
@@ -351,7 +357,7 @@ interface SheetInfo {
   passenger: string | null
   pickup: string | null
   dropoff: string | null
-  stops: string[]
+  stops: RouteStop[] | null
   flight: string | null
   notes: string | null
   message: string | null
@@ -407,6 +413,7 @@ function readVehicleRow(raw: readonly string[], flat: readonly string[]): Pick<S
   return { ...none, pax: pax ? Number(pax) : null }
 }
 
+// PU: la recogida · DO: el destino · ST (y SP): una parada extra · WT: una espera
 const STOP = /^(PU|DO|ST|WT|SP)\d*\s*:\s*(.*)$/i
 const ROUTING_LABEL = /^(?:Notes\/Comments|Notes:|Trip Notes:|Pax Notes:|Special Requests:|Linked Trips Info:|Pmt Type|Charges & Fees|Group Name:|Occasion:|Passenger:|Phone:|Addt|Gratuity|Billing Contact|Bill To:|Primary Passenger:)/i
 
@@ -426,7 +433,8 @@ function placeOf(text: string): { place: string | null; flight: string | null } 
 interface RouteInfo {
   pickup: string | null
   dropoff: string | null
-  stops: string[]
+  /** null: la hoja no trae la ruta (ni PU, ni DO, ni paradas) */
+  stops: RouteStop[] | null
   flight: string | null
   /** "Notes: MEET AND GREET" debajo de una parada */
   routeNotes: string[]
@@ -452,14 +460,15 @@ function readRoute(flat: readonly string[]): RouteInfo {
   }
   const pickup = found.find(stop => stop.kind === 'PU') ?? null
   const dropoff = [...found].reverse().find(stop => stop.kind === 'DO') ?? null
+  // Todas las demás, en el orden de la hoja: cada ST es una parada extra
   const stops = found
     .filter(stop => stop !== pickup && stop !== dropoff && stop.place)
     .slice(0, DISPATCH_LIMITS.stops)
-    .map(stop => stop.place as string)
+    .map((stop): RouteStop => ({ kind: stop.kind === 'WT' ? 'wait' : 'stop', place: stop.place as string }))
   return {
     pickup: pickup?.place ?? null,
     dropoff: dropoff?.place ?? null,
-    stops,
+    stops: found.length > 0 ? stops : null,
     flight: pickup?.flight ?? dropoff?.flight ?? found.find(stop => stop.flight)?.flight ?? null,
     routeNotes,
   }
@@ -620,7 +629,8 @@ export function readDispatchMail(mail: MailInput): DispatchReading {
       passenger: body?.passenger ?? subject.passenger ?? fromSheets('passenger'),
       pickup: fromSheets('pickup'),
       dropoff: fromSheets('dropoff'),
-      stops: fromSheets('stops') ?? [],
+      // La primera hoja con paradas; si ninguna trae pero sí la ruta, no hay paradas
+      stops: fromSheets('stops') ?? (sheets.some(sheet => sheet.stops) ? [] : null),
       flight: fromSheets('flight'),
       notes: mergeNotes(body?.notes, fromSheets('notes')),
       message: fromSheets('message'),

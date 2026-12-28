@@ -102,7 +102,12 @@ export function UpcomingJobSheet({ job, now, busy, error, canStart, autoLine = n
             <Row icon={<MapPin />} label="Ruta">
               <ol className="space-y-1.5">
                 {job.pickup && <li><span className="mr-1.5 font-bold text-emerald-600">PU</span>{job.pickup}</li>}
-                {job.stops.map((stop, i) => <li key={`${i}:${stop}`}><span className="mr-1.5 font-bold text-amber-600">ST</span>{stop}</li>)}
+                {/* Como en la hoja del viaje: ST es una parada extra y WT una espera */}
+                {job.stops.map((stop, i) => (
+                  <li key={`${i}:${stop.place}`} data-sheet-stop={stop.kind}>
+                    <span className={`mr-1.5 font-bold ${stop.kind === 'wait' ? 'text-ink-3' : 'text-amber-600'}`}>{stop.kind === 'wait' ? 'WT' : 'ST'}</span>{stop.place}
+                  </li>
+                ))}
                 {job.dropoff && <li><span className="mr-1.5 font-bold text-rose-600">DO</span>{job.dropoff}</li>}
               </ol>
             </Row>

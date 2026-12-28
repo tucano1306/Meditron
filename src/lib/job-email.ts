@@ -10,6 +10,8 @@ import { JOB_EXTRAS, jobTotal, methodLabel, vehicleLabel } from './payment-jobs'
 import type { ReportIdentity } from './report-identity'
 import { getFloridaDateComponents } from './utils'
 import { HOLIDAY_STRIPE, holidayIcon, type Holiday } from './holiday'
+import { stopLabels, stopPlaces, type RouteStop } from './route-stops'
+import { tripStopsByEntry } from './trip-stops-store'
 
 export type JobEmailKind = 'hourly' | 'payment'
 
@@ -37,8 +39,18 @@ export interface EmailJob {
   rows: [string, string][]
   /** Nota o comentario (varias líneas) */
   note: string | null
-  trip: { from: string | null; to: string | null; miles: number | null; minutes: number | null; roundTrip: boolean } | null
+  trip: EmailTrip | null
   photos: EmailPhoto[]
+}
+
+export interface EmailTrip {
+  from: string | null
+  to: string | null
+  miles: number | null
+  minutes: number | null
+  roundTrip: boolean
+  /** Las paradas extra (ST) y esperas (WT) de la hoja del viaje, si vino de un correo */
+  stops: RouteStop[]
 }
 
 const SERVICE_LABELS: Record<string, string> = { hourly: 'Hourly', 'point-to-point': 'Point to Point' }
@@ -51,11 +63,18 @@ function timeRange(start: Date, end: Date | null): string {
 
 export function tripOf(entry: {
   tripFrom: string | null; tripTo: string | null; tripMiles: number | null; tripMinutes: number | null; tripRoundTrip: boolean
-}): EmailJob['trip'] {
-  const has = entry.tripFrom || entry.tripTo || entry.tripMiles != null || entry.tripMinutes != null
+}, stops: readonly RouteStop[] = []): EmailTrip | null {
+  const has = entry.tripFrom || entry.tripTo || entry.tripMiles != null || entry.tripMinutes != null || stops.length > 0
   return has
-    ? { from: entry.tripFrom, to: entry.tripTo, miles: entry.tripMiles, minutes: entry.tripMinutes, roundTrip: entry.tripRoundTrip }
+    ? { from: entry.tripFrom, to: entry.tripTo, miles: entry.tripMiles, minutes: entry.tripMinutes, roundTrip: entry.tripRoundTrip, stops: [...stops] }
     : null
+}
+
+/** "A → Parada extra → B" para el texto del correo */
+export function tripLine(trip: EmailTrip): string {
+  const places = [trip.from ?? '—', ...stopPlaces(trip.stops), trip.to ?? '—']
+  if (trip.roundTrip) places.push(trip.from ?? '—')
+  return places.join(' → ')
 }
 
 /** Las capturas de cada trabajo, en el orden en que se subieron */
@@ -80,7 +99,7 @@ async function photosByJob(userId: string, kind: JobEmailKind, ids: string[]): P
  * alguno no existe o no es suyo, no viene (quien llama compara la cantidad).
  */
 export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: string[]): Promise<EmailJob[]> {
-  const photos = await photosByJob(userId, kind, ids)
+  const [photos, stops] = await Promise.all([photosByJob(userId, kind, ids), tripStopsByEntry(userId, kind, ids)])
 
   if (kind === 'hourly') {
     const entries = await prisma.timeEntry.findMany({
@@ -113,7 +132,7 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
         company: e.company,
         rows,
         note: e.observation?.trim() || null,
-        trip: tripOf(e),
+        trip: tripOf(e, stops.get(e.id)),
         photos: photos.get(e.id) ?? [],
       }
     })
@@ -152,7 +171,7 @@ export async function loadEmailJobs(userId: string, kind: JobEmailKind, ids: str
       company: j.company,
       rows,
       note: j.notes?.trim() || null,
-      trip: tripOf(j),
+      trip: tripOf(j, stops.get(j.id)),
       photos: photos.get(j.id) ?? [],
     }
   })
@@ -213,15 +232,20 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
   const row = ([label, value]: [string, string]) =>
     `<tr><td style="padding:6px 0;border-bottom:1px solid ${LINE};color:${MUTED};font-size:13px;width:42%;vertical-align:top;">${escapeHtml(label)}</td><td style="padding:6px 0;border-bottom:1px solid ${LINE};font-size:14px;font-weight:600;vertical-align:top;">${escapeHtml(value)}</td></tr>`
 
-  const tripHtml = (trip: NonNullable<EmailJob['trip']>) => {
-    const stops: [string, string | null][] = [['Recogida (A)', trip.from], ['Destino (B)', trip.to]]
+  const tripHtml = (trip: EmailTrip) => {
+    const labels = stopLabels(trip.stops)
+    const stops: [string, string | null][] = [
+      ['Recogida (A)', trip.from],
+      ...trip.stops.map((stop, i): [string, string] => [labels[i], stop.place]),
+      ['Destino (B)', trip.to],
+    ]
     if (trip.roundTrip) stops.push(['Regreso a la recogida', trip.from])
     const numbers = [
       trip.miles == null ? null : formatMiles(trip.miles),
       trip.minutes == null ? null : formatTripMinutes(trip.minutes),
     ].filter(Boolean).join(' · ')
     const link = trip.from && trip.to
-      ? `<div style="margin-top:8px;"><a href="${escapeHtml(mapsUrl(trip.from, trip.to, trip.roundTrip))}" style="color:${INK};font-size:13px;font-weight:600;">Ver ruta en Google Maps</a></div>`
+      ? `<div style="margin-top:8px;"><a href="${escapeHtml(mapsUrl(trip.from, trip.to, trip.roundTrip, stopPlaces(trip.stops)))}" style="color:${INK};font-size:13px;font-weight:600;">Ver ruta en Google Maps</a></div>`
       : ''
     return `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:${SOFT};">
       <div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:${MUTED};margin-bottom:6px;">Viaje${trip.roundTrip ? ' · ida y vuelta' : ''}</div>
@@ -280,7 +304,7 @@ export function buildJobsEmail(jobs: EmailJob[], sender: Sender, message: string
     ...(job.note ? [`  Nota: ${job.note}`] : []),
     ...(job.trip
       ? [
-          `  Viaje${job.trip.roundTrip ? ' (ida y vuelta)' : ''}: ${job.trip.from ?? '—'} → ${job.trip.to ?? '—'}${job.trip.roundTrip ? ` → ${job.trip.from ?? '—'}` : ''}`,
+          `  Viaje${job.trip.roundTrip ? ' (ida y vuelta)' : ''}: ${tripLine(job.trip)}`,
           ...(job.trip.miles != null || job.trip.minutes != null
             ? [`  ${[job.trip.miles == null ? null : formatMiles(job.trip.miles), job.trip.minutes == null ? null : formatTripMinutes(job.trip.minutes)].filter(Boolean).join(' · ')}`]
             : []),

@@ -1,7 +1,8 @@
 'use client'
 
 // Ruta del viaje de un trabajo, como el recibo de Uber: recogida (A) →
-// destino (B), millas y tiempo, más las capturas del GPS con el recorrido.
+// paradas extra (las ST de la hoja del viaje, si vino de un correo) → destino
+// (B), millas y tiempo, más las capturas del GPS con el recorrido.
 // Las capturas se guardan al momento (no esperan al botón Guardar); la ruta
 // escrita se guarda junto con el resto del trabajo.
 
@@ -10,6 +11,7 @@ import { Route, ImagePlus, Loader2, ExternalLink, Clock, Navigation, CheckCircle
 import { formatMiles, formatTripMinutes } from '@/lib/display'
 import { MAX_TRIP_PHOTOS, tripPhotoUrl, type TripPhotoInfo } from '@/lib/trip-photos'
 import { compressImage } from '@/lib/image-client'
+import { routeStopsOf, stopLabels, stopPlaces, type RouteStop } from '@/lib/route-stops'
 import { PhotoViewer } from './ui/PhotoViewer'
 
 export interface TripValues {
@@ -48,6 +50,62 @@ export type TripKind = 'hourly' | 'payment'
 function photosEndpoint(kind: TripKind, id: string): string {
   const safe = encodeURIComponent(id)
   return kind === 'payment' ? `/api/payment/jobs/${safe}/trip-photos` : `/api/entries/${safe}/trip-photos`
+}
+
+// ── Paradas extra (las ST de la hoja del viaje) ───────────────────────────────
+
+function stopsEndpoint(kind: TripKind, id: string): string {
+  const safe = encodeURIComponent(id)
+  return kind === 'payment' ? `/api/payment/jobs/${safe}/trip-stops` : `/api/entries/${safe}/trip-stops`
+}
+
+// Vienen del correo y no cambian: se piden una vez por trabajo (si falla, otra vez la próxima)
+const stopRequests = new Map<string, Promise<RouteStop[]>>()
+const loadedStops = new Map<string, RouteStop[]>()
+const NO_STOPS: readonly RouteStop[] = []
+
+/** Las paradas extra y esperas del trabajo, en orden ([] si no vino de un correo o no se pudieron cargar) */
+export function loadTripStops(kind: TripKind, id: string): Promise<RouteStop[]> {
+  if (!id) return Promise.resolve([])
+  const key = `${kind}:${id}`
+  const pending = stopRequests.get(key)
+  if (pending) return pending
+  const request = (async () => {
+    try {
+      const res = await fetch(stopsEndpoint(kind, id))
+      const data = await res.json().catch(() => null)
+      if (!data?.success) throw new Error('stops')
+      const stops = routeStopsOf(data.data?.stops)
+      loadedStops.set(key, stops)
+      return stops
+    } catch {
+      stopRequests.delete(key)
+      return []
+    }
+  })()
+  stopRequests.set(key, request)
+  return request
+}
+
+/** Las paradas del trabajo para mostrar (llegan un momento después que el resto) */
+function useTripStops(kind: TripKind, id: string): readonly RouteStop[] {
+  const key = id ? `${kind}:${id}` : ''
+  const [loaded, setLoaded] = useState<{ key: string; stops: readonly RouteStop[] }>({ key: '', stops: NO_STOPS })
+  useEffect(() => {
+    if (!id) return
+    let alive = true
+    void loadTripStops(kind, id).then(stops => {
+      if (alive) setLoaded({ key: `${kind}:${id}`, stops })
+    })
+    return () => { alive = false }
+  }, [kind, id])
+  if (!key) return NO_STOPS
+  return loaded.key === key ? loaded.stops : loadedStops.get(key) ?? NO_STOPS
+}
+
+/** Los lugares por donde pasa la ruta del trabajo (sin las esperas) */
+async function stopPlacesOf(kind: TripKind, id: string): Promise<string[]> {
+  return stopPlaces(await loadTripStops(kind, id))
 }
 
 /** Guarda parte de la ruta de un trabajo ya guardado (lo que no viene no se toca) */
@@ -126,6 +184,8 @@ export interface RouteEstimate {
   /** Lo que el mapa encontró para A y B */
   from: string
   to: string
+  /** Lo que el mapa encontró para cada parada extra, en orden */
+  stops?: string[]
   /** Suma la ida (A → B) y la vuelta (B → A) */
   roundTrip?: boolean
 }
@@ -139,8 +199,9 @@ function routeKey(from: string, to: string): string {
 // (al salir del campo y al guardar)
 const routeRequests = new Map<string, Promise<RouteEstimate>>()
 
-export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate> {
-  const key = routeKey(from, to)
+/** Millas y tiempo de A a B, pasando por las paradas extra en orden */
+export function fetchTripRoute(from: string, to: string, stops: readonly string[] = []): Promise<RouteEstimate> {
+  const key = [routeKey(from, to), ...stops.map(stop => routeKey(stop, ''))].join('>')
   const pending = routeRequests.get(key)
   if (pending) return pending
   const request = (async () => {
@@ -149,7 +210,7 @@ export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate>
       res = await fetch('/api/trip-route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: from.trim(), to: to.trim() }),
+        body: JSON.stringify({ from: from.trim(), to: to.trim(), ...(stops.length > 0 ? { stops: stops.map(stop => stop.trim()) } : {}) }),
       })
     } catch {
       throw new Error('Sin conexión: no se pudo calcular la ruta')
@@ -163,15 +224,19 @@ export function fetchTripRoute(from: string, to: string): Promise<RouteEstimate>
   return request
 }
 
-/** Millas y tiempo del viaje: solo la ida, o la ida más la vuelta (B → A) */
-async function fetchTripEstimate(from: string, to: string, roundTrip: boolean): Promise<RouteEstimate> {
-  if (!roundTrip) return fetchTripRoute(from, to)
-  const [there, back] = await Promise.all([fetchTripRoute(from, to), fetchTripRoute(to, from)])
+/**
+ * Millas y tiempo del viaje: solo la ida (pasando por las paradas extra), o la
+ * ida más la vuelta directa a la recogida (B → A)
+ */
+async function fetchTripEstimate(from: string, to: string, roundTrip: boolean, stops: readonly string[] = []): Promise<RouteEstimate> {
+  if (!roundTrip) return fetchTripRoute(from, to, stops)
+  const [there, back] = await Promise.all([fetchTripRoute(from, to, stops), fetchTripRoute(to, from)])
   return {
     miles: Math.round((there.miles + back.miles) * 10) / 10,
     minutes: there.minutes + back.minutes,
     from: there.from,
     to: there.to,
+    ...(there.stops ? { stops: there.stops } : {}),
     roundTrip: true,
   }
 }
@@ -188,14 +253,16 @@ export function needsRouteCalc(values: TripValues): boolean {
 
 /**
  * Al guardar: si hay A y B pero faltan millas y tiempo (o son de la ruta
- * anterior), los calcula. Si el servicio de mapas tarda más de 10 s o falla,
- * devuelve los valores tal cual (luego se pueden calcular desde la sección Viaje).
+ * anterior), los calcula, pasando por las paradas extra del trabajo si las
+ * tiene (`job`). Si el servicio de mapas tarda más de 10 s o falla, devuelve
+ * los valores tal cual (luego se pueden calcular desde la sección Viaje).
  */
-export async function withRouteEstimate(values: TripValues): Promise<TripValues> {
+export async function withRouteEstimate(values: TripValues, job?: { kind: TripKind; id: string }): Promise<TripValues> {
   if (!needsRouteCalc(values)) return values
   try {
     const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
-    const route = await Promise.race([fetchTripEstimate(values.from, values.to, values.roundTrip), timeout])
+    const estimate = (async () => fetchTripEstimate(values.from, values.to, values.roundTrip, job ? await stopPlacesOf(job.kind, job.id) : []))()
+    const route = await Promise.race([estimate, timeout])
     return { ...values, miles: String(route.miles), minutes: String(route.minutes), numbersFor: routeKey(values.from, values.to) }
   } catch {
     return values
@@ -271,7 +338,7 @@ interface ReadOutcome {
  * `replacePlaces` (la persona eligió esa captura) o si estaban vacíos. Si
  * faltan las millas o el tiempo y están A y B, los calcula la app.
  */
-async function valuesWithReading(current: TripValues, read: TripRead): Promise<ReadOutcome> {
+async function valuesWithReading(current: TripValues, read: TripRead, stops: readonly string[] = []): Promise<ReadOutcome> {
   const { reading, legs, replacePlaces } = read
   const pick = (now: string, found: string | null) => (found && (replacePlaces || !now.trim()) ? found : now)
   const from = pick(current.from, reading.from)
@@ -288,7 +355,7 @@ async function valuesWithReading(current: TripValues, read: TripRead): Promise<R
   let calcError: string | null = null
   if (from.trim().length >= 3 && to.trim().length >= 3 && (!miles.trim() || !minutes.trim())) {
     try {
-      const estimate = await fetchTripEstimate(from, to, current.roundTrip)
+      const estimate = await fetchTripEstimate(from, to, current.roundTrip, stops)
       if (!miles.trim()) {
         miles = String(estimate.miles)
         milesCalculated = true
@@ -374,8 +441,11 @@ function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; read
           <CheckCircle2 className="h-3 w-3" />
           {formatMiles(estimate.miles)} · {formatTripMinutes(estimate.minutes)} {estimate.roundTrip ? 'ida y vuelta ' : ''}por la ruta más rápida (sin tráfico)
         </div>
-        <div className="break-words">A: {estimate.from}</div>
-        <div className="break-words">B: {estimate.to}</div>
+        <div className="break-words" translate="no">A: {estimate.from}</div>
+        {estimate.stops?.map((stop, i) => (
+          <div key={`${i}:${stop}`} className="break-words">{estimate.stops?.length === 1 ? 'Parada extra' : `Parada ${i + 1}`}: {stop}</div>
+        ))}
+        <div className="break-words" translate="no">B: {estimate.to}</div>
         <div className="text-gray-400">
           {editing ? 'Si tu GPS marcó otra cosa, corrígelo aquí.' : 'Si tu GPS marcó otra cosa, toca Editar para corregirlo.'}
         </div>
@@ -383,6 +453,46 @@ function CalcStatusLine({ status, editing }: { readonly status: CalcStatus; read
     )
   }
   return null
+}
+
+// ── Paradas extra en la pantalla ──────────────────────────────────────────────
+
+/** Las paradas extra en la ruta del trabajo (al verlo): entre la recogida y el destino */
+function StopItems({ stops }: { readonly stops: readonly RouteStop[] }) {
+  const labels = stopLabels(stops)
+  return (
+    <>
+      {stops.map((stop, i) => (
+        <li key={`${i}:${stop.place}`} className="relative flex gap-3" data-trip-stop={stop.kind}>
+          <span aria-hidden className={`mt-1 h-[11px] w-[11px] flex-shrink-0 rounded-full bg-white ${stop.kind === 'wait' ? 'border-2 border-dashed border-amber-500' : 'border-[3px] border-amber-500'}`} />
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-wide text-amber-700">{labels[i]}</div>
+            <div className={`text-sm break-words ${stop.kind === 'wait' ? 'text-gray-600' : 'font-semibold text-gray-900'}`}>{stop.place}</div>
+          </div>
+        </li>
+      ))}
+    </>
+  )
+}
+
+/** Las paradas extra entre la recogida y el destino del formulario: no se escriben, vienen de la hoja del viaje */
+function StopsNote({ stops }: { readonly stops: readonly RouteStop[] }) {
+  if (stops.length === 0) return null
+  const labels = stopLabels(stops)
+  const places = stops.some(stop => stop.kind === 'stop')
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2" data-trip-stops>
+      <ol className="space-y-1">
+        {stops.map((stop, i) => (
+          <li key={`${i}:${stop.place}`} className="text-[12px] leading-snug text-gray-900 break-words">
+            <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-700">{labels[i]}</span>
+            <span className={stop.kind === 'wait' ? 'text-gray-600' : 'font-semibold'}>{stop.place}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-1 text-[10px] text-amber-800">{places ? 'De la hoja del viaje: las millas y el tiempo pasan por aquí.' : 'De la hoja del viaje.'}</p>
+    </div>
+  )
 }
 
 // ── Tarjetas que se pliegan (trabajo en curso) ────────────────────────────────
@@ -728,6 +838,8 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
   const [values, setValues] = useState<TripValues>(() => tripValuesOf(initial))
   const [status, setStatus] = useState<CalcStatus>({ kind: 'idle' })
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Las paradas extra de la hoja del viaje (si vino de un correo): la ruta pasa por ellas
+  const stops = useTripStops(kind, entryId)
   // Las dos tarjetas se pliegan: ocupan mucho mientras trabajas
   const tripFold = useFold(`trip:${kind}`)
   const photosFold = useFold(`trip-photos:${kind}`)
@@ -766,7 +878,7 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     lastTried.current = routeKey(a, b)
     setStatus({ kind: 'loading' })
     try {
-      const estimate = await fetchTripEstimate(a, b, latest.current.roundTrip)
+      const estimate = await fetchTripEstimate(a, b, latest.current.roundTrip, await stopPlacesOf(kind, entryId))
       if (id !== requestId.current || !alive.current) return
       setStatus({ kind: 'done', estimate })
       // Solo si la persona no cambió las direcciones mientras tanto
@@ -806,7 +918,7 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     if (!alive.current) return
     // Un cálculo que estaba en camino ya no pisa lo de la captura
     const id = ++requestId.current
-    const outcome = await valuesWithReading(latest.current, read)
+    const outcome = await valuesWithReading(latest.current, read, await stopPlacesOf(kind, entryId))
     if (id !== requestId.current || !alive.current) return
     lastTried.current = routeKey(outcome.values.from, outcome.values.to)
     setValues(outcome.values)
@@ -844,7 +956,9 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
     values.miles.trim() ? `${values.miles.trim()} mi` : '',
     values.minutes.trim() && Number.isFinite(minutesNumber) ? formatTripMinutes(minutesNumber) : '',
   ]
-  let tripSummary = [...numbers, values.to.trim() || values.from.trim()].filter(Boolean).join(' · ') || 'Sin llenar'
+  const stopCount = stopPlaces(stops).length
+  const stopsText = stopCount === 0 ? '' : stopCount === 1 ? '1 parada extra' : `${stopCount} paradas extra`
+  let tripSummary = [...numbers, stopsText, values.to.trim() || values.from.trim()].filter(Boolean).join(' · ') || 'Sin llenar'
   if (status.kind === 'loading') tripSummary = 'Calculando la ruta…'
   if (saveError) tripSummary = saveError
 
@@ -858,6 +972,7 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         <label htmlFor="active-trip-from" className={label}>Recogida (A)</label>
         <input id="active-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
       </div>
+      <StopsNote stops={stops} />
       <div>
         <label htmlFor="active-trip-to" className={label}>Destino (B)</label>
         <input id="active-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={() => void commitPlaces()} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={input} style={{ fontSize: '16px' }} />
@@ -895,7 +1010,7 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
         <p className="text-[11px] text-ink-3">Escribe la recogida y el destino: las millas y el tiempo se calculan solos y se guardan en el trabajo.</p>
       )}
       {bothPlaces && (
-        <a href={mapsUrl(values.from.trim(), values.to.trim(), values.roundTrip)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink underline underline-offset-2">
+        <a href={mapsUrl(values.from.trim(), values.to.trim(), values.roundTrip, stopPlaces(stops))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink underline underline-offset-2">
           <ExternalLink className="h-3 w-3" /> Ver ruta en Google Maps
         </a>
       )}
@@ -909,11 +1024,13 @@ export function ActiveTrip({ kind, entryId, initial, onPhotoCount }: {
 
 // ── Sección ───────────────────────────────────────────────────────────────────
 
-/** Enlace a Google Maps con la ruta de A a B, o A → B → A si es de ida y vuelta (lo abre la persona, no la app) */
-function mapsUrl(from: string, to: string, roundTrip = false): string {
-  const params = new URLSearchParams(roundTrip
-    ? { api: '1', origin: from, destination: from, waypoints: to, travelmode: 'driving' }
-    : { api: '1', origin: from, destination: to, travelmode: 'driving' })
+/**
+ * Enlace a Google Maps con la ruta de A a B pasando por las paradas extra, o
+ * A → paradas → B → A si es de ida y vuelta (lo abre la persona, no la app)
+ */
+function mapsUrl(from: string, to: string, roundTrip = false, stops: readonly string[] = []): string {
+  const waypoints = (roundTrip ? [...stops, to] : stops).join('|')
+  const params = new URLSearchParams({ api: '1', origin: from, destination: roundTrip ? from : to, ...(waypoints ? { waypoints } : {}), travelmode: 'driving' })
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
@@ -946,6 +1063,9 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
   const to = entry.tripTo ?? ''
   const savedRoundTrip = entry.tripRoundTrip === true
   const hasStats = entry.tripMiles != null || entry.tripMinutes != null
+  // Las paradas extra de la hoja del viaje (si vino de un correo): la ruta pasa por ellas
+  const stops = useTripStops(kind, entry.id)
+  const hasStopPlaces = stops.some(stop => stop.kind === 'stop')
 
   // Estado del cálculo, guardado junto al modo (editar / ver) en que se pidió
   const [calc, setCalc] = useState<{ status: CalcStatus; editing: boolean }>({ status: { kind: 'idle' }, editing })
@@ -961,7 +1081,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
     lastKey.current = routeKey(a, b)
     setCalc({ status: { kind: 'loading' }, editing })
     try {
-      const estimate = await fetchTripEstimate(a, b, roundTrip)
+      const estimate = await fetchTripEstimate(a, b, roundTrip, await stopPlacesOf(kind, entry.id))
       if (id !== requestId.current) return
       // Solo si la persona no cambió las direcciones (ni el tipo de viaje) mientras tanto
       onChange(current => routeKey(current.from, current.to) === routeKey(a, b) && current.roundTrip === roundTrip
@@ -983,12 +1103,12 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
     void calculate(values.from.trim(), values.to.trim())
   }
 
-  /** Trabajo ya guardado con A y B pero sin millas: calcula y guarda */
+  /** Trabajo ya guardado con A y B: calcula (pasando por las paradas extra) y guarda */
   const calculateAndSave = async () => {
     const id = ++requestId.current
     setCalc({ status: { kind: 'loading' }, editing })
     try {
-      const estimate = await fetchTripEstimate(from, to, savedRoundTrip)
+      const estimate = await fetchTripEstimate(from, to, savedRoundTrip, await stopPlacesOf(kind, entry.id))
       await saveRouteNumbers(kind, entry.id, estimate.miles, estimate.minutes)
       if (id !== requestId.current) return
       onChange(current => ({ ...current, miles: String(estimate.miles), minutes: String(estimate.minutes), numbersFor: routeKey(from, to) }))
@@ -1007,7 +1127,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
    */
   const applyReading = async (read: TripRead) => {
     const id = ++requestId.current
-    const outcome = await valuesWithReading(editing ? values : tripValuesOf(entry), read)
+    const outcome = await valuesWithReading(editing ? values : tripValuesOf(entry), read, await stopPlacesOf(kind, entry.id))
     if (id !== requestId.current) return
     if (!editing) await saveTripFields(kind, entry.id, tripPayload(outcome.values))
     lastKey.current = routeKey(outcome.values.from, outcome.values.to)
@@ -1078,6 +1198,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
             <label htmlFor="edit-trip-from" className="text-[11px] text-gray-500">Recogida (A)</label>
             <input id="edit-trip-from" type="text" value={values.from} maxLength={200} onChange={e => set({ from: e.target.value })} onBlur={calcIfChanged} onKeyDown={blurOnEnter} enterKeyHint="next" placeholder="Ej: 1234 NW 7th St, Miami" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
           </div>
+          <StopsNote stops={stops} />
           <div>
             <label htmlFor="edit-trip-to" className="text-[11px] text-gray-500">Destino (B)</label>
             <input id="edit-trip-to" type="text" value={values.to} maxLength={200} onChange={e => set({ to: e.target.value })} onBlur={calcIfChanged} onKeyDown={blurOnEnter} enterKeyHint="done" placeholder="Ej: Miami International Airport" autoComplete="off" className={sc} style={{ fontSize: '16px' }} />
@@ -1113,7 +1234,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
         </div>
       ) : (
         <div className="px-3 py-2.5">
-          {from || to ? (
+          {from || to || stops.length > 0 ? (
             <ol className="relative space-y-3" aria-label="Ruta del viaje">
               <span aria-hidden className="absolute left-[5px] top-[14px] bottom-[14px] w-px bg-gray-300" />
               <li className="relative flex gap-3">
@@ -1123,6 +1244,7 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
                   <div className="text-sm font-semibold text-gray-900 break-words">{from || '—'}</div>
                 </div>
               </li>
+              <StopItems stops={stops} />
               <li className="relative flex gap-3">
                 <span aria-hidden className="mt-1 h-[11px] w-[11px] flex-shrink-0 bg-gray-900" />
                 <div className="min-w-0">
@@ -1183,13 +1305,29 @@ export function TripSection({ entry, editing, values, onChange, onRefresh, kind 
             </div>
           )}
 
+          {/* Con paradas extra: las millas guardadas pueden ser de antes (sin pasar por ellas) */}
+          {from && to && hasStats && hasStopPlaces && status.kind !== 'done' && (
+            <div className="mt-2 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => void calculateAndSave()}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-gray-800 underline-offset-2 hover:underline disabled:opacity-50 touch-manipulation"
+              >
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
+                {loading ? 'Calculando...' : 'Recalcular millas y tiempo pasando por las paradas'}
+              </button>
+              {status.kind === 'error' && <CalcStatusLine status={status} editing={false} />}
+            </div>
+          )}
+
           {(status.kind === 'done' || status.kind === 'read') && hasStats && (
             <div className="mt-2"><CalcStatusLine status={status} editing={false} /></div>
           )}
 
           {from && to && (
             <a
-              href={mapsUrl(from, to, savedRoundTrip)}
+              href={mapsUrl(from, to, savedRoundTrip, stopPlaces(stops))}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-2.5 inline-flex items-center gap-1 text-[12px] font-semibold text-gray-700 underline underline-offset-2"

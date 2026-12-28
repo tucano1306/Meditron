@@ -13,6 +13,7 @@ import { escapeHtml, formatTime12, money } from './report-format'
 import { greetingName, RECIPIENT_PHOTO_SHOWN, splitGreeting } from './recipient-photo'
 import type { ReportIdentity } from './report-identity'
 import type { ReviewTexts } from './reviewed-pay'
+import { stopPlaces, type RouteStop } from './route-stops'
 
 /** Una hoja del reporte: si trae varios de los trabajos, se adjunta una sola vez */
 export interface SheetPhotoData extends EmailPhoto {
@@ -31,7 +32,7 @@ export interface ReviewEmailJob {
   seconds: number | null
   breakSeconds: number
   period: { start: string; end: string }
-  trip: { from: string | null; to: string | null; miles: number | null; minutes: number | null; roundTrip: boolean } | null
+  trip: { from: string | null; to: string | null; miles: number | null; minutes: number | null; roundTrip: boolean; stops?: RouteStop[] } | null
   /** Capturas del GPS */
   gps: EmailPhoto[]
   sheets: SheetPhotoData[]
@@ -162,6 +163,17 @@ export const reviewMissing = (jobs: readonly Pick<ReviewEmailJob, 'faults'>[]): 
 
 const heading = (job: ReviewEmailJob) => (job.jobNumber ? `Job #${job.jobNumber}` : `Job of ${shortDate(job.date)}`)
 
+/** Las paradas extra (ST) y esperas (WT) de la hoja del viaje, como las dice la compañía */
+function stopRows(stops: readonly RouteStop[]): [string, string][] {
+  const places = stops.filter(stop => stop.kind === 'stop').length
+  let n = 0
+  return stops.map((stop): [string, string] => {
+    if (stop.kind === 'wait') return ['Wait', stop.place]
+    n += 1
+    return [places === 1 ? 'Extra stop' : `Stop ${n}`, stop.place]
+  })
+}
+
 function jobRows(job: ReviewEmailJob): [string, string][] {
   const { trip } = job
   const time = `${formatTime12(job.startTime)}${job.endTime ? ` – ${formatTime12(job.endTime)}` : ''}`
@@ -174,6 +186,7 @@ function jobRows(job: ReviewEmailJob): [string, string][] {
     ['Service', job.serviceType ? SERVICES[job.serviceType] ?? job.serviceType : null],
     ['Pay period', `${shortDate(job.period.start)} – ${shortDate(job.period.end)}`],
     ['Pickup', trip?.from ?? null],
+    ...stopRows(trip?.stops ?? []),
     ['Drop-off', trip?.to ? `${trip.to}${trip.roundTrip ? ' (round trip)' : ''}` : null],
     ['Route', trip ? [trip.miles === null ? null : formatMiles(trip.miles), trip.minutes === null ? null : formatTripMinutes(trip.minutes)].filter(Boolean).join(' · ') : null],
   ]
@@ -307,7 +320,7 @@ export function buildReviewEmail({ jobs, company, sender, ticket, holiday, recip
   }
 
   const routeLink = ({ trip }: ReviewEmailJob) => (trip?.from && trip.to
-    ? `<div style="margin-top:8px;"><a href="${escapeHtml(mapsUrl(trip.from, trip.to, trip.roundTrip))}" style="color:${INK};font-size:13px;font-weight:600;">View route on Google Maps</a></div>`
+    ? `<div style="margin-top:8px;"><a href="${escapeHtml(mapsUrl(trip.from, trip.to, trip.roundTrip, stopPlaces(trip.stops ?? [])))}" style="color:${INK};font-size:13px;font-weight:600;">View route on Google Maps</a></div>`
     : '')
 
   // Una sola se ve grande, para leer las millas y el tiempo; varias van de a dos

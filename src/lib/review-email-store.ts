@@ -5,6 +5,7 @@
 import type { Company } from './companies'
 import { toDateKey } from './date-keys'
 import { tripOf } from './job-email'
+import { tripStopsByEntry } from './trip-stops-store'
 import { payPeriodOf } from './pay-schedule'
 import { prisma } from './prisma'
 import type { ReviewEmailJob } from './review-email'
@@ -28,6 +29,7 @@ export async function loadReviewJobs(userId: string, company: Company, requests:
     orderBy: { startTime: 'asc' },
   })
   if (rows.length !== requested.size) return null
+  const stops = await tripStopsByEntry(userId, 'hourly', rows.map(row => row.id))
 
   const jobs = rows.flatMap((row): ReviewEmailJob[] => {
     const review = requested.get(row.id)
@@ -36,7 +38,7 @@ export async function loadReviewJobs(userId: string, company: Company, requests:
     const { start, end } = payPeriodOf(company, date)
     return [{
       id: row.id, date, startTime: row.startTime, endTime: row.endTime, jobNumber: row.jobNumber, vehicle: row.vehicle, serviceType: row.serviceType,
-      seconds: row.duration, breakSeconds: row.breakSeconds ?? 0, period: { start, end }, trip: tripOf(row),
+      seconds: row.duration, breakSeconds: row.breakSeconds ?? 0, period: { start, end }, trip: tripOf(row, stops.get(row.id)),
       gps: row.tripPhotos.map(photo => ({ ...photo, data: Buffer.from(photo.data) })),
       sheets: row.reportPhotos.map(photo => ({ ...photo, data: Buffer.from(photo.data) })),
       ...review,

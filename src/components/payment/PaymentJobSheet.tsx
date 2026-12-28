@@ -1257,8 +1257,9 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const fareCompanyOf = (job: PaymentJob) => companies?.find(c => c.id === job.companyId && c.payType === 'fare_share' && c.fare)
 
   // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
-  const readyDraft = async (formDraft: JobDraft) => {
-    const draft = { ...formDraft, trip: await withRouteEstimate(formDraft.trip) }
+  // (en uno ya guardado, pasando por sus paradas extra si vino de un correo)
+  const readyDraft = async (formDraft: JobDraft, jobId?: string) => {
+    const draft = { ...formDraft, trip: await withRouteEstimate(formDraft.trip, jobId ? { kind: 'payment', id: jobId } : undefined) }
     if (draft.paymentMethod) {
       try { localStorage.setItem(LAST_METHOD_KEY, draft.paymentMethod) } catch { /* sin almacenamiento */ }
     }
@@ -1291,7 +1292,7 @@ export function PaymentJobSheet({ mode: initialMode, companies, defaultCompanyId
   const editExit = useSaveOnExit<JobDraft, PaymentJob | undefined>({
     save: async (formDraft, changes) => {
       if (mode.kind !== 'edit') return undefined
-      const updated = await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', editBody(await readyDraft(formDraft)))
+      const updated = await request(`/api/payment/jobs/${mode.job.id}`, 'PATCH', editBody(await readyDraft(formDraft, mode.job.id)))
       onChanged(savedMessage(changes))
       return updated
     },

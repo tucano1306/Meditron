@@ -112,7 +112,10 @@ export const exact: Record<string, string> = {
   "Para activarlos:": "To turn them on:",
   "Para que te suene cuando llegue uno:": "So it rings when one arrives:",
   "parada": "stop",
+  "Parada extra": "Extra stop",
+  "1 parada extra": "1 extra stop",
   "paradas": "stops",
+  "Espera": "Wait",
   "Pasajeros": "Passengers",
   "Pausar el reloj": "Pause the clock",
   "Ponte ON DUTY": "Go ON DUTY",
@@ -238,6 +241,8 @@ export const exact: Record<string, string> = {
 
 export const patterns: Record<string, string> = {
   "+{0} más": "+{0} more",
+  "Parada {0}": "Stop {0}",
+  "{0} paradas extra": "{0} extra stops",
   "Antes: {0}": "Before: {0}",
   "Buzón leído: {0}": "Mailbox read: {0}",
   "De {0} a {1}": "From {0} to {1}",

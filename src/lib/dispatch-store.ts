@@ -19,6 +19,8 @@ import { vehicleFromReport } from './vehicle-kind'
 import { plainName } from './vehicle-presets'
 import { upcomingRepeats } from './repeat-clients-store'
 import type { RepeatSummary } from './repeat-clients'
+import { routeStopsOf, type RouteStop } from './route-stops'
+import { isMissingTable } from './dispatch-schema'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number }
 
@@ -237,6 +239,11 @@ function pickupAtOf(job: Pick<DispatchJob, 'date' | 'time'>): Date | null {
   return floridaWallTimeToUTC(y, mo, d, h, mi)
 }
 
+/** Las paradas como se guardan: [{ kind, place }] en el orden de la hoja */
+function jsonStops(stops: readonly RouteStop[]): Prisma.InputJsonValue {
+  return stops.map(({ kind, place }) => ({ kind, place }))
+}
+
 /** Lo del correo que se guarda (sin null: un correo sin el dato no borra el que ya había) */
 function fieldsOf(job: DispatchJob, pickupAt: Date | null) {
   return {
@@ -254,7 +261,8 @@ function fieldsOf(job: DispatchJob, pickupAt: Date | null) {
     passenger: job.passenger,
     pickup: job.pickup,
     dropoff: job.dropoff,
-    stops: job.stops.length > 0 ? job.stops : null,
+    // [] (la hoja ya no trae paradas) sí borra las que había; null (sin la hoja) no
+    stops: job.stops ? jsonStops(job.stops) : null,
     flight: job.flight,
     notes: job.notes,
     message: job.message,
@@ -397,7 +405,8 @@ export interface UpcomingJobView {
   passenger: string | null
   pickup: string | null
   dropoff: string | null
-  stops: string[]
+  /** Paradas extra (ST) y esperas (WT) entre la recogida y el destino, en orden */
+  stops: RouteStop[]
   flight: string | null
   notes: string | null
   message: string | null
@@ -417,10 +426,6 @@ export interface UpcomingJobView {
   /** En cuántos de los de antes te dio propina y cuánto en total (0 si nunca): la marca verde */
   clientTips: number
   clientTipTotal: number
-}
-
-function stopsOf(value: Prisma.JsonValue | null): string[] {
-  return Array.isArray(value) ? value.filter((stop): stop is string => typeof stop === 'string') : []
 }
 
 function floridaKeys(at: Date | null): { date: string | null; time: string | null } {
@@ -465,7 +470,7 @@ function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: Re
     passenger: row.passenger,
     pickup: row.pickup,
     dropoff: row.dropoff,
-    stops: stopsOf(row.stops),
+    stops: routeStopsOf(row.stops),
     flight: row.flight,
     notes: row.notes,
     message: row.message,
@@ -738,6 +743,27 @@ export async function startUpcoming(userId: string, id: string, now: Date): Prom
     data: result.value.mode === 'payment' ? { paymentEntryId: result.value.entryId } : { timeEntryId: result.value.entryId },
   })
   return result
+}
+
+// ── Paradas del trabajo de la app ────────────────────────────────────────────
+// Se leen en trip-stops-store.ts, del próximo unido al trabajo (al darle
+// Comenzar, solo o a mano, o porque ya estaba anotado con ese número). Se van
+// cuando se borra el próximo, 45 días después de la recogida.
+
+/**
+ * Un trabajo de Por Pago pasó a Por Hora (o se juntó con el que ya estaba
+ * ahí): su próximo queda con el registro de Por Hora y su compañía, así las
+ * paradas siguen con el viaje. Si no vino de un correo, no hace nada.
+ */
+export async function moveUpcomingToHourly(userId: string, paymentEntryId: string, timeEntryId: string, companyId: string): Promise<void> {
+  try {
+    await prisma.upcomingJob.updateMany({
+      where: { userId, paymentEntryId },
+      data: { paymentEntryId: null, payCompanyId: null, timeEntryId, companyId },
+    })
+  } catch (error) {
+    if (!isMissingTable(error)) throw error
+  }
 }
 
 /** Descartar (no lo vas a hacer) o volver a mostrarlo */

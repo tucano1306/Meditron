@@ -1079,7 +1079,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
   const editExit = useSaveOnExit<EntryDraft, string>({
     save: async (d, parts) => {
       // Hay recogida y destino pero faltan millas y tiempo: se calculan antes de guardar
-      const tripToSave = d.sendTrip ? await withRouteEstimate(d.trip) : d.trip
+      // (pasando por las paradas extra si vino de un correo)
+      const tripToSave = d.sendTrip ? await withRouteEstimate(d.trip, { kind: 'hourly', id: entry.id }) : d.trip
       const body = entryEditBody(d, tripToSave)
       if (!body) throw new Error(TIMES_INVALID)
       let data: { success?: boolean; error?: string }

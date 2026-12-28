@@ -12,6 +12,10 @@ import { RepeatBadge } from '@/components/ui/RepeatBadge'
 import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
 import { AUTO_START_LATE_MS, autoStartOf } from '@/lib/auto-start'
+import { stopPlaces as placesOf } from '@/lib/route-stops'
+
+/** Las paradas extra que caben en la tarjeta; las demás se cuentan (+N más) */
+const CARD_STOPS = 2
 
 // Los trabajos que llegaron por correo (LPC y Dignitary) y no han empezado, de
 // la compañía elegida y de nadie más. «Comenzar» crea el trabajo en la app con
@@ -137,6 +141,7 @@ function UpcomingCard({ job, glow, now, busy, asking, error, auto, onOpen, onSta
   const until = untilLabel(job.pickupAt, now)
   const people = [job.pax ? `${job.pax} pax` : null, shortName(job.passenger)].filter(Boolean).join(' · ')
   const vehicle = [job.vehicle, job.unit].filter(Boolean).join(' · ')
+  const stopPlaces = placesOf(job.stops)
   return (
     <article data-upcoming-id={job.id} className={`card-depth ${tone} rounded-2xl p-3.5 ${glow ? 'upcoming-glow' : ''}`}>
       <button type="button" onClick={onOpen} className="block w-full text-left touch-manipulation" aria-label={`Ver el trabajo #${job.jobNumber}`}>
@@ -165,12 +170,19 @@ function UpcomingCard({ job, glow, now, busy, asking, error, auto, onOpen, onSta
           </div>
           <ChevronRight className="mt-1 h-4 w-4 flex-shrink-0 text-ink-4" />
         </div>
-        {(job.pickup || job.dropoff) && (
+        {(job.pickup || job.dropoff || stopPlaces.length > 0) && (
           <div className="mt-2.5 space-y-1 rounded-xl bg-white/70 px-3 py-2 text-[12px] text-ink">
             {job.pickup && (
               <p className="flex items-start gap-2"><span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full bg-emerald-500" /><span className="line-clamp-1">{job.pickup}</span></p>
             )}
-            {job.stops.length > 0 && <p className="pl-4 text-[11px] text-ink-3">+{job.stops.length} {job.stops.length === 1 ? 'parada' : 'paradas'}</p>}
+            {/* Las paradas extra (ST) de la hoja del viaje, en orden; las esperas se ven al abrirlo */}
+            {stopPlaces.slice(0, CARD_STOPS).map((place, i) => (
+              <p key={`${i}:${place}`} className="flex items-start gap-2" data-upcoming-stop>
+                <span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full bg-amber-500" />
+                <span className="line-clamp-1"><span className="mr-1 text-[11px] font-bold text-amber-700">{stopPlaces.length === 1 ? 'Parada extra' : `Parada ${i + 1}`}</span>{place}</span>
+              </p>
+            ))}
+            {stopPlaces.length > CARD_STOPS && <p className="pl-4 text-[11px] font-semibold text-amber-700">+{stopPlaces.length - CARD_STOPS} más</p>}
             {job.dropoff && (
               <p className="flex items-start gap-2"><span className="mt-[5px] h-2 w-2 flex-shrink-0 rounded-full bg-rose-500" /><span className="line-clamp-1">{job.dropoff}</span></p>
             )}
