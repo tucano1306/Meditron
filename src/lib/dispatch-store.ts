@@ -21,6 +21,8 @@ import { upcomingRepeats } from './repeat-clients-store'
 import type { RepeatSummary } from './repeat-clients'
 import { routeStopsOf, type RouteStop } from './route-stops'
 import { isMissingTable } from './dispatch-schema'
+import { NO_RATINGS, type PassengerRatingView } from './passenger-rating'
+import { passengerRatings } from './passenger-rating-store'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string; status?: number }
 
@@ -426,6 +428,8 @@ export interface UpcomingJobView {
   /** En cuántos de los de antes te dio propina y cuánto en total (0 si nunca): la marca verde */
   clientTips: number
   clientTipTotal: number
+  /** El rating del pasajero: lo que le dieron los choferes de Larry's, con su nombre (ver passenger-rating-store) */
+  passengerRating: PassengerRatingView
 }
 
 function floridaKeys(at: Date | null): { date: string | null; time: string | null } {
@@ -449,7 +453,7 @@ export function carVehicleOf(job: Pick<UpcomingJob, 'vehicleType' | 'unit' | 'ca
   return vehicleTypeLabel(job.vehicleType)?.slice(0, 30) ?? null
 }
 
-function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: RepeatSummary): UpcomingJobView {
+function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: RepeatSummary, rating?: PassengerRatingView): UpcomingJobView {
   return {
     id: row.id,
     source: row.source,
@@ -483,6 +487,7 @@ function viewOf(row: UpcomingJob, estimate: UpcomingEstimate | null, repeat?: Re
     clientTrips: repeat?.trips ?? 0,
     clientTips: repeat?.tips ?? 0,
     clientTipTotal: repeat?.tipTotal ?? 0,
+    passengerRating: rating ?? NO_RATINGS,
   }
 }
 
@@ -550,8 +555,26 @@ export async function listUpcoming(userId: string, mode: DispatchMode, companyId
       : Promise.resolve([]),
   ])
   // Los que no tienen compañía no llevan estrellas: no se cuentan en una compañía que no es la suya
-  const [estimate, repeats] = await Promise.all([estimator(userId, mode, companyId), upcomingRepeats(userId, mode, companyId, rows)])
-  return { jobs: rows.map(row => viewOf(row, estimate(row), repeats.get(row.id))), unassigned: loose.map(row => viewOf(row, null)) }
+  const [estimate, repeats, ratings] = await Promise.all([
+    estimator(userId, mode, companyId),
+    upcomingRepeats(userId, mode, companyId, rows),
+    upcomingRatings(userId, [...rows, ...loose]),
+  ])
+  return {
+    jobs: rows.map(row => viewOf(row, estimate(row), repeats.get(row.id), ratings[row.id])),
+    unassigned: loose.map(row => viewOf(row, null, undefined, ratings[row.id])),
+  }
+}
+
+/** El rating de sus pasajeros; si falla, Próximos sale igual (sin el rating) */
+async function upcomingRatings(userId: string, rows: UpcomingJob[]): Promise<Record<string, PassengerRatingView>> {
+  if (rows.length === 0) return {}
+  try {
+    return await passengerRatings(userId, 'upcoming', rows.map(row => row.id))
+  } catch (error) {
+    console.error('Error loading upcoming passenger ratings:', error)
+    return {}
+  }
 }
 
 async function canTakeDispatch(userId: string, mode: DispatchMode, companyId: string): Promise<boolean> {

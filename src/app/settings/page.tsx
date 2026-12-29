@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
-import { Building2, Car, ChevronRight, Clock, DollarSign, Languages, Loader2, LogOut, Mail, Moon, Rocket, Sun, SunMoon, UserPlus } from 'lucide-react'
+import { Building2, Car, ChevronRight, Clock, DollarSign, Languages, Loader2, LogOut, Mail, Moon, Rocket, Star, Sun, SunMoon, UserPlus } from 'lucide-react'
 import { AppTopBar, rememberSettingsOrigin, settingsReturnPath } from '@/components/AppTopBar'
 import { CompanyManager } from '@/components/CompanyManager'
 import { useGuide } from '@/components/guide/GuideProvider'
@@ -31,6 +31,7 @@ import { readLang, readTheme, saveLang, saveTheme, subscribePreferences, type La
 // El código QR solo se carga al abrir la invitación
 const InviteDriverSheet = dynamic(() => import('@/components/InviteDriverSheet').then(m => m.InviteDriverSheet), { ssr: false })
 const DispatchSetupSheet = dynamic(() => import('@/components/dispatch/DispatchSetupSheet').then(m => m.DispatchSetupSheet), { ssr: false })
+const DriverNameSheet = dynamic(() => import('@/components/DriverNameSheet').then(m => m.DriverNameSheet), { ssr: false })
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -198,7 +199,8 @@ export default function SettingsPage() {
   const [payKey, setPayKey] = useState(0)
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
-  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | 'dispatch' | null>(null)
+  const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | 'dispatch' | 'rater' | null>(null)
+  const [raterKey, setRaterKey] = useState(0)
   const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
   const theme = useSyncExternalStore(subscribePreferences, readTheme, serverTheme)
@@ -234,6 +236,8 @@ export default function SettingsPage() {
   const vehicleState = useFetchData<VehicleList>(authed && drives ? `/api/vehicles?r=${vehicleKey}` : null)
   const vehicles = vehicleState.loading ? undefined : vehicleState.data
   const vehicleCount = vehicles?.vehicles.filter(v => !v.archived).length ?? 0
+  // El nombre con que los otros choferes de Larry's ven tus ratings de pasajeros
+  const rater = useFetchData<{ name: string | null; suggestion: string | null }>(authed && drives ? `/api/driver-profile?r=${raterKey}` : null)
 
   return (
     <div className="min-h-[100dvh] bg-canvas font-notion">
@@ -322,6 +326,13 @@ export default function SettingsPage() {
               description="Los de LPC y Dignitary llegan solos a Próximos"
               onClick={() => setManager('dispatch')}
             />
+            <Row
+              icon={<Star className="h-5 w-5" />}
+              tint="#d97706"
+              title="Tu nombre en los ratings"
+              description={rater.loading ? 'Cargando…' : rater.data?.name ? `Los choferes de Larry's te ven como «${rater.data.name}»` : 'Se pide la primera vez que calificas a un pasajero'}
+              onClick={() => { if (!rater.loading) setManager('rater') }}
+            />
           </Section>
         )}
 
@@ -381,6 +392,14 @@ export default function SettingsPage() {
       )}
       {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
       {manager === 'dispatch' && <DispatchSetupSheet onClose={() => setManager(null)} />}
+      {manager === 'rater' && (
+        <DriverNameSheet
+          name={rater.data?.name ?? null}
+          suggestion={rater.data?.suggestion ?? null}
+          onClose={() => setManager(null)}
+          onSaved={saved => { setManager(null); setRaterKey(k => k + 1); notify(`Tus ratings salen como «${saved}»`) }}
+        />
+      )}
       {manager === 'vehicle' && (
         <VehiclesSheet
           onClose={() => setManager(null)}

@@ -16,8 +16,9 @@ import * as hourly from './hourly'
 import * as ui from './ui'
 import * as lib from './lib'
 import * as common from './common'
+import * as rating from './rating'
 
-const parts = [api, screens, payment, payroll, fuel, fare, dispatch, team, guide, hourly, ui, lib, common]
+const parts = [api, screens, payment, payroll, fuel, fare, dispatch, team, guide, hourly, ui, lib, common, rating]
 
 export const english: Dictionary = {
   exact: Object.assign({}, ...parts.map(part => part.exact)),

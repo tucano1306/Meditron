@@ -7,6 +7,7 @@ import type { UpcomingJobView } from '@/lib/dispatch-store'
 import { formatCurrency } from '@/lib/utils'
 import { dayLabel, time12, untilLabel } from './format'
 import { RepeatClientLine } from '@/components/history/RepeatClientLine'
+import { PassengerRatingBlock } from '@/components/PassengerRating'
 
 interface UpcomingJobSheetProps {
   readonly job: UpcomingJobView
@@ -96,6 +97,8 @@ export function UpcomingJobSheet({ job, now, busy, error, canStart, autoLine = n
             <Row icon={<Users />} label="Pasajeros">
               {[job.pax ? `${job.pax} pax` : null, job.passenger].filter(Boolean).join(' · ')}
               <RepeatClientLine target={{ kind: 'upcoming', id: job.id }} trips={job.clientTrips} tips={job.clientTips} tipTotal={job.clientTipTotal} className="mt-1.5" />
+              {/* Lo que le dieron los choferes de Larry's, con su nombre y la fecha */}
+              <PassengerRatingBlock view={job.passengerRating} className="mt-2" />
             </Row>
           )}
           {(job.pickup || job.dropoff || job.stops.length > 0) && (

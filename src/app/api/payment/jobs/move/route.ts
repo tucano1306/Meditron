@@ -10,6 +10,7 @@ import { addDaysToKey, dateKeyToUTC, toDateKey } from '@/lib/companies'
 import { jobTitle, type PaymentJob } from '@/lib/payment-jobs'
 import { syncTripPhotoCount } from '@/lib/trip-photos-server'
 import { moveUpcomingToHourly } from '@/lib/dispatch-store'
+import { movePaymentRating } from '@/lib/passenger-rating-store'
 import type { Prisma } from '@prisma/client'
 import {
   companyPaidFor, findHourlyDuplicate, hourlyAmountFor, isDuplicateMode, isMoveAmount, MAX_MOVE, observationFor,
@@ -186,6 +187,8 @@ export async function POST(request: NextRequest) {
     // aparte: si falla, el trabajo ya se movió y solo no se ven las paradas
     for (const link of result.links) {
       await moveUpcomingToHourly(userId, link.from, link.to, company.id).catch(error => console.error('Error moving upcoming link:', error))
+      // El rating del pasajero también sigue con el viaje
+      await movePaymentRating(userId, link.from, link.to)
     }
 
     // Totales de Por Hora y, si la compañía paga overtime, sus montos

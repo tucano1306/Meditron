@@ -201,7 +201,8 @@ export function jobAlert(kind: JobAlertKind, job: AlertJob, now: number, previou
   }
   // Un cliente que ya llevaste: sus estrellas y su propina van primero (se ven con el aviso cerrado)
   const repeat = repeatOf(details.repeat)
-  const shown: AlertCard = repeat.clientTrips ? { ...card, ...repeat, upcomingId: job.id } : card
+  // El próximo va siempre: el pantallazo trae con él el rating del pasajero (y el historial, si repite)
+  const shown: AlertCard = { ...card, ...repeat, upcomingId: job.id }
   const lines = [
     ...repeatLines(shown),
     [card.when, card.vehicle].filter(Boolean).join(' · '),

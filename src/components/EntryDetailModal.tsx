@@ -39,6 +39,7 @@ import { extrasOf, followGuide, guideExtras, guideOf, vehicleFromReport, type Pa
 import { entryTotal, extrasNames, extrasPay, guaranteeFor, hasPayDetail, isRateAmount, readPaidParts, round2, SAME_MONEY } from '@/lib/job-pay'
 import { cashTipToAsk, filledPay, missingPay, sheetAmounts, sheetGratuity, type SheetPay } from '@/lib/agreed-pay'
 import { CashTipQuestion } from './payroll/CashTipQuestion'
+import { PassengerRatingCard } from './PassengerRating'
 
 /** Tarjeta del detalle; en modo de ver, al tocarla se edita */
 // Cada sección con su color (tiempo, trabajo, pago, nota): con dimensión y fácil de distinguir
@@ -1249,6 +1250,8 @@ function DetailTab({ entry, companies, hourlyRate: fallbackRate, startInEditMode
         />
       )}
       {!editing && entry.endTime && <EntryTipCard entryId={entry.id} tip={entry.tip ?? 0} onSaved={onUpdate} />}
+      {/* El pasajero del correo del trabajo (los turnos sin correo no tienen): cómo fue y lo que dijeron los choferes */}
+      {!editing && <PassengerRatingCard key={`${entry.id}:${entry.endTime ? 'closed' : 'open'}`} kind="hourly" id={entry.id} closed={Boolean(entry.endTime)} hideUnnamed />}
       {!editing && entry.duration !== null && entry.companyId && (
         <JobFuelCard kind="hourly" jobId={entry.id} version={`${entry.calculatedAmount ?? ''}-${entry.tip ?? 0}-${entry.duration}`} />
       )}

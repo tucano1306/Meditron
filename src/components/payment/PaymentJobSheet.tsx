@@ -35,6 +35,7 @@ import { JobQuickCard } from './JobQuickCard'
 import { CollectDetail } from './CollectDetail'
 import { TipsToggle, useTipsSwitch } from '../TipsToggle'
 import { EditHint, TapToEdit } from '../TapToEdit'
+import { PassengerRatingCard } from '../PassengerRating'
 import { AutoSaveBar } from '../ui/AutoSaveBar'
 import { usePublishExit, useSaveOnExit } from '@/hooks/useSaveOnExit'
 import { useStackedEscape } from '@/hooks/useStackedEscape'
@@ -333,6 +334,9 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
   const description = job.client && !(name && sameName(job.client, name.value)) ? job.client : null
   // Sin recogida ni destino la app no lo reconoce cuando repite
   const placed = Boolean(job.tripFrom?.trim() || job.tripTo?.trim())
+  // Se cerró con la hoja abierta: «¿Cómo fue el pasajero?» se ilumina y se pone a la vista
+  const [openedClosed] = useState(() => job.closedAt !== null)
+  const justClosed = !openedClosed && job.closedAt !== null
 
   return (
     <div className="space-y-5">
@@ -375,6 +379,17 @@ function JobDetail({ job, busy, tracksTrip, onEdit, onDuplicate, onDelete, onMov
 
       {/* En curso / terminado, y lo que se anota al terminar el viaje */}
       <JobQuickCard job={job} tipLabel={tipLabel} extras={tripExpensesOf(job)} onSaved={onQuickSaved} />
+
+      {/* El rating del pasajero: lo que dijeron los choferes y, ya cerrado, cómo fue.
+          Se vuelve a leer si cambia su nombre o si se cierra o reabre */}
+      <PassengerRatingCard
+        key={`${job.id}:${name?.value ?? ''}:${job.closedAt ? 'closed' : 'open'}`}
+        kind="payment"
+        id={job.id}
+        closed={job.closedAt !== null}
+        highlight={justClosed}
+        hideUnnamed={!name}
+      />
 
       {/* Cliente que repites: sus viajes en esta compañía (este también) y sus propinas */}
       {(job.clientTrips ?? 0) >= 2 && (

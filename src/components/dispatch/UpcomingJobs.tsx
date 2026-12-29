@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/utils'
 import type { JobFocus } from '@/lib/job-focus'
 import { ASK_BEFORE_MS, autoStartLine, dayLabel, shortName, time12, untilLabel } from './format'
 import { RepeatBadge } from '@/components/ui/RepeatBadge'
+import { PassengerRatingLine } from '@/components/PassengerRating'
 import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
 import { AUTO_START_LATE_MS, autoStartOf } from '@/lib/auto-start'
@@ -170,6 +171,8 @@ function UpcomingCard({ job, glow, now, busy, asking, error, auto, onOpen, onSta
           </div>
           <ChevronRight className="mt-1 h-4 w-4 flex-shrink-0 text-ink-4" />
         </div>
+        {/* Lo que le dieron al pasajero los choferes de Larry's, con su nombre */}
+        <PassengerRatingLine view={job.passengerRating} className="mt-2.5 rounded-xl bg-white/70 px-3 py-2" />
         {(job.pickup || job.dropoff || stopPlaces.length > 0) && (
           <div className="mt-2.5 space-y-1 rounded-xl bg-white/70 px-3 py-2 text-[12px] text-ink">
             {job.pickup && (

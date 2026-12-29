@@ -246,6 +246,16 @@ export function nameKey(name: string | null | undefined): string | null {
   return words.length > 0 ? personOf([words]) : null
 }
 
+/**
+ * Quién es, solo si tiene nombre y apellido enteros (para el rating que se
+ * comparte entre choferes): "Prueba, Ana" y "Ana M. Prueba" → "ana prueba".
+ * Con un solo nombre o una inicial, null: sería fácil confundir a dos personas.
+ */
+export function fullNameKey(name: string | null | undefined): string | null {
+  const words = nameWords(name)
+  return isFullName(words) ? [words[0], words[words.length - 1]].sort().join(' ') : null
+}
+
 function keyOf(visit: ClientVisit): VisitKey | null {
   const names: string[][] = []
   for (const text of [visit.name, visit.otherName]) {

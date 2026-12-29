@@ -12,6 +12,7 @@ import { extrasPay, followsRate, hourlyAmount, SAME_MONEY } from '@/lib/job-pay'
 import { extrasOf, followGuarantee, followGuide, guideExtras, guideOf, type PayExtraParts } from '@/lib/pay-guide'
 import { findBreakEntry, setEntryBreaks } from '@/lib/breaks'
 import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
+import { forgetRating } from '@/lib/passenger-rating-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -133,6 +134,7 @@ export async function DELETE(request: NextRequest) {
     await prisma.timeEntry.delete({
       where: { id }
     })
+    await forgetRating(userId, 'hourly', id)
 
     // Actualizar totales de semana y mes después de borrar
     if (weekId) {

@@ -6,6 +6,7 @@ import { ArrowRight, Banknote, BellRing, Bus, CalendarClock, Car, ChevronRight, 
 import { openClientHistory } from '@/components/history/open-history'
 import { RepeatStars } from '@/components/ui/RepeatStars'
 import { explodeTip, popBadge } from '@/components/ui/tip-explosion'
+import { PassengerRatingLine, usePassengerRating } from '@/components/PassengerRating'
 import type { AlertCard } from '@/lib/push'
 import { alertSoundReady, startRinging, unlockAlertSound, type RingStyle } from '@/lib/alert-sound'
 import { tipTimesLabel, tripNumberLabel } from '@/lib/client-history'
@@ -247,6 +248,12 @@ function repeatOf(alert: ShownAlert): AlertRepeat | null {
   const tipped = Number.isInteger(tips) && tips > 0 && tips < trips && Number.isFinite(tipTotal) && tipTotal > 0
   const upcomingId = typeof card.upcomingId === 'string' && /^[\w-]{1,64}$/.test(card.upcomingId) ? card.upcomingId : null
   return { trips, tips: tipped ? tips : 0, tipTotal: tipped ? tipTotal : 0, upcomingId }
+}
+
+/** El próximo de un aviso de trabajo nuevo (para leer el rating de su pasajero); la prueba no tiene */
+function upcomingIdOf(alert: ShownAlert): string | null {
+  const id = alert.kind === 'job' ? alert.card?.upcomingId : undefined
+  return typeof id === 'string' && /^[\w-]{1,64}$/.test(id) ? id : null
 }
 
 /** En el resumen de varios: los números que son de un cliente que ya llevaste */
@@ -517,6 +524,9 @@ function AlertBox({ alert, compact, showCompany, autoFocus, boomAfter, onOpen, o
       onHistory={repeat.upcomingId ? () => onHistory(repeat.upcomingId ?? '') : null}
     />
   )
+  // Lo que le dieron al pasajero los choferes de Larry's (el aviso no lleva nombres: se lee aquí)
+  const rating = usePassengerRating('upcoming', upcomingIdOf(alert))
+  const ratingLine = <PassengerRatingLine view={rating?.view} className="mt-3 rounded-2xl bg-ink/[0.04] px-3 py-2" />
   const button = `flex w-full items-center justify-center gap-2 rounded-2xl font-extrabold text-white shadow-lg outline-none transition-transform focus-visible:ring-4 active:scale-[0.98] touch-manipulation ${theme.button} ${theme.focus}`
   if (compact) {
     return (
@@ -530,6 +540,7 @@ function AlertBox({ alert, compact, showCompany, autoFocus, boomAfter, onOpen, o
           <CompactHeadline alert={alert} theme={theme} />
         </div>
         {repeatBanner}
+        {ratingLine}
         <CompactDetails alert={alert} theme={theme} />
         <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-3 py-3 text-[16px] ${button}`}>
           {primaryLabelOf(alert.kind)}
@@ -546,6 +557,7 @@ function AlertBox({ alert, compact, showCompany, autoFocus, boomAfter, onOpen, o
         </div>
       )}
       {repeatBanner}
+      {ratingLine}
       <Details alert={alert} theme={theme} />
       <button type="button" onClick={onOpen} autoFocus={autoFocus} className={`mt-5 py-4 text-[18px] ${button}`}>
         {primaryLabelOf(alert.kind)}

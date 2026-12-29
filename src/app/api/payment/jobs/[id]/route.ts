@@ -10,6 +10,7 @@ import { canHaveDriver, clearPayrollPaid, setFareDetails, setFareExtras } from '
 import { fareExtras, withFareExtras } from '@/lib/fare-share'
 import { moveNotChosen, movesOnPurpose } from '@/lib/company-move'
 import { withRepeats } from '@/lib/repeat-clients-store'
+import { forgetRating, refreshPaymentRating } from '@/lib/passenger-rating-store'
 import { PAID_NEEDS_PROOF, unlinkPaid } from '@/lib/pay-proof'
 
 export const runtime = 'nodejs'
@@ -164,6 +165,8 @@ export async function PATCH(request: NextRequest, context: Context) {
       return tx.paymentEntry.findUniqueOrThrow({ where: { id }, include: jobInclude })
     }, { maxWait: 10_000, timeout: 30_000 })
     if (!row) return NextResponse.json({ success: false, error: dayTotalExistsError(dayTotal?.name ?? 'esa compañía') }, { status: 409 })
+    // Si cambió el nombre del pasajero, su rating pasa al nombre nuevo
+    await refreshPaymentRating(userId, id)
     return NextResponse.json({ success: true, data: (await withRepeats(userId, [serializeJob(row)]))[0] })
   } catch (error) {
     console.error('Error updating payment job:', error)
@@ -186,6 +189,7 @@ export async function DELETE(_request: NextRequest, context: Context) {
       await tx.paymentEntry.delete({ where: { id } })
       await rebalanceDays(tx, userId, [{ companyId: current.companyId, date: current.date }])
     })
+    await forgetRating(userId, 'payment', id)
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error deleting payment job:', error)

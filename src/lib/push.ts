@@ -38,7 +38,10 @@ export interface AlertCard {
   clientTrips?: number
   clientTips?: number
   clientTipTotal?: number
-  /** El próximo, para abrir el historial del cliente desde el pantallazo */
+  /**
+   * El próximo: el pantallazo busca con él el rating del pasajero y, si es un
+   * cliente que repites, abre su historial. Solo el id: nada del pasajero
+   */
   upcomingId?: string
   /** En el resumen de varios: los números de los que son de un cliente que ya llevaste */
   repeatNumbers?: string[]

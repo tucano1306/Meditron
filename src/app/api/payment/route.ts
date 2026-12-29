@@ -7,6 +7,7 @@ import { jobInclude, parseJobInput, serializeJob, withDerivedFields } from '@/li
 import { rebalanceDayPay, rebalanceDays, resolveJobCompany } from '@/lib/pay-company-store'
 import { parseTripFields, type TripFieldValues } from '@/lib/input'
 import { movesOnPurpose, runningMoveNotChosen } from '@/lib/company-move'
+import { forgetRating } from '@/lib/passenger-rating-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -459,6 +460,7 @@ export async function DELETE(request: NextRequest) {
       await tx.paymentEntry.delete({ where: { id } })
       await rebalanceDays(tx, userId, [{ companyId: entry.companyId, date: entry.date }])
     })
+    await forgetRating(userId, 'payment', id)
 
     return NextResponse.json({
       success: true,

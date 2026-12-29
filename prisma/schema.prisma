@@ -56,6 +56,8 @@ model User {
   payProofs         PayProof[]
   paidProofs        PaidProof[]
   paidResets        PaidReset[]
+  passengerRatings  PassengerRating[]
+  driverProfile     DriverProfile?
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -1080,4 +1082,38 @@ model PaidReset {
 
   @@index([userId])
   @@index([kind, rowId])
+}
+
+/// El rating que un chofer le dio al pasajero de un trabajo cerrado: Muy bueno
+/// (4), Bueno (3), Regular (2) o Malo (1). Uno por trabajo. El pasajero va como
+/// una clave de su nombre y apellido (passengerKey), no con el nombre. En los
+/// trabajos de Larry's lo ven los choferes de Larry's que reciben sus trabajos
+/// por correo en Meditron; en otra compañía, solo el chofer y en esa misma
+/// compañía (ver passenger-rating-store.ts)
+model PassengerRating {
+  id           String   @id @default(cuid())
+  /// payment (PaymentEntry) | hourly (TimeEntry)
+  entryKind    String
+  entryId      String
+  passengerKey String
+  level        Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entryKind, entryId])
+  @@index([passengerKey])
+}
+
+/// El nombre con que los otros choferes ven tus ratings: se pide la primera vez
+/// que calificas y se cambia en Ajustes
+model DriverProfile {
+  displayName String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

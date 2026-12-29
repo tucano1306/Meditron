@@ -14,6 +14,7 @@ import { StartTimePicker } from './StartTimePicker'
 import { JOB_NUMBER_INPUT, JobNumber } from './JobNumber'
 import { ActiveTrip, hasTripData, type TripFields } from './TripSection'
 import { DRIVE_NOTE_EXAMPLE, DriveNoteHint } from './DriveNoteHint'
+import { PassengerRatingCard } from './PassengerRating'
 import { gratuityOf, guideOf } from '@/lib/pay-guide'
 
 const VEHICLE_OPTIONS = [
@@ -71,7 +72,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
   const [observation, setObservation] = useState('')
   const [isEditingObservation, setIsEditingObservation] = useState(false)
   const [observationInput, setObservationInput] = useState('')
-  const [result, setResult] = useState<{ duration: number; earnings: number; breakSeconds: number; gratuity: number; drivePay: number; guaranteePay: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
+  const [result, setResult] = useState<{ entryId?: string; duration: number; earnings: number; breakSeconds: number; gratuity: number; drivePay: number; guaranteePay: number; jobNumber?: string; vehicle?: string; company?: string } | null>(null)
   // Compañía del trabajo en curso (sale de su nota); sin trabajo en curso manda la vista elegida
   const [entryCompany, setEntryCompany] = useState<string | null>(null)
   // Confirmación de "cambiar de trabajo" (detener el turno de una compañía y empezar el de la otra)
@@ -293,6 +294,7 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
         await releaseWakeLock()
         
         setResult({
+          entryId: typeof data.data?.entry?.id === 'string' ? data.data.entry.id : undefined,
           duration: finalDuration,
           earnings: finalEarnings,
           breakSeconds: data.data?.entry?.breakSeconds ?? 0,
@@ -878,6 +880,8 @@ export function Timer({ onTimerStop, initialState, hourlyRate = HOURLY_RATE, onR
             Se descontaron {breakLabel(result.breakSeconds)} de break sin pago
           </div>
         )}
+        {/* Si el turno vino de un correo de trabajo: cómo fue el pasajero */}
+        {result.entryId && <PassengerRatingCard kind="hourly" id={result.entryId} closed highlight hideUnnamed className="mt-3 text-left" />}
       </div>
     )
   }
