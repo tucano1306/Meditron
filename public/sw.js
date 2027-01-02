@@ -128,6 +128,7 @@ const ALERT_ACTIONS = {
   summary: 'Ver trabajos',
   test: 'Abrir Meditron',
   started: 'Ver trabajo',
+  mail: 'Volver a conectar',
 };
 const ALERT_ACTIONS_EN = {
   job: 'See job',
@@ -136,6 +137,7 @@ const ALERT_ACTIONS_EN = {
   summary: 'See jobs',
   test: 'Open Meditron',
   started: 'See job',
+  mail: 'Connect again',
 };
 
 // Los avisos salen del servidor en español (src/lib/job-alerts.ts); con la app
@@ -148,6 +150,8 @@ const ALERT_EN = [
   [/^Ya está en curso en Meditron$/u, "It's in progress in Meditron"],
   [/^🕒 Cambió la hora del trabajo #(\S+)$/u, "🕒 Job #$1's time changed"],
   [/^🔔 Así te avisa Meditron$/u, '🔔 This is how Meditron alerts you'],
+  [/^⚠️ Tu (.+) se desconectó$/u, '⚠️ Your $1 was disconnected'],
+  [/^Vuelve a dar permiso para que tus trabajos sigan entrando solos\.$/u, 'Give permission again so your jobs keep coming in on their own.'],
   [/^🔔 Nuevo trabajo/u, '🔔 New job'],
   [/^Cuando llegue un trabajo nuevo verás cuánto te toca, la hora y de dónde a dónde\.$/u, "When a new job arrives you'll see how much you get, the time and where from and to."],
   [/^Ábrelo en Próximos$/u, 'Open it in Upcoming'],

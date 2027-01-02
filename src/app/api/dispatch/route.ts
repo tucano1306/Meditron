@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { validateSession } from '@/lib/auth-utils'
-import { companyChoices, dispatchAddressOf, inboxOf, isMissingTable, setInboxSettings } from '@/lib/dispatch-store'
+import { companyChoices, dispatchAddressOf, inboxOf, isMissingTable, setInboxSettings, upcomingCount } from '@/lib/dispatch-store'
 import { withDispatchTables } from '@/lib/dispatch-schema'
 import { mailboxStatus } from '@/lib/dispatch-sync'
+import { configuredProviders } from '@/lib/mail-oauth'
+import { connectionsOf, type MailConnectionView } from '@/lib/mail-connection-store'
 import type { DispatchInbox } from '@prisma/client'
 
 export const runtime = 'nodejs'
@@ -11,7 +13,13 @@ export const dynamic = 'force-dynamic'
 const NO_TABLES = 'Falta actualizar la base de datos para recibir trabajos por correo'
 
 async function viewOf(userId: string, inbox: DispatchInbox) {
-  const [choices, mailbox] = await Promise.all([companyChoices(userId), mailboxStatus()])
+  const [choices, mailbox, upcoming, connections] = await Promise.all([
+    companyChoices(userId),
+    mailboxStatus(),
+    upcomingCount(userId),
+    // Si la tabla no se pudo crear, la pantalla sigue con el reenvío
+    connectionsOf(userId).catch((): MailConnectionView[] => []),
+  ])
   return {
     address: dispatchAddressOf(inbox.token),
     carPayCompanyId: inbox.carPayCompanyId,
@@ -19,13 +27,18 @@ async function viewOf(userId: string, inbox: DispatchInbox) {
     /** «Comenzar solos a su hora» (viene encendido) */
     autoStart: inbox.autoStartOffAt === null,
     lastMailAt: inbox.lastMailAt?.toISOString() ?? null,
+    /** Cuántos trabajos tiene en Próximos ahora */
+    upcoming,
     ...choices,
     mailbox,
+    /** Los correos que Meditron lee directo (Hotmail o Gmail) y cuáles se pueden conectar */
+    connections,
+    providers: configuredProviders(),
   }
 }
 
-// GET - Tu dirección de Meditron para reenviar los trabajos, a qué compañía va
-// cada clase de vehículo y cómo está el buzón
+// GET - Tu dirección de Meditron para reenviar los trabajos, tu correo
+// conectado, a qué compañía va cada clase de vehículo y cómo está el buzón
 export async function GET() {
   try {
     const authResult = await validateSession()

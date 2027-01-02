@@ -58,6 +58,7 @@ model User {
   paidResets        PaidReset[]
   passengerRatings  PassengerRating[]
   driverProfile     DriverProfile?
+  mailConnections   MailConnection[]
 }
 
 /// Gasto personal que no es de un trabajo (comida, compras…): en la semana se
@@ -1116,4 +1117,39 @@ model DriverProfile {
 
   userId String @id
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// El correo del chofer (Hotmail/Outlook o Gmail) que Meditron lee directo, con
+/// su permiso, solo para los correos de trabajos de LPC y Dignitary: así no
+/// tiene que reenviar nada. Las llaves que dio Microsoft o Google se guardan
+/// cifradas (ver mail-connection-store.ts)
+model MailConnection {
+  id              String    @id @default(cuid())
+  /// microsoft | google
+  provider        String
+  /// La dirección del correo conectado (para mostrar cuál es)
+  address         String?
+  /// La llave para pedir acceso otra vez (refresh token), cifrada
+  refreshToken    String
+  /// El acceso del momento (access token), cifrado, y hasta cuándo sirve
+  accessToken     String?
+  accessExpiresAt DateTime?
+  /// ok | reconnect (hay que volver a dar permiso)
+  status          String    @default("ok")
+  lastError       String?
+  /// Lo que respondió Microsoft o Google ("invalid_grant", "http_503"…), sin datos del correo
+  lastErrorCode   String?
+  /// Candado: cuándo empezó la última lectura (una por minuto)
+  lastRunAt       DateTime?
+  /// La última vez que se revisó bien: la próxima busca desde ahí
+  lastOkAt        DateTime?
+  /// Quedaron correos sin bajar (eran muchos o falló uno): la próxima busca desde aquí
+  pendingSince    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
 }

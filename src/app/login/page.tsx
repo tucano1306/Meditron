@@ -152,6 +152,10 @@ export default function LoginPage() {
               Regístrate
             </Link>
           </p>
+          <p className="flex justify-center gap-4 text-[12px] text-ink-3">
+            <Link href="/privacidad" className="underline underline-offset-2 hover:text-ink">Privacidad</Link>
+            <Link href="/terminos" className="underline underline-offset-2 hover:text-ink">Términos</Link>
+          </p>
         </div>
       </div>
     </div>

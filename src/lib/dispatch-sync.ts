@@ -13,7 +13,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from './prisma'
 import { htmlToText, readDispatchMail, type DispatchReading } from './dispatch-mail'
 import { withDispatchTables } from './dispatch-schema'
-import { alertDetailsOf, cleanOldUpcoming, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
+import { alertDetailsOf, cleanOldUpcoming, isLongPast, isMissingTable, mailboxConfig, saveDispatchJob, tokenFromAddresses, type SavedOutcome } from './dispatch-store'
 import { alertKindOf, alertsToSend, jobAlert, type JobSnapshot } from './job-alerts'
 import { sendPushToUser, type PushAlert } from './push'
 
@@ -66,12 +66,12 @@ function describeError(error: unknown): string {
 }
 
 /** Huella del correo y la dirección a la que llegó (no se guarda el Message-ID) */
-function mailKey(messageId: string, token: string): string {
+export function mailKey(messageId: string, token: string): string {
   return createHash('sha256').update(`${messageId}\n${token}`).digest('hex')
 }
 
 /** Las direcciones de un encabezado como texto ("Delivered-To: …") */
-function headerAddresses(headers: Buffer | undefined): string[] {
+export function headerAddresses(headers: Buffer | undefined): string[] {
   if (!headers) return []
   // Encabezados doblados en varios renglones: se unen
   const text = headers.toString('utf8').replaceAll(/\r?\n[ \t]+/g, ' ')
@@ -112,17 +112,25 @@ async function readParsed(mail: ParsedMail): Promise<DispatchReading> {
   })
 }
 
+/** Un correo ya leído: quién lo mandó, el trabajo que trae y su fecha */
+export interface RawMail {
+  from: string | null
+  reading: DispatchReading
+  date: Date | null
+}
+
 /** Lee el correo; si se reenvió como adjunto, el de adentro */
-export async function readRawMail(source: Buffer): Promise<{ reading: DispatchReading; date: Date | null }> {
+export async function readRawMail(source: Buffer): Promise<RawMail> {
   const mail = await simpleParser(source)
+  const from = firstAddress(mail.from)
   const reading = await readParsed(mail)
-  if (reading.ok) return { reading, date: mail.date ?? null }
+  if (reading.ok) return { from, reading, date: mail.date ?? null }
   for (const attached of mail.attachments.filter(a => a.contentType === 'message/rfc822').slice(0, 2)) {
     const inner = await simpleParser(attached.content)
     const innerReading = await readParsed(inner)
-    if (innerReading.ok) return { reading: innerReading, date: inner.date ?? mail.date ?? null }
+    if (innerReading.ok) return { from, reading: innerReading, date: inner.date ?? mail.date ?? null }
   }
-  return { reading, date: mail.date ?? null }
+  return { from, reading, date: mail.date ?? null }
 }
 
 interface Candidate {
@@ -178,7 +186,7 @@ async function foldersOf(client: ImapFlow): Promise<string[]> {
 }
 
 /** Los avisos de cada usuario que salen de esta lectura del buzón */
-type AlertsByUser = Map<string, PushAlert[]>
+export type AlertsByUser = Map<string, PushAlert[]>
 
 /**
  * Guarda el aviso del trabajo que acaba de guardarse, si hay que darlo. Del
@@ -189,8 +197,9 @@ async function collectAlert(userId: string, jobNumber: string, before: JobSnapsh
   try {
     const after = await prisma.upcomingJob.findUnique({ where: { userId_jobNumber: { userId, jobNumber } } })
     const kind = alertKindOf(before, after, outcome)
-    if (!kind || !after) return
     const now = Date.now()
+    // Uno que ya pasó (un correo que se leyó días después) no suena: ya no sale en Próximos
+    if (!kind || !after || isLongPast(after.pickupAt, now)) return
     const list = alerts.get(userId) ?? []
     // Su compañía y lo que te toca, para el aviso y el pantallazo; si es nuevo,
     // también si es un cliente que ya llevaste (sus estrellas y su propina)
@@ -209,7 +218,7 @@ async function collectAlert(userId: string, jobNumber: string, before: JobSnapsh
 }
 
 /** Manda al teléfono los avisos de esta lectura (si falla uno, la lectura sigue igual) */
-async function sendAlerts(alerts: AlertsByUser): Promise<void> {
+export async function sendAlerts(alerts: AlertsByUser): Promise<void> {
   await Promise.all([...alerts].map(async ([userId, list]) => {
     for (const alert of alertsToSend(list)) {
       await sendPushToUser(userId, alert).catch(error => console.error('Error sending job alert:', error))
@@ -217,31 +226,59 @@ async function sendAlerts(alerts: AlertsByUser): Promise<void> {
   }))
 }
 
+export interface JobMailOptions {
+  /** La fecha del correo si no trae la suya */
+  fallbackDate: Date | null
+  /** Cuántos trabajos se guardaron o cambiaron, por usuario */
+  savedFor: Record<string, number>
+  /** Dónde juntar el aviso al teléfono (null: sin aviso) */
+  alerts: AlertsByUser | null
+  /** Cuándo llegó el correo al buzón (para el recorrido del aviso) */
+  mailAt: number | null
+}
+
+export interface JobMailResult {
+  /** Lo que se anota del correo: una cancelación siempre queda anotada, aunque su trabajo no se conozca todavía */
+  outcome: SavedOutcome
+  jobNumber: string | null
+  receivedAt: Date
+}
+
+/**
+ * Guarda el trabajo de un correo ya leído (readRawMail) como próximo del
+ * usuario, con su aviso si hay que darlo. Lo usan el buzón de Meditron y los
+ * correos conectados (mail-connection-sync.ts).
+ */
+export async function saveJobMail(userId: string, { reading, date }: Pick<RawMail, 'reading' | 'date'>, options: JobMailOptions): Promise<JobMailResult> {
+  const receivedAt = date ?? options.fallbackDate ?? new Date()
+  if (!reading.ok) return { outcome: 'ignored', jobNumber: null, receivedAt }
+  const { jobNumber } = reading.job
+  const { outcome, before } = await saveDispatchJob(userId, reading.job, receivedAt)
+  if (outcome !== 'ignored') {
+    options.savedFor[userId] = (options.savedFor[userId] ?? 0) + 1
+    if (options.alerts) await collectAlert(userId, jobNumber, before, outcome, options.alerts, options.mailAt)
+  }
+  return { outcome: reading.job.kind === 'cancel' ? 'cancel' : outcome, jobNumber, receivedAt }
+}
+
+/** Anota que ese correo ya se leyó (si el otro camino lo anotó al mismo tiempo, vale igual) */
+export async function recordMail(data: { key: string; outcome: string; jobNumber: string | null; userId: string; receivedAt: Date | null }): Promise<void> {
+  try {
+    await prisma.dispatchMail.create({ data })
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error
+  }
+}
+
 async function processCandidate(client: ImapFlow, candidate: Candidate, userId: string, savedFor: Record<string, number>, alerts: AlertsByUser): Promise<void> {
   if (candidate.size > MAX_MESSAGE_BYTES) {
-    await prisma.dispatchMail.create({ data: { key: candidate.key, outcome: 'ignored', userId, receivedAt: candidate.internalDate } })
+    await recordMail({ key: candidate.key, outcome: 'ignored', jobNumber: null, userId, receivedAt: candidate.internalDate })
     return
   }
   const message = await client.fetchOne(String(candidate.uid), { source: true }, { uid: true })
   if (!message || !message.source) return
-  const { reading, date } = await readRawMail(message.source)
-  const receivedAt = date ?? candidate.internalDate ?? new Date()
-  let outcome: SavedOutcome | 'ignored' = 'ignored'
-  if (reading.ok) {
-    const { jobNumber } = reading.job
-    const before = await prisma.upcomingJob.findUnique({
-      where: { userId_jobNumber: { userId, jobNumber } },
-      select: { status: true, pickupAt: true, cancelledAt: true },
-    })
-    outcome = await saveDispatchJob(userId, reading.job, receivedAt)
-    if (outcome !== 'ignored') {
-      savedFor[userId] = (savedFor[userId] ?? 0) + 1
-      await collectAlert(userId, jobNumber, before, outcome, alerts, candidate.internalDate?.getTime() ?? null)
-    }
-  }
-  await prisma.dispatchMail.create({
-    data: { key: candidate.key, outcome, jobNumber: reading.ok ? reading.job.jobNumber : null, userId, receivedAt },
-  })
+  const saved = await saveJobMail(userId, await readRawMail(message.source), { fallbackDate: candidate.internalDate, savedFor, alerts, mailAt: candidate.internalDate?.getTime() ?? null })
+  await recordMail({ key: candidate.key, outcome: saved.outcome, jobNumber: saved.jobNumber, userId, receivedAt: saved.receivedAt })
 }
 
 /**

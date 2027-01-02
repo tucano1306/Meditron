@@ -14,6 +14,7 @@ import { tipTimesLabel } from '@/lib/client-history'
 import { JobAlertsPrompt } from './JobAlerts'
 import { AUTO_START_LATE_MS, autoStartOf } from '@/lib/auto-start'
 import { stopPlaces as placesOf } from '@/lib/route-stops'
+import { PROVIDER_LABEL, type MailProvider } from '@/lib/mail-connect-shared'
 
 /** Las paradas extra que caben en la tarjeta; las demás se cuentan (+N más) */
 const CARD_STOPS = 2
@@ -43,6 +44,8 @@ interface UpcomingData {
   autoStartSince: string | null
   /** Por Hora: hay un turno en curso (el próximo no empieza solo hasta terminarlo) */
   shiftRunning?: boolean
+  /** Los correos conectados que Meditron ya no puede leer */
+  mailDown?: MailProvider[]
   jobs: UpcomingJobView[]
   unassigned: UpcomingJobView[]
 }
@@ -116,6 +119,28 @@ function Badge({ tone, children }: { readonly tone: 'rose' | 'amber' | 'slate' |
     emerald: 'bg-emerald-100 text-emerald-800',
   }
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>
+}
+
+/**
+ * Meditron ya no puede leer el correo conectado (Microsoft o Google le quitó el
+ * permiso): los trabajos nuevos no van a llegar hasta conectarlo otra vez
+ */
+function MailDown({ providers }: { readonly providers: readonly MailProvider[] }) {
+  return providers.map(provider => (
+    <div key={provider} role="alert" data-mail-down={provider} className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
+      <p className="flex items-start gap-2 text-[13px] font-bold">
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <span className="min-w-0">{`Meditron ya no puede leer tu ${PROVIDER_LABEL[provider]}`}</span>
+      </p>
+      <p className="mt-0.5 pl-6 text-[12px]">Vuelve a dar permiso para que tus trabajos sigan entrando solos.</p>
+      <a
+        href={`/api/${provider}/connect`}
+        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2.5 text-[14px] font-bold text-white touch-manipulation"
+      >
+        <Mail className="h-4 w-4" /> Volver a conectar
+      </a>
+    </div>
+  ))
 }
 
 interface CardProps {
@@ -644,12 +669,13 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
     )
   }
 
-  const { jobs, unassigned } = current
+  const { jobs, unassigned, mailDown = [] } = current
   const openJob = [...jobs, ...unassigned].find(j => j.id === openId) ?? null
-  // Sin próximos: solo la invitación a los avisos (si aún no están activados)
+  // Sin próximos: que su correo se desconectó (si pasó) y la invitación a los avisos (si aún no están activados)
   if (jobs.length === 0 && unassigned.length === 0 && !undo) {
     return (
       <>
+        <MailDown providers={mailDown} />
         <JobAlertsPrompt />
         {setup}
       </>
@@ -666,6 +692,8 @@ export function UpcomingJobs({ mode, companyId, companyName, refreshKey = 0, onS
           Llegan por correo
         </button>
       </div>
+
+      <MailDown providers={mailDown} />
 
       {/* «Comenzar solos a su hora»: uno para todas las compañías (cada trabajo en la suya) */}
       <button

@@ -11,6 +11,7 @@ import type { UpcomingJob } from '@prisma/client'
 import { dayLabel, time12 } from '@/components/dispatch/format'
 import { vehicleTypeLabel } from './dispatch-mail'
 import type { SavedOutcome, UpcomingEstimate } from './dispatch-store'
+import { PROVIDER_LABEL, returnPath, type MailProvider } from './mail-connect-shared'
 import type { AlertCard, PushAlert } from './push'
 import type { RepeatSummary } from './repeat-clients'
 import { formatCurrency, getFloridaDateComponents, getFloridaDateString } from './utils'
@@ -229,6 +230,21 @@ export function startedAlert(job: AlertJob, started: NonNullable<AlertCard['star
     card,
     title: `▶️ Comenzó solo tu trabajo #${job.jobNumber}`,
     body: lines.join('\n') || 'Ya está en curso en Meditron',
+  }
+}
+
+/**
+ * Microsoft o Google le quitaron a Meditron el permiso de leer el correo del
+ * chofer: sin este aviso no sabría que sus trabajos dejaron de entrar. Abre
+ * «Trabajos por correo» para volver a conectarlo
+ */
+export function reconnectAlert(provider: MailProvider): PushAlert {
+  return {
+    kind: 'mail',
+    tag: `mail-${provider}`,
+    url: returnPath('reconectar', provider),
+    title: `⚠️ Tu ${PROVIDER_LABEL[provider]} se desconectó`,
+    body: 'Vuelve a dar permiso para que tus trabajos sigan entrando solos.',
   }
 }
 

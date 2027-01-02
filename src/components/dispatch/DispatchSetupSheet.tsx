@@ -1,14 +1,17 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { AlertTriangle, Bus, Car, Check, Copy, Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Bus, Car, Check, ChevronDown, Copy, Loader2, Mail, ShieldCheck } from 'lucide-react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { formatDateTimeInFlorida } from '@/lib/utils'
+import type { MailConnectionView, MailProvider, MailReturn } from '@/lib/mail-connect-shared'
 import { JobAlertsSettings } from './JobAlerts'
+import { ConnectResult, MailConnect, type FirstLook } from './MailConnect'
 
-// «Trabajos por correo»: la dirección de Meditron del chofer, los avisos en
-// este teléfono, los pasos para que Outlook (Hotmail) le reenvíe los trabajos
-// de LPC y Dignitary, y a qué compañía va cada clase de vehículo (carros a Por
+// «Trabajos por correo»: el correo del chofer conectado (Hotmail o Gmail, que
+// Meditron lee directo), los avisos en este teléfono, la otra forma (la
+// dirección de Meditron y los pasos para que Outlook le reenvíe los trabajos
+// de LPC y Dignitary) y a qué compañía va cada clase de vehículo (carros a Por
 // Pago, buses a Por Hora).
 
 interface Choice {
@@ -21,9 +24,13 @@ interface InboxView {
   carPayCompanyId: string | null
   busCompanyId: string | null
   lastMailAt: string | null
+  /** Cuántos trabajos tiene en Próximos */
+  upcoming: number
   payCompanies: Choice[]
   companies: Choice[]
   mailbox: { configured: boolean; lastOkAt: string | null; lastError: string | null }
+  connections: MailConnectionView[]
+  providers: Record<MailProvider, boolean>
 }
 
 const SENDER_DOMAINS = ['larryslimo.com', 'dignitaryservices.com']
@@ -79,12 +86,69 @@ function CompanyPicker({ icon, title, hint, value, choices, saving, onChange }: 
   )
 }
 
-export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }) {
+/** La otra forma: reenviar los correos a la dirección de Meditron con una regla de Outlook */
+function Forwarding({ address, copied, onCopy }: { readonly address: string | null; readonly copied: boolean; readonly onCopy: () => void }) {
+  return (
+    <>
+      {address && (
+        <div className="card-depth card-tone-sky rounded-2xl p-4">
+          <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-sky-700">
+            <Mail className="h-3.5 w-3.5" /> Tu dirección de Meditron
+          </p>
+          <p id="dispatch-address" className="mt-1.5 select-all break-all font-mono text-[15px] font-bold text-ink">{address}</p>
+          <button
+            type="button"
+            onClick={onCopy}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 py-2.5 text-[14px] font-bold text-white shadow-hero touch-manipulation"
+          >
+            {copied ? <><Check className="h-4 w-4" /> Copiada</> : <><Copy className="h-4 w-4" /> Copiar la dirección</>}
+          </button>
+          <p className="mt-2 text-[11px] text-ink-3">Es solo tuya: lo que llegue a ella entra a tu cuenta.</p>
+        </div>
+      )}
+
+      <div>
+        <p className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-ink-2">En Outlook (Hotmail), una sola vez</p>
+        <ol className="space-y-3.5">
+          <Step n={1} title="Que no caigan en correo no deseado">
+            <p>Entra a <Path>outlook.com</Path> en el navegador del teléfono o la computadora.</p>
+            <p><Path>⚙️ Configuración</Path> → <Path>Correo</Path> → <Path>Correo no deseado</Path> → <Path>Remitentes y dominios seguros</Path> → <Path>Agregar</Path>:</p>
+            <p className="font-mono text-[12px] text-ink">{SENDER_DOMAINS.join(' · ')}</p>
+          </Step>
+          <Step n={2} title="La regla que los manda a Meditron">
+            <p><Path>⚙️ Configuración</Path> → <Path>Correo</Path> → <Path>Reglas</Path> → <Path>+ Agregar nueva regla</Path>:</p>
+            <ul className="list-disc space-y-0.5 pl-4">
+              <li>Nombre: <strong className="text-ink">Meditron</strong></li>
+              <li>Condición: <strong className="text-ink">La dirección del remitente incluye</strong> → {SENDER_DOMAINS.join(' y ')}</li>
+              <li>Acción: <strong className="text-ink">Redirigir a</strong> (o <strong className="text-ink">Reenviar a</strong>) → pega tu dirección de Meditron</li>
+              <li>Toca <strong className="text-ink">Guardar</strong></li>
+            </ul>
+            <p>Los correos te siguen llegando a Hotmail como siempre.</p>
+          </Step>
+          <Step n={3} title="Pruébalo">
+            <p>Reenvía a tu dirección de Meditron el correo de un trabajo que aún no has hecho. En unos minutos sale en Próximos.</p>
+            <p>Si Outlook te pide verificar tu cuenta para reenviar, hazlo. Si un día dejan de llegar, revisa que la regla siga activa: Microsoft a veces apaga el reenvío.</p>
+          </Step>
+        </ol>
+      </div>
+    </>
+  )
+}
+
+interface SheetProps {
+  readonly onClose: () => void
+  /** Volvió de conectar su correo en Microsoft o Google (?correo=…) */
+  readonly mailReturn?: MailReturn | null
+}
+
+export function DispatchSetupSheet({ onClose, mailReturn = null }: SheetProps) {
   const [view, setView] = useState<InboxView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [saving, setSaving] = useState<'car' | 'bus' | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Recién conectado: se leen sus correos enseguida y se dice cuántos trabajos había
+  const [firstLook, setFirstLook] = useState<FirstLook | null>(mailReturn?.outcome === 'conectado' ? { state: 'looking' } : null)
 
   useEffect(() => {
     let cancelled = false
@@ -98,6 +162,24 @@ export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }
       .catch(() => { if (!cancelled) setError('Sin conexión') })
     return () => { cancelled = true }
   }, [])
+
+  const connected = mailReturn?.outcome === 'conectado' ? mailReturn.provider : null
+  useEffect(() => {
+    if (!connected) return
+    let cancelled = false
+    const look = async () => {
+      await fetch('/api/dispatch/sync', { method: 'POST' })
+      // Con lo que llegó: cuántos próximos hay y cuándo se revisó
+      const json = await fetch('/api/dispatch').then(res => res.json()) as { success?: boolean; data?: InboxView }
+      if (cancelled) return
+      if (!json.success || !json.data) throw new Error('not loaded')
+      setView(json.data)
+      const read = json.data.connections.some(connection => connection.provider === connected && connection.lastOkAt)
+      setFirstLook(read ? { state: 'done', upcoming: json.data.upcoming } : { state: 'failed' })
+    }
+    look().catch(() => { if (!cancelled) setFirstLook({ state: 'failed' }) })
+    return () => { cancelled = true }
+  }, [connected])
 
   useEffect(() => {
     if (!copied) return
@@ -136,6 +218,13 @@ export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }
     }
   }
 
+  // El reenvío a la dirección de Meditron está listo en el servidor
+  const forwardReady = Boolean(view?.mailbox.configured && view.address)
+  // Se puede conectar el Hotmail o el Gmail (y entonces el reenvío es la otra forma)
+  const direct = Boolean(view && (view.providers.microsoft || view.providers.google))
+  // Sin correo conectado: lo del buzón de Meditron es lo suyo
+  const onlyForwarding = (view?.connections.length ?? 0) === 0
+
   return (
     <BottomSheet title="Trabajos por correo" subtitle="LPC Transportation y Dignitary" onClose={onClose} wide>
       <div className="space-y-5 px-5 py-4">
@@ -150,13 +239,15 @@ export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }
               Cada trabajo que te manden por correo aparece solo en <strong className="text-ink">Próximos</strong>, en su compañía, con la hora, la ruta y lo que te toca. Tú solo tocas <strong className="text-ink">Comenzar</strong> cuando empiezas.
             </p>
 
-            {/* Cómo está el buzón de Meditron */}
-            {!view.mailbox.configured || !view.address ? (
+            {mailReturn && <ConnectResult result={mailReturn} firstLook={firstLook} />}
+
+            {/* Cómo está: el último trabajo que llegó (y el buzón de Meditron, si solo reenvía) */}
+            {!forwardReady && !direct ? (
               <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 El buzón de Meditron no está listo en el servidor todavía: falta la cuenta de Gmail de la app.
               </p>
-            ) : view.mailbox.lastError ? (
+            ) : forwardReady && onlyForwarding && view.mailbox.lastError ? (
               <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[13px] text-rose-700">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 {view.mailbox.lastError}
@@ -165,56 +256,37 @@ export function DispatchSetupSheet({ onClose }: { readonly onClose: () => void }
               <div className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-800">
                 <ShieldCheck className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <span>
-                  {view.lastMailAt ? `Último trabajo recibido: ${when(view.lastMailAt)}` : 'Aún no llega ningún trabajo a tu dirección'}
-                  {view.mailbox.lastOkAt && <span className="block text-[12px] text-emerald-700/80">Buzón leído: {when(view.mailbox.lastOkAt)}</span>}
+                  {view.lastMailAt ? `Último trabajo recibido: ${when(view.lastMailAt)}` : 'Aún no llega ningún trabajo'}
+                  {forwardReady && onlyForwarding && view.mailbox.lastOkAt && <span className="block text-[12px] text-emerald-700/80">Buzón leído: {when(view.mailbox.lastOkAt)}</span>}
                 </span>
               </div>
             )}
 
+            {/* Tu Hotmail o tu Gmail, que Meditron lee directo */}
+            <MailConnect
+              connections={view.connections}
+              providers={view.providers}
+              onChanged={connections => setView(current => (current ? { ...current, connections } : current))}
+            />
+
             {/* Que el teléfono suene cuando llegue uno */}
-            {view.mailbox.configured && view.address && <JobAlertsSettings />}
+            {(forwardReady || view.connections.length > 0) && <JobAlertsSettings />}
 
-            {view.address && (
-              <div className="card-depth card-tone-sky rounded-2xl p-4">
-                <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-sky-700">
-                  <Mail className="h-3.5 w-3.5" /> Tu dirección de Meditron
-                </p>
-                <p id="dispatch-address" className="mt-1.5 select-all break-all font-mono text-[15px] font-bold text-ink">{view.address}</p>
-                <button
-                  type="button"
-                  onClick={() => { void copy() }}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 py-2.5 text-[14px] font-bold text-white shadow-hero touch-manipulation"
-                >
-                  {copied ? <><Check className="h-4 w-4" /> Copiada</> : <><Copy className="h-4 w-4" /> Copiar la dirección</>}
-                </button>
-                <p className="mt-2 text-[11px] text-ink-3">Es solo tuya: lo que llegue a ella entra a tu cuenta.</p>
-              </div>
+            {/* La otra forma: reenviarlos a la dirección de Meditron */}
+            {direct ? (
+              <details className="group rounded-2xl border border-ink/[0.09] bg-white">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 text-[13px] font-bold text-ink touch-manipulation [&::-webkit-details-marker]:hidden">
+                  <Mail className="h-4 w-4 flex-shrink-0 text-sky-600" />
+                  <span className="min-w-0 flex-1">Otra forma: reenviarlos desde Outlook</span>
+                  <ChevronDown className="h-4 w-4 flex-shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-5 border-t border-ink/[0.07] px-3 py-4">
+                  <Forwarding address={view.address} copied={copied} onCopy={() => { void copy() }} />
+                </div>
+              </details>
+            ) : (
+              <Forwarding address={view.address} copied={copied} onCopy={() => { void copy() }} />
             )}
-
-            <div>
-              <p className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-ink-2">En Outlook (Hotmail), una sola vez</p>
-              <ol className="space-y-3.5">
-                <Step n={1} title="Que no caigan en correo no deseado">
-                  <p>Entra a <Path>outlook.com</Path> en el navegador del teléfono o la computadora.</p>
-                  <p><Path>⚙️ Configuración</Path> → <Path>Correo</Path> → <Path>Correo no deseado</Path> → <Path>Remitentes y dominios seguros</Path> → <Path>Agregar</Path>:</p>
-                  <p className="font-mono text-[12px] text-ink">{SENDER_DOMAINS.join(' · ')}</p>
-                </Step>
-                <Step n={2} title="La regla que los manda a Meditron">
-                  <p><Path>⚙️ Configuración</Path> → <Path>Correo</Path> → <Path>Reglas</Path> → <Path>+ Agregar nueva regla</Path>:</p>
-                  <ul className="list-disc space-y-0.5 pl-4">
-                    <li>Nombre: <strong className="text-ink">Meditron</strong></li>
-                    <li>Condición: <strong className="text-ink">La dirección del remitente incluye</strong> → {SENDER_DOMAINS.join(' y ')}</li>
-                    <li>Acción: <strong className="text-ink">Redirigir a</strong> (o <strong className="text-ink">Reenviar a</strong>) → pega tu dirección de Meditron</li>
-                    <li>Toca <strong className="text-ink">Guardar</strong></li>
-                  </ul>
-                  <p>Los correos te siguen llegando a Hotmail como siempre.</p>
-                </Step>
-                <Step n={3} title="Pruébalo">
-                  <p>Reenvía a tu dirección de Meditron el correo de un trabajo que aún no has hecho. En unos minutos sale en Próximos.</p>
-                  <p>Si Outlook te pide verificar tu cuenta para reenviar, hazlo. Si un día dejan de llegar, revisa que la regla siga activa: Microsoft a veces apaga el reenvío.</p>
-                </Step>
-              </ol>
-            </div>
 
             <div className="space-y-2.5">
               <p className="text-[12px] font-semibold uppercase tracking-wider text-ink-2">A qué compañía va cada trabajo</p>

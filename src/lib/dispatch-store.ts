@@ -300,14 +300,52 @@ async function appJobWithNumber(userId: string, target: { payCompanyId: string |
 
 export type SavedOutcome = 'job' | 'update' | 'cancel' | 'ignored'
 
+export interface SavedJob {
+  outcome: SavedOutcome
+  /** El próximo como estaba justo antes de guardar este correo (null: no estaba) */
+  before: UpcomingJob | null
+}
+
+/** Ese próximo, solo si nadie le cambió el estado, la hora o la cancelación desde que se leyó */
+function asRead(job: UpcomingJob): Prisma.UpcomingJobWhereInput {
+  return { id: job.id, status: job.status, pickupAt: job.pickupAt, cancelledAt: job.cancelledAt }
+}
+
+/** El sistema puede mandar un cambio junto con la cancelación: hasta aquí no es que te lo mandaron otra vez */
+const CANCEL_MARGIN_MS = 10 * 60 * 1000
+
+/**
+ * ¿Una cancelación que ya no cuenta? El mismo correo puede llegar por dos
+ * caminos (reenviado y del correo conectado) o leerse tarde: no cancela otra
+ * vez si ya se leyó, ni si después te volvieron a mandar el trabajo
+ */
+async function isPastCancel(userId: string, current: UpcomingJob, receivedAt: Date): Promise<boolean> {
+  if (current.receivedAt.getTime() - receivedAt.getTime() > CANCEL_MARGIN_MS) return true
+  return (await prisma.dispatchMail.findFirst({ where: { userId, jobNumber: current.jobNumber, outcome: 'cancel', receivedAt }, select: { id: true } })) !== null
+}
+
+/** Cuándo cancelaron un trabajo que recién ahora se lee (su cancelación se leyó antes que él), o null */
+async function cancelledAfter(userId: string, jobNumber: string, receivedAt: Date): Promise<Date | null> {
+  const mail = await prisma.dispatchMail.findFirst({
+    where: { userId, jobNumber, outcome: 'cancel', receivedAt: { gt: receivedAt } },
+    orderBy: { receivedAt: 'desc' },
+    select: { receivedAt: true },
+  })
+  return mail?.receivedAt ?? null
+}
+
 /**
  * Guarda el trabajo de un correo como próximo. Un correo que llega después
  * cambia los datos (MODIFIED) mientras no haya empezado; uno descartado vuelve
  * solo si lo despachan otra vez; el cancelado queda marcado.
+ *
+ * El mismo correo puede llegar por dos caminos a la vez (reenviado y del correo
+ * conectado): el próximo se cambia solo si sigue como se leyó. El que llega
+ * segundo lo lee otra vez, ya cambiado, y así de cada cosa avisa uno solo.
  */
-export async function saveDispatchJob(userId: string, job: DispatchJob, receivedAt: Date): Promise<SavedOutcome> {
+export async function saveDispatchJob(userId: string, job: DispatchJob, receivedAt: Date): Promise<SavedJob> {
   const pickupAt = pickupAtOf(job)
-  if (pickupAt && pickupAt.getTime() < Date.now() - OLD_JOB_MS) return 'ignored'
+  if (pickupAt && pickupAt.getTime() < Date.now() - OLD_JOB_MS) return { outcome: 'ignored', before: null }
   const inbox = await inboxOf(userId)
   const where = { userId_jobNumber: { userId, jobNumber: job.jobNumber } }
   const current = await prisma.upcomingJob.findUnique({ where })
@@ -317,9 +355,9 @@ export async function saveDispatchJob(userId: string, job: DispatchJob, received
   })
 
   if (job.kind === 'cancel') {
-    if (!current || current.status !== 'upcoming') return 'ignored'
-    await prisma.upcomingJob.updateMany({ where: { id: current.id, status: 'upcoming' }, data: { cancelledAt: receivedAt } })
-    return 'cancel'
+    if (!current || current.status !== 'upcoming' || await isPastCancel(userId, current, receivedAt)) return { outcome: 'ignored', before: current }
+    const marked = await prisma.upcomingJob.updateMany({ where: asRead(current), data: { cancelledAt: receivedAt } })
+    return marked.count > 0 ? { outcome: 'cancel', before: current } : saveDispatchJob(userId, job, receivedAt)
   }
 
   const fields = fieldsOf(job, pickupAt)
@@ -338,6 +376,7 @@ export async function saveDispatchJob(userId: string, job: DispatchJob, received
           status: done ? 'started' : 'upcoming',
           ...(done ?? {}),
           modifiedAt: job.modified ? receivedAt : null,
+          cancelledAt: await cancelledAfter(userId, job.jobNumber, receivedAt),
           receivedAt,
         },
       })
@@ -346,15 +385,15 @@ export async function saveDispatchJob(userId: string, job: DispatchJob, received
       if (isUniqueError(error)) return saveDispatchJob(userId, job, receivedAt)
       throw error
     }
-    return 'job'
+    return { outcome: 'job', before: null }
   }
 
-  if (current.status === 'started') return 'ignored'
+  if (current.status === 'started') return { outcome: 'ignored', before: current }
   const newer = receivedAt.getTime() >= current.receivedAt.getTime()
   const data = mergeFields(current, fields, newer)
   if (current.status === 'dismissed') {
     // Lo descartaste: vuelve solo si te lo despachan otra vez
-    if (job.kind !== 'dispatch' || !current.dismissedAt || receivedAt <= current.dismissedAt) return 'ignored'
+    if (job.kind !== 'dispatch' || !current.dismissedAt || receivedAt <= current.dismissedAt) return { outcome: 'ignored', before: current }
     data.status = 'upcoming'
     data.dismissedAt = null
   }
@@ -369,15 +408,21 @@ export async function saveDispatchJob(userId: string, job: DispatchJob, received
     Object.assign(data, await companyOfClass(userId, inbox, vehicleClass))
   }
   if (Object.keys(data).length > 0) {
-    await prisma.upcomingJob.updateMany({ where: { id: current.id, status: current.status }, data: data as Prisma.UpcomingJobUncheckedUpdateManyInput })
+    const changed = await prisma.upcomingJob.updateMany({ where: asRead(current), data: data as Prisma.UpcomingJobUncheckedUpdateManyInput })
+    if (changed.count === 0) return saveDispatchJob(userId, job, receivedAt)
   }
-  return 'update'
+  return { outcome: 'update', before: current }
 }
 
 // ── Próximos ─────────────────────────────────────────────────────────────────
 
 /** Siguen saliendo hasta 12 horas después de la recogida (por si no le diste Comenzar) */
 const SHOW_AFTER_PICKUP_MS = 12 * 3600 * 1000
+
+/** ¿Su recogida pasó hace tanto que ya no sale en Próximos? */
+export function isLongPast(pickupAt: Date | null, now: number): boolean {
+  return pickupAt !== null && pickupAt.getTime() < now - SHOW_AFTER_PICKUP_MS
+}
 
 export interface UpcomingEstimate {
   /** Lo que te toca del Flat Rate (Por Pago) o la hora del vehículo (Por Hora) */
@@ -497,6 +542,11 @@ const upcomingWhere = (userId: string): Prisma.UpcomingJobWhereInput => ({
   OR: [{ pickupAt: null }, { pickupAt: { gte: new Date(Date.now() - SHOW_AFTER_PICKUP_MS) } }],
 })
 
+/** Cuántos trabajos tiene en Próximos, de todas sus compañías (sin los cancelados) */
+export function upcomingCount(userId: string): Promise<number> {
+  return prisma.upcomingJob.count({ where: { ...upcomingWhere(userId), cancelledAt: null } })
+}
+
 export type DispatchMode = 'payment' | 'hourly'
 
 /**
@@ -545,7 +595,8 @@ export function companyUpcoming(userId: string, mode: DispatchMode, companyId: s
   return prisma.upcomingJob.findMany({ where: { ...upcomingWhere(userId), ...companyWhere }, orderBy: [{ pickupAt: 'asc' }, { createdAt: 'asc' }], take: 50 })
 }
 
-export async function listUpcoming(userId: string, mode: DispatchMode, companyId: string): Promise<{ jobs: UpcomingJobView[]; unassigned: UpcomingJobView[] }> {
+/** `canTake`: esta compañía puede recibir trabajos por correo (Redcoach no) */
+export async function listUpcoming(userId: string, mode: DispatchMode, companyId: string): Promise<{ jobs: UpcomingJobView[]; unassigned: UpcomingJobView[]; canTake: boolean }> {
   // Los que llegaron sin compañía solo se ofrecen en una que los puede recibir (Redcoach no)
   const canTake = await canTakeDispatch(userId, mode, companyId)
   const [rows, loose] = await Promise.all([
@@ -563,6 +614,7 @@ export async function listUpcoming(userId: string, mode: DispatchMode, companyId
   return {
     jobs: rows.map(row => viewOf(row, estimate(row), repeats.get(row.id), ratings[row.id])),
     unassigned: loose.map(row => viewOf(row, null, undefined, ratings[row.id])),
+    canTake,
   }
 }
 

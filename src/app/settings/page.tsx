@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 import dynamic from 'next/dynamic'
@@ -24,6 +24,7 @@ import { gallonsLabel } from '@/lib/fuel'
 import { vehicleName, type VehicleList } from '@/lib/vehicle'
 import { shownColor, withAlpha } from '@/lib/display'
 import { readLang, readTheme, saveLang, saveTheme, subscribePreferences, type Lang, type ThemeChoice } from '@/lib/preferences'
+import { mailReturnOf } from '@/lib/mail-connect-shared'
 
 // Configuración: lo que no es del día a día (la empresa, las compañías y la
 // cuenta). Aquí van los ajustes nuevos que se agreguen a la app.
@@ -189,6 +190,12 @@ const THEME_HINTS: Record<ThemeChoice, string> = {
 const serverTheme = (): ThemeChoice => 'light'
 const serverLang = (): Lang => 'es'
 
+// El regreso de Microsoft o Google al conectar el correo ("?correo=conectado&p=microsoft"):
+// se lee de la dirección de la página (en el servidor no hay)
+const subscribeNone = () => () => {}
+const readSearch = () => globalThis.location?.search ?? ''
+const serverSearch = () => ''
+
 export default function SettingsPage() {
   const router = useRouter()
   const { data: session, status } = useSession()
@@ -200,6 +207,11 @@ export default function SettingsPage() {
   const { data: payCompanies } = useFetchData<PayCompany[]>(authed ? `/api/payment/companies?r=${payKey}` : null)
   const { data: memberships } = useFetchData<OrgMembership[]>(authed ? '/api/org' : null)
   const [manager, setManager] = useState<'hourly' | 'payment' | 'work' | 'invite' | 'vehicle' | 'dispatch' | 'rater' | null>(null)
+  // Al volver de conectar el correo se abre «Trabajos por correo» con cómo salió
+  const search = useSyncExternalStore(subscribeNone, readSearch, serverSearch)
+  const mailReturn = useMemo(() => mailReturnOf(search), [search])
+  const [returnSeen, setReturnSeen] = useState(false)
+  const sheet = manager ?? (mailReturn && !returnSeen ? 'dispatch' : null)
   const [raterKey, setRaterKey] = useState(0)
   const [vehicleKey, setVehicleKey] = useState(0)
   const [busy, setBusy] = useState<'team' | 'logout' | null>(null)
@@ -391,7 +403,19 @@ export default function SettingsPage() {
         />
       )}
       {manager === 'invite' && <InviteDriverSheet onClose={() => setManager(null)} />}
-      {manager === 'dispatch' && <DispatchSetupSheet onClose={() => setManager(null)} />}
+      {sheet === 'dispatch' && (
+        <DispatchSetupSheet
+          mailReturn={returnSeen ? null : mailReturn}
+          onClose={() => {
+            setManager(null)
+            if (mailReturn && !returnSeen) {
+              setReturnSeen(true)
+              // Sin el ?correo=… en la dirección: al recargar no vuelve a salir
+              router.replace('/settings', { scroll: false })
+            }
+          }}
+        />
+      )}
       {manager === 'rater' && (
         <DriverNameSheet
           name={rater.data?.name ?? null}

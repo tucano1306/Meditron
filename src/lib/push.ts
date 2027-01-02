@@ -67,7 +67,8 @@ export interface PushAlert {
   tag: string
   /** Lo que se abre al tocarlo */
   url: string
-  kind: 'job' | 'cancel' | 'time' | 'summary' | 'test' | 'started'
+  /** mail: el correo conectado se desconectó (no es de un trabajo) */
+  kind: 'job' | 'cancel' | 'time' | 'summary' | 'test' | 'started' | 'mail'
   card?: AlertCard
   /**
    * Cuándo llegó el correo al buzón de Meditron (ms). Con la hora de envío y
